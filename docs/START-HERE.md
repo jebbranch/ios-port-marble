@@ -105,14 +105,14 @@ SWEET GLINK: data_buffer: dst=0x40bd done status=0
 ## 6. Wi-Fi 当前入口
 
 ```bash
-# 只读 handoff survey（0299，已通过第 74 轮）
-bash scripts/mkimage.sh sweetwifi=1
-SERIAL=2aa26095 bash scripts/boot_one.sh images/wifi-handoff-0299-20261120.img wifi-survey
-
-# 0302/0303 的整机集成仍在进行，尚无新的可启动镜像
+# 已打 0302、0303 的独立本地 XNU 源树；BUNDLE_DIR 为用当前源码生成的构建目录
+python3 tools/stage_wifi_kernel_bundle.py --build "$BUNDLE_DIR" --xnu "$XNU_TREE"
+# 完整 DXB 构建时显式传入 SWEET_WIFI_EMBEDDED=1
 ```
 
-详细状态、门与失败关闭规则见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+0299 已完成只读 handoff；0301 冻结镜像未启动，只作历史对照，不再作为第 75 次候选。
+0303 诊断路径已接入源码，但尚无新的可启动镜像。构建入口与放行条件见
+[`wifi-foxlinne-port.md`](wifi-foxlinne-port.md#0303板级诊断代码已接入待完整内核构建)。
 **没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不能照抄参考机 bank/slot。**
 
 ## 7. 开机前验证

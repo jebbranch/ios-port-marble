@@ -102,7 +102,7 @@ bash scripts/boot_one.sh images/<img> <label>
 ### GPU / Wi-Fi / 基带
 - 旧 XNU 8796 GPU 线仍冻结：kgsl-smmu 的 CB 页一碰整机挂死，CX 域电源未真正打通。
 - FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配未开始；不得整仓覆盖。
-- Wi-Fi 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0302/0303 尚未进入实际启动路径。
+- Wi-Fi 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0303 的诊断路径已接入源码，尚无完整内核或实机运行。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。

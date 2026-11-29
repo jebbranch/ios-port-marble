@@ -26,7 +26,7 @@
 | USB（枚举 / 部分传输） | 🟡 |
 | ADSP（PAS + GLINK + AudioReach APM） | ✅ GLINK 通、图可 open/prepare/start、TDM 参数全 status 0 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停在 73/120；0298 离线修好 PRM 回包绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0302/0303 尚未整机启动 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭。0303 已接入板级诊断启动代码，待完整内核构建与实机验证 |
 | GPU（kgsl-smmu / GPU_CC / GMU） | 🚧 第二优先：旧 XNU 8796 线冻结，FoXLinne 上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
 

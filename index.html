@@ -120,7 +120,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <tr><th scope="row">震动</th><td><span class="s-warn">○</span></td><td>AP 侧 SPMI 直驱 PMIC HAP520 真的能震（44/44 次有震感）；UIKit / CoreHaptics 的请求被 <code>backboardd</code> 的用户态 gate 拦下，内核侧看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>当前显示时间来自启动参数。PMK8350 的 RTC 归 ADSP 所有，AP 写入被拒。</td></tr>
         <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>第二优先。旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，但 iOS 16 适配尚未开始。绝不主动 collapse GPU。</td></tr>
-        <tr><th scope="row">Wi-Fi / 蓝牙</th><td><span class="s-warn">○</span></td><td>当前主线。第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0302/0303 已把无线栈、固件、DMA/SMMU 核心离线接进同一个对象，尚未整机启动。</td></tr>
+        <tr><th scope="row">Wi-Fi / 蓝牙</th><td><span class="s-warn">○</span></td><td>当前主线。第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭。0303 已接入板级诊断启动代码，待完整内核构建与实机验证。</td></tr>
         <tr><th scope="row">基带</th><td><span class="s-bad">×</span></td><td>还没做过实机实验。先决门是 306 MB 的 <code>mpss_region</code> 在我们 XNU 启动时能否持有；真正的墙是 iOS 16 的 telephony 用户态。</td></tr>
       </tbody>
     </table>
@@ -215,7 +215,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
       <li class="tl-item">
         <p class="tl-date">2026-11-20 → 28</p>
         <h3>Wi-Fi 成为主线，GPU 转为第二优先</h3>
-        <p>引入 FoXLinne 的 marble 参考。第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未验证。0302/0303 把 109 个无线栈对象、固件、DMA/SMMU 核心离线接进同一个对象，但还没进入 XNU 的实际启动路径。预算仍 74/120。</p>
+        <p>引入 FoXLinne 的 marble 参考。第 74 轮只读 handoff 确认 QCA6490/PCIe0 交接后保持关闭。0302/0303 把无线栈、固件和 DMA/SMMU 接入诊断启动流程；尚无完整内核或实机结果。预算仍 74/120。</p>
       </li>
     </ol>
   </div>
@@ -254,7 +254,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
   <div class="two-col">
     <div>
       <p><strong>声音。</strong>音频暂停在 73/120。数据面、HAL 连续流、功放修复都已通过；最后一次有效负读数是功放没有 TDM 时钟。0298 已离线修好 PRM 回包绑定，尚无新内核/镜像/开机。</p>
-      <p><strong>Wi-Fi。</strong>第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未验证。0302/0303 已离线集成 109 个无线栈对象、固件与 DMA/SMMU 核心，但还没进入 XNU 的实际启动路径。</p>
+      <p><strong>Wi-Fi。</strong>0303 已接入诊断启动代码，尚无可启动镜像。端点识别、固件传输和联网均未在本项目实机验证。</p>
       <p><strong>图形。</strong>每个像素仍是 CPU 算的。FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配尚未开始；旧 XNU 8796 线仍冻结。</p>
     </div>
     <div>

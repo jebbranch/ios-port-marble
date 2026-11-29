@@ -1,4 +1,4 @@
-# 当前状态（2026-11-28）
+# 当前状态
 
 > 本页只回答「现在在哪、下一步是什么」。按时间的记录看 [`chronology.md`](chronology.md)；
 > 可复现的构建与启动配方看 [`START-HERE.md`](START-HERE.md)。
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0302/0303 已离线集成，尚未整机启动 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0303 已接入诊断启动路径，待完整内核构建与上机；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -44,8 +44,9 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 0300：QCA6490 上电、PCIe Gen2 ×1 链路与端点身份；只构建，未上机。
 - 0301：修正 TCS IRQ 窗口与 C 接口；0300 明确禁用。
 - 0302：把 ath11k/manifest、固件、DMA 路由与 SMMU 配置核心打进同一个可重定位内核对象；109 个无线栈对象，Clang 19 通过。
-- 0303：runtime boot hook；**还未进入 XNU 的实际启动路径**。
-- 下一道门：取得本机 SMMU bank/stream 的独占授权与 wired/无缓存 DMA backing，再接 MSI/MHI worker。不能照抄参考机 bank/slot，也不能因 MMIO 回读成功就放开 BME。
+- 0303：源码已把 `sweetwifi=3` 接到 PCIe 身份检查之后。板级诊断代码已有 DMA 内存分配、SMMU 路由检查、MSI 状态轮询和 MHI 固件启动；候选 bank 只限本机历史有访问记录的 CB74，**不代表它已在本轮取得独占或通过 Wi-Fi DMA**。
+- 下一道门：用当前源码构建本地 0303 bundle，完成完整 XNU 链接和镜像放行。已有 0303d 对象早于最后一笔 SMMU 读回修正，不能直接用于候选；本机尚无完整 DXB 链接环境。**现在不用接设备；第 75 次尚未执行。**
+- 第 75 次计划只验证端点、SMMU 配置和实际固件传输；不把配置读回当成 DMA 成功，也不宣称已经支持扫描、关联或 DHCP。
 - 详见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 
 ## 已知风险：f2fs 与尾部 root 重叠

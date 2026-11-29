@@ -30,12 +30,14 @@ extern void sweet_log_sync(void);
 extern void panic(const char *, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
 #define SMMU_PA 0x15000000u
-#define SMMU_GR_BYTES 0x4000u
-#define SMMU_CB_BASE 0x80000u
-/* CB74 had repeated CBAR/CBA2R and SCTLR readback on our own RAM boot.
- * Other FoXLinne banks are not evidence of access on our handoff. */
-#define SMMU_LOCAL_BANK 74u
-#define SMMU_LOCAL_CB (SMMU_CB_BASE + 4096u * SMMU_LOCAL_BANK)
+/* Whole apps-SMMU non-secure window, same extent the reference maps. */
+#define SMMU_SW_BYTES 0xd0000u
+/* Candidate context banks follow the reference UFS owner: derive them from
+ * IDR1 at run time, highest bank first. The top bank is what our own touch
+ * driver took on the handoff (CB74); Wi-Fi must skip a bank that is already
+ * engaged and fall back to the next one down, exactly as FoXLinne's
+ * planUfsSmmu() does on the same hardware. */
+#define SMMU_MAX_CANDIDATES 8u
 #define XNU_PAGE 0x4000u
 #define XNU_VM_WIMG_WCOMB 0x6u
 #define WIFI_MSI_LO 0x820u
@@ -45,12 +47,14 @@ extern void panic(const char *, ...) __attribute__((noreturn, format(printf, 1, 
 #define WIFI_MSI_STATUS 0x830u
 
 static struct {
-	uintptr_t cfg, dbi, bar, gr, cb, wc;
+	uintptr_t cfg, dbi, bar, gr, wc;
 	void *tables, *backing;
 	uint64_t tables_pa, backing_pa;
 	size_t bar_bytes;
 	unsigned msi, pcie, active, msi_seen, fw, ee, last_state, state_logs;
 	unsigned bhi_initial, bhie_initial, transfer_seen;
+	unsigned cb_count, smr_count, candidate_count;
+	unsigned candidates[SMMU_MAX_CANDIDATES];
 	int cfg_error;
 	struct sweet_wifi_dma_arena arena;
 	struct sweet_wifi_dma_extent *extents;
@@ -91,10 +95,11 @@ wr(uintptr_t va, unsigned off, uint32_t value)
 static uintptr_t
 smmu_reg(unsigned off, unsigned width)
 {
-	if (off < SMMU_GR_BYTES && width <= SMMU_GR_BYTES - off)
+	/* One window covers the global frame and every context bank, as the
+	 * reference UFS owner maps it (0x15000000, 0xd0000). Bounds are
+	 * checked so a caller can never walk off the mapped region. */
+	if (wifi.gr && width <= SMMU_SW_BYTES && off <= SMMU_SW_BYTES - width)
 		return wifi.gr + off;
-	if (wifi.cb && off >= SMMU_LOCAL_CB && off - SMMU_LOCAL_CB <= 4096u - width)
-		return wifi.cb + off - SMMU_LOCAL_CB;
 	return 0;
 }
 
@@ -150,11 +155,14 @@ static int
 owns(void *arg, unsigned bank, unsigned slot)
 {
 	(void)arg;
-	if (bank != SMMU_LOCAL_BANK || slot >= 113 || wifi.cb) return 0;
-	/* Map only the context with local read/write precedent. This is not
-	 * a grant for new handoff modes or other users of apps-SMMU. */
-	wifi.cb = ml_io_map(SMMU_PA + SMMU_LOCAL_CB, 4096);
-	return wifi.cb != 0;
+	/* The only banks this owner will touch are the ones it derived from
+	 * IDR1 for this boot. Every one of them lives inside the single
+	 * mapped window, so reachability is already established by wifi.gr. */
+	if (!wifi.gr || slot >= wifi.smr_count) return 0;
+	for (unsigned i = 0; i < wifi.candidate_count; ++i) {
+		if (wifi.candidates[i] == bank) return 1;
+	}
+	return 0;
 }
 
 static int
@@ -471,14 +479,12 @@ int
 sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
     uint32_t bytes)
 {
-	static const unsigned candidates[] = { SMMU_LOCAL_BANK };
 	static const struct sweet_wifi_smmu_io io = {
 		.read32 = smmu_read, .write32 = smmu_write, .write64 = smmu_write64,
 		.sync_tables = sync_tables, .delay_us = smmu_delay, .checkpoint = smmu_checkpoint,
 	};
-	static const struct sweet_wifi_smmu_grant grant = {
+	struct sweet_wifi_smmu_grant grant = {
 		.owns = owns, .endpoint_blocked = blocked, .allows_dma_diagnostic = allows_diagnostic,
-		.candidates = candidates, .candidate_count = sizeof(candidates) / sizeof(*candidates),
 	};
 	static const struct lx_platform platform = {
 		.now_ms = now_ms, .sleep_ms = IOSleep, .poll = poll, .log = driver_log,
@@ -502,11 +508,32 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 	if (rd(wifi.cfg, 0) != 0x110317cbu || !blocked(NULL)) return EBUSY;
 	error = capabilities();
 	if (error) return error;
-	mark("map-smmu", SMMU_PA, 0);
-	wifi.gr = ml_io_map(SMMU_PA, SMMU_GR_BYTES);
+	mark("map-smmu", SMMU_PA, SMMU_SW_BYTES);
+	wifi.gr = ml_io_map(SMMU_PA, SMMU_SW_BYTES);
 	if (!wifi.gr) return ENOMEM;
 	if (rd(wifi.gr, 0x20) != 0x4c017e71u || rd(wifi.gr, 0x24) != 0x6000004bu ||
 	    rd(wifi.gr, 0x28) != 0x5111u) return ENOTSUP;
+
+	/* IDR1: [7:0] context banks, [15:8] stage-2 banks, [10:16] page shift.
+	 * Same geometry the reference checks before it picks a bank. */
+	wifi.cb_count = (unsigned)(rd(wifi.gr, 0x24) & 255u);
+	wifi.smr_count = (unsigned)(rd(wifi.gr, 0x20) & 255u);
+	if (!wifi.cb_count || wifi.cb_count > 128u || !wifi.smr_count ||
+	    wifi.smr_count > 128u) return ENOTSUP;
+	/*
+	 * Highest bank first, like planUfsSmmu(). The top bank is CB74 and is
+	 * what our touch driver holds on this handoff, so Wi-Fi is expected to
+	 * land one or two banks lower (the reference recorded 73 and 72). The
+	 * commit loop reports EBUSY for a bank already engaged and moves on.
+	 */
+	wifi.candidate_count = 0;
+	for (unsigned down = 0; down < SMMU_MAX_CANDIDATES; ++down) {
+		if (down >= wifi.cb_count) break;
+		wifi.candidates[wifi.candidate_count++] = wifi.cb_count - 1u - down;
+	}
+	grant.candidates = wifi.candidates;
+	grant.candidate_count = wifi.candidate_count;
+	mark("smmu-banks", wifi.cb_count, wifi.candidate_count);
 
 	mark("wired-alloc", SWEET_WIFI_DMA_BYTES, XNU_PAGE);
 	wifi.tables = IOMallocContiguous(XNU_PAGE, XNU_PAGE, NULL);

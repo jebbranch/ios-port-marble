@@ -192,9 +192,9 @@ SWEET MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x
 
 证据：`verify/wifi-0300/`。尚无完整内核、镜像或设备操作。
 
-### Wi-Fi第2轮 / 总第75次逻辑门
+### 旧计划：仅验证 PCIe 的逻辑门（已取消）
 
-完整构建及最终身份冻结前禁止启动。候选必须：
+以下为 0300/0301 的历史判据，不适用于下一张 0303 诊断镜像。原候选要求：
 
 - 只带`sweetwifi=2`；ADSP/GLINK/HAL/I2C/功放/GPU全部关闭。
 - handoff marker先出现，随后才允许phase2。
@@ -242,16 +242,15 @@ SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x
 0301对0300基线apply/check和最终逐字节比较通过；Wi-Fi全链touching-file skip为0。
 证据保存在`verify/wifi-0301/`。
 
-总预算仍74/120。下轮候选只能使用0301，完整构建/raw SHA/最终image SHA、
-CNTP/marker/符号/参数和事前冻结提交全部通过后才能执行第75次。
-当前没有Wi-Fi链路、固件、DMA或联网成功的新实机证据。
+当时计划以 0301 做第 75 次，后被 0302/0303 合并路线取代，未执行。
+总预算仍 74/120；没有 Wi-Fi 链路、固件、DMA 或联网成功的新实机证据。
 
 首轮phase2镜像暂时固定`marble_touch=0`和`sweettouch=0`。现有触摸线程会在
 延时后使用同一apps RSC TCS0，因此必须避免与独立Wi-Fi owner并发。这仅影响本轮
 诊断镜像，不修改日常触摸设置；此轮无需触屏，用实体按键返回TWRP。
 参数检查采用完整key白名单，防止额外GPU/音频/RPMh探针混入。
 
-## 0301第75次冻结身份（未启动）
+## 0301 历史冻结镜像（未启动，已取消）
 
 ```text
 image        images/wifi-pcie-0301-20261123.img
@@ -268,9 +267,9 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 全部Mach-O内嵌段、boot包和GPU shim level0验证通过。Wi-Fi v2 marker在image恰1处，
 旧v1为0。verify-only复跑通过，见`verify/wifi-0301-image/`。
 
-操作边界：
+当时拟定的操作边界（归档，不是启动指令）：
 
-- 只对serial `2aa26095`执行一次`fastboot boot`，启动后总预算75/120。
+- 原计划只对 `$SERIAL` 执行一次 `fastboot boot`；实际没有执行。
 - 当前总预算74/120，尚未启动。
 - `sweetwifi=2`；`marble_touch=0`、`sweettouch=0`；音频硬件、HAL、GPU全关闭。
 - 本轮不需要触屏。启动后等待日志落盘，再用实体按键回TWRP。
@@ -316,10 +315,8 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 验证用 `tools/test_wifi_embedded_bundle.py`。本地合成对象及报告在
 `out/wifi-full/arm64-dxb-dma/`。固件下载的完整性校验保留为自动步骤；不手工逐阶段验摘要。
 
-**未完成：** XNU 板级 worker 尚未调用此对象，SMMU context 的实际访问权、
-DMA 所有权和 MSI/MHI 启停仍待接入；不能把参考机的 bank 编号当成本机的授权。
-同一个 bank 在不同引导状态可能会产生外部中止，见 `smmu-dead-ends.md`。
-不发布带固件的二进制、不启动设备，直到整机链接、运行时保护和候选验证通过。
+0302 当时只有链接输入；后续启动钩子和板级代码见下文 0303。带固件的二进制仅用于本地构建，
+不进入公共 Release。
 
 ## 0302 后续：DMA 分配与 SMMU 配置核心
 
@@ -346,7 +343,27 @@ DMA 所有权和 MSI/MHI 启停仍待接入；不能把参考机的 bank 编号�
 19 个 SMMU 模型场景、1024 次 arena 碎片化循环、固件和 0302
 重放/staging/opt-in/主机链接通过。
 
-**还未进入 XNU 的实际启动路径。** 下一项是从板级 owner 取得真实
-SMMU 授权和 wired/无缓存 DMA 映射，再接 PCIe 后的 MSI/MHI worker。
-不能照抄参考 bank/slot，不能因 MMIO 回读成功就放开 BME。尚无整机
-内核链接、候选镜像或新实机日志。不开独立 PCIe 轮，预算仍 74/120。
+## 0303：板级诊断代码已接入，待完整内核构建
+
+- [启动钩子](../xnu/patches/0303-sweet-wifi-runtime-boot-hook.patch) 只在本地构建
+  `SWEET_WIFI_EMBEDDED=1` 且 `sweetwifi=3` 时启动诊断线程；触摸、ADSP/GLINK、
+  GPU/GMU 的隔离门和 PCIe 端点身份均需通过。原 `sweetwifi=0/1/2` 的意图不变。
+- [板级 runtime](../vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c) 分配并清零
+  `128 MiB` DMA 区，检查物理连续性，建立 write-combine CPU 映射；只把本机历史有
+  寄存器访问记录的 CB74 放进候选列表，再按当次 SMMU snapshot 排除已占用
+  context/stream slot。列表目前只有一个 bank；若被占用就退出，不扫描陌生 bank。
+  这不是 Wi-Fi 已获实机独占或有 DMA 成功证据。
+- 完成路由与 MSI 配置读回后才开 BME；诊断使用轮询，不安装原生 GIC/MSI handler。
+  日志区分 SMMU 配置、MSI 状态、BHI/BHIe 传输与 firmware/stack ready：
+  **成功需要本轮持有的 DMA 缓冲对应的新传输完成记录**。正常收尾尝试关闭 BME 与 MSI
+  并检查读回，保留可能仍被设备访问的内存；不把这轮当成扫描、联网或用户态验收。
+
+本地 `out/wifi-full/arm64-dxb-runtime-0303d/` 是上次成功预链接留下的对象，
+**早于当前源码的最后一笔 SMMU 固定位读回修正**，不是当前整机候选。下次用当前源码
+重建 bundle，按 [本地 staging 入口](START-HERE.md#6-wi-fi-当前入口) 接入完整 DXB
+构建。当前本机没有 DXB 配方使用的 KDK 13.5（22G74），也没有可直接整机重链接的
+DXB 构建目录。公共 CI 默认不带该 bundle，其产物不能当成 0303 Wi-Fi 诊断候选。
+尚未生成 0303 完整内核、启动镜像或实机日志。
+
+不单独启动 0301，也不为 SMMU 专开一轮。待完整镜像及项目开机放行条件就绪，再接设备；
+总预算仍 **74/120**。
