@@ -24,10 +24,23 @@ def digest(path):
 
 def llvm_tool(name, directory):
     if directory:
-        return str(directory / name)
+        candidate = directory / name
+        if candidate.exists():
+            return str(candidate)
     installed = shutil.which(name)
     if installed:
         return installed
+    # Xcode ships llvm-nm but not llvm-objcopy/llvm-ar; Homebrew's llvm keg is
+    # versioned, so resolve through brew's prefix rather than a fixed path.
+    for probe in (["xcrun", "-f", name], ["brew", "--prefix", "llvm"]):
+        try:
+            out = run(*probe).strip()
+        except Exception:
+            continue
+        if probe[0] == "brew":
+            out = str(Path(out) / "bin" / name)
+        if Path(out).exists():
+            return out
     raise ValueError(f"{name} not found; set --llvm-bin to an LLVM toolchain")
 
 
