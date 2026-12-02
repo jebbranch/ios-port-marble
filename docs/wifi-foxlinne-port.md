@@ -412,5 +412,6 @@ handoff/PCIe/MSI marker 检查均通过。构建仍为本地、未推送。
 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；CNTP 原始唯一位点
 `0x10be348` 已只在副本 NOP。payload、shim/image body、93 个累计 markers、MSI/runtime 字串、
 4 个 Wi-Fi 符号、109 对象 bundle、五个 adapter 对象一致性及相关 host/replay 编译门通过。
-`sweettime=1796182798`，boot-args 434 B。**本轮未接设备、未启动、未推送，预算仍 75/120。**
-新的 MSI vector fallback、SMMU/DMA 和固件传输仍需设备实测；下一次启动前必须冻结并提交独立判据。
+`sweettime=1796182798`，boot-args 434 B。此处记录的是设备轮前的静态构建状态；第 76 轮实际结果与候选 boot-args 拼写错误见
+[`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)。新的 MSI vector fallback、SMMU/DMA 和固件传输仍无设备证据。
+修正参数后的 boot77 候选及判据见 [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)；当前未连接设备。

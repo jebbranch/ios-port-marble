@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Build and verify a local-only Wi-Fi MSI diagnostic boot image."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+EXPECTED_KERNEL_SHA256 = (
+    "b6d9d2f9287afd1973b622e0552d47c9774b2739632bb8c391f6a687278dd370"
+)
+WRONG_TUNABLE = "unentitled_ios_simulator"
+RIGHT_TUNABLE = "unentitled_ios_sim_launch"
+BASE_ARGS = (
+    "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
+    "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
+    "ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 "
+    "sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
+    "sweettouch=0 marble_touch=0 sweetfb_noconsole=1 sweetiolog=- "
+    "sweetadsp=0 gicrstride=0x40000 sweetbatt=0 sweetglink=0 "
+    "sweetgpu=0 sweetlog=1 sweetwifi=3 sweetreboot=1"
+)
+REQUIRED_MARKERS = (
+    "SWEET MARK: wifi runtime v1 embedded=%d admitted=%d",
+    "SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x",
+    "SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x",
+    "msi-cap",
+)
+REQUIRED_SYMBOLS = (
+    "_sweet_wifi_runtime_start", "_nw_wifi_start",
+    "_sweet_wifi_smmu_commit", "_sweet_wifi_init",
+)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run(*args, cwd=None, env=None):
+    subprocess.run(args, cwd=cwd, env=env, check=True)
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def parse_args(command):
+    words = command.split()
+    pairs = [word.split("=", 1) for word in words if "=" in word]
+    flags = dict(pairs)
+    if len(flags) != len(pairs):
+        raise ValueError("duplicate boot-argument key")
+    if len(command.encode()) > 590:
+        raise ValueError("boot-args exceed the 590-byte project budget")
+    if words.count("-noprogress") != 1:
+        raise ValueError("expected exactly one -noprogress argument")
+    if flags.get(RIGHT_TUNABLE) != "1":
+        raise ValueError(f"missing required {RIGHT_TUNABLE}=1 boot argument")
+    if WRONG_TUNABLE in flags:
+        raise ValueError(f"rejected misspelled boot argument: {WRONG_TUNABLE}")
+    expected = {
+        "cpus": "8", "sweetwifi": "3", "sweetadsp": "0",
+        "sweetglink": "0", "sweetgpu": "0", "sweetlog": "1",
+        "sweetreboot": "1", "sweettouch": "0", "marble_touch": "0",
+        "sweetiolog": "-",
+    }
+    for name, value in expected.items():
+        if flags.get(name) != value:
+            raise ValueError(f"unexpected {name}: {flags.get(name)!r}")
+    if not re.fullmatch(r"\d{10}", flags.get("sweettime", "")):
+        raise ValueError("sweettime must be a ten-digit identity")
+    if any("=" not in word and word != "-noprogress" for word in words):
+        raise ValueError("unexpected bare boot argument")
+    allowed = {word.split("=", 1)[0] for word in BASE_ARGS.split() if "=" in word}
+    if set(flags) != allowed | {"sweettime"}:
+        raise ValueError("boot-argument set differs from the reviewed Wi-Fi profile")
+    return flags
+
+
+def verify_bundle_kernel(kernel):
+    data = kernel.read_bytes()
+    if sha(data) != EXPECTED_KERNEL_SHA256:
+        raise ValueError("kernel SHA-256 differs from the reviewed MSI fallback kernel")
+    if bytes.fromhex("28e21bd5") in data:
+        raise ValueError("kernel still contains the CNTP_CTL instruction")
+    if any(marker.encode() not in data for marker in REQUIRED_MARKERS):
+        raise ValueError("kernel is missing a required Wi-Fi/MSI marker")
+    nm = subprocess.check_output(["xcrun", "nm", "-gU", str(kernel)], text=True)
+    found = set(re.findall(r"\b(_(?:sweet_wifi_runtime_start|nw_wifi_start|"
+                           r"sweet_wifi_smmu_commit|sweet_wifi_init))$", nm,
+                           re.M))
+    if found != set(REQUIRED_SYMBOLS):
+        raise ValueError(f"Wi-Fi symbols mismatch: found {sorted(found)}")
+    return data
+
+
+def verify_payload_kernel(payload_data, kernel_data, pack):
+    kernel_copy = bytearray(kernel_data)
+    macho = pack.parse_macho(kernel_copy)
+    pack.apply_chained_fixups(kernel_copy, macho)
+    segment_count = struct.unpack_from("<I", payload_data, 12)[0]
+    segments = [struct.unpack_from("<4Q", payload_data, 0x2A8 + i * 32)
+                for i in range(segment_count)]
+    checked = 0
+    for segment in macho["segs"]:
+        if not segment["vmsize"]:
+            continue
+        matches = [item for item in segments if item[0] == segment["vmaddr"]]
+        if len(matches) != 1:
+            raise ValueError("payload segment map does not match linked kernel")
+        _, size, offset, count = matches[0]
+        if (size, count) != (segment["vmsize"], segment["filesize"]):
+            raise ValueError("payload segment size differs from linked kernel")
+        if payload_data[offset:offset + count] != kernel_copy[
+                segment["fileoff"]:segment["fileoff"] + count]:
+            raise ValueError("payload segment bytes differ from linked kernel")
+        checked += 1
+    return checked
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kernel", type=Path, required=True,
+                        help="CNTP-patched, linked Wi-Fi kernel")
+    parser.add_argument("--adt", type=Path, required=True,
+                        help="verified Marble ADT")
+    parser.add_argument("--firmware-blob", type=Path, required=True,
+                        help="existing ADSP blob used in the SWEETXNU payload")
+    parser.add_argument("--out-dir", type=Path, required=True,
+                        help="new, unused local output directory")
+    parser.add_argument("--sweettime", type=int, default=int(time.time()))
+    args = parser.parse_args()
+
+    if not args.out_dir.is_absolute() or args.out_dir.exists():
+        parser.error("--out-dir must be an absolute, unused path")
+    for path in (args.kernel, args.adt, args.firmware_blob):
+        if not path.is_absolute() or not path.is_file():
+            parser.error(f"input must be an existing absolute file: {path}")
+    if not 1_000_000_000 <= args.sweettime <= 9_999_999_999:
+        parser.error("--sweettime must be exactly ten decimal digits")
+
+    kernel_data = verify_bundle_kernel(args.kernel)
+    command = BASE_ARGS + f" sweettime={args.sweettime}"
+    flags = parse_args(command)
+    args.out_dir.mkdir(parents=True)
+    output = args.out_dir.resolve()
+    payload = output / "marble-adsp.payload"
+    shim = output / "shim"
+    image = output / "wifi-0303-msi-boot77.img"
+
+    run("python3", "-B", "-I", str(ROOT / "scripts/mkpayload.py"),
+        str(args.kernel), str(args.adt), str(payload), "--cmdline", command,
+        "--ramdisk", str(args.firmware_blob))
+    shutil.copytree(ROOT / "shim", shim,
+                    ignore=shutil.ignore_patterns("out", "out-xnu", ".git"))
+    env = os.environ.copy()
+    for name in list(env):
+        if name.startswith(("GP_", "PCM_")) or name == "GPU_PROBE_LEVEL":
+            env.pop(name)
+    env["GPU_PROBE_LEVEL"] = "0"
+    run("bash", str(shim / "build_xnu.sh"), str(payload), cwd=shim, env=env)
+    shutil.copyfile(shim / "out-xnu/shim-xnu.img", image)
+
+    payload_data = payload.read_bytes()
+    actual = payload_data[0x48:0x2A8].split(b"\0", 1)[0].decode()
+    if actual != command:
+        raise ValueError("built payload cmdline is not the requested full command")
+    flags = parse_args(actual)
+    boot_body = (shim / "out-xnu/Image").read_bytes()
+    image_data = image.read_bytes()
+    if image_data[:8] != b"ANDROID!":
+        raise ValueError("output is not an Android boot image")
+    kernel_size = struct.unpack_from("<I", image_data, 8)[0]
+    if image_data[4096:4096 + kernel_size] != boot_body:
+        raise ValueError("Android boot kernel body differs from shim Image")
+    if not boot_body.endswith(payload_data):
+        raise ValueError("shim Image does not end with the exact verified payload")
+    pack = load("wifi_mkpayload", ROOT / "scripts/mkpayload.py")
+    segments_checked = verify_payload_kernel(payload_data, kernel_data, pack)
+
+    manifest = {
+        "passed": True,
+        "image": str(image),
+        "image_bytes": len(image_data),
+        "image_sha256": sha(image_data),
+        "kernel_sha256": sha(kernel_data),
+        "payload_sha256": sha(payload_data),
+        "cmdline": actual,
+        "cmdline_bytes": len(actual.encode()),
+        "required_tunable_present_once": actual.split().count(
+            f"{RIGHT_TUNABLE}=1") == 1,
+        "misspelled_tunable_absent": WRONG_TUNABLE not in flags,
+        "sweettime": flags["sweettime"],
+        "payload_rebuilt_from_verified_inputs": True,
+        "payload_kernel_segments_verified": segments_checked,
+        "android_kernel_body_matches_shim_image": True,
+        "shim_image_ends_with_payload": True,
+        "required_runtime_markers_present": [
+            "wifi runtime", "wifi handoff", "wifi pcie", "msi-cap",
+        ],
+        "wifi_symbols_present": list(REQUIRED_SYMBOLS),
+        "gpu_probe_level": 0,
+        "device_booted": False,
+        "pushed": False,
+        "budget": "76/120",
+    }
+    (output / "static-preflight.json").write_text(
+        json.dumps(manifest, indent=2) + "\n")
+    print(json.dumps(manifest, indent=2))
+
+
+if __name__ == "__main__":
+    main()

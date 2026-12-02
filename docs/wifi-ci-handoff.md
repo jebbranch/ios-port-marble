@@ -104,8 +104,12 @@ WIFI_LLVM_BIN=/abs/.../bin \
   bundle 109 个对象且缺失导入、重复定义、XNU 冲突均为 0。五个 adapter 以 Clang 19 重编后与 bundle
   对象逐字节一致，bundle 总对象与 staged XNU link input 相等；XNU hook verifier、handoff/PCIe host 模型、
   0299/0300 replay 和 runtime `-Werror -fsyntax-only` 通过。
-- 本轮未连接设备、未启动新内核、未推送；预算保持 **75/120**。需要设备验证时先为第 76 次冻结并提交独立判据表；
-  不复用第 75 次判据。设备轮只判端点/MSI、SMMU 配置和实际 DMA 固件传输，不把配置读回当成 DMA 成功，
+- 上述为静态构建完成时的状态。第 76 次设备结果及 boot-args 拼写错误见
+  [`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)；当前预算 **76/120**。
+  修正后的 boot77 候选由 `tools/build_wifi_msi_image.py` 生成，正确 tunable 键核验和新判据见
+  [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)。当前 ADB/fastboot 未枚举设备；
+  启动前仍须做新一轮设备身份、HFSX、ring 检查并取得明确启动授权；
+  不复用第 75/76 次判据。设备轮只判端点/MSI、SMMU 配置和实际 DMA 固件传输，不把配置读回当成 DMA 成功，
   也不宣称扫描、关联或 DHCP。
 - 第 75 次只验三件：端点身份、SMMU 配置读回（看准入列表里有没有选中）、
   本轮持有的 DMA 缓冲对应的固件传输完成记录。配置读回不算 DMA 成功，

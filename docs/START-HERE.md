@@ -70,7 +70,7 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
 | ADSP 控制面 / 数据面 | ✅ | `GRAPH_OPEN/PREPARE/START`、`DATA_BUFFER done status=0` |
-| Wi-Fi 诊断 | 🚧 | 第 75 轮识别 QCA6490/PCIe 端点；旧 MSI 预检在 SMMU/DMA 前退出。fallback 修正后的新 raw kernel 与本地候选镜像已静态验证，尚未上机 |
+| Wi-Fi 诊断 | 🚧 | 第 75 轮识别 QCA6490/PCIe 端点；第 76 轮候选因 boot-args 错拼在 launchd 阶段以 `EXEC / WRONG_PLATFORM` panic，尚未进入 MSI/SMMU/DMA |
 | 音频出声 | ⏸ 未证 | 音频暂停在 73/120；0298 只完成离线验证 |
 
 ## 5. 音频数据面参考配置（当前暂停，不要自动重开）
@@ -123,8 +123,14 @@ WIFI_CLANG=/abs/.../clang WIFI_LLVM_BIN=/abs/.../bin \
 它是 31,352,280-byte arm64 Mach-O，**不是启动镜像**。基于副本重新定位 CNTP 并打包的本地候选为
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`
 （65,122,304 bytes；SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；
-`sweettime=1796182798`；boot-args 434 B）。旧镜像仍含修正前逻辑，不能复用。新候选尚未上机；
-公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
+`sweettime=1796182798`；boot-args 434 B）。第 76 轮已用该候选一次，panic 与镜像参数
+`unentitled_ios_simulator=1` 拼错相符；XNU tunable 是 `unentitled_ios_sim_launch=1`。该候选不可复用。
+已用 `tools/build_wifi_msi_image.py` 重新打包 boot77：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`
+（65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，
+`sweettime=1796193033`）。静态门核实正确 key 恰好一次、错拼不存在；10 个 kernel segments 和 Android/shim/payload 关系通过。
+boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；ADB/fastboot 当前未枚举到设备，
+还未做设备前置检查或启动。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)，移植与诊断判据见
 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 `kernel.wifi` 是原始 Mach-O。先对其副本做 CNTP 补丁，再显式以 `KERNEL` 指向该

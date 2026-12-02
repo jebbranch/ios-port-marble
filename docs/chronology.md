@@ -338,3 +338,33 @@
   XNU hook verifier、0299/0300 replay、handoff 4 场景和 PCIe embedded 23 场景通过，runtime 严格语法检查通过。
 - 这只证明构建与静态封装一致，不证明实际 MSI vector fallback、SMMU ownership/DMA、固件启动或 Wi-Fi 可用。
   本轮未接设备、未启动、未推送；预算保持 **75/120**。下一步需要第 76 次设备验证，启动前需另建并提交冻结判据。
+
+## 26. 2026-12-02 · 第 76 次在 launchd 平台检查处 panic
+
+- 依冻结判据只执行一次第 76 次 `fastboot boot`，使用 MSI fallback 候选
+  `wifi-0303-msi-20261202.img`（SHA-256
+  `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`）。fastboot 返回
+  `Sending ... OKAY`、`Booting OKAY`；用户报告 XNU panic `unexpected SIGKILL of launchd`，随后已重启。
+- 根因证据：候选镜像完整 cmdline 实际含 `unentitled_ios_simulator=1`，但 XNU 源码 tunable
+  名为 `unentitled_ios_sim_launch`（`dxb-build-08/dxb/xnu/bsd/kern/kern_exec.c`）。候选是在
+  `DEVELOPMENT_ARM64_SWEET`、`XNU_TARGET_OS_OSX` 配置构建；`reason.h` 定义 namespace 9 为
+  `OS_REASON_EXEC`、code 14 为 `EXEC_EXIT_REASON_WRONG_PLATFORM`。exec 平台检查在 iOS binary
+  没有 spawn platform 时，依赖 entitlement 或正确 boot-arg bypass；否则以 EACCES 和该 reason
+  拒绝。`kern_sig.c` 对 initproc/launchd 收到带 reason 的 SIGKILL 会直接 panic。因此候选参数拼写错是
+  本轮 panic 最可能的直接、可修复原因；尚不能排除同一 reason 的错误 spawn-platform 分支。Wi-Fi/MSI 代码尚未得到设备验证。
+- ring 拉取结果：raw `logs/raw/ring-wifi-boot76-20261202.bin` 为 4,198,400 bytes，SHA-256
+  `614f1e654a276e14171f764b6089567be099ce1e60d59aeae0011911ca678938`；解码窗口仅 11,470 bytes，
+  SWEETLOG `total=11470`、`seq=2`，无 `sweettime=1796182798`。仅有 runtime admitted marker 和
+  `phase2 milestone=1`，无 `msi-cap`、PCIe stage 3、SMMU 或传输 witness，身份门失败，不对 Wi-Fi 阶段打分。
+- `handshake structure not initialized` 与此 panic 文案分开看：项目旧记录将同句定位到
+  `out_shmem.c:499` 的 KDP 崩溃日志共享槽未初始化提示，而非 panic 原因；本轮无完整屏摄/报告，不能把它当额外根因证据。
+- boot76 判据保持冻结；预算更新为 **76/120**。不要重用本候选或自动重启。下一步是正确拼写并核验打包后的完整 cmdline、加强静态 preflight、为第 77 轮另写并提交判据；之后等待新的启动授权。
+
+## 27. 2026-12-02 · 修正 boot-args 并准备 boot77（未启动）
+
+- 新增本地工具 `tools/build_wifi_msi_image.py`：固定审核过的 fallback kernel SHA，生成新 payload 和 shim/Android v4 镜像；检查启动参数集合、无重复键、590-byte 上限、正确的
+  `unentitled_ios_sim_launch=1` 恰好一次、拒绝错拼 `unentitled_ios_simulator`；并验证 10 个 kernel segments、shim/image body 与 payload。
+- 用同一个已审计的修补 kernel（SHA-256 `b6d9d2f9287afd1973b622e0552d47c9774b2739632bb8c391f6a687278dd370`）重新封装；输出仅在本地构建卷：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`；`sweettime=1796193033`，boot-args 435 bytes。正向参数测试通过，旧错拼的负向测试被拒。
+- 创建并冻结 `verify/wifi-msi-boot77-plan/criteria.md`。新判据要求先明确授权、确认设备 serial/product、重读 HFSX 和保存新 pre-boot ring，再仅执行一次 RAM-only boot；MSI、PCIe、SMMU 与传输判据延续其证据门。
+- `adb devices -l` 和 `fastboot devices -l` 当前均没有枚举设备。未执行 boot、未推送镜像、未写入设备；预算保持 **76/120**。下一步等设备连接后先做只读 preflight，再由操作者明确放行本次启动。
