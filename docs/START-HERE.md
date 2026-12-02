@@ -70,7 +70,7 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
 | ADSP 控制面 / 数据面 | ✅ | `GRAPH_OPEN/PREPARE/START`、`DATA_BUFFER done status=0` |
-| Wi-Fi 诊断 | 🚧 | 第 75 轮识别 QCA6490/PCIe 端点；第 76 轮候选因 boot-args 错拼在 launchd 阶段以 `EXEC / WRONG_PLATFORM` panic，尚未进入 MSI/SMMU/DMA |
+| Wi-Fi 诊断 | 🚧 | 第 77 轮参数修正后用户态运行，新身份 ring 确认仍在 MSI capability guard 以 errno=45 退出；无 SMMU/DMA 证据 |
 | 音频出声 | ⏸ 未证 | 音频暂停在 73/120；0298 只完成离线验证 |
 
 ## 5. 音频数据面参考配置（当前暂停，不要自动重开）
@@ -129,8 +129,11 @@ WIFI_CLANG=/abs/.../clang WIFI_LLVM_BIN=/abs/.../bin \
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`
 （65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，
 `sweettime=1796193033`）。静态门核实正确 key 恰好一次、错拼不存在；10 个 kernel segments 和 Android/shim/payload 关系通过。
-boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；ADB/fastboot 当前未枚举到设备，
-还未做设备前置检查或启动。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
+boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；随后完成设备前置核验，并按用户授权仅启动一次。
+设备已回 recovery，新 ring 身份匹配、total=106288、seq=52；launchd 和 SpringBoard/backboardd 已运行，
+但 Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 SMMU/DMA witness。原始 BAR `0x60400004`
+与冻结字面值不同，掩码地址匹配；本轮按原判据记失败。预算 **77/120**；不复用该候选或自动重试。
+完整判决见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)，移植与诊断判据见
 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 `kernel.wifi` 是原始 Mach-O。先对其副本做 CNTP 补丁，再显式以 `KERNEL` 指向该
@@ -139,6 +142,13 @@ boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；ADB/fastbo
 相关 host/replay 测试。真实 MSI vector 分配、SMMU/DMA 与固件传输仍未验证；开机前仍须为新一轮
 冻结并提交独立判据表，不能复用第 75 轮判据。
 **没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不能照抄参考机 bank/slot。**
+
+boot77 后的新本地诊断候选已完成完整链接与封装：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`，
+SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，`sweettime=1796204471`。
+它仅增加 capability 拒绝日志，不放宽 64-bit/MSI、SMMU/DMA 门；尚未启动，预算仍 **77/120**。
+构建复现与验证见 [`local result`](../verify/wifi-caps-local-20261202/result.md)，下一轮见
+[`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)，须新一轮前置核验与明确启动授权。
 
 ## 7. 开机前验证
 

@@ -368,3 +368,51 @@
   `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`；`sweettime=1796193033`，boot-args 435 bytes。正向参数测试通过，旧错拼的负向测试被拒。
 - 创建并冻结 `verify/wifi-msi-boot77-plan/criteria.md`。新判据要求先明确授权、确认设备 serial/product、重读 HFSX 和保存新 pre-boot ring，再仅执行一次 RAM-only boot；MSI、PCIe、SMMU 与传输判据延续其证据门。
 - `adb devices -l` 和 `fastboot devices -l` 当前均没有枚举设备。未执行 boot、未推送镜像、未写入设备；预算保持 **76/120**。下一步等设备连接后先做只读 preflight，再由操作者明确放行本次启动。
+
+## 28. 2026-12-02 · 第 77 次已执行，用户态运行，MSI capability 门仍拒绝
+
+- 提交 `9d91bdd` 已冻结 boot77 判据并推送功能分支。连接后完成只读设备身份、HFSX 与 pre-ring 核验：
+  HFSX `HX`、allocation block 4096、total blocks 4194304、free blocks 745827；pre-ring total=11470、seq=2。
+  preflight 是授权前快照，后续状态由本节及独立 result 承接。
+- 用户明确说「直接启动吧」后，仅执行一次 RAM-only `fastboot boot`：最终候选
+  `wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，SHA-256
+  `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，
+  `sweettime=1796193033`。Sending OKAY 1.497 s、Booting OKAY 0.107 s，总计 1.643 s。
+  **预算变为 77/120**，没有第二次启动；17:22:07 ADB/fastboot 均无枚举，不能据此判断挂死。
+- 17:25:31 设备在 recovery 枚举；只读拉取 `wifi-boot77-20261202`。raw 4198400 bytes，SWEETLOG v1，
+  total=106288、seq=52，SHA-256 `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`；
+  解码 106288 bytes，SHA-256 `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。
+  新 sweettime 匹配，计数前进且窗口未绕回；这次可以评分，不能再当 boot76 的旧 ring。
+- 正确 `unentitled_ios_sim_launch=1` 已在运行 cmdline 中读到。launchd、SpringBoard/backboardd 有运行记录；
+  当前窗口无 launchd WRONG_PLATFORM panic。没有用户屏幕报告，也不知道返回 recovery 的原因，不能外推窗口后的状态。
+- Wi-Fi runtime admitted；stage3 端点 id/subsystem/SoC 匹配。原始 BAR 为 `0x60400004`，runtime 掩码后为
+  `0x60400000`；冻结判据要求前者字面等于 `0x60400000`，本轮照实记不满足，不改判据。
+  只有 `map-pcie`，随后 `runtime exit errno=45 milestone=5`；没有 `msi-cap`、`map-smmu`、BHI/BHIE 或 teardown witness。
+- 本地 runtime 的 `capabilities()` 中剩余 ENOTSUP guard 在记录 `msi-cap` 前，检查重复 MSI、offset > `0xf0`
+  或缺 64-bit 位；另一处 SMMU ID 检查在 `map-smmu` 后，因此本轮证据指向 capability 拒绝。
+  未记录实际 offset/dword，不能判定具体条件，也不能把它说成 ath11k fallback、SMMU 或 DMA 失败。
+- 独立结果见 `verify/wifi-msi-boot77-plan/result.md`。原判据未改；不重复 boot77 或自动 boot78。
+  后续先本地调查拒绝点，任何新设备轮需新产物、本地门、独立冻结判据和新的明确授权。
+
+## 29. 2026-12-02 · MSI 拒绝诊断补齐，下一候选完整链接并封装（未启动）
+
+- 复核固定 FoXLinne commit `7a0d68fff2557f12be9f8c47f618fd332b7a3e67`：参考板级 walker
+  只找 MSI/PCIe capability，没有本地的 64-bit 要求；导入 `nw_pci.c` 未按 MMC 限制 vector。
+  ath11k 的 retry caller 确实存在，但不能据此证明本地 allocator 契约正确。boot77 在该分配器之前退出，
+  且没有 raw 值，仍不认定具体 guard 条件。
+- 仅给 runtime capability 的各个拒绝分支加同步日志：`SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d`。
+  不改变原 guard、errno、allocator、SMMU/CB74 或 BME 条件；不增加配置寄存器读写。
+  16 个生产 walker 主机场景与 ASan/UBSan 通过，含所有拒绝类型与一/32-vector 接受对照。
+- 构建入口加入固定 tag/commit 核验后的本地 XNU 浅克隆，用新目录 `dxb-build-09-caps` 单遍构建。
+  109 个无线对象，missing imports/duplicate definitions/XNU collisions 均为 0；完整 raw kernel
+  31,368,696 bytes，SHA-256 `2b59927ecb54202336427281703063ea8ad89bf991df9456169fc536556cf77e`。
+  0302/0303 post-image、staging/make 选择、六个 host witness 和真实 XNU hook 绑定通过。
+- 镜像工具保留旧默认，新增显式输入 SHA、planned attempt、raw CNTP 副本和诊断 marker 强制门。
+  新镜像位于 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`，
+  65,122,304 bytes，SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，
+  `sweettime=1796204471`、435-byte cmdline。CNTP 仅在 `0x10be348` 副本 NOP，patched SHA-256
+  `6fbcc497f46fe8da42254cb511d5f7cf43b9392209d7d9059c064efe71ea567f`。
+- 93 累计 workflow marker + 新完整 marker、逐字节 staged bundle、10 个 kernel segments、
+  shim/image/payload、启动参数与 GPU=0 门通过；旧 kernel 缺诊断时会在输出目录建立前被拒。
+  本地证据和复现见 `verify/wifi-caps-local-20261202/result.md`，新判据在
+  `verify/wifi-caps-boot78-plan/criteria.md`。本轮未访问设备、未开机、未推送；预算仍 **77/120**。

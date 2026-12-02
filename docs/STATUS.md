@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0303，总开机 76/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0303，总开机 77/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 74 轮只读 handoff 通过；第 75 轮识别 QCA6490/PCIe 端点，但旧 MSI 预检以 `ENOTSUP` 停在 SMMU/DMA 前。第 76 轮在 launchd 执行阶段报 `EXEC / WRONG_PLATFORM` panic；boot77 已生成拼写修正后的候选和冻结判据，尚无设备验证；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 77 轮修正启动参数后用户态运行，新身份 ring 有效；MSI capability 检查仍以 `errno=45 milestone=5` 退出，无 `msi-cap`，未进入 SMMU/DMA；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -50,8 +50,9 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
   `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，arm64 原始 Mach-O；SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`。三个 Wi-Fi 入口符号、runtime/handoff/PCIe/MSI markers 在位；109 个 bundle 对象审计通过。
 - 旧的 `wifi-0303-20261201.img` 已用于第 75 次，包含修正前的 MSI 预检，不能复用。第 76 次使用本地候选：
   `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，65,122,304 bytes，SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；镜像参数错写为 `unentitled_ios_simulator=1`，内核 tunable 是 `unentitled_ios_sim_launch=1`。第 76 轮报告 `namespace 9 / code 0xe (EXEC / WRONG_PLATFORM)`，与拼写错误导致平台 bypass 未启用相符；Wi-Fi runtime 只到 `phase2 milestone=1`，MSI fallback、SMMU/DMA 和固件传输均没有设备证据。随后使用新建工具 `tools/build_wifi_msi_image.py` 重新打包 boot77：
-  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，`sweettime=1796193033`，boot-args 435 bytes。正确 tunable 恰好一次且错拼缺席，10 个 kernel segments、shim/image body 和 payload 关系均验证通过。boot77 判据已写入 [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)，但 ADB/fastboot 当前无设备，尚未做新一轮身份、HFSX、ring preflight 或启动。预算仍 **76/120**；启动前需设备重连、完成只读前置核验并获得本轮明确授权。
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，`sweettime=1796193033`，boot-args 435 bytes。正确 tunable 恰好一次且错拼缺席，10 个 kernel segments、shim/image body 和 payload 关系均验证通过。boot77 判据已冻结于提交 `9d91bdd`；身份/HFSX/pre-ring 核验后，用户明确说「直接启动吧」，只执行一次 `fastboot boot`，Sending/Booting 均 OKAY。设备随后回到 recovery，已只读拉取新 ring：total=106288、seq=52，身份匹配且计数前进。launchd、SpringBoard/backboardd 已运行，窗口内无同类内核 panic；Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap`、`map-smmu` 或传输 witness。本轮判为 MSI capability 门失败，且原始 BAR `0x60400004` 不满足冻结表的字面值（掩码地址匹配）。具体 guard 操作数尚无日志，不能把它当作 MSI 硬件或 SMMU/DMA 失败。预算 **77/120**；不重复启动，下一步仅本地调查剩余 capability guard。详见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)。
 - 构建入口、产物定义与分发边界见 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)；移植细节见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+- 后续本地调查已完成：参考板级 walker 没有本地的 64-bit MSI guard；导入 allocator 也没有按 MMC 限制 vector，不能把参考的 retry 路径等同于正确 fallback。当前仅补拒绝原因/offset/raw/errno 并同步 ring，原准入条件未放宽。新诊断内核 `dxb-build-09-caps/kernel.wifi` 已完整链接；boot78 候选为 `wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`（均在同一本地构建卷），SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，`sweettime=1796204471`。16 个真实 walker 主机场景及 ASan/UBSan、109 对象审计、93 累计 marker + 新 marker、CNTP 与封装检查均通过。独立判据见 [`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)，本地证据见 [`local result`](../verify/wifi-caps-local-20261202/result.md)。**尚未做本轮设备前置核验或启动，预算仍 77/120**；下一轮须新的明确启动授权。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -64,7 +65,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **76/120**；音频暂停在 73，Wi-Fi 第 74 轮只读 survey、第 75 轮端点/MSI 诊断、第 76 轮 launchd 平台错误诊断已用。
+- 总开机预算 **77/120**；音频暂停在 73，Wi-Fi 第 74–77 轮已用；第 77 轮新身份日志确认 MSI capability 拒绝，未进入 SMMU/DMA。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。

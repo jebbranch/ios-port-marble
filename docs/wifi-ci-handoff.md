@@ -4,7 +4,8 @@
 > 移植结论与源码索引在 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)，
 > 当前状态在 [`STATUS.md`](STATUS.md)。
 > 第 75 轮已识别 QCA6490/PCIe 端点，但旧 MSI 预检在 SMMU/DMA 前失败。fallback 修正后的
-> 新 raw kernel 已完整链接；新候选镜像和本地静态门已完成，尚未做第二次设备验证。
+> 新 raw kernel 已完整链接；第 77 轮修正启动参数后用户态运行，但仍在 MSI capability guard
+> 退出，未进入 SMMU/DMA；预算 77/120，结果见独立 boot77 记录。
 
 ## 1. 已撤回的做法（公共 Actions 里的 Wi-Fi job）
 
@@ -32,12 +33,14 @@ python3 tools/fetch_wifi_firmware.py
 # 受控构建：一个普通内核 + 一个全新输出目录
 WIFI_CLANG=/abs/.../clang \
 WIFI_LLVM_BIN=/abs/.../bin \
+WIFI_XNU_SOURCE=/abs/path/to/local-pristine-xnu \
   bash scripts/build_wifi_dxb.sh /abs/path/to/plain-kernel /abs/path/to/new-output-dir
 ```
 
 - `WIFI_CLANG` 要能编 ath11k/mac80211：需要 clang 19+。Apple clang 15 在
   `mac80211` 的 `typeof`/`offsetof` 组合上直接报 `expected expression`。
 - `WIFI_LLVM_BIN` 可选，显式指定时指向带 `llvm-nm`/`llvm-objcopy`/`llvm-ar` 的目录。
+- `WIFI_XNU_SOURCE` 可选，指向本地 XNU Git checkout；入口会核对 `xnu-8796.141.3` tag 的固定 commit，再浅克隆进全新 DXB 目录，避免重复远端完整 clone。`WIFI_DXB_SOURCE` 同样可选，用于复用本地固定版本 DXB checkout。其他 staging 依赖仍可能访问网络。
 - 需要 arm64 macOS、兼容的完整 Xcode、`jq` 及 macOS 13.5（22G74）KDK；
   可用 `KDKROOT` 指定已备好的 KDK。脚本不会安装系统依赖，但 DXB 需要联网取固定版本
   的构建脚本和源码。第二个参数用已存在父目录下的**全新绝对路径**，路径不能有空格；
@@ -83,6 +86,14 @@ WIFI_LLVM_BIN=/abs/.../bin \
 
 ## 5. 本轮结果 / 交接状态
 
+- 最新本地候选为 capability 拒绝诊断版：`dxb-build-09-caps/kernel.wifi` 已完整链接，
+  镜像 `wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img` 已封装并验证，
+  SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`。
+  只增加拒绝原因/offset/raw/errno 持久日志；16 个实际 walker 场景及 ASan/UBSan、bundle/hook/replay、
+  全量 marker/CNTP/payload 门通过。尚未启动或推送，预算仍 **77/120**。见
+  [`local result`](../verify/wifi-caps-local-20261202/result.md) 和
+  [`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)。以下保留前序构建与设备结果。
+
 - 2026-12-01 第 75 次旧镜像运行识别 QCA6490/PCIe 端点且未见 panic；runtime 在 MSI 预检
   以 `errno=45`（`ENOTSUP`）退出，尚未进入 SMMU 配置或 DMA。修正后的代码仅要求合法
   64-bit MSI capability，允许 ath11k 尝试 32-vector → 单 vector fallback，并记录 `msi-cap`。
@@ -105,10 +116,12 @@ WIFI_LLVM_BIN=/abs/.../bin \
   对象逐字节一致，bundle 总对象与 staged XNU link input 相等；XNU hook verifier、handoff/PCIe host 模型、
   0299/0300 replay 和 runtime `-Werror -fsyntax-only` 通过。
 - 上述为静态构建完成时的状态。第 76 次设备结果及 boot-args 拼写错误见
-  [`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)；当前预算 **76/120**。
+  [`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)。
   修正后的 boot77 候选由 `tools/build_wifi_msi_image.py` 生成，正确 tunable 键核验和新判据见
-  [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)。当前 ADB/fastboot 未枚举设备；
-  启动前仍须做新一轮设备身份、HFSX、ring 检查并取得明确启动授权；
+  [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)。第 77 轮已完成身份/HFSX/ring
+  核验并获明确授权，仅启动一次；新身份 ring 显示用户态运行，但 `errno=45 milestone=5`、无 `msi-cap`。
+  当前设备已回 recovery，预算 **77/120**，完整结果见
+  [`verify/wifi-msi-boot77-plan/result.md`](../verify/wifi-msi-boot77-plan/result.md)。不得重复 boot77；后续轮须另冻判据、完成前置核验并获新授权；
   不复用第 75/76 次判据。设备轮只判端点/MSI、SMMU 配置和实际 DMA 固件传输，不把配置读回当成 DMA 成功，
   也不宣称扫描、关联或 DHCP。
 - 第 75 次只验三件：端点身份、SMMU 配置读回（看准入列表里有没有选中）、

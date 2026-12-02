@@ -18,6 +18,7 @@ EXPECTED_KERNEL_SHA256 = (
 )
 WRONG_TUNABLE = "unentitled_ios_simulator"
 RIGHT_TUNABLE = "unentitled_ios_sim_launch"
+CAPABILITY_MARKER = "SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d"
 BASE_ARGS = (
     "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
     "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
@@ -87,10 +88,15 @@ def parse_args(command):
     return flags
 
 
-def verify_bundle_kernel(kernel):
+def verify_bundle_kernel(kernel, expected_sha=EXPECTED_KERNEL_SHA256, patch_cntp=False):
     data = kernel.read_bytes()
-    if sha(data) != EXPECTED_KERNEL_SHA256:
+    if sha(data) != expected_sha:
         raise ValueError("kernel SHA-256 differs from the reviewed MSI fallback kernel")
+    if patch_cntp:
+        original = bytes.fromhex("28e21bd5")
+        if data.count(original) != 1:
+            raise ValueError("raw kernel must contain exactly one CNTP_CTL instruction")
+        data = data.replace(original, bytes.fromhex("1f2003d5"), 1)
     if bytes.fromhex("28e21bd5") in data:
         raise ValueError("kernel still contains the CNTP_CTL instruction")
     if any(marker.encode() not in data for marker in REQUIRED_MARKERS):
@@ -131,7 +137,15 @@ def verify_payload_kernel(payload_data, kernel_data, pack):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel", type=Path, required=True,
-                        help="CNTP-patched, linked Wi-Fi kernel")
+                        help="linked Wi-Fi kernel; raw only with --patch-cntp")
+    parser.add_argument("--kernel-sha256", default=EXPECTED_KERNEL_SHA256,
+                        help="reviewed input SHA-256; defaults to the boot77 patched kernel")
+    parser.add_argument("--patch-cntp", action="store_true",
+                        help="NOP the unique CNTP instruction in an output copy of a raw kernel")
+    parser.add_argument("--attempt", type=int, default=77,
+                        help="planned attempt number, used only for artifact naming and budget metadata")
+    parser.add_argument("--require-capability-diagnostics", action="store_true",
+                        help="reject kernels without the full capability rejection marker")
     parser.add_argument("--adt", type=Path, required=True,
                         help="verified Marble ADT")
     parser.add_argument("--firmware-blob", type=Path, required=True,
@@ -148,18 +162,30 @@ def main():
             parser.error(f"input must be an existing absolute file: {path}")
     if not 1_000_000_000 <= args.sweettime <= 9_999_999_999:
         parser.error("--sweettime must be exactly ten decimal digits")
+    if not re.fullmatch(r"[0-9a-f]{64}", args.kernel_sha256):
+        parser.error("--kernel-sha256 must be 64 lowercase hex characters")
+    if not 1 <= args.attempt <= 120:
+        parser.error("--attempt must be within the 120-attempt budget")
 
-    kernel_data = verify_bundle_kernel(args.kernel)
+    kernel_data = verify_bundle_kernel(args.kernel, args.kernel_sha256, args.patch_cntp)
+    if args.require_capability_diagnostics and CAPABILITY_MARKER.encode() not in kernel_data:
+        raise ValueError("kernel is missing capability rejection diagnostics")
     command = BASE_ARGS + f" sweettime={args.sweettime}"
     flags = parse_args(command)
     args.out_dir.mkdir(parents=True)
     output = args.out_dir.resolve()
     payload = output / "marble-adsp.payload"
     shim = output / "shim"
-    image = output / "wifi-0303-msi-boot77.img"
+    image = output / f"wifi-0303-msi-boot{args.attempt}.img"
+    kernel_path = args.kernel
+    cntp_offset = None
+    if args.patch_cntp:
+        cntp_offset = args.kernel.read_bytes().index(bytes.fromhex("28e21bd5"))
+        kernel_path = output / "kernel.adsp"
+        kernel_path.write_bytes(kernel_data)
 
     run("python3", "-B", "-I", str(ROOT / "scripts/mkpayload.py"),
-        str(args.kernel), str(args.adt), str(payload), "--cmdline", command,
+        str(kernel_path), str(args.adt), str(payload), "--cmdline", command,
         "--ramdisk", str(args.firmware_blob))
     shutil.copytree(ROOT / "shim", shim,
                     ignore=shutil.ignore_patterns("out", "out-xnu", ".git"))
@@ -194,6 +220,8 @@ def main():
         "image_bytes": len(image_data),
         "image_sha256": sha(image_data),
         "kernel_sha256": sha(kernel_data),
+        "input_kernel_sha256": args.kernel_sha256,
+        "cntp_nop_offset": hex(cntp_offset) if cntp_offset is not None else None,
         "payload_sha256": sha(payload_data),
         "cmdline": actual,
         "cmdline_bytes": len(actual.encode()),
@@ -207,12 +235,13 @@ def main():
         "shim_image_ends_with_payload": True,
         "required_runtime_markers_present": [
             "wifi runtime", "wifi handoff", "wifi pcie", "msi-cap",
-        ],
+        ] + ([CAPABILITY_MARKER] if args.require_capability_diagnostics else []),
         "wifi_symbols_present": list(REQUIRED_SYMBOLS),
         "gpu_probe_level": 0,
         "device_booted": False,
         "pushed": False,
-        "budget": "76/120",
+        "planned_attempt": args.attempt,
+        "budget": f"{args.attempt - 1}/120",
     }
     (output / "static-preflight.json").write_text(
         json.dumps(manifest, indent=2) + "\n")

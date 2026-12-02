@@ -11,7 +11,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 启动链路是 ABL → 自写裸机 shim → XNU → iPhone X userland，**纯 RAM 运行**：
 不刷 boot、不写 Android 分区表，只用 `fastboot boot`。
 
-当前主线是 Wi-Fi（0299–0303，总开机 76/120）；第 76 轮在 launchd 平台检查处 panic，未验证 MSI；音频暂停在 73/120；GPU 第二优先。
+当前主线是 Wi-Fi（0299–0303，总开机 77/120）；第 77 轮修正参数后已运行用户态，但仍在 MSI capability 检查以 errno=45 退出，未进入 SMMU/DMA；音频暂停在 73/120；GPU 第二优先。
 详细状态以 `docs/STATUS.md` 为准。
 
 ## 1. 设备红线（不可协商）
@@ -102,9 +102,10 @@ bash scripts/boot_one.sh images/<img> <label>
 ### GPU / Wi-Fi / 基带
 - 旧 XNU 8796 GPU 线仍冻结：kgsl-smmu 的 CB 页一碰整机挂死，CX 域电源未真正打通。
 - FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配未开始；不得整仓覆盖。
-- Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别 QCA6490/PCIe 端点且无内核 panic，但旧 MSI 预检以 `ENOTSUP` 在 SMMU/DMA 前退出。第 76 轮报告 `OS_REASON_EXEC / WRONG_PLATFORM` panic；候选 boot-args 把 `unentitled_ios_sim_launch=1` 错写成 `unentitled_ios_simulator=1`，这是最可能的直接原因，尚无 MSI fallback 设备证据。修正后的 boot77 候选静态验证通过，判据已冻结；设备当前未枚举，须确认连接并获得本轮明确启动授权后才能开机；开机预算为 76/120。
+- Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别端点但旧 MSI 预检拒绝；第 76 轮参数错拼导致最可能的 launchd 平台 panic。第 77 轮已获授权并仅启动一次，参数修正后日志显示 launchd、SpringBoard/backboardd 运行；新身份 ring `sweettime=1796193033`、total=106288、seq=52。runtime 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`；定位到剩余 MSI capability guard，缺拒绝前原值，不能断言具体 guard 条件。原始 BAR `0x60400004` 与冻结表的字面值不符，掩码后地址为 `0x60400000`，照实记判据失败。设备已回 recovery，预算 **77/120**；不得重复 boot77 或自动 boot78，详见 `verify/wifi-msi-boot77-plan/result.md`。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
+- 下一诊断候选仅增加 capability 拒绝原因/offset/raw/errno 日志；完整内核与 boot78 镜像本地门已过，尚未上机，预算仍 77/120。参考 walker 没有本地 64-bit guard，但缺 boot77 原值，不能据此认定是 32-bit 拒绝；导入 allocator 不检查 MMC，不能只凭 ath11k retry 代码宣称 fallback 正确。详见 `verify/wifi-caps-local-20261202/result.md` 与 `verify/wifi-caps-boot78-plan/criteria.md`。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
 
 ### 存储

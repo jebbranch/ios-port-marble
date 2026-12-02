@@ -444,34 +444,67 @@ halt(void)
 }
 
 static int
+capability_error(const char *reason, unsigned at, uint32_t raw, int error)
+{
+	/* Preserve the rejected value before returning, including failures that
+	 * precede msi-cap. No new config reads or writes are needed for this. */
+	char line[128];
+	int n = snprintf(line, sizeof(line),
+	    "SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d\n",
+	    reason, at, raw, error);
+	if (n > 0 && (size_t)n < sizeof(line)) sweet_log_append(line, n);
+	sweet_log_sync();
+	return error;
+}
+
+static int
 capabilities(void)
 {
-	unsigned at = rd(wifi.cfg, 0x34) & 255u;
+	uint32_t link = rd(wifi.cfg, 0x34);
+	unsigned at = link & 255u;
 	uint64_t visited = 0;
 	while (at) {
-		if (at < 0x40u || at > 0xfcu || (at & 3) ||
-		    (visited & (UINT64_C(1) << (at / 4)))) return EIO;
+		/* For a bad pointer, raw is its source link, not an unsafe read at
+		 * that pointer. The rejected offset is always reported separately. */
+		if (at < 0x40u || at > 0xfcu || (at & 3))
+			return capability_error("pointer", at, link, EIO);
+		if (visited & (UINT64_C(1) << (at / 4)))
+			return capability_error("cycle", at, link, EIO);
 		visited |= UINT64_C(1) << (at / 4);
 		uint32_t v = rd(wifi.cfg, at);
-		if (v == UINT32_MAX) return EIO;
+		if (v == UINT32_MAX)
+			return capability_error("read-all-ones", at, v, EIO);
 		if ((v & 255u) == 5u) {
 			/* The ath11k PCI backend first requests its full 32-vector
 			 * WCN6855 layout and then deliberately falls back to the
 			 * one-vector MSI layout when the endpoint advertises fewer
 			 * vectors. The board is polled, so rejecting a valid 64-bit
 			 * MSI capability here would prevent that bounded fallback. */
-			if (wifi.msi || at > 0xf0u || !(v & (1u << 23))) return ENOTSUP;
+			if (wifi.msi)
+				return capability_error("msi-duplicate", at, v, ENOTSUP);
+			if (at > 0xf0u)
+				return capability_error("msi-offset", at, v, ENOTSUP);
+			if (!(v & (1u << 23)))
+				return capability_error("msi-32bit", at, v, ENOTSUP);
 			wifi.msi_mmc = (v >> 17) & 7u;
 			record("msi-cap", at, wifi.msi_mmc);
 			wifi.msi = at;
 		}
 		if ((v & 255u) == 0x10u) {
-			if (wifi.pcie || at > 0xecu) return EIO;
+			if (wifi.pcie)
+				return capability_error("pcie-duplicate", at, v, EIO);
+			if (at > 0xecu)
+				return capability_error("pcie-offset", at, v, EIO);
 			wifi.pcie = at;
 		}
+		link = v;
 		at = (v >> 8) & 255u;
 	}
-	return wifi.msi && wifi.pcie ? 0 : ENXIO;
+	if (!wifi.msi)
+		return capability_error("msi-missing", 0, link, ENXIO);
+	if (!wifi.pcie)
+		return capability_error("pcie-missing", 0, link, ENXIO);
+	return 0;
 }
 
 static void

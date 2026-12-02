@@ -70,7 +70,7 @@ def main():
         # Exercise actual embedded bytes and symbol relocations from the same
         # object the XNU linker receives, using libc for the hosted test only.
         for test in ("wifi_firmware_host", "wifi_dma_plan_host", "wifi_smmu_host",
-                     "wifi_dma_arena_host", "wifi_transfer_host"):
+                     "wifi_dma_arena_host", "wifi_transfer_host", "wifi_capabilities_host"):
             exe = tree / test
             call("xcrun", "clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
                  "-Wl,-dead_strip", "-mmacosx-version-min=15.0", "-I", str(ADAPTER),

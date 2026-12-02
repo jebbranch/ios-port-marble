@@ -11,6 +11,12 @@ fi
 [[ $1 = /* && -f $1 ]] || die "supply an absolute path to a plain SWEET audit kernel"
 [[ $2 = /* && ! -e $2 && ! -L $2 ]] || die "supply a new absolute output directory"
 [[ ${WIFI_CLANG:-} = /* && -x ${WIFI_CLANG:-} ]] || die "set WIFI_CLANG to Clang 19 or newer"
+if [[ -n ${WIFI_XNU_SOURCE:-} ]]; then
+    [[ $WIFI_XNU_SOURCE = /* && -d $WIFI_XNU_SOURCE/.git ]] ||
+        die "WIFI_XNU_SOURCE must be an absolute local XNU checkout"
+    [[ $(git -C "$WIFI_XNU_SOURCE" rev-parse 'refs/tags/xnu-8796.141.3^{commit}') = 1b191cb58250d0705d8a51287127505aa4bc0789 ]] ||
+        die "local XNU tag differs from the pinned 8796.141.3 commit"
+fi
 if [[ -n ${WIFI_LLVM_BIN:-} ]]; then
     [[ $WIFI_LLVM_BIN = /* && -d $WIFI_LLVM_BIN ]] || die "WIFI_LLVM_BIN must be an absolute directory"
 fi
@@ -85,6 +91,22 @@ sed -i '' \
 ' \
     -e 's/^        build_xnu$/        SWEET_WIFI_EMBEDDED=1 build_xnu/' \
     "$dxb_script"
+if [[ -n ${WIFI_XNU_SOURCE:-} ]]; then
+    # Retain DXB's release-selected tag while cloning the immutable local
+    # source, rather than fetching the complete public XNU history again.
+    python3 - "$dxb_script" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = 'git clone --branch "${XNU_VERSION}" https://github.com/apple-oss-distributions/xnu.git "${WORK_DIR}/xnu"'
+new = 'git clone --depth 1 --single-branch --branch "${XNU_VERSION}" "file://${WIFI_XNU_SOURCE}" "${WORK_DIR}/xnu"'
+if text.count(old) != 1:
+    raise SystemExit("DXB local-XNU adaptation expected exactly one clone command")
+path.write_text(text.replace(old, new))
+PY
+fi
 bash -n "$dxb_script"
 
 (
@@ -117,6 +139,7 @@ for marker in \
     'SWEET MARK: wifi runtime v1 embedded=%d admitted=%d' \
     'SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
     'SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
+    'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
     'smmu-banks'; do
     LC_ALL=C grep -aFq -- "$marker" "$kernel" || die "final kernel missing marker: $marker"
 done

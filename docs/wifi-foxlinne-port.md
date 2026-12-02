@@ -414,4 +414,17 @@ handoff/PCIe/MSI marker 检查均通过。构建仍为本地、未推送。
 4 个 Wi-Fi 符号、109 对象 bundle、五个 adapter 对象一致性及相关 host/replay 编译门通过。
 `sweettime=1796182798`，boot-args 434 B。此处记录的是设备轮前的静态构建状态；第 76 轮实际结果与候选 boot-args 拼写错误见
 [`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)。新的 MSI vector fallback、SMMU/DMA 和固件传输仍无设备证据。
-修正参数后的 boot77 候选及判据见 [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)；当前未连接设备。
+修正参数后的 boot77 候选及冻结判据见 [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)。
+第 77 轮随后获授权、通过设备前置核验并仅启动一次；新身份 `sweettime=1796193033`、total=106288、seq=52，
+launchd、SpringBoard/backboardd 已运行，但 Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`。
+本地源码将拒绝点收窄到剩余 capability guard，缺拒绝前的 offset/dword，不能确认具体操作数或宣称 fallback 已执行。
+原始 BAR `0x60400004` 的掩码地址为 `0x60400000`，冻结表字面条件仍照实记失败。
+设备已回 recovery，预算 **77/120**；结果见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)，不自动重试。
+
+后续对照确认 FoXLinne `MarbleWifiRuntime.cpp:179–183` 没有本地新增的 64-bit MSI 要求，
+而导入 `nw_pci.c:32–46` 未按 MMC 限制 vector。因此参考成功不能证明本地 guard 或 fallback 契约正确；
+boot77 也没有足够原值确定具体拒绝条件。当前只增加逐项拒绝日志（reason/offset/raw/errno 并同步），
+保留原 guard 与 allocator，16 个真实 walker 场景及 ASan/UBSan 通过。
+新完整内核、boot78 候选与所有本地门已完成，尚未上机，预算仍 **77/120**；详见
+[`local result`](../verify/wifi-caps-local-20261202/result.md) 与
+[`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)。
