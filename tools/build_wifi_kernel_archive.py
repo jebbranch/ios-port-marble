@@ -148,6 +148,8 @@ def main():
     parser.add_argument("--clang", type=Path, help="compiler override (Clang 19 or newer recommended)")
     parser.add_argument("--kernel", type=Path, required=True,
                         help="existing XNU 8796 kernel used to audit imports")
+    parser.add_argument("--link-sdk-version",
+                        help="macOS SDK version of the final local DXB build, if different from the audit kernel")
     parser.add_argument("--out", type=Path, default=ROOT / "out/wifi-full/arm64-archive")
     parser.add_argument("--firmware", type=Path, default=ROOT / "out/wifi-full/firmware")
     args = parser.parse_args()
@@ -156,6 +158,11 @@ def main():
         parser.error(f"choose an unused artifact directory: {out}")
     identity = json.loads((MODULE / "out/source-identity.json").read_text())
     platform, minimum, sdk, target = kernel_platform(args.kernel)
+    if args.link_sdk_version:
+        if platform != "macos" or not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", args.link_sdk_version):
+            parser.error("--link-sdk-version requires a macOS audit kernel and a numeric SDK version")
+        minimum = sdk = args.link_sdk_version
+        target = "arm64-apple-macosx" + minimum
     clang = str(args.clang.resolve()) if args.clang else run("xcrun", "-f", "clang").strip()
     nm = llvm_tool("llvm-nm", args.llvm_bin)
     objcopy = llvm_tool("llvm-objcopy", args.llvm_bin)

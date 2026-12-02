@@ -26,6 +26,8 @@
 | 2026-11-20 23:12 | Wi-Fi 第 74 轮只读 handoff 通过：QCA6490/PCIe0 交接后保持关闭；未验证端点 |
 | 2026-11-23 18:58 | 0301 仅 PCIe 镜像冻结；后来取消，未执行第 75 轮 |
 | 2026-11-28 | 0302/0303 接入 Wi-Fi 板级诊断启动路径；完整内核与实机运行待完成 |
+| 2026-12-01 | Wi-Fi 构建改到本地受控入口，公共 CI 只出普通内核 |
+| 2026-12-02 | 修复 MSI vector fallback 预检，完成新一轮完整 XNU 链接、新候选镜像与本地静态门；未上机 |
 
 ---
 
@@ -239,10 +241,12 @@
   allocator 迭代通过。参考联网记录证实 `ATOSNS=1` 不等于 DMA 不可用；
   ATS 不支持与 ATS 自检失败分别处理。
 - 0303 在源码接入 runtime boot hook，并加入 wired DMA、SMMU 路由检查、MSI
-  状态轮询及 MHI 固件启动代码。使用本机有历史寄存器访问证据的 CB74 作为受限候选，
-  占用则停止。固件传输的完成记录与配置读回分开。提交 `f38b80a` 收录源码；
-  0303d 对象早于最后的 SMMU 固定位读回修正，尚无完整内核、镜像或设备操作，
-  仍 74/120。详见 [Wi-Fi 移植记录](wifi-foxlinne-port.md)。
+  状态轮询及 MHI 固件启动代码。候选取 `IDR1` 合法范围与本启动路径准入列表的交集
+  （目前只准 CB74），被占用则停止，不扫描陌生 bank。固件传输的完成记录与配置读回
+  分开。提交 `f38b80a` 收录源码；0303d 对象早于最后的 SMMU 固定位读回修正，
+  尚无完整内核、镜像或设备操作，仍 74/120。详见
+  [Wi-Fi 移植记录](wifi-foxlinne-port.md) 与
+  [构建与交接](wifi-ci-handoff.md)。
 
 ## 20. 当前仍未解决的（2026-11-28）
 
@@ -253,3 +257,84 @@
 - 用户态：缺 preboot 卷、独立数据卷、SEP、前台会话；部分 App 看门狗超时；空密码仍要求输入。
 - 存储：f2fs 与尾部 root 的重叠没有界定，研究机仍要开 Android，写满会覆盖 root。
 - 基带：未开实验，先决门是 306 MB `mpss_region`。
+
+## 21. 2026-12-01 · Wi-Fi 构建改到本地受控入口
+
+- **切换起点：2026-12-01（第 75 次设备轮之前）**。从这天起，含 Wi-Fi/厂商固件的完整内核不再经公共 Actions 编译或分发，改走本机受控入口；普通内核 CI 仍保留。
+- 撤下尚未推送的公共 `wifi` job，`xnu.yml` 仍只出普通内核。原 job 会在第二遍
+  DXB 重跑 staging 时被 `0019` 拒绝；`nm | grep -q` 在 `pipefail` 下可误判符号缺失；
+  若 job 跑通会把含固件的内核放进公共仓的 artifact（不是私有分发）。
+- 改为受控本地入口 `scripts/build_wifi_dxb.sh <plain-kernel> <new-out-dir>`：复用入参
+  的普通 XNU 8796 SWEET 内核做符号审计，单遍 DXB 在补丁应用后、编内核前 stage，
+  读完 `nm` 全量输出再判符号，产物是 `<new-output-dir>/kernel.wifi`（原始 Mach-O，
+  不是启动镜像）。
+- 本轮只收尾源码、构建入口和文档：没有完整链接、没有设备操作；
+  仍 74/120，第 75 次未用。
+  细节见 [Wi-Fi 构建与交接](wifi-ci-handoff.md)。
+
+## 22. 2026-12-01 · Wi-Fi 完整 XNU 内核本地链接完成
+
+- 使用当前源码通过 `scripts/build_wifi_dxb.sh` 完成单遍 DXB 构建。复用已有的
+  XNU `8796.141.3` tag 浅克隆作为本地只读克隆源，避免再次下载完整历史；链接树最终
+  checkout 为 `1b191cb58250d0705d8a51287127505aa4bc0789`，DXB revision 为
+  `663906528d1cd5ea8fde7de6f16de73db9511549`。
+- 构建环境：NDK Clang 19.0.1、KDK 13.5（22G74）、macOS SDK 14.0。最终
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-03/kernel.wifi` 为
+  31,368,664-byte arm64 Mach-O；构建门确认三个 Wi-Fi 入口符号及 runtime/handoff/
+  PCIe/SMMU marker。过时的 `0172-sweet-shm-plain-physical.patch` 按既有例外规则跳过，
+  已由后续 Glink 补丁取代；未见其他项目补丁跳过。
+- 该产物仍是 raw kernel，不是启动镜像。本轮没有 CNTP 修补、镜像打包、回归、设备访问
+  或推送；开机预算仍 74/120，第 75 次未使用。下一步是对内核副本修 CNTP、打包并完成
+  本地开机门，之后再考虑设备验证。
+
+## 23. 2026-12-01 · Wi-Fi 0303 镜像完成并执行第 75 次
+
+- 对本地链接的 `kernel.wifi` 副本执行 CNTP_CTL_EL0 唯一指令修补：原始内核中
+  `28e21bd5` 恰好 1 处，候选副本中为 0 处，修补偏移 `0x10be348`。
+- 使用当前 ADT、ADSP 固件 blob 和 shim 生成
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-0303-candidate-20261201/wifi-0303-20261201.img`，
+  产物为 65,122,304-byte Android boot image。payload 中 boot-args 435 bytes，
+  `sweettime=1796120360`、`sweetwifi=3`；触摸、ADSP、GLINK、GPU 均关闭，
+  `sweetreboot=1` 保留用于日志轮。
+- 镜像开机前静态门确认 payload 尾部逐字节匹配、Wi-Fi runtime/handoff/PCIe/SMMU markers
+  在位，三个 Wi-Fi 入口符号存在。随后只执行一次 `fastboot boot`（第 75 次）：设备无内核
+  panic 并启动到用户态；触摸按隔离配置关闭，Wi-Fi 识别出 QCA6490/PCIe 端点后，在旧 MSI
+  32-vector 预检处以 `errno=45`（`ENOTSUP`）退出，尚未进入 SMMU 配置或 DMA。
+- 第 75 次后预算为 **75/120**。镜像不再是新候选；未继续启动，也未推送。详见下节的 MSI
+  fallback 修正及新内核链接记录。
+
+## 24. 2026-12-02 · MSI fallback 修正后的完整内核链接
+
+- 第 75 次旧 0303 镜像（2026-12-01）识别 QCA6490/PCIe 端点且没有内核 panic；runtime
+  因本地 32-vector MSI 预检错误拒绝端点，`errno=45`（`ENOTSUP`），停止在 SMMU/DMA 前。
+- `sweet_wifi_runtime.c` 改为检查合法的 64-bit MSI capability、记录 `msi-cap`，让 ath11k
+  后端自行尝试 32-vector → 单 vector fallback。改动的 `-Werror -fsyntax-only` 通过。
+- 使用普通 0301 kernel（SHA-256 与前次已通过的 bundle report 一致）作符号审计输入；
+  bundle 109 对象、缺失导入/重复定义/XNU 符号冲突均为 0。通过受控入口完成单遍 DXB/XNU
+  链接，XNU `8796.141.3` commit `1b191cb58250d0705d8a51287127505aa4bc0789`，DXB
+  `663906528d1cd5ea8fde7de6f16de73db9511549`，Clang 19.0.1、KDK 13.5、SDK 14.0。
+- 新 raw kernel 为
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，
+  arm64 Mach-O，SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`；
+  三个 Wi-Fi 入口符号及 runtime/handoff/PCIe/MSI marker 均在位。旧镜像含修正前 MSI 逻辑，
+  已于第 75 次使用，不能复用；新镜像尚未生成。
+- 本轮未连接设备、未启动新内核、未推送；预算保持 **75/120**。下一步只做新 raw kernel 的
+  CNTP 副本修补、镜像打包及本地静态门；完成后再请用户连接设备。
+
+## 25. 2026-12-02 · MSI fallback 新候选镜像静态封装完成
+
+- 使用 `dxb-build-08/kernel.wifi` 的独立副本制作候选。raw kernel 中 CNTP 原指令
+  `28e21bd5` 恰好 1 处，偏移 `0x10be348`；副本仅将该 4 字节改为 NOP，修补后 SHA-256
+  `b6d9d2f9287afd1973b622e0552d47c9774b2739632bb8c391f6a687278dd370`。
+- 新镜像只留在本地构建卷：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，
+  Android boot image，65,122,304 bytes，SHA-256
+  `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`。boot-args 434 bytes，
+  `sweettime=1796182798`、`sweetwifi=3`；触摸、ADSP、GLINK、GPU 关闭，shim `GPU_PROBE_LEVEL=0`。
+- 本地静态门通过：payload 重建字节相等，Android v4 kernel body 与 shim Image 一致且 shim Image 以该 payload 结尾；
+  93 个累计 workflow markers、runtime/handoff/PCIe/MSI 字串及 `_sweet_wifi_runtime_start`、
+  `_nw_wifi_start`、`_sweet_wifi_smmu_commit`、`_sweet_wifi_init` 均在位。109 个 bundle 对象审计无缺失导入、
+  重复定义或 XNU 冲突；五个 adapter 重编对象逐字节相同于 bundle，bundle 总对象与 staged link input 一致。
+  XNU hook verifier、0299/0300 replay、handoff 4 场景和 PCIe embedded 23 场景通过，runtime 严格语法检查通过。
+- 这只证明构建与静态封装一致，不证明实际 MSI vector fallback、SMMU ownership/DMA、固件启动或 Wi-Fi 可用。
+  本轮未接设备、未启动、未推送；预算保持 **75/120**。下一步需要第 76 次设备验证，启动前需另建并提交冻结判据。

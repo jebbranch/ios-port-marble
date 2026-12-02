@@ -1,208 +1,112 @@
-# Wi-Fi CI 交接（2026-11-30 暂停点）
+# Wi-Fi 收尾：本地受控构建与交接（2026-12-02）
 
-> 本文件是**会话中断处的现场记录**，不是收口文档。等 Wi-Fi 候选内核真正
-> 上机验证后，结论应并回 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)，
-> 本文件可删。
+> 本页只讲「带 Wi-Fi 的内核怎么编、产物算什么、交接怎么放行」。
+> 移植结论与源码索引在 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)，
+> 当前状态在 [`STATUS.md`](STATUS.md)。
+> 第 75 轮已识别 QCA6490/PCIe 端点，但旧 MSI 预检在 SMMU/DMA 前失败。fallback 修正后的
+> 新 raw kernel 已完整链接；新候选镜像和本地静态门已完成，尚未做第二次设备验证。
 
-## 一句话现状
+## 1. 已撤回的做法（公共 Actions 里的 Wi-Fi job）
 
-代码改动已提交；CI 改动已写好但**未提交、未推送、从未运行过**。下一步是
-把它推上去跑一次，看能不能产出带 Wi-Fi 的内核 artifact。
+`2fcdbd4` 曾在公共 `xnu.yml` 里加过一个 `wifi` job（artifact only）。静态可确定的问题有三个：
 
-## 为什么会有这次改动
+1. **非幂等的第二遍 DXB**：同一棵树重跑 `build.sh` 会再次执行 staging 脚本，
+   `0019` 因 `bsd/pthread/sweet_libpthread` 已存在而在编译前退出；清 obj 无效。
+2. **`nm | grep -q` 在 `pipefail` 下误报**：`grep -q` 命中即退出，`nm` 写入已关闭的
+   管道。用已有内核查 `_IOSleep` 时实际得到 `PIPESTATUS=74 0`。
+3. **public artifact 不是保密边界**：公共仓的 workflow artifact 任何登录的只读用户
+   都能下载；如果 job 跑通就会上传含厂商固件的内核。该改动未推送，也没有上传记录。
 
-用户指出：设备和参考实现是**同款**（Redmi Note 12 Turbo / SM7475 / QCA6490），
-除 SMMU bank 可能不同外硬件一致，应该尽量照搬参考（FoXLinne `UniXNU_marble`），
-而不是自造。核查结论：
+结论：公共 workflow **只保留普通内核**；带固件的任何产物都不出公共 CI / Release。
 
-- `vendor/foxlinne-wifi/Ath12kWifi` 与 `vendor/foxlinne-wifi/board/*` 和参考仓
-  同名文件**逐字节一致**（10/10 文件 cmp 通过），固定 commit `7a0d68f`。
-- `xnu/patches/0300` 的上电→时钟→PHY→链路→端点流程逐段照搬参考的
-  `MarbleWifi.cpp::run()`（同样的 rail 电压、GPIO 时序、ATU、BAR 分配）。
-- **三处偏离**：SMMU bank 取法、DMA owner、MSI 中断方式。其中 bank 取法是
-  最硬的一处硬编码，本轮已修。
+## 2. 唯一入口：受控本地构建
 
-### 「触摸 vs Wi-Fi 二选一」是个错误前提
+```bash
+# 初次构建前预置 Wi-Fi 依赖与固件；不要覆盖已存在的锁定依赖
+python3 tools/prepare_wifi_dependencies.py linux
+python3 tools/prepare_wifi_dependencies.py freebsd
+python3 tools/prepare_wifi_dependencies.py supplicant
+python3 tools/prepare_wifi_dependencies.py prepare
+python3 tools/fetch_wifi_firmware.py
 
-用户原本认为触摸占 SMMU bank 74，所以 Wi-Fi 和触摸只能二选一。参考真机
-记录推翻了这个前提：
+# 受控构建：一个普通内核 + 一个全新输出目录
+WIFI_CLANG=/abs/.../clang \
+WIFI_LLVM_BIN=/abs/.../bin \
+  bash scripts/build_wifi_dxb.sh /abs/path/to/plain-kernel /abs/path/to/new-output-dir
+```
 
-| 参考记录 | stream 原值 | 解出 slot | 解出 bank |
-|---|---|---|---|
-| `records/wifi-runtime-2026-11-10.json` | `0x8049006f` | 111 | **73** |
-| `records/wifi-smmu-2026-11-10.json` | `0x8048006f` | 111 | **72** |
+- `WIFI_CLANG` 要能编 ath11k/mac80211：需要 clang 19+。Apple clang 15 在
+  `mac80211` 的 `typeof`/`offsetof` 组合上直接报 `expected expression`。
+- `WIFI_LLVM_BIN` 可选，显式指定时指向带 `llvm-nm`/`llvm-objcopy`/`llvm-ar` 的目录。
+- 需要 arm64 macOS、兼容的完整 Xcode、`jq` 及 macOS 13.5（22G74）KDK；
+  可用 `KDKROOT` 指定已备好的 KDK。脚本不会安装系统依赖，但 DXB 需要联网取固定版本
+  的构建脚本和源码。第二个参数用已存在父目录下的**全新绝对路径**，路径不能有空格；
+  若放在仓库下，使用已忽略的 `out/`，避免误提交产物。
 
-同一批日志里 `MarbleTouch: SMMU ... bank=74 slot=5`。**触摸用 74、Wi-Fi 用
-72/73，并存。** 硬件 SMMU IDR1=`0x6000004b` 低 8 位 = 75 个 context bank
-（0..74），足够两者各用各的。
+脚本按固定顺序做四件事：
 
-另外：**我们自己的触摸根本不占 SMMU**。`0186-marble-touch-geni-spi.patch`
-明写 "no DMA buffer and no QUP SMMU context are needed"，走 FIFO/PIO。
-所以在我们这棵树上写死 74 连对象都可能抄错了。
+1. **符号审计**：直接拿入参那个普通 XNU 8796 SWEET 内核当 `--kernel`，bundle 链接器
+   的缺失导入、重复定义、XNU 冲突都对着它算。不另建、不下载「审计内核」。
+2. **编 bundle**：固定 DXB 版本与源码锁（`source-identity.json`），四个固件校验后
+   `incbin` 进可重定位对象。
+3. **单遍构建内核**：只在**补丁应用之后、编内核之前**把 bundle stage 进 `dxb/xnu`，
+   再用 `SWEET_WIFI_EMBEDDED=1` 做**唯一一遍**正常构建。没有第二遍，也不清 obj 目录。
+4. **符号门**：把 `nm` 的**完整输出**读进变量或文件再判（不用 `nm | grep -q`），要求
+   `_sweet_wifi_runtime_start` / `_nw_wifi_start` / `_sweet_wifi_smmu_commit` 三个都在。
 
-## 已提交的代码改动（commit `9377957`）
+产物：`<new-output-dir>/kernel.wifi`
 
-分支 `audio/0290-ampguard`，位于 `origin/main` 之上 1 个 commit。
+- 它是**原始 Mach-O 内核**，不是可启动镜像，不能直接 `fastboot boot`。
+- 上机前还要按 [`START-HERE.md`](START-HERE.md) 过 `mkimage.sh` 与本地门：
+  在原始内核副本上做一次 CNTP NOP，再用 `KERNEL` 指向副本打包；
+  boot-args ≤ 590 B、marker 逐条核、判据表先 commit。不要取普通 Release 代替该内核。
 
-`vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c`（+47/−20）：
+## 3. 分发边界
 
-1. 删掉 `SMMU_LOCAL_BANK 74` / `SMMU_LOCAL_CB` / `SMMU_GR_BYTES` /
-   `SMMU_CB_BASE` 硬编码。
-2. 新增 `SMMU_SW_BYTES 0xd0000`：映射整个 apps-SMMU 非安全窗口（与参考
-   `smmuBypassStream` 一致），不再「GR0 + 单页 CB74」。
-3. `smmu_reg()` 改为只在整段窗口内做边界检查。
-4. `owns()` 从「只认 74」改为「只认本次从 IDR1 推导出的候选 bank」。
-5. `start()` 读 IDR1 得到 `cb_count`/`smr_count`，生成候选列表：**从
-   cb_count−1 往下，最多 8 个**（即 74,73,…,67）。`grant` 改为非 const 局部变量
-   并填入候选。
-6. 新增诊断 mark `smmu-banks`（打印 cb_count 与候选数）。
+- 普通 CI / Release：只有普通内核，不含固件对象，也不含 `kernel.wifi`。
+- 带固件的产物（`kernel.wifi`、bundle、`report.json`）：**只留在本地输出目录**，
+  不进 artifact、不进 release、不进仓库。
+- 依据：`AGENTS.md` §1、[`required-assets.md`](required-assets.md)、
+  [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md) 的分发段。
 
-本地验证（都通过）：
-- 五个适配文件 `-Werror -fsyntax-only`（Apple clang 15 + iOS/macOS sysroot）。
-- `tools/wifi_smmu_host.c` 26 个场景通过，含「第一个 bank 被占则回退」。
-- `tools/build_wifi_kernel_archive.py` 本地实跑 109 个无线对象、0 缺失导入、
-  0 重复定义、0 XNU 符号冲突（约 13 秒）。
-- stage 到已打 0302/0303 的树 + 4 个 host 测试（firmware / dma_plan /
-  smmu / dma_arena）全部 PASS，用的就是 staged bundle 的真实字节。
-- 确认改后的字符串 `smmu-banks` 在编出的 `sweet_wifi_runtime_adapter.o` 里，
-  旧硬编码痕迹 0 处。
+## 4. SMMU 候选：数量读 IDR1，准入另算
 
-## 未提交的改动（**在工作区，未 commit**）
+- `IDR1` 用于校验 **context bank 几何和数量**；占用由当次 SMR/S2CR 和已准入 bank
+  的 SCTLR 判定，不能从 `IDR1` 推断。
+- 候选 = 「本启动路径明确准入的 bank 列表」∩「IDR1 给出的合法范围」。
+  **目前准入列表只有 CB74**；CB72/CB73 只是参考机记录，不进列表。
+- CB74 忙 ⇒ 退出。不降级到别的 bank，不扫描陌生 bank。
+- SMMU 只映 GR 窗口（`0x4000`）和准入 bank 各自的 4 KiB context 页。**能映射、
+  IDR1 合法、读回空闲，都不等于拿到该 bank 的权限**；S2CR/SMR 与占用判定仍按原规则走。
+- 「触摸占 bank 74」不适用于本树：`0186` 的触摸走 GENI SPI FIFO/PIO，不用 QUP SMMU
+  context；诊断镜像里触摸本来就是关的。
 
-### 1. `tools/build_wifi_kernel_archive.py`（+15/−1）
+## 5. 本轮结果 / 交接状态
 
-`llvm_tool()` 原来只认 PATH 或显式 `--llvm-bin` 目录。改为依次尝试：
-显式目录（存在才用）→ PATH → `xcrun -f <tool>` → `brew --prefix llvm`/bin。
-原因：Xcode 带 `llvm-nm` 但不带 `llvm-objcopy`/`llvm-ar`，Homebrew 的 keg 带
-版本号，无法写死路径。
-
-本地已验证：显式 `--llvm-bin` 仍走原路径；不传时会解析到 xcrun/brew。
-
-### 2. `.github/workflows/xnu.yml`（+220）
-
-新增 `wifi` job（`needs: build`），以及扩了 push 触发路径
-（`vendor/foxlinne-wifi/**` 和四个 wifi 工具脚本）。
-
-job 流程：
-
-1. checkout；下载 `build` job 的 `xnu-kernel` artifact → `kernel.audit`
-  （bundle 链接器要拿真实 XNU 符号表做导入审计）。缺内核则报错退出。
-2. `Deps`：`brew install jq gum bash cmake ninja ccache llvm`，把 brew llvm
-   的 bin 加进 PATH（为了 `llvm-objcopy`/`llvm-ar`），设 `DEVELOPER_DIR`。
-3. **Install Clang 19**：下载 Android NDK r28c（`android-ndk-r28c-darwin.zip`，
-   ~950 MB，URL 已验证 HTTP 200），解到 `$RUNNER_TEMP`，导出 `WIFI_NDK`。
-   *原因见下节「未定的问题」。*
-4. Fetch build script：同 `build` job，fetch dxb + 打 sed + 建 ccache wrapper。
-5. Restore ccache（key 前缀 `ccache-wifi-`，restore-keys 兜底到 `build` 的 key）。
-6. Fetch locked dependencies and firmware：`prepare_wifi_dependencies.py`
-   依次 `linux`/`freebsd`/`supplicant`/`prepare`，再
-   `fetch_wifi_firmware.py`（四个固件按 manifest 校验 sha256，落到
-   `out/wifi-full/firmware`）。
-7. Build Wi-Fi bundle：`build_wifi_kernel_archive.py --kernel kernel.audit
-   --out wifi-bundle --firmware out/wifi-full/firmware --clang $WIFI_NDK/bin/clang
-   --llvm-bin $WIFI_NDK/bin`，再断言 report：passed / 无缺失导入 / 无重复定义 /
-   无 XNU 冲突 / 产物名是 `sweet_wifi_bundle.o`。
-8. Build plain kernel：`bash build.sh | tee /tmp/plain.log`——这一遍让 build.sh
-   自己 clone xnu、打 sed、应用补丁系列，并编译出基线内核。
-9. Stage bundle and rebuild with Wi-Fi（`SWEET_WIFI_EMBEDDED=1`）：
-   `stage_wifi_kernel_bundle.py --xnu dxb/xnu`，清掉 `build/xnu.obj`、
-   `build/xnu.sym`、旧的 `kernel.development.sweet`，再跑一次 `build.sh`。
-   然后断言：产物存在；含格式串
-   `SWEET MARK: wifi runtime v1 embedded=%d admitted=%d`；符号
-   `_sweet_wifi_runtime_start` / `_nw_wifi_start` / `_sweet_wifi_smmu_commit`
-   都在。复制为 `kernel.wifi`。
-10. Confirm isolation markers：`wifi handoff v1` 与 `wifi pcie v2` 各恰好 1 处。
-11. upload-artifact `xnu-kernel-wifi`（`kernel.wifi` + `wifi-bundle/report.json`，
-    retention 3 天）。
-12. **if: failure()** 时把编译错误摘要写成 `wifi-build-error.txt` 并
-    upload-artifact `xnu-kernel-wifi-errors`（retention 7 天）——因为 job log
-    要 admin 权限才能读。
-
-**产物绝不进 release**：只走 artifact。原因见下节守则。
-
-已做的离线校验：YAML 可被 `yaml.safe_load` 解析；所有 `run:` 块 `bash -n`
-通过；NDK URL 返回 200；`needs: build` 与 artifact 名字无冲突。
-
-## 为什么只用 artifact、不进 release
-
-守则原文三处（已核实，非转述）：
-
-1. `AGENTS.md` §1：**「仓库不含 Apple / Qualcomm / Xiaomi 的二进制固件、IPSW、
-   HFS 用户态镜像。」**
-2. `docs/required-assets.md` 第 5 行：**「请不要把这些文件上传到本仓库或任何
-   公开渠道。」**；第 11 行 ADSP 固件「专有固件，禁止再分发」。
-3. `docs/wifi-foxlinne-port.md` 第 318–319 行：**「带固件的二进制仅用于本地
-   构建，不进入公共 Release。」**
-
-补充事实：`kernel-latest` release **实际是公开可匿名下载的**（实测 200，
-17.5 MB），当前其上那个内核是**没有 Wi-Fi 栈**的版本（`nw_wifi_start` 等符号 0 个）。
-所以「不发 public」不是已经有人在执行的机制——是**目前还没编出过带固件的内核**。
-
-用户指示：走 artifact，因为含厂商私有代码，「如果 Public 容易吃 DMCA 炸仓库」。
-
-## 已核实的关键事实（下次不用重查）
-
-- 现有 release 内核（`kernel-latest`）**不含 Wi-Fi**：`SWEET MARK: wifi
-  runtime v1` 0 处（0301 那个 1 处只是 0303 补丁里的格式串字面量），
-  `nw_wifi_start`/`sweet_wifi_runtime_start`/`ath11k` 符号全 0。
-- 现 `build` job **从不**构建/嵌入 Wi-Fi：workflow 里 `SWEET_WIFI_EMBEDDED`
-  出现 0 次、`sweet_wifi_bundle` 0 次。
-- 0303 的启动钩子整段在 `#if SWEET_WIFI_EMBEDDED` 之内，不定义它就不编译。
-- 本地磁盘仅剩 ~3.4 GB，**无法本地编完整内核**；编译只能走 CI。
-- 本机 Xcode 15.0.1、Apple clang 15；`/Library/Developer/KDKs` 为空
-  （但 dxb 会自己下 KDK，见 `build.sh` 的 `KdkSupportPkg` manifest）。
-- 本机有 NDK r28c（clang 19.0.1）在
-  `~/Library/Android/sdk/ndk/28.2.13676358/...`，`llvm-nm/objcopy/ar` 齐全。
-- `/tmp` 会被清空，任何要留的东西只能放仓库或 scratchpad。
-- 仓库 public：`jebbranch/ios-port-marble`；CI 只在 push 到 `main` 且路径命中
-  时触发。当前分支是 `audio/0290-ampguard`，**不满足分支条件**。
-
-## 未定的问题 / 下次第一件事
-
-### 1. CI 用哪个 clang 编 bundle（**唯一的技术未决点**）
-
-- 代码按 **Clang 19** 验证（`docs` 也这么写）。
-- 实测 **Apple clang 15 编不过**：`out/mac80211/cfg.c:874` 等把
-  `offsetof(typeof(kseq), …)` 放进 `_Static_assert` 里，Apple clang 15 报
-  `expected expression`（4 个 TU 失败：`mac80211_{cfg,rx,parse,status}.o`）。
-  这是 `typeof` 与 `offsetof` 的组合支持差异，不是简单加个 flag 能绕。
-- 因此 workflow 现在下载 **NDK r28c（clang 19.0.1）**，与本地验证环境一致。
-- 备选（更省事、用户倾向「删删改改就行」）：
-  - `brew install llvm@19`（19.1.7，但 `bottle: False`，需源码编译，CI 上不
-    现实）——**不推荐**。
-  - 用 runner 自带更老的 Xcode？不行，方向反了。
-  - 结论建议：**保留 NDK 下载**，但可以加 `actions/cache` 缓存解包结果以免
-    每次都下 950 MB。本次会话已写过一个带 cache 的版本但被中断，未落盘——
-    下次若要加，注意 `cache` 的 path 用 `${{ runner.temp }}/android-ndk-r28c`。
-
-### 2. 第一遍 plain build 是否真的必要
-
-- 目的有两个：让 build.sh 自己把树 clone+打补丁（stage 需要已打补丁的树），
-  并给 bundle 审计一个同 commit 的内核。
-- 代价：`SWEET_WIFI_EMBEDDED` 会进 `DEFINES`，改变每个编译命令，ccache 全 miss，
-  等于编两遍内核。用户说 runner 一轮约 **7 分钟**，两遍仍在 60 分钟 timeout 内，
-  **无需优化**。本会话中途试过「手工复刻 build.sh 的 clone/sed/apply 以只编一次」，
-  被认为过度复杂、且最易静默出错，已回退到简单的两遍方案。
-
-### 3. 推送触发
-
-- 要让 `wifi` job 跑起来必须 **push 到 `main`**（当前在
-  `audio/0290-ampguard`）。需确认：直接提交 main，还是开 PR（但 PR 不触发
-  这个 workflow）。
-- 推送前建议先把上面两个未提交改动 commit。
-
-### 4. 上机前
-
-- 产物是 `kernel.wifi`，还要按 `START-HERE.md` 用 `mkimage.sh` 生成启动镜像
-  并过本地门（CNTP NOP、boot-args ≤590、marker 逐条核、判据表先 commit）。
-- 73→74 之外第 75 次开机尚未执行；预算仍 **74/120**。
-- 第一轮只验：端点身份、SMMU 配置读回（看 `smmu-banks` 选出哪个 bank）、
-  实际固件传输完成记录；**不把配置读回当 DMA 成功**，不宣称扫描/关联/DHCP。
-
-## 下次开工建议顺序
-
-1. `git add` 两个未提交文件并 commit（`wifi: build the embed-kernel in CI, artifact only`）。
-2. 决定推 main 还是先本地 `act`/CI 演练一遍（至少 `bash -n` + `yaml` 已过）。
-3. push 到 main，等 `wifi` job；失败就看 `xnu-kernel-wifi-errors` artifact，
-   **不要**只看 job log（需 admin）。
-4. 成功后下载 `xnu-kernel-wifi`，按 `START-HERE.md` 打包镜像，过本地门再上机。
+- 2026-12-01 第 75 次旧镜像运行识别 QCA6490/PCIe 端点且未见 panic；runtime 在 MSI 预检
+  以 `errno=45`（`ENOTSUP`）退出，尚未进入 SMMU 配置或 DMA。修正后的代码仅要求合法
+  64-bit MSI capability，允许 ath11k 尝试 32-vector → 单 vector fallback，并记录 `msi-cap`。
+- 新源码已由受控入口完成完整 DXB/XNU 单遍链接，当前 raw kernel：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，
+  arm64 Mach-O（非启动镜像），SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`。
+  XNU `8796.141.3` (`1b191cb58250d0705d8a51287127505aa4bc0789`)，DXB
+  `663906528d1cd5ea8fde7de6f16de73db9511549`；Clang 19.0.1、KDK 13.5（22G74）、SDK 14.0。
+- 独立复核通过：bundle 109 个对象、缺失导入/重复定义/XNU 冲突均为 0；最终内核含三个 Wi-Fi
+  入口符号及 runtime/handoff/PCIe/MSI marker。`-Werror -fsyntax-only` 通过。DXB 上游补丁跳过项
+  与 `dxb-build-03` 完全一致；本地构建入口的项目补丁跳过门通过。
+- 旧镜像 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-0303-candidate-20261201/wifi-0303-20261201.img`
+  包含修正前的 MSI 预检，已用于第 75 次，不能作为新候选。新候选为
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，
+  65,122,304 bytes，SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；
+  `sweettime=1796182798`、boot-args 434 B。副本 CNTP 唯一位点 `0x10be348` 已 NOP，原始 raw kernel 未改。
+- 本地门通过：payload 确定性重建后字节相等；Android boot image kernel body 等于 shim Image，且 shim Image 以
+  该 payload 结尾；93 个累计 workflow markers、runtime/handoff/PCIe/MSI 字串和四个 Wi-Fi 符号在位；
+  bundle 109 个对象且缺失导入、重复定义、XNU 冲突均为 0。五个 adapter 以 Clang 19 重编后与 bundle
+  对象逐字节一致，bundle 总对象与 staged XNU link input 相等；XNU hook verifier、handoff/PCIe host 模型、
+  0299/0300 replay 和 runtime `-Werror -fsyntax-only` 通过。
+- 本轮未连接设备、未启动新内核、未推送；预算保持 **75/120**。需要设备验证时先为第 76 次冻结并提交独立判据表；
+  不复用第 75 次判据。设备轮只判端点/MSI、SMMU 配置和实际 DMA 固件传输，不把配置读回当成 DMA 成功，
+  也不宣称扫描、关联或 DHCP。
+- 第 75 次只验三件：端点身份、SMMU 配置读回（看准入列表里有没有选中）、
+  本轮持有的 DMA 缓冲对应的固件传输完成记录。配置读回不算 DMA 成功，
+  也不宣称扫描、关联或 DHCP。

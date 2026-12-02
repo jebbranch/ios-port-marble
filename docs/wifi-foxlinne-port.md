@@ -310,13 +310,17 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 - DMA 路由规划和 128 MiB S1 表生成已编进对象。离线模型覆盖 SID 掩码重叠、
   bank 已占用、无可用路由、越界地址和页表别名；尚未读写设备 SMMU。
 
-复现入口：`tools/prepare_wifi_dependencies.py`、`tools/fetch_wifi_firmware.py`、
-`tools/build_wifi_kernel_archive.py`、`tools/stage_wifi_kernel_bundle.py`。
+复现入口：依赖与固件用 `tools/prepare_wifi_dependencies.py`（`linux`/`freebsd`/
+`supplicant`/`prepare` 四个子命令）和 `tools/fetch_wifi_firmware.py` 预置；带固件的
+内核走受控本地入口 `scripts/build_wifi_dxb.sh`，见
+[`wifi-ci-handoff.md`](wifi-ci-handoff.md)。`tools/build_wifi_kernel_archive.py` 与
+`tools/stage_wifi_kernel_bundle.py` 仍是这条链的内部件：前者拿入参普通内核做符号审计
+并产出 bundle，后者在「补丁应用后、编内核前」stage 一次。
 验证用 `tools/test_wifi_embedded_bundle.py`。本地合成对象及报告在
 `out/wifi-full/arm64-dxb-dma/`。固件下载的完整性校验保留为自动步骤；不手工逐阶段验摘要。
 
-0302 当时只有链接输入；后续启动钩子和板级代码见下文 0303。带固件的二进制仅用于本地构建，
-不进入公共 Release。
+0302 当时只有链接输入；后续启动钩子和板级代码见下文 0303。带固件的二进制只在本地输出
+目录，不进入公共 CI artifact，也不进入 Release（公共 workflow 只出普通内核）。
 
 ## 0302 后续：DMA 分配与 SMMU 配置核心
 
@@ -343,27 +347,70 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 19 个 SMMU 模型场景、1024 次 arena 碎片化循环、固件和 0302
 重放/staging/opt-in/主机链接通过。
 
-## 0303：板级诊断代码已接入，待完整内核构建
+## 0303：板级诊断代码已接入，完整内核已链接
+
+> 本节后半的镜像与预算描述记录的是 2026-12-01 第 75 次运行前的状态；后续结果与
+> 修正后的内核以紧接着的「MSI vector fallback」节为准。
 
 - [启动钩子](../xnu/patches/0303-sweet-wifi-runtime-boot-hook.patch) 只在本地构建
   `SWEET_WIFI_EMBEDDED=1` 且 `sweetwifi=3` 时启动诊断线程；触摸、ADSP/GLINK、
   GPU/GMU 的隔离门和 PCIe 端点身份均需通过。原 `sweetwifi=0/1/2` 的意图不变。
 - [板级 runtime](../vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c) 分配并清零
-  `128 MiB` DMA 区，检查物理连续性，建立 write-combine CPU 映射；只把本机历史有
-  寄存器访问记录的 CB74 放进候选列表，再按当次 SMMU snapshot 排除已占用
-  context/stream slot。列表目前只有一个 bank；若被占用就退出，不扫描陌生 bank。
-  这不是 Wi-Fi 已获实机独占或有 DMA 成功证据。
+  `128 MiB` DMA 区，检查物理连续性，建立 write-combine CPU 映射。SMMU 侧用
+  `IDR1` 校验 context bank 几何，再读当次路由和准入 bank 的控制寄存器判占用。
+  **候选取「IDR1 合法范围 ∩ 本启动路径准入
+  列表」**；准入列表目前只有本机历史有寄存器访问记录的 CB74（CB72/CB73 只是参考机
+  记录），被占用就退出，不降级、不扫描陌生 bank。只映 GR 窗口和准入 bank 各自的
+  4 KiB context 页，映射成功不等于拿到该 bank 的权限；「触摸占 74」不适用于本树，
+  `0186` 的触摸走 GENI SPI FIFO/PIO，不用 QUP SMMU context。这不是 Wi-Fi 已获实机
+  独占或有 DMA 成功证据。
 - 完成路由与 MSI 配置读回后才开 BME；诊断使用轮询，不安装原生 GIC/MSI handler。
   日志区分 SMMU 配置、MSI 状态、BHI/BHIe 传输与 firmware/stack ready：
   **成功需要本轮持有的 DMA 缓冲对应的新传输完成记录**。正常收尾尝试关闭 BME 与 MSI
   并检查读回，保留可能仍被设备访问的内存；不把这轮当成扫描、联网或用户态验收。
 
-本地 `out/wifi-full/arm64-dxb-runtime-0303d/` 是上次成功预链接留下的对象，
-**早于当前源码的最后一笔 SMMU 固定位读回修正**，不是当前整机候选。下次用当前源码
-重建 bundle，按 [本地 staging 入口](START-HERE.md#6-wi-fi-当前入口) 接入完整 DXB
-构建。当前本机没有 DXB 配方使用的 KDK 13.5（22G74），也没有可直接整机重链接的
-DXB 构建目录。公共 CI 默认不带该 bundle，其产物不能当成 0303 Wi-Fi 诊断候选。
-尚未生成 0303 完整内核、启动镜像或实机日志。
+本次使用当前源码经 [本地受控构建入口](START-HERE.md#6-wi-fi-当前入口) 完成单遍 DXB 整机链接：
+输出为 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-03/kernel.wifi`，
+31,368,664 bytes，arm64 原始 Mach-O（不是启动镜像）。基线是 XNU `8796.141.3`
+（`1b191cb58250d0705d8a51287127505aa4bc0789`），DXB revision 为
+`663906528d1cd5ea8fde7de6f16de73db9511549`；使用 NDK Clang 19.0.1、KDK 13.5（22G74）
+与 macOS SDK 14.0。构建门确认 `_sweet_wifi_runtime_start`、`_nw_wifi_start`、
+`_sweet_wifi_smmu_commit` 和 Wi-Fi runtime/handoff/PCIe/SMMU marker 存在。
+日志允许的 `0172-sweet-shm-plain-physical.patch` 跳过是预期的：它是已被后续 Glink
+补丁取代的过时实验项。
+
+已基于该 raw kernel 副本做 CNTP NOP 修补并完成 RAM-only 镜像打包：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-0303-candidate-20261201/wifi-0303-20261201.img`。
+镜像大小 65,122,304 bytes；payload 中 boot-args 为 435 bytes、`sweettime=1796120360`、
+`sweetwifi=3`，并关闭触摸、ADSP、GLINK、GPU 隔离项。静态门确认原始 CNTP 指令恰好 1 处、
+修补后 0 处，payload 与 shim 尾部逐字节匹配，runtime/handoff/PCIe/SMMU markers 及
+`_sweet_wifi_runtime_start`、`_nw_wifi_start`、`_sweet_wifi_smmu_commit` 均存在。
+
+普通公共 CI 默认不带该 bundle，其产物不能当成 0303 Wi-Fi 诊断候选。镜像尚未上机、
+尚无实机日志；总预算仍 **74/120**，第 75 次尚未执行。
 
 不单独启动 0301，也不为 SMMU 专开一轮。待完整镜像及项目开机放行条件就绪，再接设备；
 总预算仍 **74/120**。
+
+## 0303 修正：MSI vector fallback（2026-12-02）
+
+第 75 次（2026-12-01）已确认 QCA6490/PCIe 端点，但旧 runtime 把 32-vector MSI block
+当成硬性前置条件，返回 `errno=45`（`ENOTSUP`），没有进入 SMMU 配置或 DMA；该镜像没有
+记录到内核 panic。现在 `capabilities()` 只要求有效的 64-bit MSI capability，并记录
+其 capability offset / MMC；ath11k 后端可自行尝试 32-vector 到单 vector fallback。
+这是允许 fallback 的代码修正，不是已经实测获得单 vector 或 Wi-Fi 可用的证据。
+
+修正后的源码已完整链接：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，
+arm64 原始 Mach-O，SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`。
+Clang 19 `-Werror -fsyntax-only`、109 对象 bundle 审计、三个 Wi-Fi 入口符号和 runtime/
+handoff/PCIe/MSI marker 检查均通过。构建仍为本地、未推送。
+
+原 0303 镜像已用于第 75 次且不含该修正；新候选
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`
+已从新 raw kernel 副本打包，65,122,304 bytes，SHA-256
+`50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；CNTP 原始唯一位点
+`0x10be348` 已只在副本 NOP。payload、shim/image body、93 个累计 markers、MSI/runtime 字串、
+4 个 Wi-Fi 符号、109 对象 bundle、五个 adapter 对象一致性及相关 host/replay 编译门通过。
+`sweettime=1796182798`，boot-args 434 B。**本轮未接设备、未启动、未推送，预算仍 75/120。**
+新的 MSI vector fallback、SMMU/DMA 和固件传输仍需设备实测；下一次启动前必须冻结并提交独立判据。

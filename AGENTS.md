@@ -11,7 +11,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 启动链路是 ABL → 自写裸机 shim → XNU → iPhone X userland，**纯 RAM 运行**：
 不刷 boot、不写 Android 分区表，只用 `fastboot boot`。
 
-当前主线是 Wi-Fi（0299–0303，总开机 74/120）；音频暂停在 73/120；GPU 第二优先。
+当前主线是 Wi-Fi（0299–0303，总开机 75/120）；音频暂停在 73/120；GPU 第二优先。
 详细状态以 `docs/STATUS.md` 为准。
 
 ## 1. 设备红线（不可协商）
@@ -102,7 +102,7 @@ bash scripts/boot_one.sh images/<img> <label>
 ### GPU / Wi-Fi / 基带
 - 旧 XNU 8796 GPU 线仍冻结：kgsl-smmu 的 CB 页一碰整机挂死，CX 域电源未真正打通。
 - FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配未开始；不得整仓覆盖。
-- Wi-Fi 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0303 的诊断路径已接入源码，尚无完整内核或实机运行。
+- Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别 QCA6490/PCIe 端点且无内核 panic，但旧 MSI 预检以 `ENOTSUP` 在 SMMU/DMA 前退出。MSI fallback 修正已完整链接，新候选镜像通过本地静态门，尚无修正后的设备运行证据；开机预算为 75/120。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
@@ -119,7 +119,9 @@ bash scripts/boot_one.sh images/<img> <label>
 - runner 类失败（`Job is waiting for a hosted runner to come online`）表示作业根本没进 Build；
   这时 release 摘要和 `build-error.txt` 都不会变，摘要本身不能定位失败，必须看日志。
   本地 `ci_replay.sh` / stub 编译 / marker 回查都通过时，重跑即可，不要改代码。
-- 构建结果只看 release 资产；`fetch_kernel.sh` 取摘要必须按资产名配对。
+- 普通 CI 结果按 Release 资产名核对；`fetch_kernel.sh` 取摘要必须按资产名配对。
+  Wi-Fi 嵌入候选走 [`scripts/build_wifi_dxb.sh`](scripts/build_wifi_dxb.sh)，
+  含固件的内核或对象不上传公共 artifact / Release。
 - 下载 kernel 用续传循环直到完整；不要用循环轮询 Actions API。
 - Android 侧 debugfs 没挂、kprobe 不可用、`/dev/mem` 不存在、`clk_summary` 为空；
   可用的是 regulator、`/proc/asound/pcm`、regmap 列表等只读接口。

@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0303，总开机 74/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0303，总开机 75/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭；端点识别尚未实机验证。0303 已接入诊断启动路径，待完整内核构建与上机；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 74 轮只读 handoff 通过；第 75 轮识别 QCA6490/PCIe 端点，但旧 MSI 预检以 `ENOTSUP` 停在 SMMU/DMA 前。fallback 修正后的新 raw kernel 和候选镜像已完成本地静态门，尚未上机验证；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -44,10 +44,13 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 0300：QCA6490 上电、PCIe Gen2 ×1 链路与端点身份；只构建，未上机。
 - 0301：修正 TCS IRQ 窗口与 C 接口；0300 明确禁用。
 - 0302：把 ath11k/manifest、固件、DMA 路由与 SMMU 配置核心打进同一个可重定位内核对象；109 个无线栈对象，Clang 19 通过。
-- 0303：源码已把 `sweetwifi=3` 接到 PCIe 身份检查之后。板级诊断代码已有 DMA 内存分配、SMMU 路由检查、MSI 状态轮询和 MHI 固件启动；候选 bank 只限本机历史有访问记录的 CB74，**不代表它已在本轮取得独占或通过 Wi-Fi DMA**。
-- 下一道门：用当前源码构建本地 0303 bundle，完成完整 XNU 链接和镜像放行。已有 0303d 对象早于最后一笔 SMMU 读回修正，不能直接用于候选；本机尚无完整 DXB 链接环境。**现在不用接设备；第 75 次尚未执行。**
-- 第 75 次计划只验证端点、SMMU 配置和实际固件传输；不把配置读回当成 DMA 成功，也不宣称已经支持扫描、关联或 DHCP。
-- 详见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+- 0303：`sweetwifi=3` 诊断路径仅在 PCIe 身份通过后进入；候选 SMMU bank 取 IDR1 合法范围与准入列表交集，目前仅 CB74，被占用就退出。**这不代表已取得独占或有 Wi-Fi DMA 成功证据**。
+- 第 75 次（2026-12-01）已识别 QCA6490/PCIe 端点，无内核 panic；runtime 在 MSI 预检处以 `errno=45`（`ENOTSUP`）退出，尚未进入 SMMU 配置或 DMA。
+- MSI 预检已修正为接受合法 64-bit MSI capability，让 ath11k 后端自行尝试 32-vector 到单 vector fallback，并记录 `msi-cap`。修改后的当前源码已完成新一轮完整 XNU 链接：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，arm64 原始 Mach-O；SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`。三个 Wi-Fi 入口符号、runtime/handoff/PCIe/MSI markers 在位；109 个 bundle 对象审计通过。
+- 旧的 `wifi-0303-20261201.img` 已用于第 75 次，包含修正前的 MSI 预检，不能复用。新候选仅保存在本地：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，65,122,304 bytes，SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；boot-args 434 bytes，`sweettime=1796182798`。CNTP 唯一位点 `0x10be348` 已仅在 kernel 副本上 NOP。payload 重建相等、shim/image body 相等、93 个累计 marker、4 个 Wi-Fi 符号与 MSI/runtime 字串均通过；109 个 bundle 对象审计无缺失导入、重复定义或 XNU 冲突。**本轮没有设备操作或推送；预算仍 75/120。**真实 MSI vector fallback、SMMU/DMA 与固件传输仍待下一次设备轮证明。
+- 构建入口、产物定义与分发边界见 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)；移植细节见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -60,7 +63,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **74/120**；音频暂停在 73，Wi-Fi 第 74 轮只读 survey 用掉 1 次。
+- 总开机预算 **75/120**；音频暂停在 73，Wi-Fi 第 74 轮只读 survey、第 75 轮端点/MSI 诊断已用。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。

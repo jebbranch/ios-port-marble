@@ -70,7 +70,7 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
 | ADSP 控制面 / 数据面 | ✅ | `GRAPH_OPEN/PREPARE/START`、`DATA_BUFFER done status=0` |
-| Wi-Fi 只读 handoff + PCIe 端点识别 | ✅ | 第 74 轮；不代表联网 |
+| Wi-Fi 诊断 | 🚧 | 第 75 轮识别 QCA6490/PCIe 端点；旧 MSI 预检在 SMMU/DMA 前退出。fallback 修正后的新 raw kernel 与本地候选镜像已静态验证，尚未上机 |
 | 音频出声 | ⏸ 未证 | 音频暂停在 73/120；0298 只完成离线验证 |
 
 ## 5. 音频数据面参考配置（当前暂停，不要自动重开）
@@ -105,14 +105,33 @@ SWEET GLINK: data_buffer: dst=0x40bd done status=0
 ## 6. Wi-Fi 当前入口
 
 ```bash
-# 已打 0302、0303 的独立本地 XNU 源树；BUNDLE_DIR 为用当前源码生成的构建目录
-python3 tools/stage_wifi_kernel_bundle.py --build "$BUNDLE_DIR" --xnu "$XNU_TREE"
-# 完整 DXB 构建时显式传入 SWEET_WIFI_EMBEDDED=1
+# 1. 首次构建时预置 Wi-Fi 依赖与固件；已有锁定依赖则不重复拉取
+for s in linux freebsd supplicant prepare; do
+  python3 tools/prepare_wifi_dependencies.py "$s"
+done
+python3 tools/fetch_wifi_firmware.py
+
+# 2. 受控本地构建：普通内核 + 全新输出目录 → <new-output-dir>/kernel.wifi
+WIFI_CLANG=/abs/.../clang WIFI_LLVM_BIN=/abs/.../bin \
+  bash scripts/build_wifi_dxb.sh /abs/path/to/plain-kernel /abs/path/to/new-output-dir
 ```
 
-0299 已完成只读 handoff；0301 冻结镜像未启动，只作历史对照，不再作为第 75 次候选。
-0303 诊断路径已接入源码，但尚无新的可启动镜像。构建入口与放行条件见
-[`wifi-foxlinne-port.md`](wifi-foxlinne-port.md#0303板级诊断代码已接入待完整内核构建)。
+0299 已完成只读 handoff；0301 冻结镜像未启动，只作历史对照。第 75 轮曾启动旧 0303 镜像，
+确认 QCA6490/PCIe 端点且无 panic，但 MSI 预检以 `ENOTSUP` 在 SMMU/DMA 前退出。
+修正后的最新 raw kernel 已本地完成链接：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`。
+它是 31,352,280-byte arm64 Mach-O，**不是启动镜像**。基于副本重新定位 CNTP 并打包的本地候选为
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`
+（65,122,304 bytes；SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；
+`sweettime=1796182798`；boot-args 434 B）。旧镜像仍含修正前逻辑，不能复用。新候选尚未上机；
+公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
+[`wifi-ci-handoff.md`](wifi-ci-handoff.md)，移植与诊断判据见
+[`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+`kernel.wifi` 是原始 Mach-O。先对其副本做 CNTP 补丁，再显式以 `KERNEL` 指向该
+副本打包；不要走 §3 的普通 Release 内核下载步骤。本候选已通过 payload 重建、镜像 body、
+93 个累计 marker、Wi-Fi 符号、MSI/runtime 字串、109 对象 bundle、adapter 字节一致性及
+相关 host/replay 测试。真实 MSI vector 分配、SMMU/DMA 与固件传输仍未验证；开机前仍须为新一轮
+冻结并提交独立判据表，不能复用第 75 轮判据。
 **没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不能照抄参考机 bank/slot。**
 
 ## 7. 开机前验证
