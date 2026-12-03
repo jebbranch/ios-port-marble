@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0304，总开机 86/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0304，总开机 87/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 86 轮（`#315`）**首次真机射频空扫发现真实 Wi-Fi AP：`SWEET WIFI AP: 2e:bb:ac:af:cb:07 ch=6 rssi=-23 ssid=CMCC-EDU`（`scan-complete a=0x1 b=0x1`）**；扫完后调 `nw_wifi_control_detach` + `nw_wifi_power(1)` 紧接着触发 `driver-fatal` panic（`halt()`）；已改完“扫完不急着 detach + panic 输出 `last_drv_err` 文件/行号”推 `#316`；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | **Milestone 1 完成（第 87 轮 / `#316`，`errno=0 milestone=5`）**：实机 `en0`（`IFNET_SUBFAMILY_WIFI`，`mac=00:03:7f:12:c9:15`）+ `IO80211Interface` + `org.unixnu.wifi.control` 稳定运行 60 秒并处理 `wifid` 发出的 149 条 `Apple80211` ioctl，射频空扫发现真实 AP（`boot86` `CMCC-EDU`、`boot87` `NVRE17289249` `net-reside-done a=0x1 b=0x1`），无 panic 安全退栈并 `PSCI SYSTEM_RESET` 回 Android；**下一步（Milestone 2）**：补全 `Apple80211` `SCAN_REQ`/`SCAN_RESULT` 等列表交互并在 HFS+ 根放入 `unixnu-wpa_supplicant` 验证 WPA2/WPA3 关联与 `configd` DHCP；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -62,6 +62,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 2026-12-03 boot84（Actions `#313` run `47088394286`）完成：`0304-sweet-wifi-net-interface.patch` + `sweetwifinet=1 sweetwifireside=60` 实机成功加载 `SweetWifiNet`、`org.unixnu.wifi.control`、`en0`（`mac=00:03:7f:12:6c:51`，`102` 信道）并在 60 秒驻留期处理 `wifid` 发出的 133 条 `Apple80211` 请求（期间零崩溃）；因 `nw_wifi_scan()` 仅向 control 通道发 `NW_CONTROL_SCAN_REQUEST` 等待 supplicant 回 `NW_CONTROL_SCAN`，故无用户态 supplicant 时 `scans=0`，且 60 秒退出阶段调用 `net_set_events_op(NULL)` 传入 `NULL` 给 `_nw_wifi_set_events()` 触发空指针 panic（`pc=0xfffffe0007b0d528` / `lr=0xfffffe0007bf819b`）。预算 **84/120**，详见 [`boot84 result`](../verify/wifi-net-boot84-plan/result.md)。已修好 `sweet_wifi_runtime.c`（禁传 `NULL` + `self_scan_sess` 自驱 `NW_CONTROL_INFO`→`NW_CONTROL_SCAN`）。
 - 2026-12-03 boot85（Actions `#314` run `47097699341`）完成：**`errno=0 milestone=5` 无 panic 完整退出并自动 `PSCI SYSTEM_RESET` 回 Android**。`en0`（`mac=00:03:7f:12:15:96`）稳定运行 60 秒并处理 145 条 `wifid` `Apple80211` 请求，`self-scan-attach`/`sent` 已送达 `cfg80211`，因未带 `NW_CONTROL_ATTR_SCAN_SSIDS` 被 `rdev-ops.h:463` `WARN_ON_ONCE(!n_ssids && ssids)` 返回 `-EINVAL`（`a=0x1`）；已在 `sweet_wifi_runtime.c` 补充 33B 通配 SSID 属性。预算 **85/120**，详见 [`boot85 result`](../verify/wifi-net-boot85-plan/result.md)。
 - 2026-12-03 boot86（Actions `#315` run `47102273194`）完成：**首次实机射频空扫命中周围真实热点 `SWEET WIFI AP: 2e:bb:ac:af:cb:07 ch=6 rssi=-23 ssid=CMCC-EDU`（`self-scan-finish a=0 b=0x1`、`scan-complete a=0x1 b=0x1`）**；扫完立即 `nw_wifi_control_detach()` + `nw_wifi_power(1)` 后触发 `SWEET Wi-Fi shim reported a fatal error` panic（无同步最后一行日志），设备回到 recovery。预算 **86/120**，详见 [`boot86 result`](../verify/wifi-net-boot86-plan/result.md)。已更新 `sweet_wifi_runtime.c`（保留会话仅在用户态连接或退出时 detach + `halt()` 打印最近 `level<=3` 错误行）推 `#316`。
+- 2026-12-03 boot87（Actions `#316` run `47111129443`）完成：**Milestone 1 全部判据 PASS（`errno=0 milestone=5`）**。保留 `self_scan_sess` 期间，实机 `en0`（`mac=00:03:7f:12:c9:15`，102 信道）+ `org.unixnu.wifi.control` + `IO80211` 完成真机空扫发现热点 `NVRE17289249`（`64:db:8b:ec:bd:69 ch=1 rssi=-60`），稳定服务 iOS `wifid` 的 149 条 `Apple80211` 请求满 60 秒（`net-reside-done a=0x1 b=0x1`），随后零崩溃退栈并通过 `PSCI SYSTEM_RESET` 自动复位回 Android。预算 **87/120**，详见 [`boot87 result`](../verify/wifi-net-boot87-plan/result.md)。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -74,7 +75,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **86/120**；音频暂停在 73，Wi-Fi 第 74–86 轮已用；第 86 轮实机空扫出 `CMCC-EDU`。
+- 总开机预算 **87/120**；音频暂停在 73，Wi-Fi 第 74–87 轮已用；第 87 轮达成 Milestone 1（`en0` + `IO80211` + `wifid` + 实机空扫 AP + 60s 稳态与无 panic 退栈）。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
