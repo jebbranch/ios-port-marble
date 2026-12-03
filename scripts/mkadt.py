@@ -44,6 +44,7 @@ QEMU_GICD, QEMU_GICR, QEMU_TIMEBASE = 0x08000000, 0x080a0000, 62500000
 QEMU_VTIMER_INTID = 27
 
 BOOT_MANIFEST_HASH = hashlib.sha384(b'marble boot manifest').digest()
+WIFI_MAC = bytes([0x00, 0x03, 0x7f, 0x12, 0x24, 0xfd])
 
 # The iOS userland is the iPhone X (iPhone10,3 / D22AP) IPSW. MobileGestalt
 # derives product type, device class, home-button-less UI, artwork etc. from
@@ -163,6 +164,8 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
         ('effective-production-status-ap', u32(0)),
         ('certificate-security-mode', u32(1)),
         ('effective-security-mode-sep', u32(1)),
+        # MobileGestalt WifiAddressData + IODeviceTree:/chosen fallback for en0
+        ('mac-address-wifi0', WIFI_MAC),
     ], [node('memory-map', [ph()]),
         # Local boot policy (kern_csr.c): SIP relaxed like `csrutil disable`
         # (lp-sip0: untrusted kexts, unrestricted FS, task_for_pid, kernel
@@ -235,6 +238,8 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
             ph(),
             ('device_type', cstr('wlan')),
             ('compatible', cstr('marble,wcn6856')),
+            ('status', cstr('okay')),
+            ('local-mac-address', WIFI_MAC),
         ]),
         node('disp0', [
             ph(),
