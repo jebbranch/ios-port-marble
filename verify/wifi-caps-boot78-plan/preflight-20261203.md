@@ -1,9 +1,12 @@
-# Wi-Fi capability diagnostic / boot78 — aborted preflight
+# Wi-Fi capability diagnostic / boot78 — superseded preflight note
 
-Date: 2026-12-03 (Asia/Taipei). The operator explicitly authorized boot78
-(`连了，可以开机`), but the attempt was **not started** because the frozen
-storage-safety gate failed. Budget remains **77/120**; no fastboot mode switch,
-`fastboot boot`, flash, erase, format, set_active, or raw device write occurred.
+**Superseded by [`preflight-20261203-corrected.md`](preflight-20261203-corrected.md).**
+The initial note incorrectly examined byte offset 0 of the 4KiB read block.
+HFS/HFSX stores its volume header at byte offset **+1024** within that block;
+the corrected read contains a valid `HX` header and boot78 was not aborted.
+
+Date: 2026-12-03 (Asia/Taipei). This is an audit trail for the superseded
+interpretation only. It must not be used as the current storage decision.
 
 ## Identity
 

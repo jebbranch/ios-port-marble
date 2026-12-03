@@ -432,3 +432,20 @@
   不能当 boot78 结果。
 - 独立记录见 `verify/wifi-caps-boot78-plan/preflight-20261203.md`。当前不判断 root 是被覆盖还是位置变化，
   不修复、不写分区、不猜新 offset；先做独立只读定位。任何后续 boot 需重新评估存储安全并另冻判据。
+
+## 31. 2026-12-03 · 修正 HFSX 卷头偏移，boot78 前置门恢复通过
+
+- 复核 `tools/install_marble_audio.py` 的同一解析器后发现 HFS/HFSX 卷头位于
+  4KiB 读取块的 **+1024** 字节；此前只看块首两字节是错误的。对同一 raw block 重读并按正确偏移解析：
+  signature `HX`、file_count `196586`、folder_count `148222`、allocation block `4096`、
+  total blocks `4194304`、free blocks `744539`。原始 4KiB block SHA-256
+  `ec78293ed7e47b4ba4c714a9977c636fd41b038b710cca45f380781ade86620d`，解析 header SHA-256
+  `e337434de70237d7e089a769827c24041917f04b874e48c903fc6895555f9baf`。
+- 因此前节的“全零 HFSX 安全门失败”是读取偏移误判，不是设备数据结论；保留原文件作审计轨迹，
+  明确由 `verify/wifi-caps-boot78-plan/preflight-20261203-corrected.md` supersede。没有任何分区写入。
+- 重新保存 fresh pre-ring `wifi-caps-boot78-pre-20261203-corrected`：SWEETLOG v1，total `106288`、seq `52`，
+  raw SHA `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`，decoded SHA
+  `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。其旧 `sweettime=1796193033` 仅是
+  启动前基线，不当作 boot78 结果。
+- serial/product/最大下载尺寸在 fastboot 中再次匹配：`2aa26095` / `marble` / `805306368`。候选
+  `wifi-0303-msi-boot78.img` 尚未发送；预算仍 **77/120**。用户的启动授权仍有效，下一步只执行一次 `fastboot boot`。

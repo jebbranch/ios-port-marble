@@ -105,7 +105,7 @@ bash scripts/boot_one.sh images/<img> <label>
 - Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别端点但旧 MSI 预检拒绝；第 76 轮参数错拼导致最可能的 launchd 平台 panic。第 77 轮已获授权并仅启动一次，参数修正后日志显示 launchd、SpringBoard/backboardd 运行；新身份 ring `sweettime=1796193033`、total=106288、seq=52。runtime 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`；定位到剩余 MSI capability guard，缺拒绝前原值，不能断言具体 guard 条件。原始 BAR `0x60400004` 与冻结表的字面值不符，掩码后地址为 `0x60400000`，照实记判据失败。设备已回 recovery，预算 **77/120**；不得重复 boot77 或自动 boot78，详见 `verify/wifi-msi-boot77-plan/result.md`。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
-- 下一诊断候选仅增加 capability 拒绝原因/offset/raw/errno 日志；完整内核与 boot78 镜像本地门已过。2026-12-03 用户授权后，启动前 HFSX 安全门失败：userdata-relative block `53529600` 读到全零而非 `HX`，未切 fastboot、未启动，预算仍 **77/120**。参考 walker 没有本地 64-bit guard，但缺 boot77 原值，不能据此认定是 32-bit 拒绝；导入 allocator 不检查 MMC，不能只凭 ath11k retry 代码宣称 fallback 正确。详见 `verify/wifi-caps-local-20261202/result.md`、`verify/wifi-caps-boot78-plan/criteria.md` 与 `verify/wifi-caps-boot78-plan/preflight-20261203.md`。
+- 下一诊断候选仅增加 capability 拒绝原因/offset/raw/errno 日志；完整内核与 boot78 镜像本地门已过。2026-12-03 用户授权后，正确按 HFS/HFSX 卷头 +1024 偏移重读：`HX`、allocation 4096、total 4194304、free 744539；serial/product 与 fastboot 身份均匹配，pre-ring 已保存。boot78 尚未发送，预算仍 **77/120**，现已满足启动前门。此前 `preflight-20261203.md` 的全零结论是偏移误读，已由 `preflight-20261203-corrected.md` 明确 supersede。参考 walker 没有本地 64-bit guard，但缺 boot77 原值，不能据此认定是 32-bit 拒绝；导入 allocator 不检查 MMC，不能只凭 ath11k retry 代码宣称 fallback 正确。详见 `verify/wifi-caps-local-20261202/result.md`、`verify/wifi-caps-boot78-plan/criteria.md` 与 corrected preflight。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
 
 ### 存储
