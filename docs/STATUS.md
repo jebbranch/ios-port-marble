@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0303，总开机 82/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0303，总开机 83/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 82 轮已合入 `#310` boot-arg 参数组与 `FWDIAG`/`MHI1/MHI2` 诊断，并精确捕获 `-2` 根因：`SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`（`SecureDTLookupEntry` 返回 XNU `kSuccess = 1`，而 `sweet_wifi_firmware.c` 误判 `!= 0`）；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 83 轮（`#311`）**实机全通硬件/MHI/固件/驱动栈（`firmware-and-stack-ready a=0x4 b=0x2d`、`runtime exit errno=0 milestone=5`）**：`SWEETFW1` 成功借出 `amss.bin`/`board-2.bin`/`m3.bin`，完成 BHI DMA（`0x80000`）、45 次实机 MSI 与 `bhi-state a=0x2`，`ath11k` / `mac80211` 达到 `stage=4` ready；下一步接入 BSD `en` 接口 / 真实 `nw_control` 控制通道与 iOS Wi-Fi 用户态/扫描关联；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -58,6 +58,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 2026-12-03 boot80（Actions `#308` run `47041830680`）完成：新身份 ring `sweettime=1796276452`、`total=122234`。实机全通 `CB74`（`slot=6`）SMMU 配置（steps `1,2,3,5,6,7`）、`msi-poll-setup`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6` 与 `mhi-start`，随后 `nw_wifi_start()` 在 stage 0 失败 `driver-start-failed a=0xfffffff0 b=0`（`-16` / `-EBUSY`），定位到 `sweet_wifi_runtime.c` 漏调用 `nw_wifi_control_transport_set()`。预算 **80/120**，详见 [`boot80 result`](../verify/wifi-smmu-boot80-plan/result.md)。
 - 2026-12-03 boot81（Actions `#309` run `47047041325`）完成：新身份 ring `sweettime=1796279143`、`total=55566`。实机通过 `nw_wifi_control_bind` 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，并验证 `sweetreboot=1` `PSCI SYSTEM_RESET` 在约 2.5 分钟内自动复位；因 `sweet_wifi_firmware_get()` 未借出固件返回错误，导致 `Error loading firmware: -2` 与 `failed to power up mhi: -110`（`stage=1`）。预算 **81/120**，详见 [`boot81 result`](../verify/wifi-mhi-boot81-plan/result.md)。
 - 2026-12-03 boot82（Actions `#310` run `47065825241`）完成：引入 `sweetwififw`/`sweetwifimhi`/`sweetwifidrv`/`sweetwifireset` 参数化与 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断；新身份 ring `sweettime=1796287283`、`total=56299`、`seq=43`。实机第 381 行捕获 `SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`，结合 `pexpert/pexpert/device_tree.h` 确认 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（失败为 `-1`），而 `sweet_wifi_firmware.c` 错检查 `!= 0` 导致提前返回 `-ENOENT`。预算 **82/120**，详见 [`boot82 result`](../verify/wifi-fw-boot82-plan/result.md)。
+- 2026-12-03 boot83（Actions `#311` run `47071590638`）完成：**`SWEET WIFI: runtime exit errno=0 milestone=5`（全流程实机通过）**。修复 `sweet_wifi_firmware.c` 的 `XNU_DT_SUCCESS` (`1`) 判定后，新身份 ring `sweettime=1796289586`、`total=57276`、`seq=42` 证实 `fw-inv a=0x2fbf b=0x3` 扫描到全部 `SWEETFW1` 固件、`firmware-borrow` 借出 `amss.bin`/`board-2.bin`/`m3.bin`、`bhi-transfer a=0x80000` 与 `msi-observed a=0x1` 命中、`bhi-state a=0x2` 进入 Mission Mode、`firmware-and-stack-ready a=0x4 b=0x2d`（`stage=4`、45 次 MSI）并正常退栈释放。预算 **83/120**，详见 [`boot83 result`](../verify/wifi-fw-boot83-plan/result.md)。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -70,7 +71,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **82/120**；音频暂停在 73，Wi-Fi 第 74–82 轮已用；第 82 轮已精准定位 `SWEETFW1` `-2` 为 `SecureDT` `kSuccess = 1` 返回值误判。
+- 总开机预算 **83/120**；音频暂停在 73，Wi-Fi 第 74–83 轮已用；第 83 轮已达成 QCA6490 MHI/BHI 固件加载与 `ath11k`/`mac80211` `stage=4` (`errno=0`) 里程碑。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
