@@ -98,6 +98,11 @@ static struct sweet_wifi_ctl_transport ctl_host_transport;
 static uint32_t net_last_scans;
 static unsigned net_scan_logs;
 static int net_started;
+static uint64_t self_scan_sess;
+static uint64_t self_scan_gen;
+static uint64_t self_scan_deadline;
+static int self_scan_state;
+static int self_scan_status;
 
 static void
 record(const char *stage, unsigned a, unsigned b)
@@ -625,7 +630,7 @@ net_set_events_op(const struct sweet_wifi_events *ev)
 		.link_update = ev_link_update,
 	};
 	net_host_events = ev;
-	nw_wifi_set_events(ev ? &nw_ev : NULL);
+	if (ev) nw_wifi_set_events(&nw_ev);
 }
 
 static int
@@ -664,10 +669,103 @@ static const struct sweet_wifi_net_ops net_ops = {
 	.wake = net_wake_op,
 };
 
+static uint16_t
+ctl_r16(const uint8_t *p)
+{
+	return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t
+ctl_r32(const uint8_t *p)
+{
+	return (uint32_t)ctl_r16(p) | ((uint32_t)ctl_r16(p + 2) << 16);
+}
+
+static uint64_t
+ctl_r64(const uint8_t *p)
+{
+	return (uint64_t)ctl_r32(p) | ((uint64_t)ctl_r32(p + 4) << 32);
+}
+
+static void
+ctl_w16(uint8_t *p, uint16_t v)
+{
+	p[0] = (uint8_t)v;
+	p[1] = (uint8_t)(v >> 8);
+}
+
+static void
+ctl_w32(uint8_t *p, uint32_t v)
+{
+	ctl_w16(p, (uint16_t)v);
+	ctl_w16(p + 2, (uint16_t)(v >> 16));
+}
+
+static void
+ctl_w64(uint8_t *p, uint64_t v)
+{
+	ctl_w32(p, (uint32_t)v);
+	ctl_w32(p + 4, (uint32_t)(v >> 32));
+}
+
+static int
+self_scan_reader(void *ctx, void *dst, size_t len)
+{
+	memcpy(dst, ctx, len);
+	return 0;
+}
+
+static int
+self_scan_send(uint16_t op, uint32_t seq, uint64_t gen)
+{
+	uint8_t msg[NW_CONTROL_HEADER_SIZE];
+	memset(msg, 0, sizeof(msg));
+	ctl_w32(msg + 0, NW_CONTROL_MAGIC);
+	ctl_w16(msg + 4, NW_CONTROL_VERSION);
+	ctl_w16(msg + 6, NW_CONTROL_REQUEST);
+	ctl_w16(msg + 8, op);
+	ctl_w32(msg + 12, seq);
+	ctl_w32(msg + 16, NW_CONTROL_HEADER_SIZE);
+	ctl_w64(msg + 24, self_scan_sess);
+	ctl_w64(msg + 32, gen);
+	return nw_wifi_control_receive(self_scan_sess, sizeof(msg),
+	    self_scan_reader, msg);
+}
+
 static int
 ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t length)
 {
 	(void)context;
+	if (self_scan_sess && session == self_scan_sess) {
+		if (bytes && length >= NW_CONTROL_HEADER_SIZE) {
+			const uint8_t *p = (const uint8_t *)bytes;
+			uint16_t kind = ctl_r16(p + 6);
+			uint16_t op = ctl_r16(p + 8);
+			int32_t status = (int32_t)ctl_r32(p + 20);
+			uint64_t gen = ctl_r64(p + 32);
+			if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_INFO) {
+				self_scan_gen = gen;
+				self_scan_status = status;
+				if (__atomic_load_n(&self_scan_state,
+				    __ATOMIC_ACQUIRE) == 1) {
+					__atomic_store_n(&self_scan_state, 2,
+					    __ATOMIC_RELEASE);
+				}
+			} else if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_SCAN) {
+				self_scan_status = status;
+				if (status != 0) {
+					__atomic_store_n(&self_scan_state, 3,
+					    __ATOMIC_RELEASE);
+				}
+			} else if (kind == NW_CONTROL_EVENT &&
+			    op == NW_CONTROL_SCAN_DONE) {
+				self_scan_status = status;
+				__atomic_store_n(&self_scan_state, 3,
+				    __ATOMIC_RELEASE);
+			}
+		}
+		return NW_CONTROL_SEND_OK;
+	}
 	if (!ctl_host_transport.send) return NW_CONTROL_SEND_CLOSED;
 	return ctl_host_transport.send(ctl_host_transport.context, session, bytes, length);
 }
@@ -1082,12 +1180,38 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				mark("net-if-up", ((unsigned)st.mac[4] << 8) | st.mac[5],
 				    st.channels);
 				nw_wifi_power(1);
-				(void)nw_wifi_scan(NULL, 0);
-				mark("net-scan-started", 0, 0);
+				if (nw_wifi_control_attach(&self_scan_sess) == NW_CONTROL_OK) {
+					__atomic_store_n(&self_scan_state, 1,
+					    __ATOMIC_RELEASE);
+					self_scan_deadline = ready_ms + 15000u;
+					int irc = self_scan_send(NW_CONTROL_INFO, 1u, 0u);
+					mark("self-scan-attach",
+					    (unsigned)self_scan_sess, (unsigned)irc);
+				} else {
+					self_scan_sess = 0;
+					(void)nw_wifi_scan(NULL, 0);
+					mark("net-scan-started", 0, 0);
+				}
 			} else if (now_ms() - begin >= wifi_cfg.mhi_wait_ms) {
 				break;
 			}
 		} else {
+			int sc = __atomic_load_n(&self_scan_state, __ATOMIC_ACQUIRE);
+			if (self_scan_sess && sc == 2) {
+				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
+				int src = self_scan_send(NW_CONTROL_SCAN, 2u, self_scan_gen);
+				mark("self-scan-sent", (unsigned)self_scan_gen,
+				    (unsigned)src);
+			} else if (self_scan_sess && (sc == 3 ||
+			    nw_wifi_stats.scans > 0 ||
+			    now_ms() >= self_scan_deadline)) {
+				mark("self-scan-finish", (unsigned)self_scan_status,
+				    nw_wifi_stats.scans);
+				nw_wifi_control_detach(self_scan_sess);
+				self_scan_sess = 0;
+				__atomic_store_n(&self_scan_state, 0, __ATOMIC_RELEASE);
+				nw_wifi_power(1);
+			}
 			if (nw_wifi_stats.scans > net_last_scans) log_scan_results();
 			if (wifi_net_cfg.reside_ms > 0 &&
 			    now_ms() - ready_ms >= wifi_net_cfg.reside_ms) {
@@ -1108,6 +1232,11 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 		log_fw_diag("loop-exit");
 	}
 stop:
+	if (self_scan_sess) {
+		nw_wifi_control_detach(self_scan_sess);
+		self_scan_sess = 0;
+		__atomic_store_n(&self_scan_state, 0, __ATOMIC_RELEASE);
+	}
 	if (net_started) {
 		net_set_events_op(NULL);
 		net_started = 0;
