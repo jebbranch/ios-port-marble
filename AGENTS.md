@@ -11,7 +11,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 启动链路是 ABL → 自写裸机 shim → XNU → iPhone X userland，**纯 RAM 运行**：
 不刷 boot、不写 Android 分区表，只用 `fastboot boot`。
 
-当前主线是 Wi-Fi（0299–0303，总开机 81/120）；第 81 轮已打通 `nw_wifi_control_bind` 并进入 `ath11k_pci_init` / `mhi_fw_load_handler` 且 `sweetreboot=1` 自动复位，停在 `Error loading firmware: -2`（`sweet_wifi_firmware_get` 未借出固件，`-110` 超时）；音频暂停在 73/120；GPU 第二优先。
+当前主线是 Wi-Fi（0299–0303，总开机 82/120）；第 82 轮已合入 `#310` 参数化与 `FWDIAG`/`MHI1/MHI2` 诊断，并精确捕获 `-2` 根因（`SecureDTLookupEntry` 返回 XNU `kSuccess = 1`，`sweet_wifi_firmware.c` 误检查 `!= 0`）；音频暂停在 73/120；GPU 第二优先。
 详细状态以 `docs/STATUS.md` 为准。
 
 ## 1. 设备红线（不可协商）
@@ -109,6 +109,7 @@ bash scripts/boot_one.sh images/<img> <label>
 - 2026-12-03 第 79 轮（Actions run `47030393475` + 本地 CNTP 补丁 + `RAMDisk SWEETFW1`）已获授权并仅启动一次：新身份 ring `sweettime=1796271084`、`total=115569`。实机通过 `msi-cap a=0x50 b=0x5`、SMMU GR0/GR1、128 MiB 连续 DMA 分配（`0x849400000`）与路由规划（`bank=74, slot=6`），在 `SW_WIFI_SMMU_CONTEXT_CHECK` 处因 `CB74` `SCTLR != 0` 返回 `smmu-rejected a=0x10 b=0x2`（`errno=16`）退出。预算 **79/120**，详见 [`verify/wifi-msi-boot79-plan/result.md`](verify/wifi-msi-boot79-plan/result.md)。
 - 2026-12-03 第 80 轮（Actions `#308` run `47041830680`）已获授权并仅启动一次：新身份 ring `sweettime=1796276452`、`total=122234`。实机完成 `CB74`（`slot=6`）SMMU 配置（steps `1,2,3,5,6,7`）、`msi-poll-setup`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6` 与 `mhi-start`，随后 `nw_wifi_start()` 在 stage 0 报 `driver-start-failed a=0xfffffff0 b=0`（`-16` / `-EBUSY`），根因是 `sweet_wifi_runtime.c` 未在启动前调用 `nw_wifi_control_transport_set()`。预算 **80/120**，详见 [`verify/wifi-smmu-boot80-plan/result.md`](verify/wifi-smmu-boot80-plan/result.md)。
 - 2026-12-03 第 81 轮（Actions `#309` run `47047041325`）已完成：新身份 ring `sweettime=1796279143`、`total=55566`。实机通过 `nw_wifi_control_bind` 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，并验证 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位（~2.5 分钟）；因 `sweet_wifi_firmware_get()` 未借出 `amss.bin` 触发 `Error loading firmware: -2` 与 `failed to power up mhi: -110`（`stage=1`）。预算 **81/120**，详见 [`verify/wifi-mhi-boot81-plan/result.md`](verify/wifi-mhi-boot81-plan/result.md)。
+- 2026-12-03 第 82 轮（Actions `#310` run `47065825241`）已完成：引入 `sweetwififw`/`sweetwifimhi`/`sweetwifidrv`/`sweetwifireset` 参数化与 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断；新身份 ring `sweettime=1796287283`、`total=56299`。第 381 行捕获 `SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`，核对 `pexpert/pexpert/device_tree.h` 与反汇编确认 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（失败才为 `-1`），而 `sweet_wifi_firmware.c` 误判断 `!= 0`。预算 **82/120**，详见 [`verify/wifi-fw-boot82-plan/result.md`](verify/wifi-fw-boot82-plan/result.md)。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
 
 ### 存储
