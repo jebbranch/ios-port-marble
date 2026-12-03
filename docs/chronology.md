@@ -455,3 +455,9 @@
 - 依冻结判据执行第 78 次 `fastboot boot`（`boot-wifi-caps-boot78-20261203.log`），随后拉取新身份 ring `logs/ring-wifi-caps-boot78-20261203.txt`（`sweettime=1796204471`、`total=104660`、`seq=58`）。
 - 第 364 行捕获决定性拒绝记录：`SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`。证实 QCA6490/WCN6855 在 `0x50` 报告的是 32-bit 32-vector MSI capability（Message Control `0x010a`，bit 23=0），此前 boot77/boot78 均卡在人为新增的 64-bit MSI 硬门（FoXLinne 参考与 `nw_pci.c` 均支持 32-bit MSI）。
 - 预算更新为 **78/120**，结果记录于 `verify/wifi-caps-boot78-plan/result.md`。随后移除 `msi-32bit` 检查，并将 Wi-Fi 固件拆至 `RAMDisk` (`SWEETFW1`) 以恢复 GitHub Actions 编译链路。
+
+## 33. 2026-12-03 · 第 79 次实机通过 32-bit MSI 与 128 MiB DMA 分配，停在 `CB74` SMMU 检查（预算 79/120）
+
+- 通过 GitHub Actions run `47030393475` 构建无专有固件的 `kernel.wifi`，本地 `fetch_wifi_kernel.sh` 仅修补唯一 `CNTP_CTL_EL0` 站点 `0x4ce348`，`mkimage.sh` 将 WCN6855 四件套与 ADSP 固件一同打包进 `RAMDisk SWEETFW1`（31 项 / 35,215,550 B），冻结判据于提交 `f1c7c63`。另外提交 `d6f7019` 为 `.github/workflows/xnu.yml` 加上默认 `#308` 的工作流标题模板。
+- ADB 只读 HFSX 前置检查（`signature=HX`、`total_blocks=4194304`、`free_blocks=743294`）与 fastboot `2aa26095` / `marble` 身份核验通过后，执行第 79 次单次 `fastboot boot`；机器正常复位回 Android，拉取新身份 ring `logs/ring-wifi-msi-boot79-20261203.txt`（`sweettime=1796271084`、`total=115569`、`seq=0`）。
+- 实机日志推进至：`msi-cap a=0x50 b=0x5`、`map-smmu a=0x15000000 b=0x4000`、`smmu-banks a=0x4b b=0x1`、`wired-alloc a=0x8000000 b=0x4000`、`map-dma-wc a=0x8 b=0x49400000`、`smmu a=0x1 b=0x4a0080`、`smmu a=0x2 b=0x4a0006`、`smmu-rejected a=0x10 b=0x2`、`runtime exit errno=16 milestone=5`。证明 32-bit MSI 与 128 MiB 连续 DMA 内存均可建立，且 SMMU 规划选中空闲流槽 `slot=6` 与 `CB74`，在 `SW_WIFI_SMMU_CONTEXT_CHECK` 因 `CB74` 的 `SCTLR != 0` 报 `EBUSY (16)` 停止（`sweet_wifi_smmu.c` 要求 `status == 0` 而非 `!(status & 1)`，且未打印 `CB74` 原值）。预算更新为 **79/120**，详见 `verify/wifi-msi-boot79-plan/result.md`。

@@ -11,7 +11,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 启动链路是 ABL → 自写裸机 shim → XNU → iPhone X userland，**纯 RAM 运行**：
 不刷 boot、不写 Android 分区表，只用 `fastboot boot`。
 
-当前主线是 Wi-Fi（0299–0303，总开机 78/120）；第 78 轮诊断日志已捕获并确认此前卡在人为新增的 `msi-32bit` 检查（`offset=0x50 raw=0x10a7005 errno=45`），音频暂停在 73/120；GPU 第二优先。
+当前主线是 Wi-Fi（0299–0303，总开机 79/120）；第 79 轮已通过 32-bit MSI（`msi-cap a=0x50 b=0x5`）与 128 MiB 连续 DMA 分配，推进至 `CB74` SMMU 上下文检查处因 `SCTLR != 0` 拒绝（`smmu-rejected a=0x10 b=0x2` / `errno=16`），音频暂停在 73/120；GPU 第二优先。
 详细状态以 `docs/STATUS.md` 为准。
 
 ## 1. 设备红线（不可协商）
@@ -106,6 +106,7 @@ bash scripts/boot_one.sh images/<img> <label>
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
 - 2026-12-03 第 78 轮已获授权并仅启动一次：新身份 ring `sweettime=1796204471`、`total=104660`、`seq=58`；捕获到决定性证据 `SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`（QCA6490 MSI Control=`0x010a`，即 32-bit + MMC=5/32 vectors + PVM）。预算 **78/120**，详见 [`verify/wifi-caps-boot78-plan/result.md`](verify/wifi-caps-boot78-plan/result.md)。随后已移除多余的 64-bit MSI 硬门（与 FoXLinne 参考及 `nw_pci.c` 一致）。
+- 2026-12-03 第 79 轮（Actions run `47030393475` + 本地 CNTP 补丁 + `RAMDisk SWEETFW1`）已获授权并仅启动一次：新身份 ring `sweettime=1796271084`、`total=115569`。实机通过 `msi-cap a=0x50 b=0x5`、SMMU GR0/GR1、128 MiB 连续 DMA 分配（`0x849400000`）与路由规划（`bank=74, slot=6`），在 `SW_WIFI_SMMU_CONTEXT_CHECK` 处因 `CB74` `SCTLR != 0` 返回 `smmu-rejected a=0x10 b=0x2`（`errno=16`）退出。预算 **79/120**，详见 [`verify/wifi-msi-boot79-plan/result.md`](verify/wifi-msi-boot79-plan/result.md)。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
 
 ### 存储
