@@ -15,6 +15,7 @@ extern void *IOMallocContiguous(size_t, size_t, uintptr_t *);
 extern void IOFreeContiguous(void *, size_t);
 
 #define XNU_PAGE 0x4000u
+#define XNU_DT_SUCCESS 1
 #define XNU_VM_WIMG_WCOMB 0x6u
 #define XNU_VM_WIMG_IO 0x7u
 #define FW_BLOB_MAX_ENTRIES 64u
@@ -239,7 +240,7 @@ scan_blob(void)
 		unsigned int prop_len = 0;
 		fw_state.step = 1u;
 		fw_state.dt_rc = SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry);
-		if (fw_state.dt_rc != 0 || !mmap_entry) {
+		if (fw_state.dt_rc != XNU_DT_SUCCESS || !mmap_entry) {
 			fw_state.scan_err = -ENOENT;
 			fw_state.last_rc = fw_state.scan_err;
 			return fw_state.scan_err;
@@ -247,7 +248,7 @@ scan_blob(void)
 		fw_state.step = 2u;
 		fw_state.prop_rc = SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len);
 		fw_state.prop_len = prop_len;
-		if (fw_state.prop_rc != 0 || prop_len < 16u || !prop) {
+		if (fw_state.prop_rc != XNU_DT_SUCCESS || prop_len < 16u || !prop) {
 			fw_state.scan_err = -ENOENT;
 			fw_state.last_rc = fw_state.scan_err;
 			return fw_state.scan_err;
