@@ -1,5 +1,5 @@
 diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
-index 533403a..3d24bef 100644
+index 533403a..41a9405 100644
 --- a/bsd/dev/sweet_wifi.c
 +++ b/bsd/dev/sweet_wifi.c
 @@ -15,6 +15,18 @@
@@ -30,7 +30,7 @@ index 533403a..3d24bef 100644
  
  #define SW_WIFI_RSC_TCS       0u
  #define SW_WIFI_TCS_STRIDE    0x2a0u
-@@ -166,6 +180,15 @@ sw_wifi_wait(uint32_t pa, uint32_t mask, uint32_t value, unsigned ms,
+@@ -166,6 +180,24 @@ sw_wifi_wait(uint32_t pa, uint32_t mask, uint32_t value, unsigned ms,
  	return *ok && (sw_wifi_read(pa, ok) & mask) == value;
  }
  
@@ -43,10 +43,27 @@ index 533403a..3d24bef 100644
 +	__atomic_store_n(&sw_wifi_host, host, __ATOMIC_RELEASE);
 +}
 +
++static int sw_wifi_rpmh_state;
++
++int sweet_wifi_rpmh_settled(void);
++int
++sweet_wifi_rpmh_settled(void)
++{
++	return __atomic_load_n(&sw_wifi_rpmh_state, __ATOMIC_ACQUIRE);
++}
++
  static void
  sw_wifi_set(uint32_t pa, uint32_t mask, bool *ok)
  {
-@@ -575,9 +598,103 @@ sw_wifi_phase2(int stage)
+@@ -480,6 +512,7 @@ sw_wifi_phase2(int stage)
+ 	bool ok = true;
+ 	uint32_t id = 0, subsystem = 0, bar = 0, bytes = 0, soc = 0, sub = 0;
+ 	int error = sw_wifi_power();
++	__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 	if (error) return error;
+ 	sw_wifi_milestone = 1; /* all 28 resource votes acknowledged */
+ 	printf("SWEET WIFI: phase2 milestone=%u\n", sw_wifi_milestone);
+@@ -575,9 +608,109 @@ sw_wifi_phase2(int stage)
  	printf(SW_WIFI_PCIE_MARKER "\n",
  	    stage, id, subsystem, bar, bytes, soc, sub);
  	sweet_log_sync();
@@ -95,10 +112,16 @@ index 533403a..3d24bef 100644
 +static bool
 +sw_wifi_isolated(void)
 +{
++	int allow_touch = 0;
++	(void)PE_parse_boot_argn("sweetwifitouch", &allow_touch,
++	    sizeof(allow_touch));
 +	static const char *const off[] = {
 +		"sweettouch", "marble_touch", "sweetadsp", "sweetglink", "sweetgpu"
 +	};
 +	for (unsigned i = 0; i < sizeof(off) / sizeof(off[0]); ++i) {
++		if (allow_touch == 1 && strcmp(off[i], "marble_touch") == 0) {
++			continue;
++		}
 +		int value = -1;
 +		if (!PE_parse_boot_argn(off[i], &value, sizeof(value)) || value != 0)
 +			return false;
@@ -150,16 +173,22 @@ index 533403a..3d24bef 100644
  void
  sweet_wifi_init(void)
  {
-@@ -589,7 +706,7 @@ sweet_wifi_init(void)
+@@ -587,11 +720,13 @@ sweet_wifi_init(void)
+ 
+ 	(void)PE_parse_boot_argn("sweetwifi", &stage, sizeof(stage));
  	if (stage == 0) {
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
  		return;
  	}
 -	if (stage < 0 || stage > 2) {
 +	if (stage < 0 || stage > 3) {
  		printf("SWEET WIFI: invalid phase %d\n", stage);
  		sweet_log_sync();
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
  		return;
-@@ -599,6 +716,26 @@ sweet_wifi_init(void)
+ 	}
+ 	if (sw_wifi_started_once) {
+@@ -599,6 +734,30 @@ sweet_wifi_init(void)
  		return;
  	}
  	sw_wifi_started_once = true;
@@ -170,7 +199,10 @@ index 533403a..3d24bef 100644
 +#endif
 +		printf(SW_WIFI_RUNTIME_MARKER "\n", SWEET_WIFI_EMBEDDED, admitted);
 +		sweet_log_sync();
-+		if (!admitted) return;
++		if (!admitted) {
++			__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
++			return;
++		}
 +#if SWEET_WIFI_EMBEDDED
 +		thread_t thread;
 +		kern_return_t kr = kernel_thread_start(sw_wifi_runtime_thread, NULL, &thread);
@@ -179,6 +211,7 @@ index 533403a..3d24bef 100644
 +		} else {
 +			printf("SWEET WIFI: worker start failed kr=%d\n", kr);
 +			sweet_log_sync();
++			__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
 +		}
 +#endif
 +		return;
@@ -186,3 +219,20 @@ index 533403a..3d24bef 100644
  	gdsc = sw_wifi_read(SW_WIFI_GCC_PA + SW_WIFI_GDSC, &ok);
  	halted = sw_wifi_halted(&ok);
  	wlan = sw_wifi_read(SW_WIFI_TLMM_PA +
+@@ -608,6 +767,7 @@ sweet_wifi_init(void)
+ 	if (!ok) {
+ 		printf("SWEET WIFI: readonly page mapping failed\n");
+ 		sweet_log_sync();
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 		return;
+ 	}
+ 	printf(SW_WIFI_MARKER "\n", stage, gdsc, halted, wlan, perst);
+@@ -619,6 +779,8 @@ sweet_wifi_init(void)
+ 			    error, sw_wifi_rpmh_poisoned, sw_wifi_milestone);
+ 			sweet_log_sync();
+ 		}
++	} else {
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 	}
+ }
+ #endif /* ARM64_BOARD_CONFIG_SWEET */

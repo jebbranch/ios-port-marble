@@ -104,6 +104,8 @@ static uint64_t self_scan_deadline;
 static int self_scan_state;
 static int self_scan_status;
 static int self_scan_done;
+static int self_scan_ui_req;
+static uint32_t self_scan_seq;
 static char last_drv_err[144];
 
 static void
@@ -667,9 +669,21 @@ net_wake_op(void)
 {
 }
 
+static int
+net_scan_op(const uint8_t *ssid, size_t len)
+{
+	(void)ssid;
+	(void)len;
+	if (__atomic_load_n(&self_scan_sess, __ATOMIC_ACQUIRE) != 0) {
+		__atomic_store_n(&self_scan_ui_req, 1, __ATOMIC_RELEASE);
+		return 0;
+	}
+	return nw_wifi_scan(ssid, len);
+}
+
 static const struct sweet_wifi_net_ops net_ops = {
 	.set_events = net_set_events_op,
-	.scan = nw_wifi_scan,
+	.scan = net_scan_op,
 	.bss_count = nw_wifi_bss_count,
 	.bss_get = net_bss_get_op,
 	.connect = nw_wifi_connect,
@@ -1229,15 +1243,28 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 			int sc = __atomic_load_n(&self_scan_state, __ATOMIC_ACQUIRE);
 			if (self_scan_sess && sc == 2) {
 				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
-				int src = self_scan_send(NW_CONTROL_SCAN, 2u, self_scan_gen);
+				self_scan_deadline = now_ms() + 25000u;
+				self_scan_seq = 2u;
+				int src = self_scan_send(NW_CONTROL_SCAN,
+				    self_scan_seq, self_scan_gen);
 				mark("self-scan-sent", (unsigned)self_scan_gen,
 				    (unsigned)src);
 			} else if (self_scan_sess && !self_scan_done && (sc == 3 ||
-			    nw_wifi_stats.scans > 0 ||
+			    (self_scan_seq == 2u && nw_wifi_stats.scans > 0) ||
 			    now_ms() >= self_scan_deadline)) {
 				self_scan_done = 1;
+				__atomic_store_n(&self_scan_state, 3, __ATOMIC_RELEASE);
 				mark("self-scan-finish", (unsigned)self_scan_status,
 				    nw_wifi_stats.scans);
+			} else if (self_scan_sess && sc == 3 &&
+			    __atomic_exchange_n(&self_scan_ui_req, 0, __ATOMIC_ACQ_REL)) {
+				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
+				self_scan_done = 0;
+				self_scan_deadline = now_ms() + 25000u;
+				int src = self_scan_send(NW_CONTROL_SCAN,
+				    ++self_scan_seq, self_scan_gen);
+				mark("self-scan-ui-sent", self_scan_seq,
+				    (unsigned)src);
 			}
 			if (nw_wifi_stats.scans > net_last_scans) log_scan_results();
 			if (wifi_net_cfg.reside_ms > 0 &&
