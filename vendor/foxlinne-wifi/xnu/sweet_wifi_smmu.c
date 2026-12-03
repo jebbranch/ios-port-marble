@@ -59,7 +59,7 @@ sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io,
 {
 	static const unsigned bits[] = {32, 36, 40, 42, 44, 48};
 	struct sweet_wifi_smmu_group groups[128];
-	uint32_t id0, id1, id2, scr0, cb, status;
+	uint32_t id0, id1, id2, scr0, cb, status, init_sctlr = 0;
 	unsigned oas, count, slot, bank, candidate_count;
 	int error, use_ats, route_touched = 0;
 
@@ -114,7 +114,10 @@ sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io,
 				checkpoint(io, result, SW_WIFI_SMMU_CONTEXT_CHECK);
 				if (io->read32(io->arg, cb, &status) ||
 				    status == UINT32_MAX) return EIO;
-				if (status == 0) break;
+				if (!(status & 1u)) {
+					init_sctlr = status;
+					break;
+				}
 				error = EBUSY;
 			}
 		}
@@ -127,7 +130,7 @@ sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io,
 	if (error) return error;
 	if (io->sync_tables(io->arg)) return EIO;
 	checkpoint(io, result, SW_WIFI_SMMU_CONTEXT);
-	if (!matches(io, cb, 0) || !matches(io, SMR(slot), groups[slot].smr) ||
+	if (!matches(io, cb, init_sctlr) || !matches(io, SMR(slot), groups[slot].smr) ||
 	    !matches(io, S2CR(slot), groups[slot].s2cr) ||
 	    !grant->endpoint_blocked(io->arg)) return EBUSY;
 

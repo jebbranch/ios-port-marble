@@ -18,7 +18,7 @@ enum failure {
 	NO_PAR, ZERO_PAR, WRONG_PA, BAD_GUARD, SLOT_CHANGED, ROUTE_WRITE_FAIL,
 	ROUTE_CLEAR_FAIL, ATOSNS_DIAGNOSTIC, ATOSNS_WRONG_OWNER,
 	OCCUPIED_FIRST, UNGRANTED_FIRST, ACTIVE_FIRST, UNREADABLE_FIRST,
-	FIXED_READBACK, WRONG_PASIZE, FAULT_STALL
+	FIXED_READBACK, WRONG_PASIZE, FAULT_STALL, IDLE_RESET_BITS, CONTEXT_CHANGED
 };
 
 static uint32_t registers[0xcb000 / 4];
@@ -178,6 +178,8 @@ checkpoint(void *arg, unsigned step, unsigned bank, unsigned slot)
 	if (step == SW_WIFI_SMMU_ATS_UNAVAILABLE) ++m->ats_unavailable;
 	if (step == SW_WIFI_SMMU_INSTALL && m->failure == SLOT_CHANGED)
 		registers[0x804 / 4] = 0x80000061u;
+	if (step == SW_WIFI_SMMU_CONTEXT && m->failure == CONTEXT_CHANGED)
+		registers[CONTEXT / 4] = 0xa0u;
 }
 
 static int
@@ -224,6 +226,8 @@ test(enum failure failure, int expected, unsigned retain, unsigned translations)
 	registers[0xc04 / 4] = 0x20000u;
 	if (failure == OWNED_SID) registers[0x9c0 / 4] = 0x80011c00u;
 	if (failure == ACTIVE_CONTEXT) registers[CONTEXT / 4] = 1;
+	if (failure == IDLE_RESET_BITS || failure == CONTEXT_CHANGED)
+		registers[CONTEXT / 4] = 0x00c000e0u;
 	if (failure == OCCUPIED_FIRST) {
 		registers[0x808 / 4] = 0x80000061u;
 		registers[0xc08 / 4] = 74;
@@ -296,6 +300,8 @@ main(void)
 	test(FIXED_READBACK, 0, 1, 129);
 	test(WRONG_PASIZE, EIO, 1, 0);
 	test(FAULT_STALL, EIO, 1, 0);
-	puts("PASS: 26 SMMU scenarios, including bank selection and fixed-bit readback");
+	test(IDLE_RESET_BITS, 0, 1, 129);
+	test(CONTEXT_CHANGED, EBUSY, 0, 0);
+	puts("PASS: 28 SMMU scenarios, including bank selection, idle reset bits, and fixed-bit readback");
 	return 0;
 }

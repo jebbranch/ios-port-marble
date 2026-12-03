@@ -601,6 +601,31 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 	    wifi.backing_pa, &result);
 	if (error || !result.configured) {
 		mark("smmu-rejected", (unsigned)error, result.last_step);
+		for (unsigned i = 0; i < wifi.candidate_count; ++i) {
+			if (!wifi.contexts[i]) continue;
+			unsigned b = wifi.candidates[i];
+			uint32_t smr_v = result.route.slot < wifi.smr_count
+			    ? rd(wifi.gr, 0x800u + 4u * result.route.slot)
+			    : UINT32_MAX;
+			uint32_t s2cr_v = result.route.slot < wifi.smr_count
+			    ? rd(wifi.gr, 0xc00u + 4u * result.route.slot)
+			    : UINT32_MAX;
+			char line[192];
+			int n = snprintf(line, sizeof(line),
+			    "SWEET WIFI SMMU: bank=%u slot=%u sctlr=%#x cbar=%#x "
+			    "cba2r=%#x tcr2=%#x tcr=%#x mair0=%#x smr=%#x s2cr=%#x\n",
+			    b, result.route.slot,
+			    rd(wifi.contexts[i], 0x0u),
+			    rd(wifi.gr, 0x1000u + 4u * b),
+			    rd(wifi.gr, 0x1800u + 4u * b),
+			    rd(wifi.contexts[i], 0x10u),
+			    rd(wifi.contexts[i], 0x30u),
+			    rd(wifi.contexts[i], 0x38u),
+			    smr_v, s2cr_v);
+			if (n > 0 && (size_t)n < sizeof(line))
+				sweet_log_append(line, n);
+		}
+		sweet_log_sync();
 		if (!result.retain_backing) goto early;
 		return error ? error : EIO;
 	}
