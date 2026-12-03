@@ -468,3 +468,9 @@
 - recovery HFSX 只读预检（`signature=HX`、`free_blocks=739162`）、pre-ring（`seq=130`）及 fastboot 身份校验通过后执行第 80 次单次 `fastboot boot`，拉取新身份 ring `logs/ring-wifi-smmu-boot80-20261203.txt`（`sweettime=1796276452`、`total=122234`）。
 - 实机日志推进至：`smmu a=0x1 b=0x4a0080` → `a=0x2 b=0x4a0006` → `a=0x3` → `a=0x5` → `a=0x6` → `a=0x7 b=0x4a0006`（`CB74`/`slot=6` 配置完成）、`msi-poll-setup a=0x50 b=0x70`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6`、`mhi-start a=0 b=0`，随后 `driver-start-failed a=0xfffffff0 b=0`、`transport-stop a=0x5 b=0`、`transport-retained a=0x5 b=0x6`、`runtime exit errno=5 milestone=5`。
 - 根因精确锁定：`nw_wifi_stats.stage == 0` 且 `-16` 来自 `nl80211_init()` → `nw_wifi_control_bind()`，因 `sweet_wifi_runtime.c` 尚未调用 `nw_wifi_control_transport_set()` 安装 `nw_control_transport`（`transport.send == NULL` 时返回 `NW_CONTROL_NOT_READY` 并转为 `-EBUSY`）。预算更新为 **80/120**，详见 `verify/wifi-smmu-boot80-plan/result.md`。
+
+## 35. 2026-12-03 · 第 81 次实机进入 MHI 固件加载与自动复位，卡在 `SWEETFW1` 固件读取 `-2`（预算 81/120）
+
+- 绑定 `nw_wifi_control_transport_set()`、放开 `SWEET WIFI DRV:` 错误日志并在 `0303` 接入 `sweetreboot=1` PSCI 自动复位；Actions `#309`（run `47047041325`）编译通过，冻结 `boot81` 判据（`6e854a0`）与前置检查后单次 `fastboot boot`。
+- 设备约 2.5 分钟后通过第 1236 行 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位回 recovery，拉取新身份 ring `logs/ring-wifi-mhi-boot81-20261203.txt`（`sweettime=1796279143`、`total=55566`）。
+- 第 413–422 行确认：`nw_wifi_start` 成功跨过 stage 0 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，但因 `sweet_wifi_firmware_get()` 未借出任何固件返回非零导致 `SWEET WIFI DRV: 3 Error loading firmware: -2`、`failed to power up mhi: -110`（`stage=1`、`driver-start-failed a=0xffffff92`）。预算更新为 **81/120**，详见 `verify/wifi-mhi-boot81-plan/result.md`。

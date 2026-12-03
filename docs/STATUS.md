@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0303，总开机 80/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0303，总开机 81/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 80 轮已全通 `CB74`（`slot=6`）SMMU 配置、`msi-poll-setup`、`bme-enable` 与 `mhi-start`，停在 `nw_wifi_start()` stage 0 返回 `-16`（`-EBUSY`，缺 `nw_wifi_control_transport_set`）；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 81 轮已打通 `nw_wifi_control_bind` 并进入 `ath11k_pci_init` → `mhi_fw_load_handler`（`sweetreboot=1` 自动复位已生效），卡在 `Error loading firmware: -2`（`sweet_wifi_firmware_get` 未借出固件，MHI `-110` 超时）；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -56,6 +56,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 2026-12-03 boot78 前置门通过后执行一次启动：新身份 ring `sweettime=1796204471`、`total=104660`、`seq=58`，确认 `SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`（QCA6490 MSI 为 32-bit 32-vector + PVM）。预算 **78/120**，详见 [`boot78 result`](../verify/wifi-caps-boot78-plan/result.md)。随后已移除多余的 `msi-32bit` 检查，并将 Wi-Fi 固件剥离到本地 `RAMDisk` 走 GitHub Actions 构建。
 - 2026-12-03 boot79（Actions run `47030393475` + 本地 CNTP 补丁 + `RAMDisk SWEETFW1`）前/后置检查及单次 `fastboot boot` 完成：新身份 ring `sweettime=1796271084`、`total=115569`。实机已通过 `msi-cap a=0x50 b=0x5`、`map-smmu`、`smmu-banks a=0x4b b=0x1`、128 MiB 连续 DMA 分配（`map-dma-wc a=0x8 b=0x49400000`）与 `CB74`/`slot 6` 路由规划（`smmu a=0x1 b=0x4a0080` → `a=0x2 b=0x4a0006`），在 `SW_WIFI_SMMU_CONTEXT_CHECK` 因 `CB74` `SCTLR != 0` 拒绝（`smmu-rejected a=0x10 b=0x2`，`errno=16`）。预算 **79/120**，详见 [`boot79 result`](../verify/wifi-msi-boot79-plan/result.md)。
 - 2026-12-03 boot80（Actions `#308` run `47041830680`）完成：新身份 ring `sweettime=1796276452`、`total=122234`。实机全通 `CB74`（`slot=6`）SMMU 配置（steps `1,2,3,5,6,7`）、`msi-poll-setup`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6` 与 `mhi-start`，随后 `nw_wifi_start()` 在 stage 0 失败 `driver-start-failed a=0xfffffff0 b=0`（`-16` / `-EBUSY`），定位到 `sweet_wifi_runtime.c` 漏调用 `nw_wifi_control_transport_set()`。预算 **80/120**，详见 [`boot80 result`](../verify/wifi-smmu-boot80-plan/result.md)。
+- 2026-12-03 boot81（Actions `#309` run `47047041325`）完成：新身份 ring `sweettime=1796279143`、`total=55566`。实机通过 `nw_wifi_control_bind` 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，并验证 `sweetreboot=1` `PSCI SYSTEM_RESET` 在约 2.5 分钟内自动复位；因 `sweet_wifi_firmware_get()` 未借出固件返回错误，导致 `Error loading firmware: -2` 与 `failed to power up mhi: -110`（`stage=1`）。预算 **81/120**，详见 [`boot81 result`](../verify/wifi-mhi-boot81-plan/result.md)。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -68,7 +69,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **80/120**；音频暂停在 73，Wi-Fi 第 74–80 轮已用；第 80 轮已全通 SMMU `CB74` 与 `bme-enable`，当前停在 `nw_wifi_start()` stage 0 返回 `-16`（缺 `nw_wifi_control_transport_set`）。
+- 总开机预算 **81/120**；音频暂停在 73，Wi-Fi 第 74–81 轮已用；第 81 轮已进 `mhi_fw_load_handler` 并实现自动复位，当前卡在 `SWEETFW1` 固件借出返回 `-2`（`-ENOENT`）。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
