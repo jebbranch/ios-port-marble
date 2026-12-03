@@ -718,17 +718,23 @@ self_scan_reader(void *ctx, void *dst, size_t len)
 static int
 self_scan_send(uint16_t op, uint32_t seq, uint64_t gen)
 {
-	uint8_t msg[NW_CONTROL_HEADER_SIZE];
+	uint8_t msg[NW_CONTROL_HEADER_SIZE + 40u];
+	size_t total = NW_CONTROL_HEADER_SIZE;
 	memset(msg, 0, sizeof(msg));
+	if (op == NW_CONTROL_SCAN) {
+		ctl_w16(msg + NW_CONTROL_HEADER_SIZE, NW_CONTROL_ATTR_SCAN_SSIDS);
+		ctl_w16(msg + NW_CONTROL_HEADER_SIZE + 2u, 4u + 33u);
+		total += 40u;
+	}
 	ctl_w32(msg + 0, NW_CONTROL_MAGIC);
 	ctl_w16(msg + 4, NW_CONTROL_VERSION);
 	ctl_w16(msg + 6, NW_CONTROL_REQUEST);
 	ctl_w16(msg + 8, op);
 	ctl_w32(msg + 12, seq);
-	ctl_w32(msg + 16, NW_CONTROL_HEADER_SIZE);
+	ctl_w32(msg + 16, (uint32_t)total);
 	ctl_w64(msg + 24, self_scan_sess);
 	ctl_w64(msg + 32, gen);
-	return nw_wifi_control_receive(self_scan_sess, sizeof(msg),
+	return nw_wifi_control_receive(self_scan_sess, total,
 	    self_scan_reader, msg);
 }
 
@@ -1183,7 +1189,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				if (nw_wifi_control_attach(&self_scan_sess) == NW_CONTROL_OK) {
 					__atomic_store_n(&self_scan_state, 1,
 					    __ATOMIC_RELEASE);
-					self_scan_deadline = ready_ms + 15000u;
+					self_scan_deadline = ready_ms + 25000u;
 					int irc = self_scan_send(NW_CONTROL_INFO, 1u, 0u);
 					mark("self-scan-attach",
 					    (unsigned)self_scan_sess, (unsigned)irc);
