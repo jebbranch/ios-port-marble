@@ -31,7 +31,7 @@ new file mode 100644
 index 0000000..72a9380
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetWifiNet.cpp
-@@ -0,0 +1,1429 @@
+@@ -0,0 +1,1428 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Built-in XNU 8796 Wi-Fi network adapter (en0 + IO80211 + kern_ctl)
 + * adapted from FoXLinne MarbleWifiNet.cpp / MarbleWifiControl.inc. */
@@ -39,7 +39,6 @@ index 0000000..72a9380
 +
 +#if defined(ARM64_BOARD_CONFIG_SWEET)
 +
-+#include <device/device_types.h>
 +#include <IOKit/IOLib.h>
 +#include <IOKit/IOLocks.h>
 +#include <IOKit/IOPlatformExpert.h>
