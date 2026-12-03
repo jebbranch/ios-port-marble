@@ -416,3 +416,19 @@
   shim/image/payload、启动参数与 GPU=0 门通过；旧 kernel 缺诊断时会在输出目录建立前被拒。
   本地证据和复现见 `verify/wifi-caps-local-20261202/result.md`，新判据在
   `verify/wifi-caps-boot78-plan/criteria.md`。本轮未访问设备、未开机、未推送；预算仍 **77/120**。
+
+## 30. 2026-12-03 · boot78 授权但 HFSX 安全门失败，未启动
+
+- 用户明确授权「连了，可以开机」。ADB 只读身份通过：serial `2aa26095`，device/product `marble`，
+  model `PKG110`，SoC `SM7475`，board `taro`。设备仍在 Android；没有切换 fastboot。
+- userdata 只读几何仍为 start `24858624` sectors、size `240734154752` bytes、`470183896` sectors。
+  预期 userdata-relative HFSX block `53529600`（absolute `0x3603600`）读取 4096 个零字节，
+  SHA-256 `ec78293ed7e47b4ba4c714a9977c636fd41b038b710cca45f380781ade86620d`；不是 `HX`。
+  邻块 `53529599` 为零、`53529601` 为全 `0xff`。HFSX gate 未通过，按 boot78 冻结判据停止；没有
+  fastboot boot、flash、erase、format、set_active 或 raw partition write，预算保持 **77/120**。
+- 为保留只读证据，拉取 `wifi-caps-boot78-aborted-pre-20261203`：SWEETLOG v1，total `106288`、seq `52`，
+  raw SHA `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`，decoded SHA
+  `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。它是 boot77 的旧身份，
+  不能当 boot78 结果。
+- 独立记录见 `verify/wifi-caps-boot78-plan/preflight-20261203.md`。当前不判断 root 是被覆盖还是位置变化，
+  不修复、不写分区、不猜新 offset；先做独立只读定位。任何后续 boot 需重新评估存储安全并另冻判据。
