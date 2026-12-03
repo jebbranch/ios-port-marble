@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 /* Local SWEET diagnostic adapter for the FoXLinne ath11k board ABI. */
 #include "nw_abi.h"
+#include "nw_control_endpoint.h"
 #include "sweet_wifi_dma_arena.h"
 #include "sweet_wifi_firmware.h"
 #include "sweet_wifi_smmu.h"
@@ -420,17 +421,46 @@ poll(void)
 static void
 driver_log(int level, const char *line)
 {
-	/* No station credentials, packet content, or unbounded driver logs
-	 * in the persisted ring. We only surface fixed diagnostic markers. */
+	/* Keep ring output bounded and printable; log level <= 4 errors/warnings
+	 * alongside the fixed MHI firmware marker. */
 	static const char message[] = "MHI did not load image";
-	if (level <= 4) {
-		for (; *line; ++line) {
-			if (!strncmp(line, message, sizeof(message) - 1)) {
-				record("mhi-image-error", (unsigned)level, 0);
-				break;
-			}
+	static unsigned drv_logs;
+	if (!line || level > 4) return;
+	for (const char *p = line; *p; ++p) {
+		if (!strncmp(p, message, sizeof(message) - 1)) {
+			record("mhi-image-error", (unsigned)level, 0);
+			break;
 		}
 	}
+	if (drv_logs >= 64u) return;
+	++drv_logs;
+	char out[176];
+	int n = snprintf(out, sizeof(out), "SWEET WIFI DRV: %d ", level);
+	if (n <= 0 || (size_t)n >= sizeof(out) - 2u) return;
+	size_t pos = (size_t)n;
+	for (size_t i = 0; line[i] && pos < sizeof(out) - 2u && i < 140u; ++i) {
+		unsigned char ch = (unsigned char)line[i];
+		if (ch == '\n' || ch == '\r') break;
+		out[pos++] = (ch >= 0x20u && ch < 0x7fu) ? (char)ch : '?';
+	}
+	out[pos++] = '\n';
+	sweet_log_append(out, (int)pos);
+}
+
+static int
+control_send(void *context, uint64_t session, const void *bytes, size_t length)
+{
+	(void)context;
+	(void)session;
+	(void)bytes;
+	(void)length;
+	return NW_CONTROL_SEND_CLOSED;
+}
+
+static void
+control_wake(void *context)
+{
+	(void)context;
 }
 
 static void
@@ -668,6 +698,15 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 	wr(wifi.cfg, 4, (command & 0xffffu) | 0x406u);
 	command = rd(wifi.cfg, 4);
 	if (command == UINT32_MAX || (command & 0x406u) != 0x406u) goto stop;
+	static const struct nw_control_transport control_transport = {
+		.send = control_send,
+		.wake = control_wake,
+	};
+	int ctrl_rc = nw_wifi_control_transport_set(&control_transport);
+	if (ctrl_rc != NW_CONTROL_OK && ctrl_rc != NW_CONTROL_BUSY) {
+		mark("control-transport-failed", (unsigned)ctrl_rc, 0);
+		goto stop;
+	}
 	mark("mhi-start", 0, 0);
 	nw_wifi_irq_mode(0);
 	int rc = nw_wifi_start(&platform, &board);

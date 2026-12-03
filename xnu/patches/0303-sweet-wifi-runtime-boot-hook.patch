@@ -1,4 +1,5 @@
 diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
+index 533403a..442dfc7 100644
 --- a/bsd/dev/sweet_wifi.c
 +++ b/bsd/dev/sweet_wifi.c
 @@ -15,6 +15,16 @@
@@ -27,7 +28,7 @@ diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
  
  #define SW_WIFI_RSC_TCS       0u
  #define SW_WIFI_TCS_STRIDE    0x2a0u
-@@ -575,9 +587,48 @@ sw_wifi_phase2(int stage)
+@@ -575,9 +587,68 @@ sw_wifi_phase2(int stage)
  	printf(SW_WIFI_PCIE_MARKER "\n",
  	    stage, id, subsystem, bar, bytes, soc, sub);
  	sweet_log_sync();
@@ -62,12 +63,32 @@ diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
 +static void
 +sw_wifi_runtime_thread(void *arg, wait_result_t wr)
 +{
++	int rb = 0;
++
 +	(void)arg;
 +	(void)wr;
 +	int error = sw_wifi_phase2(3);
 +	printf("SWEET WIFI: runtime exit errno=%d milestone=%u\n",
 +	    error, sw_wifi_milestone);
 +	sweet_log_sync();
++	(void)PE_parse_boot_argn("sweetreboot", &rb, sizeof(rb));
++	if (rb) {
++		/* Give launchd time to flush boot-args/sweettime into SWEETLOG
++		 * before resetting the SoC when ADSP/GLINK/GPU probes are off. */
++		IOSleep(15000);
++		printf("SWEET WIFI: PSCI SYSTEM_RESET\n");
++		sweet_log_sync();
++		{
++			register uint64_t x0 __asm("x0") = 0x84000009ull;
++
++			__asm volatile("dsb sy" ::: "memory");
++			__asm volatile("smc #0" : "+r"(x0) ::
++			    "x1", "x2", "x3", "memory");
++		}
++		for (;;) {
++			IODelay(1000);
++		}
++	}
 +	(void)thread_terminate(current_thread());
 +	thread_block(THREAD_CONTINUE_NULL);
 +}
@@ -76,7 +97,7 @@ diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
  void
  sweet_wifi_init(void)
  {
-@@ -589,7 +640,7 @@ sweet_wifi_init(void)
+@@ -589,7 +660,7 @@ sweet_wifi_init(void)
  	if (stage == 0) {
  		return;
  	}
@@ -85,7 +106,7 @@ diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
  		printf("SWEET WIFI: invalid phase %d\n", stage);
  		sweet_log_sync();
  		return;
-@@ -599,6 +650,26 @@ sweet_wifi_init(void)
+@@ -599,6 +670,26 @@ sweet_wifi_init(void)
  		return;
  	}
  	sw_wifi_started_once = true;
