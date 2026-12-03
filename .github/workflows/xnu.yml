@@ -377,7 +377,7 @@ jobs:
 
   wifi:
     needs: build
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && env.MACHINE_CONFIG == 'SWEET' && env.KERNEL_CONFIG == 'DEVELOPMENT' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'SWEET') == 'SWEET' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
