@@ -474,3 +474,9 @@
 - 绑定 `nw_wifi_control_transport_set()`、放开 `SWEET WIFI DRV:` 错误日志并在 `0303` 接入 `sweetreboot=1` PSCI 自动复位；Actions `#309`（run `47047041325`）编译通过，冻结 `boot81` 判据（`6e854a0`）与前置检查后单次 `fastboot boot`。
 - 设备约 2.5 分钟后通过第 1236 行 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位回 recovery，拉取新身份 ring `logs/ring-wifi-mhi-boot81-20261203.txt`（`sweettime=1796279143`、`total=55566`）。
 - 第 413–422 行确认：`nw_wifi_start` 成功跨过 stage 0 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，但因 `sweet_wifi_firmware_get()` 未借出任何固件返回非零导致 `SWEET WIFI DRV: 3 Error loading firmware: -2`、`failed to power up mhi: -110`（`stage=1`、`driver-start-failed a=0xffffff92`）。预算更新为 **81/120**，详见 `verify/wifi-mhi-boot81-plan/result.md`。
+
+## 36. 2026-12-03 · 第 82 次实机参数化构建并精确定位 `SecureDT kSuccess = 1` 根因（预算 82/120）
+
+- 结合 `sweetwififw`/`sweetwifimhi`/`sweetwifidrv`/`sweetwifireset` 参数化选项及 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断触发 Actions `#310`（run `47065825241`，commit `8a40fd5`），本地 `CNTP_CTL_EL0` 补丁、镜像打包与 `boot82` 冻结判据（提交 `ef93c16`）全部通过。
+- Android ADB HFSX 只读预检（`sig=HX`、`free_blks=756333`）、pre-ring（`total=55566`、`seq=35`）与 fastboot `2aa26095` / `marble` 校验后执行第 82 次单次 `fastboot boot`，约 2 分 10 秒后自动复位返回，拉取新身份 ring `logs/ring-wifi-fw-boot82-20261203.txt`（`sweettime=1796287283`、`total=56299`、`seq=43`）。
+- 第 363、380、381 行确认：`SWEET WIFI: cfg fw=3 mhi=30s drv=4` 与 `fw-inv a=0 b=0x3` 后直接打出 `SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`。核对 `pexpert/pexpert/device_tree.h` 与 `_SecureDTLookupEntry` 反汇编证实 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（错误才返回 `-1`），而 `sweet_wifi_firmware.c` 错误检查 `!= 0` 导致将合法返回 `1` 误判为 `-ENOENT`。预算更新为 **82/120**，详见 `verify/wifi-fw-boot82-plan/result.md`。
