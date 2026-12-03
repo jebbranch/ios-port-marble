@@ -192,7 +192,8 @@ def main():
                  "_sweet_wifi_smmu_commit", "_sweet_wifi_dma_arena_init",
                  "_sweet_wifi_dma_arena_alloc", "_sweet_wifi_dma_arena_map",
                  "_sweet_wifi_dma_arena_free",
-                 "_sweet_wifi_runtime_configure", "_sweet_wifi_runtime_start"))
+                 "_sweet_wifi_runtime_configure", "_sweet_wifi_runtime_set_net",
+                 "_sweet_wifi_runtime_start"))
     definitions = {}
     references = set()
     for obj in final:

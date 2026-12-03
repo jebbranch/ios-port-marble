@@ -131,6 +131,8 @@ static uint32_t sw_wifi_halted(bool *ok) {
  return halted;
 }
 #if SWEET_WIFI_EMBEDDED
+void sweet_wifi_runtime_configure(uint32_t f,uint32_t m,uint32_t d){(void)f;(void)m;(void)d;}
+void sweet_wifi_runtime_set_net(const void *h,int e,uint32_t r){(void)h;(void)e;(void)r;}
 int sweet_wifi_runtime_start(uint32_t cfg,uint32_t dbi,uint32_t bar,uint32_t bytes) {
  assert(cfg==0x60100000u && dbi==0x60000000u && bar==0x60400000u && bytes==0x200000u);
  assert((get(cfg+4)&6u)==2u && votes==28 && log_syncs>0);

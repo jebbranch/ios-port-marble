@@ -4,6 +4,7 @@
 #include "nw_control_endpoint.h"
 #include "sweet_wifi_dma_arena.h"
 #include "sweet_wifi_firmware.h"
+#include "sweet_wifi_net_abi.h"
 #include "sweet_wifi_smmu.h"
 #include <errno.h>
 #include <stdio.h>
@@ -70,6 +71,33 @@ static struct {
 	.mhi_wait_ms = 30000u,
 	.drv_level = 4u,
 };
+
+_Static_assert(sizeof(struct sweet_wifi_bss_info) == sizeof(struct nw_bss_info),
+    "sweet_wifi_bss_info size mismatch");
+_Static_assert(offsetof(struct sweet_wifi_bss_info, ie) == offsetof(struct nw_bss_info, ie),
+    "sweet_wifi_bss_info ie offset mismatch");
+_Static_assert(sizeof(struct sweet_wifi_status) == sizeof(struct nw_wifi_status),
+    "sweet_wifi_status size mismatch");
+_Static_assert(offsetof(struct sweet_wifi_status, mac) == offsetof(struct nw_wifi_status, mac),
+    "sweet_wifi_status mac offset mismatch");
+_Static_assert(SWEET_NW_STA_UP == NW_STA_UP, "STA_UP enum mismatch");
+_Static_assert(SWEET_NW_RES_OK == NW_RES_OK, "RES_OK enum mismatch");
+_Static_assert(SWEET_NW_CTL_OK == NW_CONTROL_OK, "CTL_OK enum mismatch");
+_Static_assert(SWEET_NW_CTL_INVALID == NW_CONTROL_INVALID, "CTL_INVALID enum mismatch");
+_Static_assert(SWEET_NW_CTL_SEND_CLOSED == NW_CONTROL_SEND_CLOSED,
+    "CTL_SEND_CLOSED enum mismatch");
+
+static struct {
+	const struct sweet_wifi_host_ops *host;
+	int enabled;
+	uint32_t reside_ms;
+} wifi_net_cfg;
+
+static const struct sweet_wifi_events *net_host_events;
+static struct sweet_wifi_ctl_transport ctl_host_transport;
+static uint32_t net_last_scans;
+static unsigned net_scan_logs;
+static int net_started;
 
 static void
 record(const char *stage, unsigned a, unsigned b)
@@ -534,6 +562,192 @@ control_wake(void *context)
 }
 
 static void
+ev_scan_done(void)
+{
+	if (net_host_events && net_host_events->scan_done)
+		net_host_events->scan_done();
+}
+
+static void
+ev_connect_done(int result)
+{
+	if (net_host_events && net_host_events->connect_done)
+		net_host_events->connect_done(result);
+}
+
+static void
+ev_link_lost(int reason)
+{
+	if (net_host_events && net_host_events->link_lost)
+		net_host_events->link_lost(reason);
+}
+
+static void
+ev_rx(const uint8_t *eth, size_t len)
+{
+	if (net_host_events && net_host_events->rx)
+		net_host_events->rx(eth, len);
+}
+
+static void
+ev_rx_flush(void)
+{
+	if (net_host_events && net_host_events->rx_flush)
+		net_host_events->rx_flush();
+}
+
+static void
+ev_rx_packet(void *context, size_t length, nw_packet_reader reader)
+{
+	if (net_host_events && net_host_events->rx_packet)
+		net_host_events->rx_packet(context, length, reader);
+}
+
+static void
+ev_link_update(const struct nw_wifi_status *st)
+{
+	if (!st || !net_host_events || !net_host_events->link_update) return;
+	struct sweet_wifi_status copy;
+	memcpy(&copy, st, sizeof(copy));
+	net_host_events->link_update(&copy);
+}
+
+static void
+net_set_events_op(const struct sweet_wifi_events *ev)
+{
+	static const struct nw_wifi_events nw_ev = {
+		.scan_done = ev_scan_done,
+		.connect_done = ev_connect_done,
+		.link_lost = ev_link_lost,
+		.rx = ev_rx,
+		.rx_flush = ev_rx_flush,
+		.rx_packet = ev_rx_packet,
+		.link_update = ev_link_update,
+	};
+	net_host_events = ev;
+	nw_wifi_set_events(ev ? &nw_ev : NULL);
+}
+
+static int
+net_bss_get_op(int i, struct sweet_wifi_bss_info *out)
+{
+	struct nw_bss_info bss;
+	int rc = nw_wifi_bss_get(i, &bss);
+	if (rc == 0 && out) memcpy(out, &bss, sizeof(*out));
+	return rc;
+}
+
+static void
+net_status_get_op(struct sweet_wifi_status *st)
+{
+	if (!st) return;
+	struct nw_wifi_status nst;
+	nw_wifi_status_get(&nst);
+	memcpy(st, &nst, sizeof(*st));
+}
+
+static void
+net_wake_op(void)
+{
+}
+
+static const struct sweet_wifi_net_ops net_ops = {
+	.set_events = net_set_events_op,
+	.scan = nw_wifi_scan,
+	.bss_count = nw_wifi_bss_count,
+	.bss_get = net_bss_get_op,
+	.connect = nw_wifi_connect,
+	.disconnect = nw_wifi_disconnect,
+	.power = nw_wifi_power,
+	.tx_packet = nw_wifi_tx_packet,
+	.status_get = net_status_get_op,
+	.wake = net_wake_op,
+};
+
+static int
+ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t length)
+{
+	(void)context;
+	if (!ctl_host_transport.send) return NW_CONTROL_SEND_CLOSED;
+	return ctl_host_transport.send(ctl_host_transport.context, session, bytes, length);
+}
+
+static void
+ctl_transport_wake(void *context)
+{
+	(void)context;
+	if (ctl_host_transport.wake)
+		ctl_host_transport.wake(ctl_host_transport.context);
+}
+
+static int
+ctl_transport_set_op(const struct sweet_wifi_ctl_transport *transport)
+{
+	static const struct nw_control_transport nw_t = {
+		.send = ctl_transport_send,
+		.wake = ctl_transport_wake,
+	};
+	if (!transport || !transport->send) return NW_CONTROL_INVALID;
+	ctl_host_transport = *transport;
+	return nw_wifi_control_transport_set(&nw_t);
+}
+
+static void
+ctl_wake_op(void)
+{
+}
+
+static const struct sweet_wifi_ctl_ops ctl_ops = {
+	.transport_set = ctl_transport_set_op,
+	.attach = nw_wifi_control_attach,
+	.detach = nw_wifi_control_detach,
+	.receive = nw_wifi_control_receive,
+	.writable = nw_wifi_control_writable,
+	.wake = ctl_wake_op,
+};
+
+static unsigned
+freq_to_chan(uint32_t mhz)
+{
+	if (mhz >= 2412u && mhz <= 2472u) return (mhz - 2407u) / 5u;
+	if (mhz == 2484u) return 14u;
+	if (mhz >= 5000u && mhz <= 5900u) return (mhz - 5000u) / 5u;
+	if (mhz >= 5955u && mhz <= 7115u) return (mhz - 5950u) / 5u;
+	return mhz;
+}
+
+static void
+log_scan_results(void)
+{
+	net_last_scans = nw_wifi_stats.scans;
+	int count = nw_wifi_bss_count();
+	unsigned ucount = count > 0 ? (unsigned)count : 0u;
+	mark("scan-complete", net_last_scans, ucount);
+	if (net_scan_logs >= 3u || count <= 0) return;
+	++net_scan_logs;
+	int limit = count < 8 ? count : 8;
+	for (int i = 0; i < limit; ++i) {
+		struct nw_bss_info bss;
+		if (nw_wifi_bss_get(i, &bss) != 0) continue;
+		char ssid[33];
+		size_t slen = bss.ssid_len <= 32u ? bss.ssid_len : 32u;
+		for (size_t j = 0; j < slen; ++j) {
+			unsigned char ch = bss.ssid[j];
+			ssid[j] = (ch >= 0x20u && ch < 0x7fu) ? (char)ch : '?';
+		}
+		ssid[slen] = '\0';
+		char line[160];
+		int n = snprintf(line, sizeof(line),
+		    "SWEET WIFI AP: %02x:%02x:%02x:%02x:%02x:%02x ch=%u rssi=%d ssid=%s\n",
+		    bss.bssid[0], bss.bssid[1], bss.bssid[2],
+		    bss.bssid[3], bss.bssid[4], bss.bssid[5],
+		    freq_to_chan(bss.freq_mhz), (int)bss.signal_dbm, ssid);
+		if (n > 0 && (size_t)n < sizeof(line)) sweet_log_append(line, n);
+	}
+	sweet_log_sync();
+}
+
+static void
 halt(void)
 {
 	/* A shim fatal can occur while preemption is disabled. No storage
@@ -616,6 +830,7 @@ release_unexposed(void)
 }
 
 void sweet_wifi_runtime_configure(uint32_t, uint32_t, uint32_t);
+void sweet_wifi_runtime_set_net(const void *, int, uint32_t);
 int sweet_wifi_runtime_start(uint32_t, uint32_t, uint32_t, uint32_t);
 
 void
@@ -629,6 +844,14 @@ sweet_wifi_runtime_configure(uint32_t fw_mode, uint32_t mhi_wait_ms,
 		wifi_cfg.mhi_wait_ms = mhi_wait_ms <= 180000u ? mhi_wait_ms : 180000u;
 	}
 	wifi_cfg.drv_level = drv_level <= 7u ? drv_level : 7u;
+}
+
+void
+sweet_wifi_runtime_set_net(const void *host, int enabled, uint32_t reside_ms)
+{
+	wifi_net_cfg.host = (const struct sweet_wifi_host_ops *)host;
+	wifi_net_cfg.enabled = enabled ? 1 : 0;
+	wifi_net_cfg.reside_ms = reside_ms;
 }
 
 int
@@ -786,10 +1009,26 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 		.send = control_send,
 		.wake = control_wake,
 	};
-	int ctrl_rc = nw_wifi_control_transport_set(&control_transport);
-	if (ctrl_rc != NW_CONTROL_OK && ctrl_rc != NW_CONTROL_BUSY) {
-		mark("control-transport-failed", (unsigned)ctrl_rc, 0);
-		goto stop;
+	nw_wifi_set_platform(&platform);
+	if (wifi_net_cfg.enabled) {
+		if (!wifi_net_cfg.host || !wifi_net_cfg.host->ctl_start) {
+			mark("net-ctl-missing", 0, 0);
+			error = ENXIO;
+			goto stop;
+		}
+		int ctl_rc = wifi_net_cfg.host->ctl_start(&ctl_ops);
+		if (ctl_rc) {
+			mark("net-ctl-failed", (unsigned)ctl_rc, 0);
+			error = ctl_rc;
+			goto stop;
+		}
+		mark("net-ctl-ready", wifi_net_cfg.reside_ms / 1000u, 0);
+	} else {
+		int ctrl_rc = nw_wifi_control_transport_set(&control_transport);
+		if (ctrl_rc != NW_CONTROL_OK && ctrl_rc != NW_CONTROL_BUSY) {
+			mark("control-transport-failed", (unsigned)ctrl_rc, 0);
+			goto stop;
+		}
 	}
 	size_t fw_inv = sweet_wifi_firmware_inventory();
 	mark("fw-inv", (unsigned)(fw_inv >> 10), wifi_cfg.fw_mode);
@@ -807,25 +1046,73 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 	}
 	started = 1;
 	uint64_t begin = now_ms();
+	uint64_t ready_ms = 0;
+	unsigned busy_burst = 0;
 	error = ETIMEDOUT;
-	do {
+	for (;;) {
 		if (wifi.cfg_error) { error = EIO; break; }
-		(void)nw_wifi_step();
+		if (net_started) poll();
+		int busy = nw_wifi_step();
 		if (wifi.cfg_error) { error = EIO; break; }
 		observe_transfer();
-		if (observe_mhi() && nw_wifi_stats.stage >= 4 && wifi.fw) {
-			mark("firmware-and-stack-ready", nw_wifi_stats.stage, wifi.msi_seen);
-			error = wifi.transfer_seen ? 0 : EIO;
-			if (error) mark("transfer-witness-missing", wifi.fw, 0);
-			break;
+		if (!net_started) {
+			if (observe_mhi() && nw_wifi_stats.stage >= 4 && wifi.fw) {
+				mark("firmware-and-stack-ready", nw_wifi_stats.stage, wifi.msi_seen);
+				error = wifi.transfer_seen ? 0 : EIO;
+				if (error) {
+					mark("transfer-witness-missing", wifi.fw, 0);
+					break;
+				}
+				if (!wifi_net_cfg.enabled) break;
+				if (!wifi_net_cfg.host->net_start) {
+					mark("net-host-missing", 0, 0);
+					error = ENXIO;
+					break;
+				}
+				struct nw_wifi_status st;
+				nw_wifi_status_get(&st);
+				int net_rc = wifi_net_cfg.host->net_start(st.mac, &net_ops);
+				if (net_rc) {
+					mark("net-start-failed", (unsigned)net_rc, 0);
+					error = net_rc;
+					break;
+				}
+				net_started = 1;
+				ready_ms = now_ms();
+				mark("net-if-up", ((unsigned)st.mac[4] << 8) | st.mac[5],
+				    st.channels);
+				nw_wifi_power(1);
+				(void)nw_wifi_scan(NULL, 0);
+				mark("net-scan-started", 0, 0);
+			} else if (now_ms() - begin >= wifi_cfg.mhi_wait_ms) {
+				break;
+			}
+		} else {
+			if (nw_wifi_stats.scans > net_last_scans) log_scan_results();
+			if (wifi_net_cfg.reside_ms > 0 &&
+			    now_ms() - ready_ms >= wifi_net_cfg.reside_ms) {
+				int bss = nw_wifi_bss_count();
+				mark("net-reside-done", nw_wifi_stats.scans,
+				    (unsigned)(bss > 0 ? bss : 0));
+				error = 0;
+				break;
+			}
 		}
-		IOSleep(1);
-	} while (now_ms() - begin < wifi_cfg.mhi_wait_ms);
+		if (!busy || ++busy_burst >= 16u) {
+			busy_burst = 0;
+			IOSleep(1);
+		}
+	}
 	if (error) {
 		dump_mhi_diag("loop-exit");
 		log_fw_diag("loop-exit");
 	}
 stop:
+	if (net_started) {
+		net_set_events_op(NULL);
+		net_started = 0;
+	}
+	ctl_host_transport = (struct sweet_wifi_ctl_transport){0};
 	mark("transport-stop", (unsigned)error, nw_wifi_stats.stage);
 	if (started) nw_wifi_stop();
 	wr(wifi.dbi, WIFI_MSI_EN, 0);
