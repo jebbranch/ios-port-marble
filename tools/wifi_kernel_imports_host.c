@@ -42,3 +42,7 @@ void sweet_log_sync(void)
 { abort(); }
 void panic(const char *fmt, ...)
 { (void)fmt; abort(); }
+int SecureDTLookupEntry(const void *search, const char *path, void **entry)
+{ (void)search; (void)path; (void)entry; abort(); }
+int SecureDTGetProperty(const void *entry, const char *name, const void **val, unsigned int *sz)
+{ (void)entry; (void)name; (void)val; (void)sz; abort(); }

@@ -22,6 +22,10 @@ on:
     branches: [main]
     paths:
       - "xnu/patches/**"
+      - "vendor/foxlinne-wifi/**"
+      - "tools/build_wifi_kernel_archive.py"
+      - "tools/stage_wifi_kernel_bundle.py"
+      - "tools/prepare_wifi_dependencies.py"
       - ".github/workflows/xnu.yml"
 
 
@@ -370,3 +374,157 @@ jobs:
               --notes "Rolling XNU build for marble (RAM-only fastboot tests)"
           gh release upload kernel-latest out/kernel.development.sweet --clobber
           shasum -a 256 out/kernel.development.sweet
+
+  wifi:
+    needs: build
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && env.MACHINE_CONFIG == 'SWEET' && env.KERNEL_CONFIG == 'DEVELOPMENT' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: xnu-kernel
+          path: plain-kernel
+
+      - name: Deps
+        run: |
+          brew install jq gum bash cmake ninja ccache llvm
+          LLVM_BIN="$(brew --prefix llvm)/bin"
+          echo "LLVM_BIN=$LLVM_BIN" >> "$GITHUB_ENV"
+          echo "$LLVM_BIN" >> "$GITHUB_PATH"
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
+          sudo chmod +x /usr/local/bin/xcodes
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun --find iig
+          "$LLVM_BIN/clang" --version | head -1
+          mkdir -p "$CCACHE_WRAP"
+          for t in clang clang++; do
+            printf '#!/bin/sh\nexec ccache %s "$@"\n' "$(xcrun -find $t)" > "$CCACHE_WRAP/$t"
+            chmod +x "$CCACHE_WRAP/$t"
+          done
+
+      - name: Prepare open-source Wi-Fi deps and build bundle
+        run: |
+          for s in linux freebsd supplicant prepare; do
+            python3 tools/prepare_wifi_dependencies.py "$s"
+          done
+          SDK_VER=$(xcrun --sdk macosx --show-sdk-version)
+          python3 tools/build_wifi_kernel_archive.py \
+            --kernel plain-kernel/kernel.development.sweet \
+            --link-sdk-version "$SDK_VER" \
+            --clang "$LLVM_BIN/clang" \
+            --llvm-bin "$LLVM_BIN" \
+            --out "$GITHUB_WORKSPACE/wifi-bundle"
+
+      - name: Fetch and configure DXB (single-pass Wi-Fi)
+        run: |
+          git init -q dxb
+          git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
+          git -C dxb checkout -q FETCH_HEAD
+          cp xnu/patches/*.patch xnu/patches/*.sh dxb/patches/
+          sed -i '' 's/ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"/ARCHS="arm64" VALID_ARCHS="arm64" OTHER_CFLAGS="-mkernel -nostdinc -Wno-packed -mcpu=cortex-a55"/' dxb/build.sh
+          sed -i '' 's|export CC="$(xcrun -find clang)"|export CC="$CCACHE_WRAP/clang"|; s|export CXX="$(xcrun -find clang++)"|export CXX="$CCACHE_WRAP/clang++"|' dxb/build.sh
+          python3 - dxb/build.sh <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old = "        build_xnu\n"
+          new = (
+              '        python3 "$WIFI_REPO/tools/stage_wifi_kernel_bundle.py" --build "$WIFI_BUNDLE" --xnu "$WORK_DIR/xnu"\n'
+              "        SWEET_WIFI_EMBEDDED=1 build_xnu\n"
+          )
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new, 1))
+          PY
+          bash -n dxb/build.sh
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-wifi-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ hashFiles('xnu/patches/**', 'vendor/foxlinne-wifi/**', '.github/workflows/xnu.yml') }}
+          restore-keys: |
+            ccache-wifi-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-
+            ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-
+
+      - name: Build Wi-Fi kernel (single pass)
+        working-directory: dxb
+        env:
+          WIFI_REPO: ${{ github.workspace }}
+          WIFI_BUNDLE: ${{ github.workspace }}/wifi-bundle
+          MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
+        run: |
+          ccache -z
+          set -o pipefail
+          bash build.sh 2>&1 | tee /tmp/wifi-build.log
+          ccache -s
+
+      - name: Verify Wi-Fi patches, symbols and markers
+        run: |
+          skipped=$(grep -oE 'Skipping patch [^ ]+' /tmp/wifi-build.log | sed 's|.*/||' || true)
+          bad=""
+          for b in $skipped; do
+            if [ -f "xnu/patches/$b" ] && [ "$b" != "0172-sweet-shm-plain-physical.patch" ]; then
+              bad="$bad $b"
+            fi
+          done
+          if [ -n "$bad" ]; then
+            echo "::error::a repository patch was skipped:$bad"
+            exit 1
+          fi
+          K="dxb/fakeroot/System/Library/Kernels/kernel.development.sweet"
+          test -s "$K"
+          xcrun nm -gU "$K" > /tmp/wifi-kernel-symbols.txt
+          for sym in _sweet_wifi_runtime_start _nw_wifi_start _sweet_wifi_smmu_commit _sweet_wifi_init; do
+            LC_ALL=C grep -Eq "[[:space:]][A-Za-z][[:space:]]${sym}\$" /tmp/wifi-kernel-symbols.txt || {
+              echo "::error::missing symbol $sym"
+              exit 1
+            }
+          done
+          for marker in \
+            'SWEET MARK: wifi runtime v1 embedded=%d admitted=%d' \
+            'SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
+            'SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
+            'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
+            'smmu-banks'; do
+            LC_ALL=C grep -aFq -- "$marker" "$K" || {
+              echo "::error::missing marker $marker"
+              exit 1
+            }
+          done
+          mkdir -p wifi-out
+          cp "$K" wifi-out/kernel.wifi
+          cp "$GITHUB_WORKSPACE/wifi-bundle/report.json" wifi-out/report.json
+          (cd wifi-out && shasum -a 256 kernel.wifi > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xnu-kernel-wifi
+          path: wifi-out/
+          retention-days: 7
+
+      - name: Publish Wi-Fi build errors
+        if: failure()
+        run: |
+          {
+            echo "commit: ${{ github.sha }}"
+            grep -nE 'error:|fatal error|Undefined symbols|duplicate symbol|ld: ' /tmp/wifi-build.log 2>/dev/null \
+              | grep -viE 'unifdef|--- ERROR ---|patch does not apply|already exists in working directory|Skipping patch|warning:' \
+              | head -160 || true
+            echo "=== tail ==="
+            tail -60 /tmp/wifi-build.log 2>/dev/null || true
+          } > wifi-build-error.txt
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xnu-kernel-wifi-errors
+          path: wifi-build-error.txt
+          retention-days: 7
+          if-no-files-found: warn

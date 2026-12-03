@@ -102,32 +102,6 @@ def symbols(nm, path):
             yield words[-2], words[-1]
 
 
-def firmware_object(clang, firmware, out, target):
-    manifest = json.loads((BUNDLE / "firmware-manifest.json").read_text())
-    names = {"amss.bin": "amss", "board-2.bin": "board2", "m3.bin": "m3",
-             "regdb.bin": "regdb"}
-    rows = {entry["name"]: entry for entry in manifest["files"]}
-    if set(rows) != set(names) | {"Notice.txt"}:
-        raise ValueError("unexpected WCN6855 firmware inventory")
-    lines = [".section __TEXT,__const"]
-    for name, entry in rows.items():
-        path = firmware / name
-        if path.stat().st_size != entry["bytes"] or digest(path) != entry["sha256"]:
-            raise ValueError(f"firmware verification failed: {name}")
-        if name == "Notice.txt":
-            continue
-        symbol = "_sweet_wifi_fw_" + names[name]
-        lines += [".p2align 4", f".globl {symbol}, {symbol}_end", f"{symbol}:",
-                  f".incbin {json.dumps(str(path))}", f"{symbol}_end:"]
-    # This translation unit is generated data, never committed as source.
-    assembly = out / "sweet_wifi_firmware.S"
-    assembly.write_text("\n".join(lines) + "\n")
-    obj = out / "sweet_wifi_firmware.o"
-    run(clang, "-target", target, "-c", str(assembly), "-o", str(obj))
-    shutil.copyfile(firmware / "Notice.txt", out / "Firmware-Notice.txt")
-    return obj
-
-
 def kernel_platform(kernel):
     # This port boots iOS userspace, but DXB actually links a macOS-platform
     # kernel. Keep the object platform compatible with the final linker.
@@ -151,7 +125,8 @@ def main():
     parser.add_argument("--link-sdk-version",
                         help="macOS SDK version of the final local DXB build, if different from the audit kernel")
     parser.add_argument("--out", type=Path, default=ROOT / "out/wifi-full/arm64-archive")
-    parser.add_argument("--firmware", type=Path, default=ROOT / "out/wifi-full/firmware")
+    parser.add_argument("--firmware", type=Path, default=None,
+                        help="deprecated: firmware now loads from RAMDisk (SWEETFW1)")
     args = parser.parse_args()
     out = args.out.resolve()
     if out.exists():
@@ -200,7 +175,6 @@ def main():
         dest = out / obj.name
         run(objcopy, f"--redefine-syms={mapping}", str(obj), str(dest))
         final.append(dest)
-    final.append(firmware_object(clang, args.firmware.resolve(), out, target))
     sdk_path = run("xcrun", "--sdk", "macosx", "--show-sdk-path").strip()
     for name in ("sweet_wifi_firmware", "sweet_wifi_dma_plan", "sweet_wifi_smmu",
                  "sweet_wifi_dma_arena", "sweet_wifi_runtime"):
@@ -212,6 +186,7 @@ def main():
             "-c", str(BUNDLE / "xnu" / (name + ".c")), "-o", str(obj))
         final.append(obj)
     keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
+                 "_sweet_wifi_firmware_set_blob",
                  "_sweet_wifi_dma_plan_route", "_sweet_wifi_dma_build_tables",
                  "_sweet_wifi_smmu_commit", "_sweet_wifi_dma_arena_init",
                  "_sweet_wifi_dma_arena_alloc", "_sweet_wifi_dma_arena_map",
@@ -250,7 +225,7 @@ def main():
         "kernel_sha256": digest(args.kernel), "source_identity": identity,
         "archive_sha256": digest(archive) if passed else None,
         "relocatable_bundle": bundle.name if passed else None,
-        "firmware_provider": "embedded, read-only",
+        "firmware_provider": "ramdisk (SWEETFW1)",
         "board_runtime": "sweet_wifi_runtime_start",
     }
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

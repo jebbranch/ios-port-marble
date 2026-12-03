@@ -7,7 +7,7 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0303，总开机 77/120）**，GPU 转为第二优先。
+当前主线是 **Wi-Fi（0299–0303，总开机 78/120）**，GPU 转为第二优先。
 
 ## 子系统
 
@@ -24,7 +24,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 77 轮修正启动参数后用户态运行，新身份 ring 有效；MSI capability 检查仍以 `errno=45 milestone=5` 退出，无 `msi-cap`，未进入 SMMU/DMA；蓝牙未验收 |
+| Wi-Fi / 蓝牙 | 🚧 当前主线 | 第 78 轮诊断已证实 MSI capability 为 32-bit 32-vector（`offset=0x50 raw=0x10a7005`），此前人为 `msi-32bit` guard 导致 `errno=45 milestone=5` 退出；蓝牙未验收 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -53,7 +53,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
   `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，`sweettime=1796193033`，boot-args 435 bytes。正确 tunable 恰好一次且错拼缺席，10 个 kernel segments、shim/image body 和 payload 关系均验证通过。boot77 判据已冻结于提交 `9d91bdd`；身份/HFSX/pre-ring 核验后，用户明确说「直接启动吧」，只执行一次 `fastboot boot`，Sending/Booting 均 OKAY。设备随后回到 recovery，已只读拉取新 ring：total=106288、seq=52，身份匹配且计数前进。launchd、SpringBoard/backboardd 已运行，窗口内无同类内核 panic；Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap`、`map-smmu` 或传输 witness。本轮判为 MSI capability 门失败，且原始 BAR `0x60400004` 不满足冻结表的字面值（掩码地址匹配）。具体 guard 操作数尚无日志，不能把它当作 MSI 硬件或 SMMU/DMA 失败。预算 **77/120**；不重复启动，下一步仅本地调查剩余 capability guard。详见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)。
 - 构建入口、产物定义与分发边界见 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)；移植细节见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 - 后续本地调查已完成：参考板级 walker 没有本地的 64-bit MSI guard；导入 allocator 也没有按 MMC 限制 vector，不能把参考的 retry 路径等同于正确 fallback。当前仅补拒绝原因/offset/raw/errno 并同步 ring，原准入条件未放宽。新诊断内核 `dxb-build-09-caps/kernel.wifi` 已完整链接；boot78 候选为 `wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`（均在同一本地构建卷），SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，`sweettime=1796204471`。16 个真实 walker 主机场景及 ASan/UBSan、109 对象审计、93 累计 marker + 新 marker、CNTP 与封装检查均通过。独立判据见 [`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)，本地证据见 [`local result`](../verify/wifi-caps-local-20261202/result.md)。**尚未做本轮设备前置核验或启动，预算仍 77/120**；下一轮须新的明确启动授权。
-- 2026-12-03 boot78 正确前置核验已通过：HFS/HFSX 卷头在 4KiB 读取块的 +1024 偏移，签名 `HX`、allocation 4096、total 4194304、free 744539；serial/product/SoC 与 fastboot 身份匹配，fresh pre-ring 已保存。此前全零结论是偏移误读，已由 [`corrected preflight`](../verify/wifi-caps-boot78-plan/preflight-20261203-corrected.md) supersede。boot78 尚未发送，预算仍 **77/120**；现已满足一次性启动前置门。
+- 2026-12-03 boot78 前置门通过后执行一次启动：新身份 ring `sweettime=1796204471`、`total=104660`、`seq=58`，确认 `SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`（QCA6490 MSI 为 32-bit 32-vector + PVM）。预算 **78/120**，详见 [`boot78 result`](../verify/wifi-caps-boot78-plan/result.md)。随后已移除多余的 `msi-32bit` 检查，并将 Wi-Fi 固件剥离到本地 `RAMDisk` 走 GitHub Actions 构建。
 
 ## 已知风险：f2fs 与尾部 root 重叠
 
@@ -66,7 +66,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **77/120**；音频暂停在 73，Wi-Fi 第 74–77 轮已用；第 77 轮新身份日志确认 MSI capability 拒绝，未进入 SMMU/DMA。
+- 总开机预算 **78/120**；音频暂停在 73，Wi-Fi 第 74–78 轮已用；第 78 轮确认 `msi-32bit`（`raw=0x10a7005`）阻断在 SMMU/DMA 之前。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。

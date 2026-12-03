@@ -14,9 +14,11 @@ Container (little endian):
     data ..., each file 4-byte aligned
 
 Usage:
-    mkfwblob.py SRCDIR OUT [--prefix adsp2]
+    mkfwblob.py SRCDIR OUT [--prefix adsp2] [--wifi-fw WCN_DIR]
 """
 import argparse
+import hashlib
+import json
 import os
 import struct
 import sys
@@ -24,6 +26,7 @@ import sys
 HDR = struct.Struct('<8sIIII')
 ENT = struct.Struct('<32sII')
 MAGIC = b'SWEETFW1'
+WIFI_FW_FILES = ('amss.bin', 'board-2.bin', 'm3.bin', 'regdb.bin')
 
 
 def collect(srcdir, prefix):
@@ -31,10 +34,31 @@ def collect(srcdir, prefix):
     for name in sorted(os.listdir(srcdir)):
         if name == prefix + '.mdt' or (name.startswith(prefix + '.b') and
                                        name[len(prefix) + 2:].isdigit()):
-            names.append(name)
-    if prefix + '.mdt' not in names:
+            names.append(os.path.join(srcdir, name))
+    if os.path.join(srcdir, prefix + '.mdt') not in names:
         sys.exit('error: %s.mdt not found in %s' % (prefix, srcdir))
     return names
+
+
+def collect_wifi(wifi_dir):
+    manifest_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        'vendor/foxlinne-wifi/firmware-manifest.json',
+    )
+    rows = {}
+    if os.path.isfile(manifest_path):
+        rows = {e['name']: e for e in json.load(open(manifest_path))['files']}
+    paths = []
+    for name in WIFI_FW_FILES:
+        path = os.path.join(wifi_dir, name)
+        if not os.path.isfile(path):
+            sys.exit('error: Wi-Fi firmware %s not found in %s' % (name, wifi_dir))
+        if name in rows:
+            data = open(path, 'rb').read()
+            if len(data) != rows[name]['bytes'] or hashlib.sha256(data).hexdigest() != rows[name]['sha256']:
+                sys.exit('error: Wi-Fi firmware digest/size mismatch: %s' % path)
+        paths.append(path)
+    return paths
 
 
 def main():
@@ -42,17 +66,25 @@ def main():
     ap.add_argument('srcdir')
     ap.add_argument('out')
     ap.add_argument('--prefix', default='adsp2')
+    ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
     a = ap.parse_args()
 
-    names = collect(a.srcdir, a.prefix)
+    paths = collect(a.srcdir, a.prefix)
+    if a.wifi_fw:
+        paths.extend(collect_wifi(a.wifi_fw))
+    if len(paths) > 64:
+        sys.exit('error: SWEETFW1 supports at most 64 entries, got %d' % len(paths))
     entries_off = HDR.size
-    data_off = entries_off + ENT.size * len(names)
+    data_off = entries_off + ENT.size * len(paths)
     data_off = (data_off + 3) & ~3
 
     payload = bytearray()
     entries = []
-    for name in names:
-        blob = open(os.path.join(a.srcdir, name), 'rb').read()
+    for path in paths:
+        name = os.path.basename(path)
+        if len(name.encode()) >= 32:
+            sys.exit('error: firmware filename too long for SWEETFW1: %s' % name)
+        blob = open(path, 'rb').read()
         while len(payload) % 4:
             payload.append(0)
         entries.append((name, data_off + len(payload), len(blob)))

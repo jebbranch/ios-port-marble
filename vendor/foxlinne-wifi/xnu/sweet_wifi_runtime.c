@@ -319,7 +319,10 @@ cfg_write(int offset, int width, uint32_t value)
 		*(volatile uint16_t *)(wifi.cfg + at) = (uint16_t)value;
 		__asm__ volatile("dsb osh" ::: "memory");
 	}
-	if (cfg_read((int)at, width, &got) || got != value) goto fail;
+	if (cfg_read((int)at, width, &got) || got != value) {
+		record("cfg-write-mismatch", (at << 16) | (value & 0xffffu), got);
+		goto fail;
+	}
 	return 0;
 fail:
 	wifi.cfg_error = EIO;
@@ -475,19 +478,15 @@ capabilities(void)
 		if (v == UINT32_MAX)
 			return capability_error("read-all-ones", at, v, EIO);
 		if ((v & 255u) == 5u) {
-			/* The ath11k PCI backend first requests its full 32-vector
-			 * WCN6855 layout and then deliberately falls back to the
-			 * one-vector MSI layout when the endpoint advertises fewer
-			 * vectors. The board is polled, so rejecting a valid 64-bit
-			 * MSI capability here would prevent that bounded fallback. */
+			/* Both 32-bit and 64-bit MSI capabilities are valid. QCA6490
+			 * advertises 32-bit 32-vector MSI (raw=0x010a7005, bit 23=0),
+			 * and nw_pci.c handles both layouts via bit 23. */
 			if (wifi.msi)
 				return capability_error("msi-duplicate", at, v, ENOTSUP);
 			if (at > 0xf0u)
 				return capability_error("msi-offset", at, v, ENOTSUP);
-			if (!(v & (1u << 23)))
-				return capability_error("msi-32bit", at, v, ENOTSUP);
 			wifi.msi_mmc = (v >> 17) & 7u;
-			record("msi-cap", at, wifi.msi_mmc);
+			record("msi-cap", at, wifi.msi_mmc | (((v >> 23) & 1u) << 8));
 			wifi.msi = at;
 		}
 		if ((v & 255u) == 0x10u) {

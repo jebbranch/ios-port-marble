@@ -39,7 +39,16 @@ PY
 #   sweetkeys=1   - xnu/patches/0060-sweet-keys...:sweet_keys_init() starts at
 #                   int enabled = 1, so only sweetkeys=0 changes anything
 CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 sweettouch=0 marble_touch=1 sweetfb_noconsole=1 sweetiolog=- sweetadsp=1 gicrstride=0x40000 sweetbatt=1 sweetglink=1 sweetreboot=1'
-for a in "$@"; do CMDLINE="$CMDLINE $a"; done
+for a in "$@"; do
+  if [[ "$a" == *=* ]]; then
+    key="${a%%=*}"
+    if [[ " $CMDLINE " == *" $key="* ]]; then
+      CMDLINE=$(python3 -c 'import re, sys; s, k, a = sys.argv[1], sys.argv[2], sys.argv[3]; print(re.sub(r"(?:(?<=^)|(?<= ))" + re.escape(k) + r"=[^ ]*", lambda _: a, s, count=1))' "$CMDLINE" "$key" "$a")
+      continue
+    fi
+  fi
+  CMDLINE="$CMDLINE $a"
+done
 # KEEPALIVE=1 builds an image that stays in iOS instead of resetting itself
 # after boot.  Use it when a human needs to touch the GUI (e.g. to feel the
 # haptics); log collection needs the default reset behaviour.
@@ -102,7 +111,17 @@ BASE_ADT="${D22AP_ADT:-$ROOT/research/ipsw-x/d22ap.adt}"
   exit 1; }
 D22AP_ADT="$BASE_ADT" python3 -I "$ROOT/scripts/mkadt.py" "$OUT/marble.adt" --highmem
 
-python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob"
+FW_ARGS=()
+WIFI_FW="${WIFI_FW_DIR:-}"
+if [ -z "$WIFI_FW" ] && printf '%s' "$CMDLINE" | grep -q 'sweetwifi=3'; then
+  WIFI_FW="$OUT/wifi-full/firmware"
+fi
+if [ -n "$WIFI_FW" ]; then
+  [ -f "$WIFI_FW/amss.bin" ] || {
+    echo "missing WCN6855 firmware in $WIFI_FW; run python3 tools/fetch_wifi_firmware.py" >&2; exit 1; }
+  FW_ARGS=(--wifi-fw "$WIFI_FW")
+fi
+python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" ${FW_ARGS[@]+"${FW_ARGS[@]}"}
 python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
   "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
   --ramdisk "$OUT/adsp2.fwblob" | tail -2

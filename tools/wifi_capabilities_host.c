@@ -1,6 +1,6 @@
 /* Exercise the production capability walker without starting the driver.
  * Config bytes are fixtures; every rejection must persist its exact reason.
- * Keep the existing guards unchanged, including the 32-bit MSI refusal. */
+ * Both 32-bit (QCA6490 hardware: 0x010a7005) and 64-bit MSI are accepted. */
 #define sweet_wifi_runtime_start wifi_runtime_not_called
 #define sweet_log_append capability_log_append
 #define sweet_log_sync capability_log_sync
@@ -82,7 +82,12 @@ main(void)
 
 	reset();
 	config[0x50 / 4] = 0x7005;
-	check(ENOTSUP, "reject=msi-32bit offset=0x50 raw=0x7005", 0);
+	check(0, NULL, 1);
+	assert(wifi.msi_mmc == 0); /* 32-bit one-vector MSI capability. */
+	reset();
+	config[0x50 / 4] = 0x010a7005;
+	check(0, NULL, 1);
+	assert(wifi.msi_mmc == 5); /* Observed QCA6490 32-bit 32-vector + PVM. */
 	reset();
 	config[0x34 / 4] = 0xf4;
 	config[0xf4 / 4] = 0x00800005;

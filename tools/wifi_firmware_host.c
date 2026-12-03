@@ -1,8 +1,66 @@
-/* Host test of the same provider and blobs that will be linked into XNU. */
+/* Host test of the RAMDisk (SWEETFW1) Wi-Fi firmware provider linked into XNU. */
+#include <stdint.h>
 #include "sweet_wifi_firmware.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct fw_hdr {
+	char magic[8];
+	uint32_t version;
+	uint32_t count;
+	uint32_t entries_off;
+	uint32_t reserved;
+};
+
+struct fw_entry {
+	char name[32];
+	uint32_t off;
+	uint32_t size;
+};
+
+static uint8_t *
+build_test_blob(size_t *out_size)
+{
+	static const struct {
+		const char *name;
+		size_t size;
+		uint8_t fill;
+	} items[] = {
+		{"adsp2.mdt", 64, 0xaa},
+		{"amss.bin", 4988928, 0x11},
+		{"board-2.bin", 7237392, 0x22},
+		{"m3.bin", 266684, 0x33},
+		{"regdb.bin", 24310, 0x44},
+	};
+	size_t count = sizeof(items) / sizeof(items[0]);
+	size_t entries_off = sizeof(struct fw_hdr);
+	size_t data_off = (entries_off + count * sizeof(struct fw_entry) + 3u) & ~3u;
+	size_t total = data_off;
+	for (size_t i = 0; i < count; ++i) {
+		total = ((total + 3u) & ~3u) + items[i].size;
+	}
+	uint8_t *blob = calloc(1, total);
+	assert(blob);
+	struct fw_hdr hdr = {{'S','W','E','E','T','F','W','1'}, 1, (uint32_t)count, (uint32_t)entries_off, 0};
+	memcpy(blob, &hdr, sizeof(hdr));
+	size_t cursor = data_off;
+	for (size_t i = 0; i < count; ++i) {
+		cursor = (cursor + 3u) & ~3u;
+		struct fw_entry ent;
+		memset(&ent, 0, sizeof(ent));
+		memcpy(ent.name, items[i].name, strlen(items[i].name));
+		ent.off = (uint32_t)cursor;
+		ent.size = (uint32_t)items[i].size;
+		memcpy(blob + entries_off + i * sizeof(ent), &ent, sizeof(ent));
+		memset(blob + cursor, items[i].fill, items[i].size);
+		cursor += items[i].size;
+	}
+	*out_size = total;
+	return blob;
+}
 
 int
 main(void)
@@ -10,17 +68,23 @@ main(void)
 	static const struct {
 		const char *path;
 		size_t size;
+		uint8_t fill;
 	} expected[] = {
-		{"ath11k/WCN6855/hw2.1/amss.bin", 4988928},
-		{"ath11k/WCN6855/hw2.1/board-2.bin", 7237392},
-		{"m3.bin", 266684},
-		{"regdb.bin", 24310},
+		{"ath11k/WCN6855/hw2.1/amss.bin", 4988928, 0x11},
+		{"ath11k/WCN6855/hw2.1/board-2.bin", 7237392, 0x22},
+		{"m3.bin", 266684, 0x33},
+		{"regdb.bin", 24310, 0x44},
 	};
+	size_t blob_size = 0;
+	uint8_t *blob = build_test_blob(&blob_size);
+	sweet_wifi_firmware_set_blob(blob, blob_size);
+
 	const uint8_t *bytes = NULL;
 	size_t size = 0, total = 0;
 	for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
 		assert(sweet_wifi_firmware_get(expected[i].path, &bytes, &size) == 0);
 		assert(bytes && size == expected[i].size);
+		assert(bytes[0] == expected[i].fill && bytes[size - 1] == expected[i].fill);
 		const uint8_t *again = NULL;
 		size_t again_size = 0;
 		assert(sweet_wifi_firmware_get(expected[i].path, &again, &again_size) == 0);
@@ -33,6 +97,7 @@ main(void)
 	assert(sweet_wifi_firmware_get(NULL, &bytes, &size) == -EINVAL);
 	assert(sweet_wifi_firmware_get("m3.bin", NULL, &size) == -EINVAL);
 	assert(sweet_wifi_firmware_get("m3.bin", &bytes, NULL) == -EINVAL);
-	puts("PASS: four real firmware blobs, lengths, borrowed storage and API-1 fallback");
+	free(blob);
+	puts("PASS: SWEETFW1 RAMDisk Wi-Fi firmware provider, lengths, borrowed storage and API-1 fallback");
 	return 0;
 }

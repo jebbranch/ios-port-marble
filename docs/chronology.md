@@ -27,7 +27,7 @@
 | 2026-11-23 18:58 | 0301 仅 PCIe 镜像冻结；后来取消，未执行第 75 轮 |
 | 2026-11-28 | 0302/0303 接入 Wi-Fi 板级诊断启动路径；完整内核与实机运行待完成 |
 | 2026-12-01 | Wi-Fi 构建改到本地受控入口，公共 CI 只出普通内核 |
-| 2026-12-02 | 修复 MSI vector fallback 预检，完成新一轮完整 XNU 链接、新候选镜像与本地静态门；未上机 |
+| 2026-12-03 | 第 78 轮诊断确认 QCA6490 MSI 为 32-bit（`raw=0x10a7005`），定位并移除多余的 `msi-32bit` 拦截 |
 
 ---
 
@@ -449,3 +449,9 @@
   启动前基线，不当作 boot78 结果。
 - serial/product/最大下载尺寸在 fastboot 中再次匹配：`2aa26095` / `marble` / `805306368`。候选
   `wifi-0303-msi-boot78.img` 尚未发送；预算仍 **77/120**。用户的启动授权仍有效，下一步只执行一次 `fastboot boot`。
+
+## 32. 2026-12-03 · 第 78 次实机捕获 `msi-32bit` 真因（预算 78/120）
+
+- 依冻结判据执行第 78 次 `fastboot boot`（`boot-wifi-caps-boot78-20261203.log`），随后拉取新身份 ring `logs/ring-wifi-caps-boot78-20261203.txt`（`sweettime=1796204471`、`total=104660`、`seq=58`）。
+- 第 364 行捕获决定性拒绝记录：`SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`。证实 QCA6490/WCN6855 在 `0x50` 报告的是 32-bit 32-vector MSI capability（Message Control `0x010a`，bit 23=0），此前 boot77/boot78 均卡在人为新增的 64-bit MSI 硬门（FoXLinne 参考与 `nw_pci.c` 均支持 32-bit MSI）。
+- 预算更新为 **78/120**，结果记录于 `verify/wifi-caps-boot78-plan/result.md`。随后移除 `msi-32bit` 检查，并将 Wi-Fi 固件拆至 `RAMDisk` (`SWEETFW1`) 以恢复 GitHub Actions 编译链路。
