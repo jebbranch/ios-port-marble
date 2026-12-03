@@ -103,6 +103,8 @@ static uint64_t self_scan_gen;
 static uint64_t self_scan_deadline;
 static int self_scan_state;
 static int self_scan_status;
+static int self_scan_done;
+static char last_drv_err[144];
 
 static void
 record(const char *stage, unsigned a, unsigned b)
@@ -535,6 +537,15 @@ driver_log(int level, const char *line)
 			break;
 		}
 	}
+	if (level <= 3) {
+		size_t epos = 0;
+		for (; line[epos] && epos < sizeof(last_drv_err) - 1u; ++epos) {
+			unsigned char ch = (unsigned char)line[epos];
+			if (ch == '\n' || ch == '\r') break;
+			last_drv_err[epos] = (ch >= 0x20u && ch < 0x7fu) ? (char)ch : '?';
+		}
+		last_drv_err[epos] = '\0';
+	}
 	if (drv_logs >= 64u) return;
 	++drv_logs;
 	char out[176];
@@ -796,6 +807,17 @@ ctl_transport_set_op(const struct sweet_wifi_ctl_transport *transport)
 	return nw_wifi_control_transport_set(&nw_t);
 }
 
+static int
+ctl_attach_op(uint64_t *session)
+{
+	if (self_scan_sess) {
+		nw_wifi_control_detach(self_scan_sess);
+		self_scan_sess = 0;
+		__atomic_store_n(&self_scan_state, 0, __ATOMIC_RELEASE);
+	}
+	return nw_wifi_control_attach(session);
+}
+
 static void
 ctl_wake_op(void)
 {
@@ -803,7 +825,7 @@ ctl_wake_op(void)
 
 static const struct sweet_wifi_ctl_ops ctl_ops = {
 	.transport_set = ctl_transport_set_op,
-	.attach = nw_wifi_control_attach,
+	.attach = ctl_attach_op,
 	.detach = nw_wifi_control_detach,
 	.receive = nw_wifi_control_receive,
 	.writable = nw_wifi_control_writable,
@@ -861,7 +883,8 @@ halt(void)
 	uint32_t command = rd(wifi.cfg, 4);
 	if (command != UINT32_MAX) wr(wifi.cfg, 4, command & 0xfffbu);
 	sweet_log_append(message, sizeof(message) - 1);
-	panic("SWEET Wi-Fi shim reported a fatal error");
+	panic("SWEET Wi-Fi shim reported a fatal error: %s",
+	    last_drv_err[0] ? last_drv_err : "none");
 }
 
 static int
@@ -1182,6 +1205,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 					break;
 				}
 				net_started = 1;
+				self_scan_done = 0;
 				ready_ms = now_ms();
 				mark("net-if-up", ((unsigned)st.mac[4] << 8) | st.mac[5],
 				    st.channels);
@@ -1208,15 +1232,12 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				int src = self_scan_send(NW_CONTROL_SCAN, 2u, self_scan_gen);
 				mark("self-scan-sent", (unsigned)self_scan_gen,
 				    (unsigned)src);
-			} else if (self_scan_sess && (sc == 3 ||
+			} else if (self_scan_sess && !self_scan_done && (sc == 3 ||
 			    nw_wifi_stats.scans > 0 ||
 			    now_ms() >= self_scan_deadline)) {
+				self_scan_done = 1;
 				mark("self-scan-finish", (unsigned)self_scan_status,
 				    nw_wifi_stats.scans);
-				nw_wifi_control_detach(self_scan_sess);
-				self_scan_sess = 0;
-				__atomic_store_n(&self_scan_state, 0, __ATOMIC_RELEASE);
-				nw_wifi_power(1);
 			}
 			if (nw_wifi_stats.scans > net_last_scans) log_scan_results();
 			if (wifi_net_cfg.reside_ms > 0 &&
