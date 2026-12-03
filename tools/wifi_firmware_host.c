@@ -92,12 +92,30 @@ main(void)
 		total += size;
 	}
 	assert(sweet_wifi_firmware_inventory() == total);
+	struct sweet_wifi_fw_diag diag;
+	sweet_wifi_firmware_diag(&diag);
+	assert(diag.mode == SWEET_WIFI_FW_MODE_AUTO);
+	assert(diag.step == 10u && diag.scan_err == 0 && diag.last_rc == 0);
+	assert(diag.blob_size == blob_size && diag.count == 5u);
+	assert(memcmp(&diag.magic0, "SWEE", 4) == 0 && memcmp(&diag.magic1, "TFW1", 4) == 0);
+
+	for (unsigned m = 0; m <= SWEET_WIFI_FW_MODE_AUTO + 2u; ++m) {
+		sweet_wifi_firmware_set_mode(m);
+		assert(sweet_wifi_firmware_inventory() == total);
+		assert(sweet_wifi_firmware_get("m3.bin", &bytes, &size) == 0 && size == 266684);
+		sweet_wifi_firmware_diag(&diag);
+		assert(diag.mode == (m <= SWEET_WIFI_FW_MODE_AUTO ? m : SWEET_WIFI_FW_MODE_AUTO));
+		assert(diag.step == 10u && diag.scan_err == 0 && diag.last_rc == 0);
+	}
+
 	assert(sweet_wifi_firmware_get("firmware-2.bin", &bytes, &size) == -ENOENT);
+	sweet_wifi_firmware_diag(&diag);
+	assert(diag.last_rc == -ENOENT);
 	assert(bytes == NULL && size == 0);
 	assert(sweet_wifi_firmware_get(NULL, &bytes, &size) == -EINVAL);
 	assert(sweet_wifi_firmware_get("m3.bin", NULL, &size) == -EINVAL);
 	assert(sweet_wifi_firmware_get("m3.bin", &bytes, NULL) == -EINVAL);
 	free(blob);
-	puts("PASS: SWEETFW1 RAMDisk Wi-Fi firmware provider, lengths, borrowed storage and API-1 fallback");
+	puts("PASS: SWEETFW1 RAMDisk Wi-Fi firmware provider, modes, diag, borrowed storage and API-1 fallback");
 	return 0;
 }

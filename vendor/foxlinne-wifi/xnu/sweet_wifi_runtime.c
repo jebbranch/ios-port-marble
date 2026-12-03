@@ -61,6 +61,16 @@ static struct {
 	struct sweet_wifi_dma_extent *extents;
 } wifi;
 
+static struct {
+	uint32_t fw_mode;
+	uint32_t mhi_wait_ms;
+	uint32_t drv_level;
+} wifi_cfg = {
+	.fw_mode = SWEET_WIFI_FW_MODE_AUTO,
+	.mhi_wait_ms = 30000u,
+	.drv_level = 4u,
+};
+
 static void
 record(const char *stage, unsigned a, unsigned b)
 {
@@ -256,11 +266,44 @@ dma_sync(uint64_t bus, size_t size, int direction)
 	__asm__ volatile("dsb sy" ::: "memory");
 }
 
+static void
+log_fw_diag(const char *tag)
+{
+	struct sweet_wifi_fw_diag d;
+	char line[192];
+	sweet_wifi_firmware_diag(&d);
+	int n = snprintf(line, sizeof(line),
+	    "SWEET WIFI FWDIAG: %s m=%u s=%u dt=%d/%d(%u) w=%u pa=%#llx sz=%#llx mg=%08x%08x v=%u c=%u o=%u se=%d rc=%d cg=%u\n",
+	    tag, d.mode, d.step, d.dt_rc, d.prop_rc, d.prop_len, d.wimg_used,
+	    (unsigned long long)d.blob_pa, (unsigned long long)d.blob_size,
+	    d.magic0, d.magic1, d.version, d.count, d.entries_off,
+	    d.scan_err, d.last_rc, d.alloc_contig);
+	if (n > 0 && (size_t)n < sizeof(line)) {
+		sweet_log_append(line, n);
+		sweet_log_sync();
+	}
+}
+
 static int
 firmware(const char *path, const uint8_t **data, size_t *size)
 {
+	static unsigned fw_fails;
 	int rc = sweet_wifi_firmware_get(path, data, size);
-	if (!rc && wifi.fw++ < 12) record("firmware-borrow", wifi.fw, (unsigned)*size);
+	if (!rc && wifi.fw++ < 12) {
+		record("firmware-borrow", wifi.fw, (unsigned)*size);
+	} else if (rc && fw_fails < 12) {
+		struct sweet_wifi_fw_diag d;
+		char line[192];
+		++fw_fails;
+		sweet_wifi_firmware_diag(&d);
+		int n = snprintf(line, sizeof(line),
+		    "SWEET WIFI FWFAIL: i=%u rc=%d p=%.48s s=%u se=%d lrc=%d\n",
+		    fw_fails, rc, path ? path : "(null)", d.step, d.scan_err, d.last_rc);
+		if (n > 0 && (size_t)n < sizeof(line)) {
+			sweet_log_append(line, n);
+			if (fw_fails <= 4) sweet_log_sync();
+		}
+	}
 	return rc;
 }
 
@@ -419,13 +462,40 @@ poll(void)
 }
 
 static void
+dump_mhi_diag(const char *tag)
+{
+	uint32_t cmd = rd(wifi.cfg, 4);
+	uint32_t msien = rd(wifi.dbi, WIFI_MSI_EN);
+	uint32_t msist = rd(wifi.dbi, WIFI_MSI_STATUS);
+	uint32_t mhictrl = wifi.bar_bytes >= 0x50u ? rd(wifi.bar, 0x38u) : UINT32_MAX;
+	uint32_t mhist = wifi.bar_bytes >= 0x50u ? rd(wifi.bar, 0x48u) : UINT32_MAX;
+	unsigned bhi = boot_window(0x28u, 0x3cu);
+	uint32_t ee = bhi ? rd(wifi.bar, bhi + 0x28u) : UINT32_MAX;
+	uint32_t bhst = bhi ? rd(wifi.bar, bhi + 0x2cu) : UINT32_MAX;
+	uint32_t bherr = bhi ? rd(wifi.bar, bhi + 0x30u) : UINT32_MAX;
+	uint32_t d1 = bhi ? rd(wifi.bar, bhi + 0x34u) : UINT32_MAX;
+	uint32_t d2 = bhi ? rd(wifi.bar, bhi + 0x38u) : UINT32_MAX;
+	uint32_t d3 = bhi ? rd(wifi.bar, bhi + 0x3cu) : UINT32_MAX;
+	char line1[192], line2[192];
+	int n1 = snprintf(line1, sizeof(line1),
+	    "SWEET WIFI MHI1: %s cmd=%#x msien=%#x msist=%#x ctrl=%#x st=%#x\n",
+	    tag, cmd, msien, msist, mhictrl, mhist);
+	if (n1 > 0 && (size_t)n1 < sizeof(line1)) sweet_log_append(line1, n1);
+	int n2 = snprintf(line2, sizeof(line2),
+	    "SWEET WIFI MHI2: %s ee=%#x bhst=%#x err=%#x d=%#x/%#x/%#x\n",
+	    tag, ee, bhst, bherr, d1, d2, d3);
+	if (n2 > 0 && (size_t)n2 < sizeof(line2)) sweet_log_append(line2, n2);
+	sweet_log_sync();
+}
+
+static void
 driver_log(int level, const char *line)
 {
-	/* Keep ring output bounded and printable; log level <= 4 errors/warnings
+	/* Keep ring output bounded and printable; log level <= drv_level messages
 	 * alongside the fixed MHI firmware marker. */
 	static const char message[] = "MHI did not load image";
 	static unsigned drv_logs;
-	if (!line || level > 4) return;
+	if (!line || level > (int)wifi_cfg.drv_level) return;
 	for (const char *p = line; *p; ++p) {
 		if (!strncmp(p, message, sizeof(message) - 1)) {
 			record("mhi-image-error", (unsigned)level, 0);
@@ -545,7 +615,21 @@ release_unexposed(void)
 	if (wifi.extents) IOFreeData(wifi.extents, 16384u * sizeof(*wifi.extents));
 }
 
+void sweet_wifi_runtime_configure(uint32_t, uint32_t, uint32_t);
 int sweet_wifi_runtime_start(uint32_t, uint32_t, uint32_t, uint32_t);
+
+void
+sweet_wifi_runtime_configure(uint32_t fw_mode, uint32_t mhi_wait_ms,
+    uint32_t drv_level)
+{
+	wifi_cfg.fw_mode = fw_mode <= SWEET_WIFI_FW_MODE_AUTO ?
+	    fw_mode : SWEET_WIFI_FW_MODE_AUTO;
+	sweet_wifi_firmware_set_mode(wifi_cfg.fw_mode);
+	if (mhi_wait_ms > 0) {
+		wifi_cfg.mhi_wait_ms = mhi_wait_ms <= 180000u ? mhi_wait_ms : 180000u;
+	}
+	wifi_cfg.drv_level = drv_level <= 7u ? drv_level : 7u;
+}
 
 int
 sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
@@ -707,12 +791,17 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 		mark("control-transport-failed", (unsigned)ctrl_rc, 0);
 		goto stop;
 	}
+	size_t fw_inv = sweet_wifi_firmware_inventory();
+	mark("fw-inv", (unsigned)(fw_inv >> 10), wifi_cfg.fw_mode);
+	log_fw_diag("pre");
 	mark("mhi-start", 0, 0);
 	nw_wifi_irq_mode(0);
 	int rc = nw_wifi_start(&platform, &board);
 	if (rc) {
 		observe_transfer();
 		(void)observe_mhi();
+		dump_mhi_diag("start-fail");
+		log_fw_diag("start-fail");
 		mark("driver-start-failed", (unsigned)rc, (unsigned)wifi.cfg_error);
 		goto stop; /* nw_wifi_start handles its own software unwind */
 	}
@@ -731,7 +820,11 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 			break;
 		}
 		IOSleep(1);
-	} while (now_ms() - begin < 30000u);
+	} while (now_ms() - begin < wifi_cfg.mhi_wait_ms);
+	if (error) {
+		dump_mhi_diag("loop-exit");
+		log_fw_diag("loop-exit");
+	}
 stop:
 	mark("transport-stop", (unsigned)error, nw_wifi_stats.stage);
 	if (started) nw_wifi_stop();

@@ -187,10 +187,12 @@ def main():
         final.append(obj)
     keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
                  "_sweet_wifi_firmware_set_blob",
+                 "_sweet_wifi_firmware_set_mode", "_sweet_wifi_firmware_diag",
                  "_sweet_wifi_dma_plan_route", "_sweet_wifi_dma_build_tables",
                  "_sweet_wifi_smmu_commit", "_sweet_wifi_dma_arena_init",
                  "_sweet_wifi_dma_arena_alloc", "_sweet_wifi_dma_arena_map",
-                 "_sweet_wifi_dma_arena_free", "_sweet_wifi_runtime_start"))
+                 "_sweet_wifi_dma_arena_free",
+                 "_sweet_wifi_runtime_configure", "_sweet_wifi_runtime_start"))
     definitions = {}
     references = set()
     for obj in final:

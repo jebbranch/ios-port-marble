@@ -1,8 +1,8 @@
 diff --git a/bsd/dev/sweet_wifi.c b/bsd/dev/sweet_wifi.c
-index 533403a..442dfc7 100644
+index 533403a..56acfa2 100644
 --- a/bsd/dev/sweet_wifi.c
 +++ b/bsd/dev/sweet_wifi.c
-@@ -15,6 +15,16 @@
+@@ -15,6 +15,17 @@
  #include <pexpert/pexpert.h>
  #include "sweet_wifi_phy.h"
  
@@ -13,13 +13,14 @@ index 533403a..442dfc7 100644
 +#include <kern/thread.h>
 +#include <kern/sched_prim.h>
 +extern kern_return_t thread_terminate(thread_t);
++extern void sweet_wifi_runtime_configure(uint32_t, uint32_t, uint32_t);
 +extern int sweet_wifi_runtime_start(uint32_t, uint32_t, uint32_t, uint32_t);
 +#endif
 +
  extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
  extern void sweet_log_sync(void);
  /* Exact C declarations from XNU 8796 IOKit/IOLib.h. */
-@@ -45,6 +55,8 @@ extern void IODelay(unsigned microseconds);
+@@ -45,6 +56,8 @@ extern void IODelay(unsigned microseconds);
  	"SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x"
  #define SW_WIFI_PCIE_MARKER \
  	"SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x"
@@ -28,14 +29,26 @@ index 533403a..442dfc7 100644
  
  #define SW_WIFI_RSC_TCS       0u
  #define SW_WIFI_TCS_STRIDE    0x2a0u
-@@ -575,9 +587,68 @@ sw_wifi_phase2(int stage)
+@@ -575,9 +588,85 @@ sw_wifi_phase2(int stage)
  	printf(SW_WIFI_PCIE_MARKER "\n",
  	    stage, id, subsystem, bar, bytes, soc, sub);
  	sweet_log_sync();
 +#if SWEET_WIFI_EMBEDDED
 +	if (stage == 3) {
++		int fw_mode = 3, mhi_sec = 30, drv_level = 4;
 +		if (subsystem != 0x010817cbu || soc != 0x400c1211u ||
 +		    sub != 0x1016d0e1u) return ENXIO;
++		(void)PE_parse_boot_argn("sweetwififw", &fw_mode, sizeof(fw_mode));
++		(void)PE_parse_boot_argn("sweetwifimhi", &mhi_sec, sizeof(mhi_sec));
++		(void)PE_parse_boot_argn("sweetwifidrv", &drv_level, sizeof(drv_level));
++		if (fw_mode < 0 || fw_mode > 3) fw_mode = 3;
++		if (mhi_sec < 1 || mhi_sec > 180) mhi_sec = 30;
++		if (drv_level < 0 || drv_level > 7) drv_level = 4;
++		printf("SWEET WIFI: cfg fw=%d mhi=%ds drv=%d\n",
++		    fw_mode, mhi_sec, drv_level);
++		sweet_log_sync();
++		sweet_wifi_runtime_configure((uint32_t)fw_mode,
++		    (uint32_t)mhi_sec * 1000u, (uint32_t)drv_level);
 +		return sweet_wifi_runtime_start(SW_WIFI_CFG_PA, SW_WIFI_DBI_PA,
 +		    bar & ~15u, bytes);
 +	}
@@ -73,9 +86,14 @@ index 533403a..442dfc7 100644
 +	sweet_log_sync();
 +	(void)PE_parse_boot_argn("sweetreboot", &rb, sizeof(rb));
 +	if (rb) {
++		int reset_sec = 15;
 +		/* Give launchd time to flush boot-args/sweettime into SWEETLOG
 +		 * before resetting the SoC when ADSP/GLINK/GPU probes are off. */
-+		IOSleep(15000);
++		(void)PE_parse_boot_argn("sweetwifireset", &reset_sec,
++		    sizeof(reset_sec));
++		if (reset_sec < 0) reset_sec = 15;
++		if (reset_sec > 120) reset_sec = 120;
++		if (reset_sec > 0) IOSleep((unsigned)reset_sec * 1000u);
 +		printf("SWEET WIFI: PSCI SYSTEM_RESET\n");
 +		sweet_log_sync();
 +		{
@@ -97,7 +115,7 @@ index 533403a..442dfc7 100644
  void
  sweet_wifi_init(void)
  {
-@@ -589,7 +660,7 @@ sweet_wifi_init(void)
+@@ -589,7 +678,7 @@ sweet_wifi_init(void)
  	if (stage == 0) {
  		return;
  	}
@@ -106,7 +124,7 @@ index 533403a..442dfc7 100644
  		printf("SWEET WIFI: invalid phase %d\n", stage);
  		sweet_log_sync();
  		return;
-@@ -599,6 +670,26 @@ sweet_wifi_init(void)
+@@ -599,6 +688,26 @@ sweet_wifi_init(void)
  		return;
  	}
  	sw_wifi_started_once = true;

@@ -1,11 +1,13 @@
 /* Exercise the production capability walker without starting the driver.
  * Config bytes are fixtures; every rejection must persist its exact reason.
  * Both 32-bit (QCA6490 hardware: 0x010a7005) and 64-bit MSI are accepted. */
+#define sweet_wifi_runtime_configure wifi_runtime_cfg_not_called
 #define sweet_wifi_runtime_start wifi_runtime_not_called
 #define sweet_log_append capability_log_append
 #define sweet_log_sync capability_log_sync
 #include "sweet_wifi_runtime.c"
 #undef sweet_wifi_runtime_start
+#undef sweet_wifi_runtime_configure
 #undef sweet_log_append
 #undef sweet_log_sync
 

@@ -1,8 +1,10 @@
 /* Test the actual runtime witness against independently placed BAR registers.
  * The runtime entry is deliberately never invoked in this hosted test. */
+#define sweet_wifi_runtime_configure wifi_runtime_cfg_not_called
 #define sweet_wifi_runtime_start wifi_runtime_not_called
 #include "sweet_wifi_runtime.c"
 #undef sweet_wifi_runtime_start
+#undef sweet_wifi_runtime_configure
 
 #include <assert.h>
 
