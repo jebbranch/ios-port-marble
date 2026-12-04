@@ -1,0 +1,58 @@
+--- a/bsd/kern/kern_cs.c
++++ b/bsd/kern/kern_cs.c
+@@ -251,6 +251,10 @@
+ 	struct proc     *p;
+ 	int             send_kill = 0, retval = 0, verbose = cs_debug;
+ 	uint64_t flags;
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++	static int      sweet_cs_kept_logged = 0;
++	int             sweet_kept_valid = 0;
++#endif
+ 
+ 	p = current_proc();
+ 
+@@ -285,16 +289,39 @@
+ 		proc_csflags_update(p, flags);
+ 	} else {
+ 		if (flags & CS_VALID) {
+-			flags &= ~CS_VALID;
+-			cs_procs_invalidated++;
+-			verbose = 1;
+-			proc_csflags_update(p, flags);
+-			cs_process_invalidated(NULL);
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++			if (!cs_system_enforcement() && !cs_process_global_enforcement()) {
++				/*
++				 * Patched dyld_shared_cache pages trip VMP_CS_TAINTED even under
++				 * cs_enforcement_disable=1. Keep CS_VALID so csops DER/XML
++				 * entitlement queries (CoreWiFi XPC, TCC, NECP) still succeed.
++				 */
++				if (!sweet_cs_kept_logged) {
++					sweet_cs_kept_logged = 1;
++					sweet_kept_valid = 1;
++				}
++				proc_csflags_update(p, flags);
++			} else
++#endif
++			{
++				flags &= ~CS_VALID;
++				cs_procs_invalidated++;
++				verbose = 1;
++				proc_csflags_update(p, flags);
++				cs_process_invalidated(NULL);
++			}
+ 		} else {
+ 			proc_csflags_update(p, flags);
+ 		}
+ 	}
+ 	proc_unlock(p);
++
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++	if (sweet_kept_valid) {
++		printf("SWEET CS: keep CS_VALID on tainted page (0x%llx p=%d[%s] flags=0x%x)\n",
++		    vaddr, proc_getpid(p), p->p_comm, (unsigned int)flags);
++	}
++#endif
+ 
+ 	if (verbose) {
+ 		printf("CODE SIGNING: cs_invalid_page(0x%llx): "

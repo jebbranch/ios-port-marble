@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '318' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '319' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "318"
+        default: "319"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
@@ -213,6 +213,7 @@ jobs:
                    "SWEET MARK: wifi runtime v1 embedded=%d admitted=%d" \
                    "SWEET MARK: wifi net v1 en0 io80211 ctl" \
                    "SWEET MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
+                   "SWEET CS: keep CS_VALID on tainted page" \
                    "SWEET HALSTREAM: ready src=%#x dst=%#x handle=%#x base=%#llx wait-ms=300000" \
                    "SWEET MARK: ibat " \
                    "SWEET MARK: ibat sweep sid=" \
