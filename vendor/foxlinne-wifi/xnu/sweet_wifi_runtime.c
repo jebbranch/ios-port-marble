@@ -101,11 +101,13 @@ static int net_started;
 static uint64_t self_scan_sess;
 static uint64_t self_scan_gen;
 static uint64_t self_scan_deadline;
+static uint64_t self_scan_retry_at;
 static int self_scan_state;
 static int self_scan_status;
 static int self_scan_done;
 static int self_scan_ui_req;
 static uint32_t self_scan_seq;
+static unsigned self_scan_retries;
 static char last_drv_err[144];
 
 static void
@@ -774,8 +776,11 @@ ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t le
 			uint16_t op = ctl_r16(p + 8);
 			int32_t status = (int32_t)ctl_r32(p + 20);
 			uint64_t gen = ctl_r64(p + 32);
+			if (gen != 0) {
+				__atomic_store_n(&self_scan_gen, gen,
+				    __ATOMIC_RELEASE);
+			}
 			if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_INFO) {
-				self_scan_gen = gen;
 				self_scan_status = status;
 				if (__atomic_load_n(&self_scan_state,
 				    __ATOMIC_ACQUIRE) == 1) {
@@ -785,7 +790,9 @@ ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t le
 			} else if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_SCAN) {
 				self_scan_status = status;
 				if (status != 0) {
-					__atomic_store_n(&self_scan_state, 3,
+					int next = (status == NW_CONTROL_STALE ||
+					    status == NW_CONTROL_NOT_READY) ? 5 : 3;
+					__atomic_store_n(&self_scan_state, next,
 					    __ATOMIC_RELEASE);
 				}
 			} else if (kind == NW_CONTROL_EVENT &&
@@ -1244,27 +1251,73 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 			if (self_scan_sess && sc == 2) {
 				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
 				self_scan_deadline = now_ms() + 25000u;
+				self_scan_retry_at = 0u;
+				self_scan_retries = 0u;
 				self_scan_seq = 2u;
+				uint64_t gen = __atomic_load_n(&self_scan_gen,
+				    __ATOMIC_ACQUIRE);
 				int src = self_scan_send(NW_CONTROL_SCAN,
-				    self_scan_seq, self_scan_gen);
-				mark("self-scan-sent", (unsigned)self_scan_gen,
+				    self_scan_seq, gen);
+				mark("self-scan-sent", (unsigned)gen,
 				    (unsigned)src);
+				if (src != 0) {
+					self_scan_status = src;
+					__atomic_store_n(&self_scan_state, 3,
+					    __ATOMIC_RELEASE);
+				}
+			} else if (self_scan_sess && sc == 5 &&
+			    now_ms() >= self_scan_retry_at) {
+				if (self_scan_retries < 4u) {
+					++self_scan_retries;
+					__atomic_store_n(&self_scan_state, 4,
+					    __ATOMIC_RELEASE);
+					self_scan_deadline = now_ms() + 25000u;
+					self_scan_retry_at = now_ms() + 25u;
+					uint64_t gen = __atomic_load_n(&self_scan_gen,
+					    __ATOMIC_ACQUIRE);
+					int src = self_scan_send(NW_CONTROL_SCAN,
+					    ++self_scan_seq, gen);
+					mark("self-scan-retry", self_scan_retries,
+					    (unsigned)gen);
+					if (src != 0) {
+						self_scan_status = src;
+						__atomic_store_n(&self_scan_state, 3,
+						    __ATOMIC_RELEASE);
+					}
+				} else {
+					__atomic_store_n(&self_scan_state, 3,
+					    __ATOMIC_RELEASE);
+				}
 			} else if (self_scan_sess && !self_scan_done && (sc == 3 ||
 			    (self_scan_seq == 2u && nw_wifi_stats.scans > 0) ||
 			    now_ms() >= self_scan_deadline)) {
+				int timed_out = now_ms() >= self_scan_deadline &&
+				    sc != 3;
 				self_scan_done = 1;
 				__atomic_store_n(&self_scan_state, 3, __ATOMIC_RELEASE);
 				mark("self-scan-finish", (unsigned)self_scan_status,
 				    nw_wifi_stats.scans);
+				if (self_scan_status != 0 || timed_out) {
+					ev_scan_done();
+				}
 			} else if (self_scan_sess && sc == 3 &&
 			    __atomic_exchange_n(&self_scan_ui_req, 0, __ATOMIC_ACQ_REL)) {
 				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
 				self_scan_done = 0;
+				self_scan_retry_at = 0u;
+				self_scan_retries = 0u;
 				self_scan_deadline = now_ms() + 25000u;
+				uint64_t gen = __atomic_load_n(&self_scan_gen,
+				    __ATOMIC_ACQUIRE);
 				int src = self_scan_send(NW_CONTROL_SCAN,
-				    ++self_scan_seq, self_scan_gen);
+				    ++self_scan_seq, gen);
 				mark("self-scan-ui-sent", self_scan_seq,
 				    (unsigned)src);
+				if (src != 0) {
+					self_scan_status = src;
+					__atomic_store_n(&self_scan_state, 3,
+					    __ATOMIC_RELEASE);
+				}
 			}
 			if (nw_wifi_stats.scans > net_last_scans) log_scan_results();
 			if (wifi_net_cfg.reside_ms > 0 &&
