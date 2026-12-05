@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '334' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '335' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "334"
+        default: "335"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
@@ -505,7 +505,7 @@ jobs:
             'SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
             'SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
             'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
-            'SWEET WPA: installer binary=%d job=%d bytes=%u staged=%d' \
+            'SWEET WPA: installer binary=%d job=%d config=%d bytes=%u staged=%d' \
             'SWEET WPA: shim installed=%d bytes=%u path=%s' \
             'smmu-banks'; do
             LC_ALL=C grep -aFq -- "$marker" "$K" || {

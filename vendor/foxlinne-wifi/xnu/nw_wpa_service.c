@@ -47,6 +47,12 @@ static const char nw_wpa_job_text[] =
     "</dict>\n"
     "</plist>\n";
 
+/* The daemon refuses to start without a configuration file (it prints its
+ * usage), and the control interface directory must exist for the same reason. */
+static const char nw_wpa_config_text[] =
+    "ctrl_interface=/var/run/wpa_supplicant\n"
+    "update_config=0\n";
+
 /* Read by xnu/sweet_wifi_runtime.c: once the daemon is on disk the kernel-side
  * scan/join responder yields the control port to it, because the port accepts
  * one client at a time and the daemon is the better client. */
@@ -81,6 +87,13 @@ nw_wpa_shim_image(size_t *length)
 {
 	return nw_wpa_image(nw_station_shim_ios_image,
 	    nw_station_shim_ios_image_end, length);
+}
+
+const char *
+nw_wpa_station_config(size_t *length)
+{
+	if (length) *length = sizeof(nw_wpa_config_text) - 1u;
+	return nw_wpa_config_text;
 }
 
 const char *

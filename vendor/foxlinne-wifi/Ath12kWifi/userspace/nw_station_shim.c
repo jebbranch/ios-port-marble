@@ -2,43 +2,50 @@
 /*
  * Early-boot shim for the station daemon.
  *
- * launchd on this OS does not read /System/Library/LaunchDaemons: the job table
+ * launchd on this OS does not read /System/Library/LaunchDaemons: its job table
  * arrives through one signed cache that `launchd_cache_loader` validates and
- * hands over during early boot. A daemon added after the image was built can
- * therefore never appear in that table, and the station daemon has to be
- * started from an exec that already happens.
+ * hands over during early boot. The kernel installs this file in place of that
+ * loader (keeping the original as "<path>.real"), because the loader is the one
+ * exec that already happens before any daemon could be started.
  *
- * The kernel installs this file in place of the loader and keeps the original
- * next to it as "<path>.real". This program:
- *   1. detaches a supervisor (double fork + setsid, so the boot task's exit
- *      cannot take it down) that keeps re-execing the daemon until the kernel's
- *      control port exists, because the radio comes up long after early boot,
- *      and exits are expected until then;
- *   2. replaces itself with the real loader, with the same argv, so the rest of
- *      the boot is byte-for-byte what it was.
+ * Order matters. This program must not fork before it execs the loader: the
+ * loader aborts with "launchd port not valid" when the boot task has forked
+ * first, so the supervisor is started with posix_spawn (a new task, not a copy
+ * of ours) and the loader then runs in this very process, with the same argv.
  *
- * If the supervisor cannot be started the loader still runs; if the real loader
- * cannot be found the exit status says so instead of hanging the boot task.
+ * Started with --supervise the same binary is the supervisor: it detaches from
+ * the session and keeps re-execing the daemon until the kernel control port
+ * exists, because the radio comes up long after early boot and exits until then
+ * are expected.
  */
-#include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
 #define STATION "/usr/libexec/sweetwpa"
-#define DEFAULT_REAL "/usr/libexec/launchd_cache_loader.real"
+#define CONFIG "/usr/libexec/sweetwpa.conf"
+#define SELF "/usr/libexec/launchd_cache_loader"
+#define DEFAULT_REAL SELF ".real"
+#define SUPERVISE_ARG "--supervise"
 #define RETRY_SECONDS 3
+
+extern char **environ;
 
 static int
 supervise(void)
 {
+	(void)setsid();
 	for (;;) {
 		pid_t pid = fork();
 
 		if (pid == 0) {
 			char *const argv[] = {
-				STATION, "-D", "sheng", "-i", "wlan0", "-s", NULL
+				STATION, "-D", "sheng", "-i", "wlan0", "-s",
+				"-c", CONFIG, NULL
 			};
 			execv(STATION, argv);
 			_exit(127);
@@ -52,26 +59,36 @@ supervise(void)
 	}
 }
 
+/* Silence the supervisor's stdio: early boot output goes to the console. */
+static void
+spawn_supervisor(void)
+{
+	posix_spawn_file_actions_t actions;
+	char *const child[] = { (char *)SELF, (char *)SUPERVISE_ARG, NULL };
+	pid_t pid = 0;
+
+	if (posix_spawn_file_actions_init(&actions) != 0) {
+		return;
+	}
+	(void)posix_spawn_file_actions_addopen(&actions, 0, "/dev/null",
+	    O_RDWR, 0);
+	(void)posix_spawn_file_actions_addopen(&actions, 1, "/dev/null",
+	    O_RDWR, 0);
+	(void)posix_spawn_file_actions_addopen(&actions, 2, "/dev/null",
+	    O_RDWR, 0);
+	(void)posix_spawn(&pid, SELF, &actions, NULL, child, environ);
+	posix_spawn_file_actions_destroy(&actions);
+}
+
 int
 main(int argc, char **argv)
 {
 	char real[256];
-	pid_t first;
 
-	(void)argc;
-	first = fork();
-	if (first == 0) {
-		/* Detach: the boot task that started us finishes and its session
-		 * must not take the supervisor with it. */
-		(void)setsid();
-		if (fork() == 0) {
-			_exit(supervise());
-		}
-		_exit(0);
+	if (argc > 1 && strcmp(argv[1], SUPERVISE_ARG) == 0) {
+		return supervise();
 	}
-	if (first > 0) {
-		(void)waitpid(first, NULL, 0);
-	}
+	spawn_supervisor();
 
 	if (argv != NULL && argv[0] != NULL &&
 	    strstr(argv[0], "launchd_cache_loader") != NULL &&
