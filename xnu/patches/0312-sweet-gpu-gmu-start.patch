@@ -2816,7 +2816,7 @@
 +SOFTWARE.
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,454 @@
+@@ -0,0 +1,459 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
@@ -2873,14 +2873,19 @@
 +    uint8_t *cpu = nullptr;
 +    uint64_t physical = 0;
 +    bool allocate(size_t bytes, bool uncached = true) {
++        // The GMU's own SMMU below translates this buffer, so it must stay a
++        // plain kernel mapping. Without kIOMemoryMapperNone IOKit routes it
++        // through the system IOMapper and returns an IOVA; prepare()/map()
++        // then cache-maintain that IOVA, which is outside kernel DRAM and
++        // panics in phystokv_range().
 +        descriptor = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
-+            kIODirectionInOut | kIOMemoryPhysicallyContiguous | (uncached ? kIOMapInhibitCache : 0), bytes, 0xffffff000ULL);
++            kIODirectionInOut | kIOMemoryPhysicallyContiguous | kIOMemoryMapperNone |
++            (uncached ? kIOMapInhibitCache : 0), bytes, 0xffffff000ULL);
 +        if (!descriptor || descriptor->prepare() != kIOReturnSuccess) return false;
-+        mapping = descriptor->map(kIOMapAnywhere | (uncached ? kIOMapInhibitCache : kIOMapCopybackCache));
-+        if (!mapping) return false;
-+        cpu = reinterpret_cast<uint8_t *>(mapping->getVirtualAddress());
++        cpu = reinterpret_cast<uint8_t *>(descriptor->getBytesNoCopy());
++        if (!cpu) return false;
 +        addr64_t span = 0;
-+        physical = descriptor->getPhysicalSegment(0, &span);
++        physical = descriptor->getPhysicalSegment(0, &span, kIOMemoryMapperNone);
 +        if (span < bytes) return false;
 +        if (uncached) {
 +            auto *words = reinterpret_cast<volatile uint64_t *>(cpu);
