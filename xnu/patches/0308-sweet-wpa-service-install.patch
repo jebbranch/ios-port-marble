@@ -87,7 +87,7 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	int error;
 +
 +	VATTR_INIT(&va);
-+	VATTR_WANTED(&va, va_size);
++	VATTR_WANTED(&va, va_data_size);
 +	error = vnode_lookup(path, 0, &vp, ctx);
 +	if (error) {
 +		return error;
@@ -97,18 +97,18 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +		vnode_put(vp);
 +		return error;
 +	}
-+	if (va.va_size <= 0 || (size_t)va.va_size > SWEET_WPA_BOUNCE) {
++	if (va.va_data_size == 0 || (size_t)va.va_data_size > SWEET_WPA_BOUNCE) {
 +		vnode_put(vp);
 +		return EFBIG;
 +	}
 +	error = vn_rdwr(UIO_READ, vp, (caddr_t)sweet_wpa_bounce,
-+	    (int)va.va_size, 0, UIO_SYSSPACE, 0, kauth_cred_get(), &resid,
++	    (int)va.va_data_size, 0, UIO_SYSSPACE, 0, kauth_cred_get(), &resid,
 +	    current_proc());
 +	vnode_put(vp);
 +	if (error || resid != 0) {
 +		return error ? error : EIO;
 +	}
-+	*length = (size_t)va.va_size;
++	*length = (size_t)va.va_data_size;
 +	return 0;
 +}
 +
