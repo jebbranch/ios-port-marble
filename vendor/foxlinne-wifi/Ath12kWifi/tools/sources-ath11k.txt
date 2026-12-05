@@ -2,6 +2,7 @@
 # "blob:" rows embed a binary payload as one object; the station daemon the
 # kernel installs into the iOS root at boot is the only one.
 blob:src/nw_supplicant_ios.bin
+blob:src/nw_station_shim_ios.bin
 src/nw_crypto_mac80211.c
 src/nw_control_wire.c
 src/nw_control.c

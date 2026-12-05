@@ -77,15 +77,18 @@ def jobs_for(clang, out, target):
             blob = MODULE / name
             if not blob.is_file():
                 raise ValueError(f"missing blob input: {blob}")
-            asm = out / (blob.stem + "_blob.S")
+            # Symbol names come from the file stem, so one rule serves every
+            # payload: <stem>_image .. <stem>_image_end.
+            symbol = blob.stem
+            asm = out / (symbol + "_blob.S")
             asm.write_text(
                 ".section __DATA,__const\n"
                 ".p2align 3\n"
-                ".globl _nw_supplicant_image\n"
-                "_nw_supplicant_image:\n"
+                f".globl _{symbol}_image\n"
+                f"_{symbol}_image:\n"
                 f'.incbin "{blob}"\n'
-                ".globl _nw_supplicant_image_end\n"
-                "_nw_supplicant_image_end:\n")
+                f".globl _{symbol}_image_end\n"
+                f"_{symbol}_image_end:\n")
             obj = out / (blob.stem + "_blob.o")
             if obj in seen:
                 raise ValueError(f"duplicate object: {obj}")
@@ -192,7 +195,8 @@ def main():
     keep.update(("_nw_wifi_stats", "_nw_wifi_where"))
     # Defined by the "blob:" object. The rename mapping below is computed from
     # the manifest objects, so these must be present before it is applied.
-    keep.update(("_nw_supplicant_image", "_nw_supplicant_image_end"))
+    keep.update(("_nw_supplicant_ios_image", "_nw_supplicant_ios_image_end",
+                 "_nw_station_shim_ios_image", "_nw_station_shim_ios_image_end"))
     defined = {name for obj in objects for kind, name in symbols(nm, obj) if kind != "U"}
     mapping = out / "rename.txt"
     mapping.write_text("".join(f"{n} _nwk{n}\n" for n in sorted(defined - keep)))
@@ -211,7 +215,7 @@ def main():
             "-I", str(MODULE / "include"),
             "-c", str(BUNDLE / "xnu" / (name + ".c")), "-o", str(obj))
         final.append(obj)
-    keep.update(("_nw_wpa_binary_image", "_nw_wpa_job_description",
+    keep.update(("_nw_wpa_binary_image", "_nw_wpa_shim_image", "_nw_wpa_job_description",
                  "_nw_wpa_set_staged", "_nw_wpa_is_staged"))
     keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
                  "_sweet_wifi_firmware_set_blob",

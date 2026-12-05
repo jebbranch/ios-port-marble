@@ -1,31 +1,45 @@
 diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 --- a/bsd/dev/sweet_ufs.c
 +++ b/bsd/dev/sweet_ufs.c
-@@ -1041,12 +1041,114 @@
+@@ -1041,12 +1041,248 @@
  	  SWEET_CACHE_MG_CLOSEDLOOP_OFF, 12, sweet_mg_closedloop_orig,
  	  sweet_hap_true },
  };
 +
 +/*
-+ * Stage the station daemon (and its launchd job) into the root.
++ * Stage the station daemon into the iOS root.
 + *
-+ * launchd enumerates /System/Library/LaunchDaemons exactly once, right after
-+ * load_init_program(), and the daemon only exists as bytes inside the kernel
-+ * bundle. sweet_patch_ios_cache() is the one sweet_ufs entry point that runs
-+ * after the root is mounted and before launchd starts, so the staging happens
-+ * there; from anywhere else it would only take effect on the following boot.
++ * launchd on this OS does not read /System/Library/LaunchDaemons: its whole job
++ * table arrives through one signed cache that launchd_cache_loader validates
++ * and hands over during early boot. A daemon added after the image was built
++ * can never appear in that table, so it has to be started from an exec that
++ * already happens. The loader is that exec: this installs a shim in its place
++ * (keeping the original beside it) that starts the daemon and then runs the
++ * real loader with the same argv.
 + *
-+ * The payload comes from the bundle (xnu/nw_wpa_service.c) so the kernel keeps
-+ * owning the write. A kernel built without the bundle compiles all of this out.
++ * sweet_patch_ios_cache() runs from bsd_init after the root is mounted and
++ * before load_init_program(), so the replacement is in place for the boot task
++ * of this very boot. sweetwpa=0 puts the original loader back and skips
++ * everything; a kernel built without the bundle compiles all of this out.
 + */
 +#if defined(SWEET_WIFI_EMBEDDED) && SWEET_WIFI_EMBEDDED
 +#define SWEET_WPA_BINARY "/usr/libexec/sweetwpa"
 +#define SWEET_WPA_JOB \
 +	"/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist"
++#define SWEET_WPA_BOUNCE (256 * 1024)
 +
 +extern const void *nw_wpa_binary_image(size_t *);
++extern const void *nw_wpa_shim_image(size_t *);
 +extern const char *nw_wpa_job_description(size_t *);
 +extern void nw_wpa_set_staged(int);
++
++static const char *const sweet_wpa_loaders[] = {
++	"/usr/libexec/launchd_cache_loader",
++	"/usr/sbin/launchd_cache_loader",
++	"/sbin/launchd_cache_loader",
++};
++
++static char sweet_wpa_bounce[SWEET_WPA_BOUNCE];
 +
 +static int
 +sweet_wpa_write_file(const char *path, const void *data, size_t length,
@@ -63,28 +77,146 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	vnode_close(vp, FWASWRITTEN, ctx);
 +	return error;
 +}
++
++static int
++sweet_wpa_read_file(const char *path, size_t *length, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	struct vnode_attr va;
++	int resid = 0;
++	int error;
++
++	VATTR_INIT(&va);
++	VATTR_WANTED(&va, va_size);
++	error = vnode_lookup(path, 0, &vp, ctx);
++	if (error) {
++		return error;
++	}
++	error = vnode_getattr(vp, &va, ctx);
++	if (error) {
++		vnode_put(vp);
++		return error;
++	}
++	if (va.va_size <= 0 || (size_t)va.va_size > SWEET_WPA_BOUNCE) {
++		vnode_put(vp);
++		return EFBIG;
++	}
++	error = vn_rdwr(UIO_READ, vp, (caddr_t)sweet_wpa_bounce,
++	    (int)va.va_size, 0, UIO_SYSSPACE, 0, kauth_cred_get(), &resid,
++	    current_proc());
++	vnode_put(vp);
++	if (error || resid != 0) {
++		return error ? error : EIO;
++	}
++	*length = (size_t)va.va_size;
++	return 0;
++}
++
++static int
++sweet_wpa_exists(const char *path, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++
++	if (vnode_lookup(path, 0, &vp, ctx) != 0) {
++		return 0;
++	}
++	vnode_put(vp);
++	return 1;
++}
++
++/* Returns 0 once a shim is in place, otherwise the last error. */
++static int
++sweet_wpa_install_shim(const void *shim, size_t shim_length,
++    vfs_context_t ctx)
++{
++	char real[128];
++	size_t copied = 0;
++	int result = ENOENT;
  
++	for (size_t i = 0; i < sizeof(sweet_wpa_loaders) /
++	    sizeof(sweet_wpa_loaders[0]); i++) {
++		const char *path = sweet_wpa_loaders[i];
++		int error;
++
++		if (sweet_wpa_read_file(path, &copied, ctx) != 0) {
++			continue;
++		}
++		snprintf(real, sizeof(real), "%s.real", path);
++		if (!sweet_wpa_exists(real, ctx)) {
++			error = sweet_wpa_write_file(real, sweet_wpa_bounce,
++			    copied, 0755, ctx);
++			printf("SWEET WPA: shim backup=%d bytes=%u\n", error,
++			    (unsigned)copied);
++			if (error) {
++				/* Never replace the loader without its original. */
++				result = error;
++				continue;
++			}
++		}
++		result = sweet_wpa_write_file(path, shim, shim_length, 0755,
++		    ctx);
++		printf("SWEET WPA: shim installed=%d bytes=%u path=%s\n",
++		    result, (unsigned)shim_length, path);
++		if (result == 0) {
++			return 0;
++		}
++	}
++	return result;
++}
++
++static void
++sweet_wpa_restore(void)
++{
++	vfs_context_t ctx = vfs_context_create(NULL);
++	char real[128];
++	size_t copied = 0;
++
++	if (ctx == NULL) {
++		printf("SWEET WPA: no vfs context\n");
++		return;
++	}
++	for (size_t i = 0; i < sizeof(sweet_wpa_loaders) /
++	    sizeof(sweet_wpa_loaders[0]); i++) {
++		const char *path = sweet_wpa_loaders[i];
++		int error;
++
++		snprintf(real, sizeof(real), "%s.real", path);
++		if (sweet_wpa_read_file(real, &copied, ctx) != 0) {
++			continue;
++		}
++		error = sweet_wpa_write_file(path, sweet_wpa_bounce, copied,
++		    0755, ctx);
++		printf("SWEET WPA: restore=%d path=%s\n", error, path);
++	}
++	vfs_context_rele(ctx);
++}
++
 +static void
 +sweet_wpa_install(void)
 +{
 +	size_t binary_length = 0;
++	size_t shim_length = 0;
 +	size_t job_length = 0;
 +	const void *binary;
++	const void *shim;
 +	const char *job;
 +	vfs_context_t ctx;
 +	int binary_error;
 +	int job_error;
++	int shim_error;
 +	int mode = 1;
 +
 +	(void)PE_parse_boot_argn("sweetwpa", &mode, sizeof(mode));
 +	if (mode == 0) {
 +		printf("SWEET WPA: staging disabled\n");
++		sweet_wpa_restore();
 +		return;
 +	}
 +	binary = nw_wpa_binary_image(&binary_length);
++	shim = nw_wpa_shim_image(&shim_length);
 +	job = nw_wpa_job_description(&job_length);
-+	if (binary == NULL || binary_length == 0 || job == NULL ||
-+	    job_length == 0) {
++	if (binary == NULL || binary_length == 0 || shim == NULL ||
++	    shim_length == 0 || job == NULL || job_length == 0) {
 +		printf("SWEET WPA: no payload in this kernel\n");
 +		return;
 +	}
@@ -97,11 +229,13 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	    binary_length, 0755, ctx);
 +	job_error = sweet_wpa_write_file(SWEET_WPA_JOB, job, job_length,
 +	    0644, ctx);
++	shim_error = sweet_wpa_install_shim(shim, shim_length, ctx);
 +	vfs_context_rele(ctx);
-+	nw_wpa_set_staged(binary_error == 0 && job_error == 0);
++	nw_wpa_set_staged(binary_error == 0 && job_error == 0 &&
++	    shim_error == 0);
 +	printf("SWEET WPA: installer binary=%d job=%d bytes=%u staged=%d\n",
 +	    binary_error, job_error, (unsigned)binary_length,
-+	    binary_error == 0 && job_error == 0);
++	    binary_error == 0 && job_error == 0 && shim_error == 0);
 +}
 +#endif /* SWEET_WIFI_EMBEDDED */
 +

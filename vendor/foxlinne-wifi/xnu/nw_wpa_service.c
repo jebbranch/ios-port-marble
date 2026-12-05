@@ -15,9 +15,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* src/nw_supplicant_ios.bin, embedded by the generated assembly blob. */
-extern const uint8_t nw_supplicant_image[];
-extern const uint8_t nw_supplicant_image_end[];
+/* The images under src/, embedded by the generated assembly blobs. */
+extern const uint8_t nw_supplicant_ios_image[];
+extern const uint8_t nw_supplicant_ios_image_end[];
+extern const uint8_t nw_station_shim_ios_image[];
+extern const uint8_t nw_station_shim_ios_image_end[];
 
 static const char nw_wpa_job_text[] =
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -50,12 +52,10 @@ static const char nw_wpa_job_text[] =
  * one client at a time and the daemon is the better client. */
 static int nw_wpa_staged;
 
-const void *
-nw_wpa_binary_image(size_t *length)
+static const void *
+nw_wpa_image(const uint8_t *image, const uint8_t *end, size_t *length)
 {
-	const uint8_t *image = nw_supplicant_image;
-	size_t size = image && nw_supplicant_image_end > image ?
-	    (size_t)(nw_supplicant_image_end - image) : 0;
+	size_t size = image && end > image ? (size_t)(end - image) : 0;
 
 	if (size < 4096u || size > (4u << 20) || !image ||
 	    image[0] != 0xcf || image[1] != 0xfa ||
@@ -65,6 +65,22 @@ nw_wpa_binary_image(size_t *length)
 	}
 	if (length) *length = size;
 	return image;
+}
+
+const void *
+nw_wpa_binary_image(size_t *length)
+{
+	return nw_wpa_image(nw_supplicant_ios_image,
+	    nw_supplicant_ios_image_end, length);
+}
+
+/* Runs in place of the early boot loader: starts the daemon and hands the boot
+ * back to the loader it replaced. */
+const void *
+nw_wpa_shim_image(size_t *length)
+{
+	return nw_wpa_image(nw_station_shim_ios_image,
+	    nw_station_shim_ios_image_end, length);
 }
 
 const char *

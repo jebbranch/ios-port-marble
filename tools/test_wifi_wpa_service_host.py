@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "vendor/foxlinne-wifi"
 SERVICE = BUNDLE / "xnu" / "nw_wpa_service.c"
 BINARY = BUNDLE / "Ath12kWifi" / "src" / "nw_supplicant_ios.bin"
+SHIM = BUNDLE / "Ath12kWifi" / "src" / "nw_station_shim_ios.bin"
 
 MAIN = r"""
 #include <stdint.h>
@@ -24,6 +25,7 @@ MAIN = r"""
 #include <string.h>
 
 extern const void *nw_wpa_binary_image(size_t *);
+extern const void *nw_wpa_shim_image(size_t *);
 extern const char *nw_wpa_job_description(size_t *);
 extern void nw_wpa_set_staged(int);
 extern int nw_wpa_is_staged(void);
@@ -41,7 +43,12 @@ int main(void) {
   {
     size_t image_length = 0;
     nw_wpa_binary_image(&image_length);
-    printf("%zu\n", image_length);
+    printf("%zu ", image_length);
+  }
+  {
+    size_t shim_length = 0;
+    if (!nw_wpa_shim_image(&shim_length)) return 5;
+    printf("%zu\n", shim_length);
   }
   return 0;
 }
@@ -73,36 +80,46 @@ def main() -> int:
     parser.parse_args()
     payload = BINARY.read_bytes()
     checks = []
-    if payload[:4] != b"\xcf\xfa\xed\xfe":
-        raise SystemExit("payload is not a 64-bit Mach-O")
-    checks.append("the payload is a 64-bit Mach-O")
+    for name, blob in (("daemon", payload), ("shim", SHIM.read_bytes())):
+        if blob[:4] != b"\xcf\xfa\xed\xfe":
+            raise SystemExit(f"{name} payload is not a 64-bit Mach-O")
+    checks.append("both payloads are 64-bit Mach-O files")
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="wpa-service."))
     try:
-        asm = work / "blob.S"
-        asm.write_text(
-            ".section __DATA,__const\n.p2align 3\n"
-            ".globl _nw_supplicant_image\n_nw_supplicant_image:\n"
-            f'.incbin "{BINARY}"\n'
-            ".globl _nw_supplicant_image_end\n_nw_supplicant_image_end:\n")
-        run(["clang", "-target", "arm64-apple-macosx13.5", "-c", str(asm),
-             "-o", str(work / "blob.o")])
-        sizes = run(["xcrun", "size", "-m", str(work / "blob.o")])
-        embedded = sum(int(line.split(":")[1].strip()) for line in sizes.splitlines()
-                       if "(__TEXT, __text)" in line or "(__DATA, __const)" in line)
-        if embedded != len(payload):
-            raise SystemExit(f"blob is {embedded} bytes, payload is {len(payload)}")
-        checks.append("the assembly blob carries every payload byte")
+        objects = []
+        for stem, source in (("nw_supplicant_ios", BINARY),
+                             ("nw_station_shim_ios", SHIM)):
+            asm = work / (stem + ".S")
+            asm.write_text(
+                ".section __DATA,__const\n.p2align 3\n"
+                f".globl _{stem}_image\n_{stem}_image:\n"
+                f'.incbin "{source}"\n'
+                f".globl _{stem}_image_end\n_{stem}_image_end:\n")
+            obj = work / (stem + ".o")
+            run(["clang", "-target", "arm64-apple-macosx13.5", "-c", str(asm),
+                 "-o", str(obj)])
+            sizes = run(["xcrun", "size", "-m", str(obj)])
+            embedded = sum(int(line.split(":")[1].strip())
+                           for line in sizes.splitlines()
+                           if "(__TEXT, __text)" in line or
+                              "(__DATA, __const)" in line)
+            if embedded != len(source.read_bytes()):
+                raise SystemExit(f"{stem} blob carries {embedded} bytes, "
+                                 f"payload is {len(source.read_bytes())}")
+            objects.append(str(obj))
+        checks.append("both assembly blobs carry every payload byte")
 
         (work / "main.c").write_text(MAIN)
         run(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
              "-I", str(BUNDLE / "Ath12kWifi" / "include"),
-             str(work / "main.c"), str(SERVICE), str(work / "blob.o"),
+             str(work / "main.c"), str(SERVICE), *objects,
              "-o", str(work / "probe")])
-        out = run([str(work / "probe")]).strip()
-        if out != str(len(payload)):
-            raise SystemExit(f"probe reported {out}, payload is {len(payload)}")
-        checks.append("nw_wpa_binary_image() returns the payload and its length")
+        out = run([str(work / "probe")]).strip().split()
+        expected = [str(len(payload)), str(len(SHIM.read_bytes()))]
+        if out != expected:
+            raise SystemExit(f"probe reported {out}, expected {expected}")
+        checks.append("the daemon and the boot shim are both reachable by length")
         checks.append("nw_wpa_set_staged()/nw_wpa_is_staged() round-trip")
 
         job = plist_literal(SERVICE.read_text())
