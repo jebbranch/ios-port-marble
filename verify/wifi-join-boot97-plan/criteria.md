@@ -16,9 +16,18 @@ Planned total attempt **97**, budget before attempt **96/120**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring. No flash/erase, no HFS+ write, no GPU probe.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #327` run (commit
-`a3f4038`) plus a local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8
-scripts/mkimage.sh`; hashes, `sweettime` and marker grep appended before boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47498108437` titled
+`xnu #327 (workflow_dispatch)`, commit `a3f4038`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 65,204,224 bytes, SHA-256
+  `4cd45def4ff03ed358bb95f02621c287e391a4198fd807f53e889c8d0b36b106`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `3d0fcf9d62c20e6a36e9ea7c883d6dc5ada93df34476b4cbb6473e493c6658bc`
+  (`CNTP_CTL_EL0` once at `0x4d2348`; 0 in image).
+- Identity `sweettime=1796459482`, 502-byte cmdline, `cpus=8`, KEEPALIVE.
+- Kernel grep: `current network from live status` 1, `self-deauth` 1,
+  `self-join-auth` 1 — the 0307 patch and both runtime changes are in.
 
 Change versus attempt 96:
 - new `xnu/patches/0307-sweet-wifi-current-network-status.patch`:
