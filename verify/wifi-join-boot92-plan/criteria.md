@@ -1,12 +1,18 @@
-# Wi-Fi open-network association (self-join, #321) / boot91 — pre-boot criteria
+# Wi-Fi open-network association (self-join, #321) / boot92 — pre-boot criteria
 
 2026-12-05. Freeze in a local commit before any device boot; record execution and
 results separately and never revise these criteria afterward.
 
 ## Scope and candidate
 
-Planned total attempt **91**, budget before attempt **90/120**. Operator asked for
+Planned total attempt **92**, budget before attempt **91/120**. Operator asked for
 the join path to be fixed and confirmed the device is connected (adb `device`).
+
+Attempt 91 (the #320 kernel, `sweettime=1796371166`) is already on the record:
+the retained ring holds 33 UI scans and every one finishes
+`self-scan-finish a=0` with a growing BSS count (`0x11` .. `0x19`), so leaving and
+re-entering Settings -> Wi-Fi lists hotspots again. That fix is the baseline for
+this round, not a claim of this one.
 Require expected research device serial (`2aa26095`) and product `marble`,
 read-only HFSX preflight, and a fresh pre-ring before sending at most one
 RAM-only `fastboot boot`. No retry, flash/erase/format/set_active, raw partition
