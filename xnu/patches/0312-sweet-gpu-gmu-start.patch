@@ -1,24 +1,56 @@
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -37,6 +37,7 @@
+@@ -37,6 +37,8 @@
  #include <vm/vm_kern.h>
  #include <vm/vm_page.h>
  #include <vm/pmap.h>
++#include <kern/backtrace.h>
 +#include <arm/pmap/pmap_data.h>
  
  #include <machine/atomic.h>
  #include <arm64/proc_reg.h>
-@@ -402,6 +403,10 @@
+@@ -402,6 +404,19 @@
  		*max_len = len;
  	}
  	if (__improbable((pa < gPhysBase) || ((pa - gPhysBase) >= real_phys_size))) {
-+		printf("PHYSDBG: illegal pa=0x%llx caller=%p first=0x%llx last=0x%llx valid=%d\n",
-+		    (unsigned long long)pa, __builtin_return_address(0),
-+		    (unsigned long long)vm_first_phys, (unsigned long long)vm_last_phys,
-+		    pa_valid(pa));
++		{
++			uintptr_t bt[8] = { 0 };
++			unsigned int n = backtrace(bt, 8, NULL, NULL);
++			printf("PHYSDBG: illegal pa=0x%llx caller=%p first=0x%llx last=0x%llx valid=%d\n",
++			    (unsigned long long)pa, __builtin_return_address(0),
++			    (unsigned long long)vm_first_phys, (unsigned long long)vm_last_phys,
++			    pa_valid(pa));
++			printf("PHYSDBG: bt=");
++			for (unsigned int i = 0; i < n; i++) {
++				printf(" %p", (void *)bt[i]);
++			}
++			printf("\n");
++		}
  		panic("%s: illegal PA: 0x%llx; phys base 0x%llx, size 0x%llx", __func__,
  		    (unsigned long long)pa, (unsigned long long)gPhysBase, (unsigned long long)real_phys_size);
  	}
+--- a/osfmk/arm64/loose_ends.c
++++ b/osfmk/arm64/loose_ends.c
+@@ -716,11 +716,17 @@
+ 	kern_return_t res = bcopy_phys_internal(source, sink, size, which);
+ 
+ #ifndef __ARM_COHERENT_IO__
+-	if (which & cppvFsrc) {
++	/* A physical range outside the kernel's DRAM window (a low bank or
++	 * device memory) has no cacheable kernel alias: phystokv_range()
++	 * panics on it.  bcopy_phys_internal() already copies such pages
++	 * through a CPU window; the flush has nothing to do for them. */
++	if ((which & cppvFsrc) &&
++	    (!(which & cppvPsrc) || pmap_valid_address((pmap_paddr_t)source))) {
+ 		flush_dcache64(source, size, ((which & cppvPsrc) == cppvPsrc));
+ 	}
+ 
+-	if (which & cppvFsnk) {
++	if ((which & cppvFsnk) &&
++	    (!(which & cppvPsnk) || pmap_valid_address((pmap_paddr_t)sink))) {
+ 		flush_dcache64(sink, size, ((which & cppvPsnk) == cppvPsnk));
+ 	}
+ #endif
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -1105,6 +1105,10 @@
