@@ -76,6 +76,8 @@ int sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io, const struct swe
 }
 
 struct nw_wifi_stats nw_wifi_stats;
+static int stub_wpa_staged;
+int nw_wpa_is_staged(void) { return stub_wpa_staged; }
 static int fake_bss_count;
 static struct nw_bss_info fake_bss[4];
 int nw_wifi_bss_count(void) { return fake_bss_count; }
@@ -131,6 +133,7 @@ int nw_wifi_control_receive(uint64_t session, size_t length, int (*reader)(void 
 
 /* ---- helpers ---- */
 static void reset_all(void) {
+  stub_wpa_staged = 0;
   sent.count = 0;
   captured[0] = 0;
   fake_bss_count = 0;
@@ -442,6 +445,24 @@ static void scan_that_never_finds_it_fails(void) {
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_NOT_FOUND);
 }
 
+static void staged_daemon_owns_the_join(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x60};
+  reset_all();
+  stub_wpa_staged = 1;
+  feed_join("Home", bssid, 2412, "hunter2hunter2");
+  assert(self_join_state == SWEET_JOIN_IDLE);   /* the daemon handles the PSK */
+  assert(self_join_poll(13000) == 0);
+  assert(sent.count == 0);
+
+  /* the daemon also owns the deauth that follows a disconnect */
+  reset_all();
+  stub_wpa_staged = 1;
+  fake_status.state = NW_STA_UP;
+  feed_event(NW_CONTROL_DISCONNECT_REQUEST);
+  assert(self_join_poll(13100) == 0);
+  assert(sent.count == 0);
+}
+
 int main(void) {
   open_success();
   keyed_refused();
@@ -455,7 +476,8 @@ int main(void) {
   assoc_rejected();
   missing_bss_asks_for_a_scan();
   scan_that_never_finds_it_fails();
-  printf("{\"passed\":true,\"scenarios\":13}\n");
+  staged_daemon_owns_the_join();
+  printf("{\"passed\":true,\"scenarios\":14}\n");
   return 0;
 }
 '''

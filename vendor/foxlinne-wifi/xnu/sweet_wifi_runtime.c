@@ -28,6 +28,9 @@ extern void absolutetime_to_nanoseconds(uint64_t, uint64_t *);
 extern void _disable_preemption(void);
 extern void _enable_preemption(void);
 extern void sweet_log_append(const char *, int);
+/* Set by the bundle once the station daemon exists in the root: from then on it
+ * owns the control port, which accepts one client only. */
+extern int nw_wpa_is_staged(void);
 extern void sweet_log_sync(void);
 extern void panic(const char *, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
@@ -1031,6 +1034,10 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 	int state = __atomic_load_n(&self_join_state, __ATOMIC_ACQUIRE);
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_JOIN_REQUEST) {
 		size_t ssid_len = 0, bssid_len = 0, freq_len = 0, pass_len = 0;
+		/* A staged daemon is the better SME: it keeps the PSK in RAM,
+		 * runs the four-way handshake and rekeys. Leave the request to
+		 * it instead of racing it with our open-network shortcut. */
+		if (nw_wpa_is_staged()) return;
 		struct self_join_target *into;
 		int slot;
 		const uint8_t *ssid = join_attr_find(msg, length,
@@ -1063,6 +1070,7 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 		return;
 	}
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_DISCONNECT_REQUEST) {
+		if (nw_wpa_is_staged()) return;
 		if (state != SWEET_JOIN_IDLE)
 			self_join_fail(NW_CONTROL_TIMED_OUT);
 		__atomic_store_n(&self_deauth_req, 1, __ATOMIC_RELEASE);
@@ -1768,7 +1776,15 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				mark("net-if-up", ((unsigned)st.mac[4] << 8) | st.mac[5],
 				    st.channels);
 				nw_wifi_power(1);
-				if (nw_wifi_control_attach(&self_scan_sess) == NW_CONTROL_OK) {
+				if (nw_wpa_is_staged()) {
+					/* Leave the control port free for the daemon;
+					 * it drives scan, join and key exchange. */
+					mark("self-scan-yield", 0, 0);
+					self_scan_sess = 0;
+					(void)nw_wifi_scan(NULL, 0);
+					mark("net-scan-started", 0, 0);
+				} else if (nw_wifi_control_attach(&self_scan_sess) ==
+				    NW_CONTROL_OK) {
 					__atomic_store_n(&self_scan_state, 1,
 					    __ATOMIC_RELEASE);
 					self_scan_deadline = ready_ms + 25000u;

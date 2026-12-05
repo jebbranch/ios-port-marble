@@ -70,6 +70,29 @@ def jobs_for(clang, out, target):
         if not row or row.startswith("#"):
             continue
         tree, name = row.split(":", 1) if ":" in row else ("", row)
+        if tree == "blob":
+            # A binary payload (a userspace daemon the kernel installs at boot)
+            # becomes one object in .const. The path is absolute so the
+            # assembler never depends on the caller's working directory.
+            blob = MODULE / name
+            if not blob.is_file():
+                raise ValueError(f"missing blob input: {blob}")
+            asm = out / (blob.stem + "_blob.S")
+            asm.write_text(
+                ".section __DATA,__const\n"
+                ".p2align 3\n"
+                ".globl _nw_supplicant_image\n"
+                "_nw_supplicant_image:\n"
+                f'.incbin "{blob}"\n'
+                ".globl _nw_supplicant_image_end\n"
+                "_nw_supplicant_image_end:\n")
+            obj = out / (blob.stem + "_blob.o")
+            if obj in seen:
+                raise ValueError(f"duplicate object: {obj}")
+            seen.add(obj)
+            yield asm, obj, [clang, "-target", target, "-c", str(asm),
+                             "-o", str(obj)]
+            continue
         source = MODULE / "out" / dirs[tree] / name if tree else MODULE / name
         extra = []
         includes = [dirs[tree]] if tree in dirs and tree != "generated" else []
@@ -177,7 +200,7 @@ def main():
         final.append(dest)
     sdk_path = run("xcrun", "--sdk", "macosx", "--show-sdk-path").strip()
     for name in ("sweet_wifi_firmware", "sweet_wifi_dma_plan", "sweet_wifi_smmu",
-                 "sweet_wifi_dma_arena", "sweet_wifi_runtime"):
+                 "sweet_wifi_dma_arena", "sweet_wifi_runtime", "nw_wpa_service"):
         obj = out / (name + "_adapter.o")
         run(clang, "-target", target, "-mkernel", "-ffreestanding", "-fno-builtin",
             "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
@@ -185,6 +208,9 @@ def main():
             "-I", str(MODULE / "include"),
             "-c", str(BUNDLE / "xnu" / (name + ".c")), "-o", str(obj))
         final.append(obj)
+    keep.update(("_nw_supplicant_image", "_nw_supplicant_image_end",
+                 "_nw_wpa_binary_image", "_nw_wpa_job_description",
+                 "_nw_wpa_set_staged", "_nw_wpa_is_staged"))
     keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
                  "_sweet_wifi_firmware_set_blob",
                  "_sweet_wifi_firmware_set_mode", "_sweet_wifi_firmware_diag",

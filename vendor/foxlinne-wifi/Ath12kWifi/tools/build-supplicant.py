@@ -12,6 +12,11 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--target", choices=("host", "ios"), default="ios")
 parser.add_argument("--jobs", type=int, default=8)
+# The port runs an iOS 16 root on a plain arm64 CPU (A11-class userland), so the
+# default triple must match that: arm64e and an 18.0 deployment target produce a
+# binary this root cannot load (and exceed the installed SDK).
+parser.add_argument("--arch", default="arm64")
+parser.add_argument("--min-version", default="16.0")
 args = parser.parse_args()
 subprocess.run(["python3", str(root / "tools/prepare-supplicant.py")], check=True)
 output = root / f"out/wpa-{args.target}"
@@ -25,7 +30,12 @@ flags = ["-O2", "-g", "-Wall", "-MMD", "-Werror=implicit-function-declaration",
 link = []
 if args.target == "ios":
     sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
-    link = ["-target", "arm64e-apple-ios18.0", "-isysroot", sdk]
+    sdk_version = subprocess.check_output(
+        ["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], text=True).strip()
+    if tuple(int(x) for x in args.min_version.split("."))[0] > int(sdk_version.split(".")[0]):
+        raise SystemExit("min-version %s exceeds the installed iPhoneOS SDK %s"
+                         % (args.min_version, sdk_version))
+    link = ["-target", f"{args.arch}-apple-ios{args.min_version}", "-isysroot", sdk]
     flags += link
 command = ["make", f"-j{args.jobs}", "wpa_supplicant", "V=1", f"CC={compiler}",
            f"BUILDDIR={output}", f"EXTRA_CFLAGS={shlex.join(flags)}", f"LDFLAGS={shlex.join(link)}"]
