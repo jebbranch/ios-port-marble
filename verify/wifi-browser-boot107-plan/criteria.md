@@ -23,9 +23,21 @@ Planned total attempt **107**, budget before attempt **106/150**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #340` run (commit
-`dca2035`) plus a local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8
-scripts/mkimage.sh`; hashes appended before the boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47526602564` titled
+`xnu #340 (workflow_dispatch)`, commit `dca2035`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 66,056,192 bytes, SHA-256
+  `fca8fec64a0ce640966e6c24407c55735eaa8a9f6ad7105a15627fab0c674c9a`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `4ad950e3d4af4d6c7cf3ad3930ba707a5eca833a310b10ac326fc9fae7fc7030`
+  (`CNTP_CTL_EL0` once at `0x59e348`; 0 in kernel and image).
+- Identity `sweettime=1796479158`; `cpus=8`, KEEPALIVE.
+- Grep: `SWEET Sandbox: network privileges granted` once in kernel and image;
+  `SWEET Sandbox: %s privilege %d denied` still once (the log path survived).
+- Pre-ring `logs/raw/ring-wifi-browser-boot107-pre-20261205.bin` holds
+  `sweettime=1796476880` (attempt 106). HFSX preflight read-only: `HX`,
+  `blk=4096`, `free=0xaa93a`.
 
 Change versus attempt 106:
 - `0309` grants the network privilege family (10000–10017) in
