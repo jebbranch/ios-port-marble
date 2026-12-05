@@ -140,7 +140,9 @@ supervise(void)
 				/* -y makes the daemon name the file it cannot
 				 * open, which is the only way to tell a missing
 				 * file from an unreadable one. */
-				STATION, "-D", "sheng", "-i", "wlan0", "-d", "-y",
+				/* en0 is the port's net device; the driver
+				 * refuses anything else when it initialises. */
+				STATION, "-D", "sheng", "-i", "en0", "-d", "-y",
 				"-c", (char *)config, NULL
 			};
 			execv(STATION, argv);

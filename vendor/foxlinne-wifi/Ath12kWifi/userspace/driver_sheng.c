@@ -461,7 +461,13 @@ static void sheng_deinit(void *priv)
 }
 static void *sheng_init(void *context, const char *ifname)
 {
-  if (os_strcmp(ifname, "en0")) return NULL;
+  /* The port's net device is en0; the control interface itself is name
+   * independent, so either spelling is accepted. Without that, a daemon started
+   * as "-i wlan0" refused to initialise and said nothing at all. */
+  if (os_strcmp(ifname, "en0") && os_strcmp(ifname, "wlan0")) {
+    wpa_printf(MSG_ERROR, "sheng: unsupported interface '%s'", ifname);
+    return NULL;
+  }
   struct sheng_driver *driver = os_zalloc(sizeof(*driver));
   if (!driver) return NULL;
   driver->context = context; driver->references = 1;
@@ -473,7 +479,10 @@ static void *sheng_init(void *context, const char *ifname)
     wpa_printf(MSG_ERROR, "sheng: native INFO failed: %s", strerror(errno)); goto fail;
   }
   const u8 *address = sheng_span(&reply, NW_CONTROL_ATTR_MAC, ETH_ALEN);
-  if (!address) goto fail;
+  if (!address) {
+    wpa_printf(MSG_ERROR, "sheng: INFO reply carries no MAC");
+    goto fail;
+  }
   os_memcpy(driver->address, address, ETH_ALEN);
   driver->generation = reply.header.generation;
   nw_control_client_generation(driver->client, driver->generation);
@@ -483,7 +492,10 @@ static void *sheng_init(void *context, const char *ifname)
   driver->capability.auth = WPA_DRIVER_AUTH_OPEN;
   size_t cipher_length;
   const u8 *ciphers = nw_control_get(&reply, NW_CONTROL_ATTR_CIPHERS, &cipher_length);
-  if (!ciphers || cipher_length % 4) goto fail;
+  if (!ciphers || cipher_length % 4) {
+    wpa_printf(MSG_ERROR, "sheng: INFO reply carries no cipher list");
+    goto fail;
+  }
   for (size_t i = 0; i < cipher_length; i += 4) {
     switch (WPA_GET_LE32(ciphers + i)) {
     case RSN_CIPHER_SUITE_CCMP: driver->capability.enc |= WPA_DRIVER_CAPA_ENC_CCMP; break;
@@ -493,10 +505,20 @@ static void *sheng_init(void *context, const char *ifname)
     case RSN_CIPHER_SUITE_AES_128_CMAC: driver->capability.enc |= WPA_DRIVER_CAPA_ENC_BIP; break;
     }
   }
-  if (!(driver->capability.enc & WPA_DRIVER_CAPA_ENC_CCMP)) goto fail;
+  if (!(driver->capability.enc & WPA_DRIVER_CAPA_ENC_CCMP)) {
+    wpa_printf(MSG_ERROR, "sheng: no CCMP among the reported ciphers");
+    goto fail;
+  }
   driver->capability.max_scan_ssids = sheng_value(&reply, NW_CONTROL_ATTR_MAX_SCAN_SSIDS, 1);
-  if (driver->capability.max_scan_ssids < 1 || driver->capability.max_scan_ssids > WPAS_MAX_SCAN_SSIDS) goto fail;
-  if (eloop_register_read_sock(nw_control_client_fd(driver->client), sheng_read, driver, NULL)) goto fail;
+  if (driver->capability.max_scan_ssids < 1 || driver->capability.max_scan_ssids > WPAS_MAX_SCAN_SSIDS) {
+    wpa_printf(MSG_ERROR, "sheng: max_scan_ssids %d out of range",
+               driver->capability.max_scan_ssids);
+    goto fail;
+  }
+  if (eloop_register_read_sock(nw_control_client_fd(driver->client), sheng_read, driver, NULL)) {
+    wpa_printf(MSG_ERROR, "sheng: cannot watch the control socket");
+    goto fail;
+  }
   return driver;
 fail:
   eloop_cancel_timeout(sheng_drain, driver, NULL);

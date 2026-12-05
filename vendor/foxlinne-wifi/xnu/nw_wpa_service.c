@@ -35,7 +35,7 @@ static const char nw_wpa_job_text[] =
     "\t\t<string>-D</string>\n"
     "\t\t<string>sheng</string>\n"
     "\t\t<string>-i</string>\n"
-    "\t\t<string>wlan0</string>\n"
+    "\t\t<string>en0</string>\n"
     "\t\t<string>-s</string>\n"
     "\t</array>\n"
     "\t<key>RunAtLoad</key>\n"

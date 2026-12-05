@@ -131,10 +131,10 @@ def main() -> int:
         if parsed.get("RunAtLoad") is not True or parsed.get("KeepAlive") is not True:
             raise SystemExit("job would not start on load and stay up")
         arguments = parsed["ProgramArguments"]
-        for expected in ("-D", "sheng", "-i", "wlan0"):
+        for expected in ("-D", "sheng", "-i", "en0"):
             if expected not in arguments:
                 raise SystemExit(f"job is missing {expected}")
-        checks.append("the job is a valid plist that starts the daemon on wlan0")
+        checks.append("the job is a valid plist that starts the daemon on en0")
     finally:
         if not parser_keep:
             shutil.rmtree(work, ignore_errors=True)
