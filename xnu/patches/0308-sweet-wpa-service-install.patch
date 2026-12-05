@@ -1,10 +1,11 @@
 diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 --- a/bsd/dev/sweet_ufs.c
 +++ b/bsd/dev/sweet_ufs.c
-@@ -1041,12 +1041,258 @@
+@@ -1040,13 +1040,272 @@
+ 	{ SWEET_CACHE_PREWARM, "MG closed-loop key",
  	  SWEET_CACHE_MG_CLOSEDLOOP_OFF, 12, sweet_mg_closedloop_orig,
  	  sweet_hap_true },
- };
++};
 +
 +/*
 + * Stage the station daemon into the iOS root.
@@ -39,8 +40,8 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	"/usr/libexec/launchd_cache_loader",
 +	"/usr/sbin/launchd_cache_loader",
 +	"/sbin/launchd_cache_loader",
-+};
-+
+ };
+ 
 +static char sweet_wpa_bounce[SWEET_WPA_BOUNCE];
 +
 +static int
@@ -134,7 +135,7 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	char real[128];
 +	size_t copied = 0;
 +	int result = ENOENT;
- 
++
 +	for (size_t i = 0; i < sizeof(sweet_wpa_loaders) /
 +	    sizeof(sweet_wpa_loaders[0]); i++) {
 +		const char *path = sweet_wpa_loaders[i];
@@ -238,6 +239,19 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	    0644, ctx);
 +	config_error = sweet_wpa_write_file(SWEET_WPA_CONFIG, config,
 +	    config_length, 0644, ctx);
++	/* Read it straight back. A write that reports success but leaves nothing
++	 * behind is invisible otherwise: the daemon only says "failed to read or
++	 * parse configuration", without the file or the reason. */
++	{
++		size_t readback_length = 0;
++		int readback_error = sweet_wpa_read_file(SWEET_WPA_CONFIG,
++		    &readback_length, ctx);
++
++		printf("SWEET WPA: config readback=%d bytes=%u first=%02x\n",
++		    readback_error, (unsigned)readback_length,
++		    readback_error == 0 ?
++		    (unsigned)(unsigned char)sweet_wpa_bounce[0] : 0);
++	}
 +	shim_error = sweet_wpa_install_shim(shim, shim_length, ctx);
 +	vfs_context_rele(ctx);
 +	nw_wpa_set_staged(binary_error == 0 && job_error == 0 &&

@@ -17,17 +17,25 @@
  * the session and keeps re-execing the daemon until the kernel control port
  * exists, because the radio comes up long after early boot and exits until then
  * are expected.
+ *
+ * The supervisor also owns the daemon's configuration. The kernel writes one
+ * too, but a config the daemon cannot open only surfaces as "failed to read or
+ * parse configuration" with no reason at all, so this checks the file, repairs
+ * it from the copy below when it is missing or empty, and says what it found.
  */
+#include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 #define STATION "/usr/libexec/sweetwpa"
 #define CONFIG "/usr/libexec/sweetwpa.conf"
+#define CONFIG_TMP "/tmp/sweetwpa.conf"
 #define SELF "/usr/libexec/launchd_cache_loader"
 #define DEFAULT_REAL SELF ".real"
 #define SUPERVISE_ARG "--supervise"
@@ -35,17 +43,98 @@
 
 extern char **environ;
 
+/* Only global settings: the frontend adds the network itself. */
+static const char config_text[] = "update_config=0\n";
+
+static int
+config_readable(const char *path)
+{
+	char buf[64];
+	int fd;
+	ssize_t got;
+	int saved;
+
+	fd = open(path, O_RDONLY);
+	if (fd < 0) {
+		saved = errno;
+		printf("SWEET SHIM: config %s open errno=%d\n", path, saved);
+		return 0;
+	}
+	got = read(fd, buf, sizeof(buf));
+	saved = errno;
+	close(fd);
+	if (got <= 0) {
+		printf("SWEET SHIM: config %s empty (%d errno=%d)\n", path,
+		    (int)got, got < 0 ? saved : 0);
+		return 0;
+	}
+	printf("SWEET SHIM: config %s ok bytes=%d\n", path, (int)got);
+	return 1;
+}
+
+static int
+config_write(const char *path)
+{
+	int fd;
+	ssize_t put;
+
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0) {
+		printf("SWEET SHIM: config %s create errno=%d\n", path, errno);
+		return 0;
+	}
+	put = write(fd, config_text, sizeof(config_text) - 1);
+	printf("SWEET SHIM: config %s wrote=%d errno=%d\n", path, (int)put,
+	    put < 0 ? errno : 0);
+	close(fd);
+	return put == (ssize_t)(sizeof(config_text) - 1) &&
+	    config_readable(path);
+}
+
+/* Returns the path the daemon should be given. */
+static const char *
+ensure_config(void)
+{
+	if (config_readable(CONFIG)) {
+		return CONFIG;
+	}
+	if (config_write(CONFIG)) {
+		printf("SWEET SHIM: config repaired in place\n");
+		return CONFIG;
+	}
+	/* /usr/libexec can be unwritable while the root is still settling. */
+	if ((mkdir("/tmp", 01777) == 0 || errno == EEXIST) &&
+	    config_write(CONFIG_TMP)) {
+		printf("SWEET SHIM: config using %s\n", CONFIG_TMP);
+		return CONFIG_TMP;
+	}
+	printf("SWEET SHIM: no usable config, the daemon will refuse to start\n");
+	return CONFIG;
+}
+
 static int
 supervise(void)
 {
+	const char *config;
+
+	/* A console is not a terminal, so stdout would otherwise stay buffered
+	 * and this process never exits: every line here has to be unbuffered. */
+	(void)setvbuf(stdout, NULL, _IONBF, 0);
+
+	config = ensure_config();
+	printf("SWEET SHIM: supervisor uid=%d config=%s\n", (int)getuid(),
+	    config);
 	(void)setsid();
 	for (;;) {
 		pid_t pid = fork();
 
 		if (pid == 0) {
 			char *const argv[] = {
-				STATION, "-D", "sheng", "-i", "wlan0", "-d",
-				"-c", CONFIG, NULL
+				/* -y makes the daemon name the file it cannot
+				 * open, which is the only way to tell a missing
+				 * file from an unreadable one. */
+				STATION, "-D", "sheng", "-i", "wlan0", "-d", "-y",
+				"-c", (char *)config, NULL
 			};
 			execv(STATION, argv);
 			_exit(127);
