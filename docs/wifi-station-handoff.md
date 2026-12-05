@@ -1,0 +1,101 @@
+# Wi-Fi 站点守护进程：接手指南（2026-12-05 19:45）
+
+> 目的：换一个会话也能从这一页继续。历史推理在 `verify/*/result.md` 与 git 提交里，
+> 这里只留**当前事实**、**已验证的结论**、**下一步**。
+
+## 0. 红线（先读）
+
+`../AGENTS.md`：只允许 `fastboot boot`（纯 RAM 运行），不刷分区/不改 GPT，不开 GPU，
+开机前本地门 + 判据先 commit，一次开机一个会话，**开机预算 120 次**。
+
+## 1. 账本
+
+- 已用 **102/120**，下一次是**第 103 次**。
+- 最近一次：`#102`（`sweettime=1796470712`）——系统正常启动，但 UI 扫不到任何热点。
+- 正在编：`xnu #336`，run `47515834520`，commit `0874eb3`。
+- 设备 `2aa26095` / `marble`，进 TWRP(recovery) 后 `adb pull` 日志。
+
+## 2. 这条线在做什么
+
+iOS 16 用户态里没有进程会连 `org.unixnu.wifi.control`，所以 join（尤其 WPA2 四次握手）
+必须由一个用户态守护进程做。守护进程 = `vendor/foxlinne-wifi/Ath12kWifi` 里那套
+wpa_supplicant 2.12 + `driver_sheng.c`（已编译并用 ad-hoc 签名，见下）。
+
+已证明可用的部分（不要重做）：
+
+| 结论 | 证据 |
+|---|---|
+| 内核侧开放网络 join 曾经完全通（assoc → SET_PORT → DHCP → ARP 双向） | boot95/96 result |
+| `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自**签名缓存** `/System/Library/xpc/launchd.plist`，由 `launchd_cache_loader` 在校验后送入 | boot98 ring `exec launchd_cache_loader` / `cdhash … is trusted` |
+| 替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验：用 `-i com.apple.launchd_cache_loader` 重签后**被接受** | boot99 panic（默认身份）vs boot101 `exec launchd_cache_loader` 成功 |
+| boot task **不能先 fork** 再 exec loader：会 `abort: launchd port not valid`；改用 `posix_spawn` 后 `Found valid port: 2563 Valid: 1` | boot101 vs boot102 |
+| 我们自己的二进制**能 exec**（`cs_enforcement_disable=1` 足够，不需要动 AMFI） | boot101/102 `exec sweetwpa` |
+| 守护进程必须给 `-c <配置文件>`，否则打印 usage 退出 | boot101 usage 文本 |
+| **未解决**：守护进程每次启动 <1 秒退出，重试 35 次；原因未知 | boot102 ring |
+
+## 3. 当前机制（已经写进代码）
+
+- `xnu/patches/0308-sweet-wpa-service-install.patch`：在 `bsd_init` 里（`sweet_patch_ios_cache()`
+  开头，root 已挂载、launchd 未起）写四个文件：
+  - `/usr/libexec/sweetwpa`（守护进程，0755）
+  - `/usr/libexec/sweetwpa.conf`（配置文件，0644）
+  - `/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist`（当前机制用不到，保留）
+  - `/usr/libexec/launchd_cache_loader`（shim；原文件先备份成 `.real`，0755）
+  - `sweetwpa=0` → 只把 `.real` 覆盖回 loader，不做其它事（**唯一的还原手段**，boot100 验证过）
+- `vendor/foxlinne-wifi/Ath12kWifi/userspace/nw_station_shim.c`：shim 本体。带 `--supervise`
+  时是 supervisor（`setsid` + 每 3 秒 `exec sweetwpa`）；不带时先 `posix_spawn` 自己
+  （stdio 接 `/dev/console`），再 `exec` `.real` 把启动流程交回去。
+- 负载二进制（提交进仓库，按 `blob:` 清单行嵌入内核）：
+  - `src/nw_supplicant_ios.bin` 778,528 B（arm64/minos16.0/仅 libSystem/ad-hoc）
+  - `src/nw_station_shim_ios.bin` 68,960 B（**必须** `codesign -i com.apple.launchd_cache_loader`）
+- 让位逻辑：`nw_wpa_is_staged()` 为真时内核不再接 JOIN_REQUEST、不发 deauth、
+  `net-if-up` 不占控制端口（打 `self-scan-yield`）。端口**只能挂一个客户端**。
+
+## 4. 下一步（boot103 要看什么）
+
+`#336` 把守护进程输出改到 `/dev/console` 并加 `-d`，同时配置里去掉了
+`ctrl_interface=/var/run/wpa_supplicant`（early boot 该目录可能不存在）。
+
+看 ring 里 `exec sweetwpa` 之后、下一次 `exec sweetwpa` 之前的内容，那才是它退出原因。
+常见候选：`Failed to initialize driver interface`（控制端口 ioctl/connect）、
+`wlan0: ...` 事件缺失、`PF_SYSTEM` 权限、`-D sheng` 驱动注册。
+
+## 5. 命令速查
+
+```bash
+# 取产物（自动把 CNTP_CTL_EL0 打成 NOP）
+bash scripts/fetch_wifi_kernel.sh <run_id>
+# 打包（KEEPALIVE 交互轮）
+D22AP_ADT=.../d22ap.adt ADSP_FW_DIR=.../adsp-fw \
+  KERNEL=out/kernel.wifi.adsp KEEPALIVE=1 CPUS=8 bash scripts/mkimage.sh \
+  sweetwifi=3 sweetwifitouch=1 sweetwifinet=1 sweetwifireside=0 \
+  sweetwifimhi=30 sweetwifidrv=6 sweethap=0 sweetgpu=0 sweetadsp=0 \
+  sweetbatt=0 sweetglink=0 marble_touch=1 sweettouch=0
+# 还原用：同样的命令末尾加 sweetwpa=0
+bash scripts/boot_interactive.sh images/shim-iosroot-adsp.img
+SERIAL=2aa26095 bash scripts/pull_logs.sh <label>
+```
+
+触发 CI（Keychain 里的 token + 本机代理）：
+
+```bash
+TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill 2>/dev/null | sed -n 's/^password=//p')
+curl -s -o /dev/null -w '%{http_code}\n' -x http://127.0.0.1:7890 -X POST \
+  -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+  https://api.github.com/repos/jebbranch/ios-port-marble/actions/workflows/xnu.yml/dispatches \
+  -d '{"ref":"audio/0290-ampguard","inputs":{"build_label":"<N>"}}'
+```
+
+## 6. 本地门（每次提交前跑）
+
+| 脚本 | 抓什么 |
+|---|---|
+| `tools/check_xnu_api.py` | 补丁里用到的 `v_*`/`va_*` 成员与 `VATTR_*` 字段是否存在（拉真 XNU 8796 头文件，缓存 `out/xnu-headers/`） |
+| `tools/test_wifi_wpa_service_host.py` | 两个负载的字节数/入口/job plist |
+| `tools/test_wifi_join_host.py` | 内核 join 状态机 14 场景 |
+| `git apply` + 逐字节比对 | `0308` 能干净打进 chain-tree 的 `sweet_ufs.c` |
+
+## 7. 提交约定
+
+- 构建计数在 `.github/workflows/xnu.yml` 的 `build_label`（当前 336）。
+- commit message 里**不写**那份上游实现的名字；代码里的来源与许可证注释保持原样。
