@@ -2815,7 +2815,7 @@
 +SOFTWARE.
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,450 @@
+@@ -0,0 +1,454 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
@@ -2832,10 +2832,13 @@
 +
 +/* The GMU microcode is Qualcomm binary data: it is packed into the SWEETFW1
 + * RAMDisk by the image build and copied in by the firmware provider.  The
-+ * provider lives in the Wi-Fi bundle; a weak fallback keeps the plain
-+ * (no-fixture) kernel linkable and makes sweetgpu=2 fail loudly at boot. */
++ * provider lives in the Wi-Fi bundle, so only that build references it; the
++ * plain kernel keeps a file-local stub instead of exporting a symbol that
++ * the bundle's collision audit would reject. */
++#if defined(SWEET_WIFI_EMBEDDED)
 +extern "C" int sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size);
-+extern "C" __attribute__((weak)) int
++#else
++static int
 +sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size)
 +{
 +    (void)path;
@@ -2843,6 +2846,7 @@
 +    (void)size;
 +    return -2; /* ENOENT: no RAMDisk provider in this build */
 +}
++#endif
 +extern "C" { volatile uint32_t native_gpu_dcvs[15] = {0, 7}; }
 +
 +namespace {
