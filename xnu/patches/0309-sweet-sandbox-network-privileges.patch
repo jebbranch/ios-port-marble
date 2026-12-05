@@ -1,0 +1,29 @@
+diff --git a/bsd/kern/sweet_amfi.c b/bsd/kern/sweet_amfi.c
+--- a/bsd/kern/sweet_amfi.c
++++ b/bsd/kern/sweet_amfi.c
+@@ -329,6 +329,25 @@
+ 	if (priv == PRIV_WORK_INTERVAL) {
+ 		return 0;
+ 	}
++	/*
++	 * The network privilege family (10000-10017). Without a grant the sockets
++	 * that carry user traffic cannot be delegated or inspected: on the first
++	 * boot with Wi-Fi up, WebKit's networking process and mDNSResponder were
++	 * both denied 10001, and Safari painted a blank page while the link was
++	 * associated and DHCP had handed out a lease. This port exists to run the
++	 * OS, so the family is granted wholesale; everything outside it is still
++	 * logged and refused.
++	 */
++	if (priv >= PRIV_NET_PRIVILEGED_TRAFFIC_CLASS &&
++	    priv <= PRIV_NET_PRIVILEGED_IPSEC_WAKE_PACKET) {
++		static int announced;
++
++		if (!announced) {
++			announced = 1;
++			printf("SWEET Sandbox: network privileges granted\n");
++		}
++		return 0;
++	}
+ 	char name[20];
+ 	proc_selfname(name, sizeof(name));
+ 	for (int i = 0; i < sweet_priv_logged_count; i++) {
