@@ -19,26 +19,31 @@
   密码保存问题暂时挂起。
 - **探针输出已修**：boot109 ring 没有 `SWEET NETPROBE`，因为长驻 `sweetwpa` 的 stdout 全缓冲。
   `#343` 已加 `setvbuf` + `/usr/libexec/.sweetnetprobe` 文件落盘；`#343` 已取消，
-  `#344`（`a1ae30f`，run `47537125024`）再加 `getifaddrs()` 与
+  `#344`（`a1ae30f`，run `47537125024`）已成功，并加了 `getifaddrs()` 与
   `bootstrap_look_up("com.apple.wifi.manager"/"com.apple.wifi-xpc")`。
-  下一次开机读文件即可，不再依赖 ring。
-- **下一步**：等 #344 CI → 打 #110 镜像 → 连 CMCC-EDU 等 30 秒 → 回 TWRP，用
-  `hfsread` 读 `/usr/libexec/.sweetnetprobe`。若 `getifaddrs` 有地址但 wifi.manager 查不到，
-  就在 join/DHCP 后重启 configd（或修 wifid 服务注册时序），让 SC 把 Wi-Fi 标成 Active。
+  #110 镜像 `images/shim-iosroot-adsp-344.img`（SHA-256 `e37ebc4a…`，
+  `sweettime=1796486202`）已备好，下一次开机读 `/usr/libexec/.sweetnetprobe`，
+  不再依赖 ring。
+- **下一步**：#110 镜像已备好 → `boot_interactive.sh images/shim-iosroot-adsp-344.img`
+  → 连 CMCC-EDU 等 30–60 秒 → 回 TWRP，用 `hfsread` 读 `/usr/libexec/.sweetnetprobe`。
+  若 `getifaddrs` 有地址但 wifi.manager 查不到，就在 join/DHCP 后重启 configd
+  （或修 wifid 服务注册时序），让 SC 把 Wi-Fi 标成 Active。
 
 ## 0. 红线（先读）
 
 `../AGENTS.md`：只允许 `fastboot boot`（纯 RAM 运行），不刷分区/不改 GPT，不开 GPU，
-开机前本地门 + 判据先 commit，一次开机一个会话，**开机预算 120 次**。
+开机前本地门 + 判据先 commit，一次开机一个会话，**开机预算 300 次**。
 
 ## 1. 账本
 
-- 预算由操作者上调为 **150**；Wi-Fi 到第 150 次仍未解决就暂停、转 GPU。
-- **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP。
-- 已用 **106/150**，下一次是**第 107 次**（Wi-Fi 主线收尾；GPU 接棒）。
-- 最近一次：`#102`（`sweettime=1796470712`）——系统正常启动，但 UI 扫不到任何热点。
-- 正在编：`xnu #336`，run `47515834520`，commit `0874eb3`。
-- 设备 `2aa26095` / `marble`，进 TWRP(recovery) 后 `adb pull` 日志。
+- 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **109/300**，下一次是 **#110**。
+- **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP；
+  第 109 次（`#342`）确认 DHCP/DNS/默认路由/ARP 都在，卡在 SC 绑定。
+- 最近一次：`#342`（`sweettime=1796484129`）——DHCP `192.168.179.247`、DNS
+  `192.168.179.230`、地址/路由/ARP 全通，但设置页 IPv4/DNS/路由器为空。
+- 正在编：`#344`（run `47537125024`，commit `a1ae30f`）已成功；镜像
+  `images/shim-iosroot-adsp-344.img` 已备好。
+- 设备 `2aa26095` / `marble`，当前在 TWRP(recovery)。
 
 ## 2. 这条线在做什么
 
@@ -78,14 +83,12 @@ wpa_supplicant 2.12 + `driver_sheng.c`（已编译并用 ad-hoc 签名，见下�
 - 让位逻辑：`nw_wpa_is_staged()` 为真时内核不再接 JOIN_REQUEST、不发 deauth、
   `net-if-up` 不占控制端口（打 `self-scan-yield`）。端口**只能挂一个客户端**。
 
-## 4. 下一步（boot103 要看什么）
+## 4. 下一步（#110）
 
-`#336` 把守护进程输出改到 `/dev/console` 并加 `-d`，同时配置里去掉了
-`ctrl_interface=/var/run/wpa_supplicant`（early boot 该目录可能不存在）。
-
-看 ring 里 `exec sweetwpa` 之后、下一次 `exec sweetwpa` 之前的内容，那才是它退出原因。
-常见候选：`Failed to initialize driver interface`（控制端口 ioctl/connect）、
-`wlan0: ...` 事件缺失、`PF_SYSTEM` 权限、`-D sheng` 驱动注册。
+启动 `images/shim-iosroot-adsp-344.img`，连 CMCC-EDU 等 30–60 秒，回 TWRP，读
+`/usr/libexec/.sweetnetprobe`。它会给 `getifaddrs` 的 en0 地址，以及
+`bootstrap_look_up` 对 `com.apple.wifi.manager` / `com.apple.wifi-xpc` 的返回。
+如果地址在、`wifi.manager` 查不到，就在 join/DHCP 后重启 configd，或修 wifid 的注册时序。
 
 ## 5. 命令速查
 

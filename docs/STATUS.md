@@ -27,7 +27,7 @@ GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi | 🟡 链路/DHCP 通，SC 绑定未通 | **第 109 次开机（`#342`，`sweettime=1796484129`）**：WPA2 join `result=0`，DHCP `192.168.179.247` + DNS `192.168.179.230`，`configd en0 add address`、默认路由、双向 ARP 均成功；但设置页 IPv4/DNS/路由器为空。boot109 launchd 日志：`configd`/`apsd`/`mDNSResponder`/`UserEventAgent` 全部 `failed lookup: com.apple.wifi.manager`；wifid entitlement 允许 `mach-register` 该名字，指向注册/发现时序。canary 已证明 HFS 写入跨开机持久化（boot108=1 → boot109=2）；keychain 仍为空（`genp=0`），密码保存挂起。`#344` 正在用 `getifaddrs` + `bootstrap_look_up` 分离“内核地址”与“SC/wifid 服务”。 |
+| Wi-Fi | 🟡 链路/DHCP 通，SC 绑定未通 | **第 109 次开机（`#342`，`sweettime=1796484129`）**：WPA2 join `result=0`，DHCP `192.168.179.247` + DNS `192.168.179.230`，`configd en0 add address`、默认路由、双向 ARP 均成功；但设置页 IPv4/DNS/路由器为空。boot109 launchd 日志：`configd`/`apsd`/`mDNSResponder`/`UserEventAgent` 全部 `failed lookup: com.apple.wifi.manager`；wifid entitlement 允许 `mach-register` 该名字，指向注册/发现时序。canary 已证明 HFS 写入跨开机持久化（boot108=1 → boot109=2）；keychain 仍为空（`genp=0`），密码保存挂起。`#344`（run `47537125024`）已成功，`getifaddrs` + `bootstrap_look_up` 探针在 #110 镜像里；镜像 `images/shim-iosroot-adsp-344.img` SHA-256 `e37ebc4a…`，下一会话直接启动。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 m2v 路线 | 操作者已选 `AdrenoMetal` + `metal2vulkan` + Turnip，不采用上游 `NativeMetal`（A740/sheng/macOS 27，A725/iOS 16 需另移植）。本地 `work/gpu-port/` 已把 `MarbleGpu.cpp`/`MarbleGmu.cpp`/`ArmSmmu4K`/`AdrenoFirmware` 用 XNU 8796 头文件编译并 `ld -r` 成 `out/gmu-partial.o`；尚未接进内核或镜像，`sweetgpu=0`。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
