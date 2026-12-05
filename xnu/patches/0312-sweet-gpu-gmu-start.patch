@@ -38,9 +38,9 @@
 +iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
 --- a/iokit/conf/Makefile.arm64
 +++ b/iokit/conf/Makefile.arm64
-@@ -25,6 +25,27 @@
+@@ -24,6 +24,28 @@
+ IOHibernateRestoreKernel.o_INCFLAGS += -I$(SRCROOT)/osfmk
  SweetWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
- 
  
 +# SWEET GPU: reference driver code is kept warning-clean by the host gate;
 +# do not let the kernel's -Weverything -Werror policy turn its style into
@@ -63,9 +63,10 @@
 +AdrenoHfi.o_CWARNFLAGS_ADD += -Wno-everything
 +AdrenoHfiStartup.o_CWARNFLAGS_ADD += -Wno-everything
 +AdrenoHfiVotes.o_CWARNFLAGS_ADD += -Wno-everything
- 
++
  ######################################################################
  #END    Machine dependent Makefile fragment for arm
+ ######################################################################
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoFirmware.c
 @@ -0,0 +1,69 @@
