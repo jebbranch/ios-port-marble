@@ -26,10 +26,26 @@ Planned total attempt **98**, budget before attempt **97/120**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring. No flash/erase, no GPU probe.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #329` run (commit
-`019944e`, run id recorded in `result.md`) plus a local `CNTP_CTL_EL0` patch and
-`KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`; hashes and marker grep appended here
-before the boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47503307865` titled
+`xnu #330 (workflow_dispatch)`, commit `3422035`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 65,990,656 bytes, SHA-256
+  `9337ac135677483ce720475a4c8ca6f5a73c6a5154f2563cfbd68ceda633299c`.
+- Patched `out/kernel.wifi.adsp`: 19,718,120 bytes, SHA-256
+  `bc89306aa8682c6c4c1edcf7480dd32fcccebfe0650951e39a4c8d4bbfcbfc4b`
+  (`CNTP_CTL_EL0` once at `0x58e348`; 0 in kernel and image).
+- Identity `sweettime=1796463336`; `cpus=8`, `KEEPALIVE=1` (no `sweetreboot`),
+  `sweetwifi=3 sweetwifitouch=1 sweetwifinet=1 sweetwifireside=0 sweetwifimhi=30
+  sweetwifidrv=6`, `sweetadsp=0`, `sweetbatt=0`, `sweetglink=0`, `sweetgpu=0`.
+- Payload: `_nw_supplicant_image` .. `_nw_supplicant_image_end` spans 0xbe120 =
+  **778,528 bytes**, exactly the signed daemon image.
+- Grep, each exactly once: `SWEET WPA: installer binary=%d job=%d bytes=%u
+  staged=%d`, `self-scan-yield`; `org.sweet.sweetwpa` and `/usr/libexec/sweetwpa`
+  twice each (plist text and log format).
+- Pre-ring `logs/raw/ring-wifi-join-boot98-pre-20261205.bin` holds
+  `sweettime=1796459482` (attempt 97). HFSX preflight read-only: `HX`, `ver=5`,
+  `blk=0x1000`, `total=0x400000`, `free=0x000301e7`.
 
 Changes versus attempt 97:
 - `scan()` no longer sets `NL80211_SCAN_FLAG_FLUSH`; a join that cannot resolve
