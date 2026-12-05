@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '320' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '321' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "320"
+        default: "321"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
@@ -269,7 +269,8 @@ jobs:
           # build_wifi_dxb.sh release gate without requiring embedded firmware.
           xcrun nm -gU "$K" > /tmp/sweet-kernel-symbols.txt
           if LC_ALL=C grep -Eq '[[:space:]]_sweet_wifi_runtime_start$' /tmp/sweet-kernel-symbols.txt; then
-            for s in 'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' 'self-scan-retry'; do
+            for s in 'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' 'self-scan-retry' \
+                     'self-join-auth' 'self-join-up' 'self-join-keyed'; do
               if ! LC_ALL=C grep -aFq "$s" "$K"; then
                 echo "::error::missing embedded kernel marker: $s"
                 exit 1

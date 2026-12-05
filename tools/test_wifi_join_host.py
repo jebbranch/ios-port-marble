@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Drive the real self-join state machine in sweet_wifi_runtime.c on the host.
+
+The runtime source is included into the test translation unit, so the code under
+test is the shipped code, not a copy. Every request it emits is decoded with the
+real nw_control_wire.c codec. Positive path plus five negative controls: a keyed
+network must be refused, a reply from an older generation must not move the
+attempt, a silent driver must time out, an assoc rejection must be reported, and
+a join without any known BSS must not invent one.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNTIME = ROOT / "vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c"
+WIRE = ROOT / "vendor/foxlinne-wifi/Ath12kWifi/src/nw_control_wire.c"
+INCLUDE = ROOT / "vendor/foxlinne-wifi/Ath12kWifi/include"
+
+TEST = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sweet_wifi_runtime.c"
+
+/* ---- stubs for the kernel and bundle side of the adapter ---- */
+static char captured[8192];
+static void capture_append(const char *line, int length) {
+  size_t used = strlen(captured);
+  if (length > 0 && used + (size_t)length < sizeof(captured)) memcpy(captured + used, line, (size_t)length);
+}
+void sweet_log_append(const char *line, int length) { capture_append(line, length); }
+void sweet_log_sync(void) {}
+uintptr_t ml_io_map(uintptr_t pa, size_t n) { (void)n; return pa; }
+uintptr_t ml_io_map_unmappable(uintptr_t pa, size_t n, unsigned f) { (void)n; (void)f; return pa; }
+void ml_io_unmap(uintptr_t v, size_t n) { (void)v; (void)n; }
+uint64_t kvtophys(uintptr_t v) { return (uint64_t)v; }
+void flush_dcache64(uint64_t a, unsigned n, int s) { (void)a; (void)n; (void)s; }
+void *IOMallocContiguous(size_t n, size_t a, uintptr_t *p) { (void)a; if (p) *p = 0; return calloc(1, n); }
+void IOFreeContiguous(void *p, size_t n) { (void)n; free(p); }
+void *IOMallocData(size_t n) { return calloc(1, n); }
+void IOFreeData(void *p, size_t n) { (void)n; free(p); }
+void IOSleep(unsigned ms) { (void)ms; }
+void IODelay(unsigned us) { (void)us; }
+uint64_t mach_absolute_time(void) { return 0; }
+void absolutetime_to_nanoseconds(uint64_t t, uint64_t *n) { (void)t; if (n) *n = 0; }
+void _disable_preemption(void) {}
+void _enable_preemption(void) {}
+void panic(const char *format, ...) __attribute__((noreturn));
+void panic(const char *format, ...) { (void)format; abort(); }
+
+size_t sweet_wifi_firmware_inventory(void) { return 0; }
+int sweet_wifi_firmware_get(const char *p, const uint8_t **d, size_t *s) { (void)p; (void)d; (void)s; return -1; }
+void sweet_wifi_firmware_set_blob(const void *b, size_t s) { (void)b; (void)s; }
+void sweet_wifi_firmware_set_mode(unsigned m) { (void)m; }
+void sweet_wifi_firmware_diag(struct sweet_wifi_fw_diag *o) { if (o) memset(o, 0, sizeof(*o)); }
+int sweet_wifi_dma_arena_init(struct sweet_wifi_dma_arena *a, void *b, struct sweet_wifi_dma_extent *e, unsigned c) {
+  (void)a; (void)b; (void)e; (void)c; return -1;
+}
+void *sweet_wifi_dma_arena_alloc(struct sweet_wifi_dma_arena *a, size_t n, uint64_t *p) {
+  (void)a; (void)n; (void)p; return NULL;
+}
+int sweet_wifi_dma_arena_free(struct sweet_wifi_dma_arena *a, void *p, uint64_t i) { (void)a; (void)p; (void)i; return -1; }
+uint64_t sweet_wifi_dma_arena_map(const struct sweet_wifi_dma_arena *a, const void *p, size_t n) {
+  (void)a; (void)p; (void)n; return 0;
+}
+int sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io, const struct sweet_wifi_smmu_grant *g,
+    uint64_t *i1, uint64_t *i2, uint64_t i3, uint64_t i4, uint64_t i5,
+    struct sweet_wifi_smmu_result *r) {
+  (void)io; (void)g; (void)i1; (void)i2; (void)i3; (void)i4; (void)i5; (void)r; return -1;
+}
+
+struct nw_wifi_stats nw_wifi_stats;
+static int fake_bss_count;
+static struct nw_bss_info fake_bss[4];
+int nw_wifi_bss_count(void) { return fake_bss_count; }
+int nw_wifi_bss_get(int i, struct nw_bss_info *out) {
+  if (i < 0 || i >= fake_bss_count || !out) return -1;
+  *out = fake_bss[i]; return 0;
+}
+int nw_wifi_scan(const uint8_t *s, size_t l) { (void)s; (void)l; return 0; }
+int nw_wifi_connect(const uint8_t *s, size_t l, const uint8_t *b, const char *p, size_t pl) {
+  (void)s; (void)l; (void)b; (void)p; (void)pl; return 0;
+}
+void nw_wifi_disconnect(void) {}
+void nw_wifi_power(int enabled) { (void)enabled; }
+int nw_wifi_tx_packet(void *c, size_t l, nw_packet_reader r, void (*rel)(void *)) {
+  (void)c; (void)l; (void)r; (void)rel; return -1;
+}
+void nw_wifi_status_get(struct nw_wifi_status *st) { if (st) memset(st, 0, sizeof(*st)); }
+void nw_wifi_set_events(const struct nw_wifi_events *ev) { (void)ev; }
+void nw_wifi_set_platform(const struct lx_platform *p) { (void)p; }
+void nw_wifi_irq_mode(int m) { (void)m; }
+void nw_wifi_irq_pending(uint32_t vectors) { (void)vectors; }
+int nw_wifi_start(const struct lx_platform *p, const struct nw_board *b) { (void)p; (void)b; return 0; }
+int nw_wifi_step(void) { return 0; }
+void nw_wifi_stop(void) {}
+void nw_wifi_poll(void) {}
+int nw_wifi_control_transport_set(const struct nw_control_transport *t) { (void)t; return 0; }
+int nw_wifi_control_bind(const struct nw_control_dispatch *d) { (void)d; return 0; }
+int nw_wifi_control_attach(uint64_t *s) { if (s) *s = 7; return 0; }
+void nw_wifi_control_detach(uint64_t s) { (void)s; }
+void nw_wifi_control_writable(uint64_t s) { (void)s; }
+void nw_wifi_control_shutdown(void) {}
+int nw_wifi_control_publish(uint64_t s, const void *b, size_t l) { (void)s; (void)b; (void)l; return 0; }
+void nw_wifi_control_stats_get(struct nw_control_stats *o) { (void)o; }
+
+/* Recorded requests, decoded with the real codec. */
+static struct { int count; short op[8]; uint8_t bytes[8][512]; size_t length[8]; } sent;
+int nw_wifi_control_receive(uint64_t session, size_t length, int (*reader)(void *, void *, size_t), void *context) {
+  struct nw_control_view view;
+  uint8_t buffer[512];
+  assert(sent.count < 8);
+  assert(session == 7 && length >= NW_CONTROL_HEADER_SIZE && length <= sizeof(buffer));
+  assert(reader(context, buffer, length) == 0);
+  assert(nw_control_decode(buffer, length, &view) == 0);
+  assert(view.header.kind == NW_CONTROL_REQUEST && view.header.status == 0);
+  assert(view.header.session == 7 && view.header.generation == 42);
+  sent.op[sent.count] = (short)view.header.operation;
+  memcpy(sent.bytes[sent.count], buffer, length);
+  sent.length[sent.count] = length;
+  sent.count++;
+  return NW_CONTROL_OK;
+}
+
+/* ---- helpers ---- */
+static void reset_all(void) {
+  sent.count = 0;
+  captured[0] = 0;
+  fake_bss_count = 0;
+  memset(fake_bss, 0, sizeof(fake_bss));
+  self_scan_sess = 7;
+  self_scan_gen = 42;
+  self_join_clear();
+}
+
+static void feed(const struct nw_control_builder *builder) {
+  ctl_transport_send(NULL, 7, builder->bytes, builder->length);
+}
+
+static void feed_join(const char *ssid, const uint8_t *bssid, uint32_t freq, const char *password) {
+  uint8_t bytes[256];
+  struct nw_control_builder b;
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_EVENT, NW_CONTROL_JOIN_REQUEST, 0, 7, 42, 0) == 0);
+  assert(nw_control_put(&b, NW_CONTROL_ATTR_SSID, ssid, strlen(ssid)) == 0);
+  if (bssid) assert(nw_control_put(&b, NW_CONTROL_ATTR_BSSID, bssid, 6) == 0);
+  if (freq) assert(nw_control_put_u32(&b, NW_CONTROL_ATTR_FREQUENCY, freq) == 0);
+  if (password) assert(nw_control_put(&b, NW_CONTROL_ATTR_PASSWORD, password, strlen(password)) == 0);
+  feed(&b);
+}
+
+static void feed_reply(uint16_t op, int32_t status, uint64_t generation) {
+  uint8_t bytes[64];
+  struct nw_control_builder b;
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_REPLY, op, 1, 7, generation, status) == 0);
+  feed(&b);
+}
+
+static void feed_assoc_result(uint32_t status_code) {
+  uint8_t bytes[96];
+  struct nw_control_builder b;
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_EVENT, NW_CONTROL_ASSOC_RESULT, 0, 7, 42, 0) == 0);
+  assert(nw_control_put_u32(&b, NW_CONTROL_ATTR_STATUS_CODE, status_code) == 0);
+  feed(&b);
+}
+
+static void view_of(int index, struct nw_control_view *view) {
+  assert(nw_control_decode(sent.bytes[index], sent.length[index], view) == 0);
+}
+
+static uint32_t u32_of(int index, unsigned attribute) {
+  struct nw_control_view view;
+  uint32_t value = 0xdeadbeef;
+  view_of(index, &view);
+  assert(nw_control_get_u32(&view, attribute, &value) == 0);
+  return value;
+}
+
+static void open_success(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_state == SWEET_JOIN_AUTH_SEND);
+
+  assert(self_join_poll(1000) == 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
+  assert(u32_of(0, NW_CONTROL_ATTR_AUTH_TYPE) == 0);
+  assert(u32_of(0, NW_CONTROL_ATTR_LOCAL_ONLY) == 0);
+  assert(u32_of(0, NW_CONTROL_ATTR_FREQUENCY) == 2412);
+  {
+    struct nw_control_view view; size_t length = 0;
+    view_of(0, &view);
+    assert(!memcmp(nw_control_get(&view, NW_CONTROL_ATTR_SSID, &length), "MyOpen", 6) && length == 6);
+    assert(!memcmp(nw_control_get(&view, NW_CONTROL_ATTR_BSSID, &length), bssid, 6) && length == 6);
+  }
+  assert(strstr(captured, "self-join-auth") != NULL);
+
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
+  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+  assert(self_join_poll(1010) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_ASSOCIATE);
+  assert(u32_of(1, NW_CONTROL_ATTR_PAIRWISE_CIPHER) == 0);
+  assert(u32_of(1, NW_CONTROL_ATTR_GROUP_CIPHER) == 0);
+  assert(u32_of(1, NW_CONTROL_ATTR_AKM) == 0);
+  assert(u32_of(1, NW_CONTROL_ATTR_MFP) == 0);
+  assert(self_join_state == SWEET_JOIN_ASSOC_WAIT);
+
+  feed_assoc_result(0);
+  assert(self_join_state == SWEET_JOIN_PORT_SEND);
+  assert(self_join_poll(1020) == 1);
+  assert(sent.count == 3 && sent.op[2] == NW_CONTROL_SET_PORT);
+  assert(u32_of(2, NW_CONTROL_ATTR_AUTHORIZED) == 1);
+  assert(self_join_state == SWEET_JOIN_PORT_WAIT);
+
+  feed_reply(NW_CONTROL_SET_PORT, 0, 42);
+  assert(self_join_state == SWEET_JOIN_DONE);
+  assert(self_join_poll(1030) == 1);
+  assert(self_join_state == SWEET_JOIN_IDLE);
+  assert(strstr(captured, "self-join-up") != NULL);
+}
+
+static void keyed_refused(void) {
+  reset_all();
+  feed_join("Home", NULL, 2437, "hunter2hunter2");
+  assert(self_join_poll(2000) == 1);
+  assert(sent.count == 0 && self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_poll(2010) == 1);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(0, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_UNSUPPORTED);
+  assert(u32_of(0, NW_CONTROL_ATTR_REASON) == NW_CONTROL_JOIN_REQUEST);
+  assert(strstr(captured, "self-join-keyed") != NULL);
+  assert(self_join_poll(2020) == 0);
+  assert(self_join_state == SWEET_JOIN_IDLE);
+}
+
+static void stale_generation(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x56};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(3000) == 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 41);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  feed_assoc_result(0);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
+  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+}
+
+static void silent_driver_times_out(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x57};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(4000) == 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_poll(4000 + SWEET_JOIN_TIMEOUT_MS) == 1);
+  assert(strstr(captured, "self-join-timeout") != NULL);
+  assert(self_join_poll(4000 + SWEET_JOIN_TIMEOUT_MS + 10) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
+}
+
+static void assoc_rejected(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x58};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(5000) == 1);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
+  assert(self_join_poll(5010) == 1);
+  feed_assoc_result(17);
+  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_poll(5020) == 1);
+  assert(sent.count == 3 && sent.op[2] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(2, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_DRIVER_FAILED);
+}
+
+static void no_bss_without_scan(void) {
+  reset_all();
+  feed_join("Ghost", NULL, 0, NULL);
+  assert(self_join_poll(6000) == 1);
+  assert(strstr(captured, "self-join-nobss") != NULL);
+  assert(self_join_poll(6010) == 1);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(0, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_NOT_FOUND);
+}
+
+static void bss_filled_from_scan(void) {
+  reset_all();
+  fake_bss_count = 2;
+  memcpy(fake_bss[0].ssid, "Ghost", 5); fake_bss[0].ssid_len = 5;
+  fake_bss[0].freq_mhz = 5180; fake_bss[0].signal_dbm = -70;
+  fake_bss[0].bssid[0] = 0x02; fake_bss[0].bssid[5] = 0x01;
+  memcpy(fake_bss[1].ssid, "Ghost", 5); fake_bss[1].ssid_len = 5;
+  fake_bss[1].freq_mhz = 2412; fake_bss[1].signal_dbm = -40;
+  fake_bss[1].bssid[0] = 0x02; fake_bss[1].bssid[5] = 0x02;
+  feed_join("Ghost", NULL, 0, NULL);
+  assert(self_join_poll(7000) == 1);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
+  assert(u32_of(0, NW_CONTROL_ATTR_FREQUENCY) == 2412);
+  assert(u32_of(0, NW_CONTROL_ATTR_AUTH_TYPE) == 0);
+}
+
+int main(void) {
+  open_success();
+  keyed_refused();
+  stale_generation();
+  silent_driver_times_out();
+  assoc_rejected();
+  no_bss_without_scan();
+  bss_filled_from_scan();
+  printf("{\"passed\":true,\"scenarios\":7}\n");
+  return 0;
+}
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--keep", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        source = work / "join_test.c"
+        source.write_text(TEST)
+        binary = work / "join_test"
+        compile_command = [
+            "clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
+            "-I", str(INCLUDE), "-I", str(WIRE.parent), "-I", str(RUNTIME.parent),
+            str(source), str(WIRE), "-o", str(binary),
+        ]
+        build = subprocess.run(compile_command, capture_output=True, text=True)
+        if build.returncode:
+            raise SystemExit(f"compile failed\n{build.stdout}\n{build.stderr}")
+        run = subprocess.run([str(binary)], capture_output=True, text=True)
+        if run.returncode:
+            raise SystemExit(f"join host test failed {run.returncode}\n{run.stdout}\n{run.stderr}")
+    result = json.loads(run.stdout.splitlines()[-1])
+    result["checks"] = [
+        "open join sends AUTHENTICATE, ASSOCIATE and SET_PORT with the open-network attributes",
+        "a single association reply drives the state machine to link up",
+        "a keyed network is refused with UNSUPPORTED instead of waiting for a supplicant",
+        "a reply from an older generation cannot advance the attempt",
+        "a silent driver turns into a TIMED_OUT report instead of hanging",
+        "an assoc rejection is reported as a driver failure",
+        "a join without a known BSS is refused, and one BSS is taken from the scan list",
+    ]
+    print(json.dumps(result, indent=2))
+    if args.keep:
+        print(f"kept: {work}")
+
+
+if __name__ == "__main__":
+    main()

@@ -108,6 +108,43 @@ static int self_scan_done;
 static int self_scan_ui_req;
 static uint32_t self_scan_seq;
 static unsigned self_scan_retries;
+
+/* iOS 16 hands the credential to Apple80211 and expects the interface to own
+ * the association, but nothing in this tree answers NW_CONTROL_JOIN_REQUEST
+ * until the wpa_supplicant frontier runs. The self-scan session therefore
+ * answers it for open (key_mgmt NONE) networks; WPA2 needs the supplicant and
+ * is reported unsupported instead of waiting out the caller's 30 s join
+ * deadline. */
+#define SWEET_JOIN_IDLE 0
+#define SWEET_JOIN_AUTH_SEND 1
+#define SWEET_JOIN_AUTH_WAIT 2
+#define SWEET_JOIN_ASSOC_SEND 3
+#define SWEET_JOIN_ASSOC_WAIT 4
+#define SWEET_JOIN_PORT_SEND 5
+#define SWEET_JOIN_PORT_WAIT 6
+#define SWEET_JOIN_REPORT 7
+#define SWEET_JOIN_DONE 8
+#define SWEET_JOIN_TIMEOUT_MS 12000u
+
+struct self_join_target {
+	uint8_t ssid[32];
+	uint8_t ssid_len;
+	uint8_t bssid[6];
+	uint8_t has_bssid;
+	uint32_t frequency;
+	uint32_t password_len;
+};
+/* The worker receives JOIN_REQUEST and fills the slot the runtime is not
+ * reading; the runtime copies the published slot once, on its own thread. */
+static struct self_join_target self_join_target;
+static struct self_join_target self_join_stage[2];
+static int self_join_stage_index = 1;
+static int self_join_consumed = 1;
+static int self_join_state;
+static int self_join_status;
+static uint32_t self_join_seq;
+static uint64_t self_join_deadline;
+static uint64_t self_join_gen;
 static char last_drv_err[144];
 
 static void
@@ -765,6 +802,308 @@ self_scan_send(uint16_t op, uint32_t seq, uint64_t gen)
 	    self_scan_reader, msg);
 }
 
+/* Open-network join: attribute blocks are u16 type, u16 length+4, payload,
+ * padded to four bytes. The codec lives in the renamed bundle, so this file
+ * keeps its own framing, exactly like self_scan_send above. */
+static int
+join_attr_put(uint8_t *msg, size_t capacity, size_t *at, unsigned type,
+    const void *bytes, size_t length)
+{
+	size_t block = (length + 7u) & ~(size_t)3u;
+	if (*at < NW_CONTROL_HEADER_SIZE || block > capacity - *at) return -1;
+	ctl_w16(msg + *at, (uint16_t)type);
+	ctl_w16(msg + *at + 2u, (uint16_t)(length + 4u));
+	if (length && bytes) memcpy(msg + *at + 4u, bytes, length);
+	*at += block;
+	return 0;
+}
+
+static int
+join_attr_put_u32(uint8_t *msg, size_t capacity, size_t *at, unsigned type,
+    uint32_t value)
+{
+	uint8_t bytes[4];
+	ctl_w32(bytes, value);
+	return join_attr_put(msg, capacity, at, type, bytes, sizeof(bytes));
+}
+
+static const uint8_t *
+join_attr_find(const uint8_t *msg, size_t length, unsigned type, size_t *out)
+{
+	size_t at = NW_CONTROL_HEADER_SIZE;
+	if (out) *out = 0;
+	if (!msg || length < NW_CONTROL_HEADER_SIZE) return NULL;
+	while (at + 4u <= length) {
+		unsigned found = ctl_r16(msg + at);
+		size_t size = ctl_r16(msg + at + 2u);
+		if (size < 4u || size > length - at) return NULL;
+		if (found == type) {
+			if (out) *out = size - 4u;
+			return msg + at + 4u;
+		}
+		at += (size + 3u) & ~(size_t)3u;
+	}
+	return NULL;
+}
+
+static void
+self_join_clear(void)
+{
+	memset(&self_join_target, 0, sizeof(self_join_target));
+	__atomic_store_n(&self_join_consumed, 1, __ATOMIC_RELEASE);
+	self_join_status = 0;
+	self_join_seq = 0;
+	self_join_deadline = 0;
+	__atomic_store_n(&self_join_gen, 0, __ATOMIC_RELEASE);
+	__atomic_store_n(&self_join_state, SWEET_JOIN_IDLE, __ATOMIC_RELEASE);
+}
+
+/* Runtime thread: adopt the worker's published request exactly once. */
+static void
+self_join_adopt(void)
+{
+	int slot;
+	if (__atomic_load_n(&self_join_consumed, __ATOMIC_ACQUIRE)) return;
+	slot = __atomic_load_n(&self_join_stage_index, __ATOMIC_ACQUIRE);
+	self_join_target = self_join_stage[slot];
+	__atomic_store_n(&self_join_consumed, 1, __ATOMIC_RELEASE);
+}
+
+static void
+self_join_fail(int status)
+{
+	self_join_status = status;
+	__atomic_store_n(&self_join_state, SWEET_JOIN_REPORT, __ATOMIC_RELEASE);
+}
+
+static void
+self_join_resolve(void)
+{
+	int count = nw_wifi_bss_count();
+	int best = -200;
+	/* Only a BSSID that came from the caller pins the choice; a candidate
+	 * picked below must not filter out the remaining candidates. */
+	int pinned = self_join_target.has_bssid;
+	for (int i = 0; i < count; i++) {
+		struct nw_bss_info bss;
+		if (nw_wifi_bss_get(i, &bss) != 0) continue;
+		if (bss.ssid_len != self_join_target.ssid_len ||
+		    memcmp(bss.ssid, self_join_target.ssid,
+		    self_join_target.ssid_len)) continue;
+		if (pinned && memcmp(bss.bssid, self_join_target.bssid, 6u))
+			continue;
+		if (bss.signal_dbm <= best) continue;
+		best = bss.signal_dbm;
+		memcpy(self_join_target.bssid, bss.bssid, 6u);
+		self_join_target.has_bssid = 1;
+		self_join_target.frequency = bss.freq_mhz;
+	}
+}
+
+/* Open association only: no pairwise/group cipher, no AKM, no MFP. */
+static int
+self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
+{
+	size_t at = NW_CONTROL_HEADER_SIZE;
+	memset(msg, 0, capacity);
+	if (op == NW_CONTROL_AUTHENTICATE) {
+		if (join_attr_put(msg, capacity, &at, NW_CONTROL_ATTR_BSSID,
+		    self_join_target.bssid, 6u) ||
+		    join_attr_put(msg, capacity, &at, NW_CONTROL_ATTR_SSID,
+		    self_join_target.ssid, self_join_target.ssid_len) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_FREQUENCY, self_join_target.frequency) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_AUTH_TYPE, 0u) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_LOCAL_ONLY, 0u)) return -1;
+	} else if (op == NW_CONTROL_ASSOCIATE) {
+		if (join_attr_put(msg, capacity, &at, NW_CONTROL_ATTR_BSSID,
+		    self_join_target.bssid, 6u) ||
+		    join_attr_put(msg, capacity, &at, NW_CONTROL_ATTR_SSID,
+		    self_join_target.ssid, self_join_target.ssid_len) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_FREQUENCY, self_join_target.frequency) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_PAIRWISE_CIPHER, 0u) ||
+		    join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_GROUP_CIPHER, 0u) ||
+		    join_attr_put_u32(msg, capacity, &at, NW_CONTROL_ATTR_AKM, 0u) ||
+		    join_attr_put_u32(msg, capacity, &at, NW_CONTROL_ATTR_MFP, 0u))
+			return -1;
+	} else if (op == NW_CONTROL_SET_PORT) {
+		if (join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_AUTHORIZED, 1u)) return -1;
+	} else if (op == NW_CONTROL_REPORT_RESULT) {
+		if (join_attr_put_u32(msg, capacity, &at,
+		    NW_CONTROL_ATTR_STATUS_CODE, (uint32_t)self_join_status) ||
+		    join_attr_put_u32(msg, capacity, &at, NW_CONTROL_ATTR_REASON,
+		    NW_CONTROL_JOIN_REQUEST)) return -1;
+	} else return -1;
+	ctl_w32(msg + 0, NW_CONTROL_MAGIC);
+	ctl_w16(msg + 4, NW_CONTROL_VERSION);
+	ctl_w16(msg + 6, NW_CONTROL_REQUEST);
+	ctl_w16(msg + 8, op);
+	ctl_w32(msg + 12, self_join_seq);
+	ctl_w32(msg + 16, (uint32_t)at);
+	ctl_w64(msg + 24, self_scan_sess);
+	ctl_w64(msg + 32, __atomic_load_n(&self_join_gen, __ATOMIC_ACQUIRE));
+	*length = at;
+	return 0;
+}
+
+static int
+self_join_send(uint16_t op)
+{
+	uint8_t msg[256];
+	size_t length = 0;
+	uint64_t session = __atomic_load_n(&self_scan_sess, __ATOMIC_ACQUIRE);
+	if (!session) return NW_CONTROL_NOT_READY;
+	if (self_join_build(op, msg, sizeof(msg), &length)) return NW_CONTROL_INVALID;
+	int rc = nw_wifi_control_receive(session, length, self_scan_reader, msg);
+	memset(msg, 0, sizeof(msg));
+	return rc;
+}
+
+/* Runs on the wireless worker: record and hand the transition to the thread. */
+static void
+self_join_input(uint16_t kind, uint16_t op, int32_t status, const uint8_t *msg,
+    size_t length, uint64_t gen)
+{
+	int state = __atomic_load_n(&self_join_state, __ATOMIC_ACQUIRE);
+	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_JOIN_REQUEST) {
+		size_t ssid_len = 0, bssid_len = 0, freq_len = 0, pass_len = 0;
+		struct self_join_target *into;
+		int slot;
+		const uint8_t *ssid = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_SSID, &ssid_len);
+		const uint8_t *bssid = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_BSSID, &bssid_len);
+		const uint8_t *freq = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_FREQUENCY, &freq_len);
+		const uint8_t *pass = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_PASSWORD, &pass_len);
+		if (!ssid || !ssid_len || ssid_len > 32u) return;
+		slot = 1 - __atomic_load_n(&self_join_stage_index, __ATOMIC_ACQUIRE);
+		into = &self_join_stage[slot];
+		memset(into, 0, sizeof(*into));
+		memcpy(into->ssid, ssid, ssid_len);
+		into->ssid_len = (uint8_t)ssid_len;
+		if (bssid && bssid_len == 6u) {
+			memcpy(into->bssid, bssid, 6u);
+			into->has_bssid = 1;
+		}
+		if (freq && freq_len == 4u) into->frequency = ctl_r32(freq);
+		if (pass && pass_len) into->password_len = (uint32_t)pass_len;
+		__atomic_store_n(&self_join_gen, gen, __ATOMIC_RELEASE);
+		self_join_status = 0;
+		__atomic_store_n(&self_join_stage_index, slot, __ATOMIC_RELEASE);
+		__atomic_store_n(&self_join_consumed, 0, __ATOMIC_RELEASE);
+		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_SEND,
+		    __ATOMIC_RELEASE);
+		return;
+	}
+	if (state == SWEET_JOIN_IDLE) return;
+	/* A reply from an earlier attempt must not move this attempt. */
+	if (gen != __atomic_load_n(&self_join_gen, __ATOMIC_ACQUIRE)) return;
+	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_DISCONNECTED) {
+		self_join_fail(NW_CONTROL_TIMED_OUT);
+		return;
+	}
+	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_ASSOC_RESULT) {
+		size_t code_len = 0;
+		const uint8_t *code = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_STATUS_CODE, &code_len);
+		if (state != SWEET_JOIN_ASSOC_WAIT) return;
+		if (code && code_len == 4u && ctl_r32(code) == 0u) {
+			__atomic_store_n(&self_join_state, SWEET_JOIN_PORT_SEND,
+			    __ATOMIC_RELEASE);
+		} else self_join_fail(status ? status : NW_CONTROL_DRIVER_FAILED);
+		return;
+	}
+	if (kind != NW_CONTROL_REPLY) return;
+	if (status) { self_join_fail(status); return; }
+	if (op == NW_CONTROL_AUTHENTICATE && state == SWEET_JOIN_AUTH_WAIT) {
+		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_SEND,
+		    __ATOMIC_RELEASE);
+	} else if (op == NW_CONTROL_SET_PORT && state == SWEET_JOIN_PORT_WAIT) {
+		__atomic_store_n(&self_join_state, SWEET_JOIN_DONE,
+		    __ATOMIC_RELEASE);
+	}
+}
+
+/* Runs on the runtime thread, the only caller of self_join_send. */
+static int
+self_join_poll(uint64_t now)
+{
+	int state = __atomic_load_n(&self_join_state, __ATOMIC_ACQUIRE);
+	int rc;
+	switch (state) {
+	case SWEET_JOIN_IDLE:
+		return 0;
+	case SWEET_JOIN_AUTH_SEND:
+		self_join_adopt();
+		if (self_join_target.password_len) {
+			mark("self-join-keyed", self_join_target.password_len, 0);
+			self_join_fail(NW_CONTROL_UNSUPPORTED);
+			return 1;
+		}
+		if (!self_join_target.has_bssid || !self_join_target.frequency)
+			self_join_resolve();
+		if (!self_join_target.has_bssid || !self_join_target.frequency) {
+			mark("self-join-nobss", self_join_target.ssid_len, 0);
+			self_join_fail(NW_CONTROL_NOT_FOUND);
+			return 1;
+		}
+		self_join_seq = 1;
+		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_WAIT,
+		    __ATOMIC_RELEASE);
+		rc = self_join_send(NW_CONTROL_AUTHENTICATE);
+		mark("self-join-auth", self_join_target.frequency, (unsigned)rc);
+		if (rc) self_join_fail(rc);
+		return 1;
+	case SWEET_JOIN_ASSOC_SEND:
+		self_join_seq++;
+		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_WAIT,
+		    __ATOMIC_RELEASE);
+		rc = self_join_send(NW_CONTROL_ASSOCIATE);
+		mark("self-join-assoc", self_join_target.frequency, (unsigned)rc);
+		if (rc) self_join_fail(rc);
+		return 1;
+	case SWEET_JOIN_PORT_SEND:
+		self_join_seq++;
+		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		__atomic_store_n(&self_join_state, SWEET_JOIN_PORT_WAIT,
+		    __ATOMIC_RELEASE);
+		rc = self_join_send(NW_CONTROL_SET_PORT);
+		mark("self-join-port", 0, (unsigned)rc);
+		if (rc) self_join_fail(rc);
+		return 1;
+	case SWEET_JOIN_AUTH_WAIT:
+	case SWEET_JOIN_ASSOC_WAIT:
+	case SWEET_JOIN_PORT_WAIT:
+		if (now < self_join_deadline) return 1;
+		mark("self-join-timeout", (unsigned)state, 0);
+		self_join_fail(NW_CONTROL_TIMED_OUT);
+		return 1;
+	case SWEET_JOIN_REPORT:
+		rc = self_join_send(NW_CONTROL_REPORT_RESULT);
+		mark("self-join-failed", (unsigned)self_join_status, (unsigned)rc);
+		self_join_clear();
+		return 1;
+	case SWEET_JOIN_DONE:
+		mark("self-join-up", self_join_target.ssid_len,
+		    self_join_target.frequency);
+		self_join_clear();
+		return 1;
+	default:
+		self_join_clear();
+		return 0;
+	}
+}
+
 static int
 ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t length)
 {
@@ -780,6 +1119,7 @@ ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t le
 				__atomic_store_n(&self_scan_gen, gen,
 				    __ATOMIC_RELEASE);
 			}
+			self_join_input(kind, op, status, p, length, gen);
 			if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_INFO) {
 				self_scan_status = status;
 				if (__atomic_load_n(&self_scan_state,
@@ -831,6 +1171,7 @@ ctl_transport_set_op(const struct sweet_wifi_ctl_transport *transport)
 static int
 ctl_attach_op(uint64_t *session)
 {
+	self_join_clear(); /* a real supplicant owns association from here on */
 	if (self_scan_sess) {
 		nw_wifi_control_detach(self_scan_sess);
 		self_scan_sess = 0;
@@ -1227,6 +1568,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				}
 				net_started = 1;
 				self_scan_done = 0;
+				self_join_clear();
 				ready_ms = now_ms();
 				mark("net-if-up", ((unsigned)st.mac[4] << 8) | st.mac[5],
 				    st.channels);
@@ -1248,7 +1590,10 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 			}
 		} else {
 			int sc = __atomic_load_n(&self_scan_state, __ATOMIC_ACQUIRE);
-			if (self_scan_sess && sc == 2) {
+			/* Joining owns the radio: keep UI scans from restarting a
+			 * scan state machine in the middle of auth/assoc. */
+			int join_busy = self_join_poll(now_ms());
+			if (self_scan_sess && !join_busy && sc == 2) {
 				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
 				self_scan_deadline = now_ms() + 25000u;
 				self_scan_retry_at = 0u;
@@ -1265,7 +1610,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 					__atomic_store_n(&self_scan_state, 3,
 					    __ATOMIC_RELEASE);
 				}
-			} else if (self_scan_sess && sc == 5 &&
+			} else if (self_scan_sess && !join_busy && sc == 5 &&
 			    now_ms() >= self_scan_retry_at) {
 				if (self_scan_retries < 4u) {
 					++self_scan_retries;
@@ -1300,7 +1645,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 				if (self_scan_status != 0 || timed_out) {
 					ev_scan_done();
 				}
-			} else if (self_scan_sess && sc == 3 &&
+			} else if (self_scan_sess && !join_busy && sc == 3 &&
 			    __atomic_exchange_n(&self_scan_ui_req, 0, __ATOMIC_ACQ_REL)) {
 				__atomic_store_n(&self_scan_state, 4, __ATOMIC_RELEASE);
 				self_scan_done = 0;
@@ -1339,6 +1684,7 @@ sweet_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 		log_fw_diag("loop-exit");
 	}
 stop:
+	self_join_clear();
 	if (self_scan_sess) {
 		nw_wifi_control_detach(self_scan_sess);
 		self_scan_sess = 0;
