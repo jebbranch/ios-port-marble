@@ -18,10 +18,22 @@ read-only HFSX preflight, and a fresh pre-ring before sending at most one
 RAM-only `fastboot boot`. No retry, flash/erase/format/set_active, raw partition
 writes, GPU probe, or HFS+ write.
 
-Candidate: `images/shim-iosroot-adsp.img`, built from GitHub Actions run of
-`xnu #321` (commit recorded in the result), + local `CNTP_CTL_EL0` patch +
-`KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`. Hashes and `sweettime` are appended
-below once the image is packaged and verified, still before the boot.
+Candidate: `images/shim-iosroot-adsp.img`, built from GitHub Actions run
+`47487220510` titled `xnu #321 (workflow_dispatch)`, commit `c5154c4`, plus a
+local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 65,200,128 bytes, SHA-256
+  `b1c1950bdbf1b9587e977f00baad228f8156210ee00f03ef0e383d524bad4901`.
+- Patched `out/kernel.wifi.adsp`: 18,930,816 bytes, SHA-256
+  `325e326f57a825dc2cd2b4bfa79a978185cc921ef797adc65fe3284799dd6df9`
+  (`CNTP_CTL_EL0` patched once at `0x4d2348`; 0 occurrences in kernel and image).
+- Identity: `sweettime=1796451757`; `sweetwifi=3`, `sweetwifitouch=1`,
+  `sweetwifinet=1`, `sweetwifireside=0` (keepalive), `sweetwifimhi=30`,
+  `sweetwifidrv=6`, `marble_touch=1`, `sweettouch=0`, `sweetadsp=0`,
+  `sweetbatt=0`, `sweetglink=0`, `sweethap=0`, `sweetgpu=0`, `cpus=8`,
+  `KEEPALIVE=1` (no `sweetreboot=1`), 502-byte cmdline.
+- Image grep: each of `self-join-auth`, `self-join-assoc`, `self-join-port`,
+  `self-join-up`, `self-join-keyed`, `self-scan-retry` appears exactly once.
 
 Change versus boot90:
 - `vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c`: the self-scan control session
