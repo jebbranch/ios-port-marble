@@ -218,6 +218,11 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <h3>Wi-Fi 成為主線，GPU 轉為第二優先</h3>
         <p>引入 FoXLinne 的 marble 參考。第 74 輪唯讀 handoff 確認 QCA6490/PCIe0 交接後保持關閉。0302/0303 把無線堆疊、韌體和 DMA/SMMU 接入診斷啟動流程；尚無完整核心或實機結果。預算仍 74/120。</p>
       </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-11-29 → 12-05</p>
+        <h3>Wi-Fi 真的連上了：從 MSI 到 DHCP</h3>
+        <p>第 77–83 輪打通 MSI → SMMU → MHI → 韌體裝載 → Mission Mode；84–87 讓 <code>en0</code> 與 <code>IO80211</code> 起來，核心側掃描能掃到真實熱點。95/96 開放網路第一次走到 DHCP 與雙向 ARP。之後把使用者態守護程序裝進根卷：launchd 不讀 <code>LaunchDaemons</code>，所以換掉 <code>launchd_cache_loader</code>（按簽章身分），用 <code>posix_spawn</code> 起 supervisor，避開 fork 遺失 launchd 埠。第 106 輪開放與 WPA2-PSK 都在實機連上，<code>result=0</code> 加 DHCP。預算也從 120 提到 150。</p>
+      </li>
     </ol>
   </div>
 </section>

@@ -137,7 +137,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
 
 <section class="wrap" id="timeline">
   <p class="eyebrow">03 / Timeline</p>
-  <h2>Fifteen turning points, from "impossible" to 2026-11-28</h2>
+  <h2>Sixteen turning points, from "impossible" to 2026-12-05</h2>
   <p class="sec-lede">Dates come from commit timestamps in the repository and from the GitHub Actions build log, ordered by what actually happened. Several dates inside <code>docs/status-log.md</code> drifted during hand-offs and are not used here.</p>
   <div class="tl-wrap">
     <span class="tl-rail" aria-hidden="true"></span>
@@ -217,6 +217,11 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <p class="tl-date">2026-11-20 → 28</p>
         <h3>Wi-Fi becomes the main line; GPU moves to second priority</h3>
         <p>FoXLinne's marble port serves as the reference. Boot 74 confirmed that QCA6490/PCIe0 stays powered down after handoff. Patches 0302/0303 wire the wireless stack, firmware and DMA/SMMU into the diagnostic boot path; there is no full kernel build or hardware result yet. The budget remains 74/120.</p>
+      </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-11-29 → 12-05</p>
+        <h3>Wi-Fi actually connects: from MSI to DHCP</h3>
+        <p>Boots 77–83 brought up MSI → SMMU → MHI → firmware load → Mission Mode; 84–87 made <code>en0</code> and <code>IO80211</code> appear and the kernel-side scan found real APs. 95/96 took an open network to DHCP and two-way ARP. Then the userspace daemon moved into the root volume: launchd does not read <code>LaunchDaemons</code>, so the early boot loader is replaced instead (signed with its identity), and the supervisor is started with <code>posix_spawn</code> because forking first loses the launchd port. Boot 106 connects both an open network and WPA2-PSK on hardware, <code>result=0</code> plus DHCP. The cap was raised from 120 to 150 along the way.</p>
       </li>
     </ol>
   </div>
