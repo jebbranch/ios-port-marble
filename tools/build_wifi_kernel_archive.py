@@ -190,6 +190,9 @@ def main():
         keep.update("_" + s for s in re.findall(r"\b(nw_wifi_\w+)\s*\(",
                                                 (MODULE / "include" / name).read_text()))
     keep.update(("_nw_wifi_stats", "_nw_wifi_where"))
+    # Defined by the "blob:" object. The rename mapping below is computed from
+    # the manifest objects, so these must be present before it is applied.
+    keep.update(("_nw_supplicant_image", "_nw_supplicant_image_end"))
     defined = {name for obj in objects for kind, name in symbols(nm, obj) if kind != "U"}
     mapping = out / "rename.txt"
     mapping.write_text("".join(f"{n} _nwk{n}\n" for n in sorted(defined - keep)))
@@ -208,8 +211,7 @@ def main():
             "-I", str(MODULE / "include"),
             "-c", str(BUNDLE / "xnu" / (name + ".c")), "-o", str(obj))
         final.append(obj)
-    keep.update(("_nw_supplicant_image", "_nw_supplicant_image_end",
-                 "_nw_wpa_binary_image", "_nw_wpa_job_description",
+    keep.update(("_nw_wpa_binary_image", "_nw_wpa_job_description",
                  "_nw_wpa_set_staged", "_nw_wpa_is_staged"))
     keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
                  "_sweet_wifi_firmware_set_blob",
