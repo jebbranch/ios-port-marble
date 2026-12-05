@@ -11,7 +11,8 @@
 ## 1. 账本
 
 - 预算由操作者上调为 **150**；Wi-Fi 到第 150 次仍未解决就暂停、转 GPU。
-- 已用 **104/150**，下一次是**第 105 次**。
+- **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP。
+- 已用 **106/150**，下一次是**第 107 次**（Wi-Fi 主线收尾；GPU 接棒）。
 - 最近一次：`#102`（`sweettime=1796470712`）——系统正常启动，但 UI 扫不到任何热点。
 - 正在编：`xnu #336`，run `47515834520`，commit `0874eb3`。
 - 设备 `2aa26095` / `marble`，进 TWRP(recovery) 后 `adb pull` 日志。
@@ -32,7 +33,9 @@ wpa_supplicant 2.12 + `driver_sheng.c`（已编译并用 ad-hoc 签名，见下�
 | boot task **不能先 fork** 再 exec loader：会 `abort: launchd port not valid`；改用 `posix_spawn` 后 `Found valid port: 2563 Valid: 1` | boot101 vs boot102 |
 | 我们自己的二进制**能 exec**（`cs_enforcement_disable=1` 足够，不需要动 AMFI） | boot101/102 `exec sweetwpa` |
 | 守护进程必须给 `-c <配置文件>`，否则打印 usage 退出 | boot101 usage 文本 |
-| **未解决**：守护进程每次启动 <1 秒退出，重试 35 次；原因未知 | boot102 ring |
+| 守护进程的配置必须是该构建**编译进去**的字段（`update_config` 不存在，未知字段=解析失败） | boot104 `Line 5: unknown global field` |
+| 驱动接口名固定 `en0`；`-i wlan0` 会让 `sheng_init` 静默返回 NULL | boot105 result |
+| **已解决**：第 106 轮连上真机热点（开放 + WPA2-PSK），见 `verify/wifi-join-boot106-plan/result.md` | boot106 ring |
 
 ## 3. 当前机制（已经写进代码）
 

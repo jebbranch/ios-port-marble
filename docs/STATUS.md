@@ -7,7 +7,8 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-当前主线是 **Wi-Fi（0299–0304，总开机 87/120）**，GPU 转为第二优先。
+**Wi-Fi 已打通**（2026-12-05，第 106 次开机，预算上限 150）：开放网络与 WPA2-PSK 都连上真实热点、
+拿到 DHCP 并挂到 `en0`。蓝牙未做；GPU 是下一站。
 
 ## 子系统
 
@@ -24,7 +25,8 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线 | **Milestone 1 完成（第 87 轮 / `#316`，`errno=0 milestone=5`）**：实机 `en0`（`IFNET_SUBFAMILY_WIFI`，`mac=00:03:7f:12:c9:15`）+ `IO80211Interface` + `org.unixnu.wifi.control` 稳定运行 60 秒并处理 `wifid` 发出的 149 条 `Apple80211` ioctl，射频空扫发现真实 AP（`boot86` `CMCC-EDU`、`boot87` `NVRE17289249` `net-reside-done a=0x1 b=0x1`），无 panic 安全退栈并 `PSCI SYSTEM_RESET` 回 Android；**下一步（Milestone 2）**：补全 `Apple80211` `SCAN_REQ`/`SCAN_RESULT` 等列表交互并在 HFS+ 根放入 `unixnu-wpa_supplicant` 验证 WPA2/WPA3 关联与 `configd` DHCP；蓝牙未验收 |
+| Wi-Fi | ✅ 已打通 | **第 106 次开机（`#339`，`sweettime=1796476880`）**：设置页列出 6 个真实 AP，两次 `wlan0: authenticate → associated`（`status=0`），`join finished: result=0`，DHCP 拿到 `10.212.125.48` 与 `192.168.179.48` 并 `configd en0 add address`；开放与 WPA2-PSK 均通过（四次握手由装进根卷的用户态守护进程完成，`self-join` 标记为 0，证明内核侧已让位）。残留：`kCurrentNetwork` 在 BSS 老化后仍返回 ENOENT（打勾可能滞后）、6 GHz / PMF-SAE 未验 |
+| 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
@@ -64,6 +66,8 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 - 2026-12-03 boot86（Actions `#315` run `47102273194`）完成：**首次实机射频空扫命中周围真实热点 `SWEET WIFI AP: 2e:bb:ac:af:cb:07 ch=6 rssi=-23 ssid=CMCC-EDU`（`self-scan-finish a=0 b=0x1`、`scan-complete a=0x1 b=0x1`）**；扫完立即 `nw_wifi_control_detach()` + `nw_wifi_power(1)` 后触发 `SWEET Wi-Fi shim reported a fatal error` panic（无同步最后一行日志），设备回到 recovery。预算 **86/120**，详见 [`boot86 result`](../verify/wifi-net-boot86-plan/result.md)。已更新 `sweet_wifi_runtime.c`（保留会话仅在用户态连接或退出时 detach + `halt()` 打印最近 `level<=3` 错误行）推 `#316`。
 - 2026-12-03 boot87（Actions `#316` run `47111129443`）完成：**Milestone 1 全部判据 PASS（`errno=0 milestone=5`）**。保留 `self_scan_sess` 期间，实机 `en0`（`mac=00:03:7f:12:c9:15`，102 信道）+ `org.unixnu.wifi.control` + `IO80211` 完成真机空扫发现热点 `NVRE17289249`（`64:db:8b:ec:bd:69 ch=1 rssi=-60`），稳定服务 iOS `wifid` 的 149 条 `Apple80211` 请求满 60 秒（`net-reside-done a=0x1 b=0x1`），随后零崩溃退栈并通过 `PSCI SYSTEM_RESET` 自动复位回 Android。预算 **87/120**，详见 [`boot87 result`](../verify/wifi-net-boot87-plan/result.md)。
 
+- 2026-12-05 boot88–106（`#317`–`#339`）完成：**Wi-Fi 端到端打通**。88/89 补齐 `wifid` 的 ioctl（`102 EOPNOTSUPP` 清零）；90 定位重入扫描；93 控制面首次真正发帧；94 发现 `nw_cfg80211_begin_attempt()` 在驱动 worker 线程上 `dev_close` 自死锁（join 拖 30 秒）；95/96 开放网络首次走到 DHCP 与双向 ARP。之后把用户态守护进程装进根卷：iOS 16 的 launchd **不读** `/System/Library/LaunchDaemons`（任务表来自签名缓存），所以替换 `launchd_cache_loader` 并**按签名身份**重签；boot task 里**不能先 fork**（`launchd port not valid`），改用 `posix_spawn`；配置必须是该构建编译进去的字段；驱动接口名是 `en0`。**第 106 次开机：开放与 WPA2-PSK 都连上，`result=0` + DHCP。** 预算上限由 120 提到 150。详见 [`boot106 result`](../verify/wifi-join-boot106-plan/result.md) 与 [`wifi-station-handoff.md`](wifi-station-handoff.md)。
+
 ## 已知风险：f2fs 与尾部 root 重叠
 
 root 镜像写在 userdata 尾部，但 **f2fs 没有被缩小，GPT 也没有改**，所以 f2fs 仍声明占有整块 224.2 GiB；
@@ -75,7 +79,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **87/120**；音频暂停在 73，Wi-Fi 第 74–87 轮已用；第 87 轮达成 Milestone 1（`en0` + `IO80211` + `wifid` + 实机空扫 AP + 60s 稳态与无 panic 退栈）。
+- 总开机预算 **106/150**（操作者把上限从 120 提到 150）；Wi-Fi 在**第 106 轮**达成：扫描 → 关联 → 四次握手 → DHCP；音频暂停在 73。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
