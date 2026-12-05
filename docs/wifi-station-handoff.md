@@ -5,7 +5,7 @@
 
 ## 2026-12-06 00:10 最新状态（先读这一段）
 
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **110/300**，下一次是 **#111**。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **111/300**，下一次是 **#112**。
 
 - **链路层已经通了**：boot109（`#342`，`sweettime=1796484129`）WPA2 `join result=0`，
   DHCP ACK `192.168.179.247` + `dns=192.168.179.230`，`configd en0 add address`、默认路由、
@@ -29,9 +29,12 @@
   都返回 `0x10000003`。截图显示 **IPv6 有 2 地址 + 路由器 `fe80::2cbb…`**，
   IPv4/DNS/路由器仍空 ⇒ 探针在 system namespace，en0 在用户/501；当前缺口是
   **IPv4 DHCP lease 没进用户侧 SC**，不是链路/DHCP。
-- **下一步**：做用户域探针（`launchctl asuser 501` 跑 shim `--probe` / 独立 sweetprobe），
-  或在 `in_control(SIOCAIFADDR)` 后打印 `in_ifinit` 返回值与 en0 地址表；
-  确认地址在而 SC 没发布后，再重启 configd / 修 wifid 的 `com.apple.wifi.manager` 注册时序。
+- **boot111 决定性的用户测试**：在 设置 → Wi-Fi → CMCC-EDU → 配置 DNS 手动加两个 IPv4 DNS 后，
+  **Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**。说明扫描/关联/WPA2/DHCP/IPv4
+  路由/ARP 都正常，唯一实际缺口是 DNS 下发；设置页 IPv4/网关空白是 SystemConfiguration 显示问题。
+- 手动 DNS **没有**写进 `preferences.plist`（Wi-Fi 服务仍 `DNS: {}`），下次开机大概率要重填。
+  下一步收尾：自动下发/持久化 DNS（或修 `com.apple.wifi.manager` 让 configd 正常绑定），
+  以及设置页显示；功能上 Wi-Fi 已可用，主线转 GPU。
 
 ## 0. 红线（先读）
 
@@ -40,7 +43,7 @@
 
 ## 1. 账本
 
-- 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **110/300**，下一次是 **#111**。
+- 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **111/300**，下一次是 **#112**。
 - **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP；
   第 109 次（`#342`）确认 DHCP/DNS/默认路由/ARP 都在，卡在 SC 绑定。
 - 最近一次：`#342`（`sweettime=1796484129`）——DHCP `192.168.179.247`、DNS

@@ -524,3 +524,13 @@
   2. 或在 `in_control(SIOCAIFADDR)` 后打印 `in_ifinit` 返回值和接口地址表，确认 IPv4 到底有没有真的加到 en0；
   3. 若 IPv4 地址在、只是 SC 没有发布，就在 join/DHCP 后重启 configd（或修 wifid 的 `com.apple.wifi.manager` 注册时序），让 SC 把 Wi-Fi 标成 Active。
 - 预算：**已用 110/300**，下一次是第 111 次。
+
+
+## 41. 2026-12-06 · boot111：手动加 IPv4 DNS 后真正上网；设置页 IPv4/网关仍空，但已是显示问题
+
+- 操作者在 boot111 的 设置 → Wi-Fi → CMCC-EDU → 配置 DNS 里手动加入两个 IPv4 DNS 地址后，**Safari 成功打开百度并显示“百度一下，你就知道”，HTTPS/SSL 也通过**。这确认了此前“没网”的唯一实际缺口是 **解析器没有拿到 DNS**；IPv4 地址、默认路由和 ARP 一直在，数据面可用。
+- 设置 → Wi-Fi → (i) 仍然不显示 IPv4 地址、子网掩码、路由器；这是 SystemConfiguration 的 service state 没有写全，属于**显示/绑定层**，不影响实际联网。`com.apple.wifi.manager` 在 configd 的用户域仍查不到；手动配置 DNS 能绕过它让 mDNSResponder/CFNetwork 工作。
+- boot111 的用户域探针（`setuid(501)` 子进程）仍然只看到 `lo0`、`ue0`、`utun0–2`，**没有 en0**，`bootstrap_look_up` 对两个 Wi-Fi 服务仍返回 `0x10000003`。setuid 不会切换 network/bootstrap namespace；这个探针不能代表 Settings/App 的域。实际用户测试（Safari 出标题、SSL 通过）比探针更有说服力。
+- 读 boot111 后的 live HFS：`preferences.plist` 里 Wi-Fi 服务仍是 `DNS: {}`、`IPv4: {ConfigMethod: DHCP}`；手动 DNS 没有写进这个持久化文件，可能只在当前会话的 dynamic store 里。**下次开机大概率需要重新手填 DNS**。canary 已到 `4`，卷持久化正常。
+- 结论：Wi-Fi 功能上已经打通（扫描/关联/WPA2/DHCP/DNS 手动/HTTPS），剩余是 **DNS 自动下发（或持久化）** 和 **设置页 IPv4/网关显示** 两个收尾项；它们不再阻塞“能不能上网”。操作者明确要把重点转到 GPU/UI。
+- GPU：m2v 路线；本地 GMU 层已用 XNU 8796 编译并 `ld -r` 通过。下一步接 `SweetGpu` + `files.arm64` + SWEETFW1 GPU 固件，先做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。
