@@ -534,3 +534,37 @@
 - 读 boot111 后的 live HFS：`preferences.plist` 里 Wi-Fi 服务仍是 `DNS: {}`、`IPv4: {ConfigMethod: DHCP}`；手动 DNS 没有写进这个持久化文件，可能只在当前会话的 dynamic store 里。**下次开机大概率需要重新手填 DNS**。canary 已到 `4`，卷持久化正常。
 - 结论：Wi-Fi 功能上已经打通（扫描/关联/WPA2/DHCP/DNS 手动/HTTPS），剩余是 **DNS 自动下发（或持久化）** 和 **设置页 IPv4/网关显示** 两个收尾项；它们不再阻塞“能不能上网”。操作者明确要把重点转到 GPU/UI。
 - GPU：m2v 路线；本地 GMU 层已用 XNU 8796 编译并 `ld -r` 通过。下一步接 `SweetGpu` + `files.arm64` + SWEETFW1 GPU 固件，先做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。
+
+
+## 42. 2026-12-06 · GPU GMU 接入内核：CI #349 全绿，准备第 112 次开机（sweetgpu=2）
+
+- `xnu/patches/0312-sweet-gpu-gmu-start.patch` 把 GMU-first 栈接进 XNU 8796：
+  - `iokit/Kernel/arm/SweetGpu/`：`SweetGpu.cpp`（boot hook）、`MarbleGpu.cpp`、
+    `MarbleGmu.cpp`、`stub_adreno.cpp`、`ArmSmmu4K/*`、`AdrenoFirmware/*`；
+  - `bsd_init` 在 `sweet_patch_ios_cache()` 前调用 `sweet_gpu_boot_hook()`；
+  - `sweetgpu=2` 才启动 GPU 线程，其它值只打一行 `SWEET GPU: sweetgpu=%u, hardware left alone`；
+  - `gmu_gen70000.bin` **不进内核**：`sweet_wifi_firmware.c` 增加该槽位，
+    `mkfwblob.py --gpu-fw` / `mkimage.sh`（`sweetgpu=2` 时）把它放进 SWEETFW1 RAMDisk。
+- 平内核（`SWEET_WIFI_EMBEDDED` 未定义）用文件内静态固件桩，避免与 Wi-Fi bundle 的
+  强符号冲突；只有 Wi-Fi 构建引用 `sweet_wifi_firmware_get`。
+- CI 迭代：#347 因 `Makefile.arm64` 空行上下文不匹配跳过 0312；#348 补丁已应用，
+  但平内核 marker 检查找了只存在于嵌入构建的成功日志（`-O2` 把常量桩后的死代码折叠）；
+  **#349（commit `f1edd62`，run `47546496892`）build + wifi 两个 job 全绿**，
+  GPU 符号 `_sweet_gpu_boot_hook`/`_native_marble_gpu_start`/`_native_marble_gmu_load`
+  与 `MarbleGPU: GMU firmware blocks=%lu bytes=%lu version=%x readback=passed` 都在 Wi-Fi 内核里。
+- 镜像：`images/shim-iosroot-adsp-349-gpu.img`，66,166,784 B，
+  SHA-256 `3c15d7f93b09f55e0e0ff1860c7b0f855b64101573e4118bde3ee1cdd2a19055`，
+  `sweettime=1796492099`，cmdline 含 `sweetgpu=2 marble-adreno=0`，
+  blob 32 项，`gmu_gen70000.bin` 57,272 B（SHA-256 `b2d3f0e2…`）。
+
+**第 112 次开机判据（先冻结）：**
+
+1. ring 出现 `SWEET GPU: hook sweetgpu=2`；
+2. 按序出现 `MarbleGPU: checkpoint=10`（CX）、`20`（GMU）、`21`（GmuMemory）、
+   `22`（GmuFirmware）、`23`（GmuBoot）、`24`（Hfi）、`25`（Votes）、`26`（Gx）；
+3. 出现 `MarbleGPU: GMU firmware blocks=… readback=passed`（证明 RAMDisk 固件通路）；
+4. 出现 `MarbleGPU: GX OOB response=…` 且无 panic；
+5. 若停在某个 checkpoint，记录最后阶段与 `status`，不尝试第二次开机；
+6. 设备自动重置回 Android/TWRP，`pull_logs.sh` 取 ring 后再分析。
+
+预算：**112/300**（本次开机后）。

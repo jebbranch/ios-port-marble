@@ -9,8 +9,10 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
 **Wi-Fi 功能已可用**：第 111 次开机手动加 IPv4 DNS 后 Safari 打开百度、HTTPS/SSL 通过；
 设置页 IPv4/网关仍空，属于 SystemConfiguration 显示问题；手动 DNS 尚未持久化。
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **111/300**。
-GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未接进内核/镜像。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **111/300**，下一次是 #112。
+GPU 选 **m2v** 路线；GMU 层已作为 `SweetGpu` 接进 XNU 8796，CI #349 全绿，
+`sweetgpu=2 marble-adreno=0` 镜像已备好（`images/shim-iosroot-adsp-349-gpu.img`），
+准备做 GMU/HFI/GX 单次开机。
 
 ## 子系统
 
@@ -29,7 +31,7 @@ GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未�
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
-| GPU | 🚧 m2v 路线 | 操作者已选 `AdrenoMetal` + `metal2vulkan` + Turnip，不采用上游 `NativeMetal`（A740/sheng/macOS 27，A725/iOS 16 需另移植）。本地 `work/gpu-port/` 已把 `MarbleGpu.cpp`/`MarbleGmu.cpp`/`ArmSmmu4K`/`AdrenoFirmware` 用 XNU 8796 头文件编译并 `ld -r` 成 `out/gmu-partial.o`；尚未接进内核或镜像，`sweetgpu=0`。 |
+| GPU | 🚧 GMU 接入完成，待上机 | m2v 路线。`0312` 已把 GMU-first 栈接进内核（`SweetGpu` + `ArmSmmu4K` + `AdrenoFirmware`），`sweetgpu=2` 才启动；固件走 SWEETFW1 RAMDisk，不进内核。CI #349（run `47546496892`）build + wifi 全绿。镜像 `images/shim-iosroot-adsp-349-gpu.img`（SHA-256 `3c15d7f9…`，`sweettime=1796492099`）已备好，下一次开机 #112 只验证 GMU/HFI/GX checkpoint。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
 ## 音频：停在哪儿

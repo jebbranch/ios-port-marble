@@ -35,6 +35,11 @@
 - 手动 DNS **没有**写进 `preferences.plist`（Wi-Fi 服务仍 `DNS: {}`），下次开机大概率要重填。
   下一步收尾：自动下发/持久化 DNS（或修 `com.apple.wifi.manager` 让 configd 正常绑定），
   以及设置页显示；功能上 Wi-Fi 已可用，主线转 GPU。
+- **GPU（2026-12-06 01:35）**：GMU 层已作为 `iokit/Kernel/arm/SweetGpu/` 接进内核
+  （patch `0312`），`sweetgpu=2` 才启动；GMU 固件走 SWEETFW1 RAMDisk。CI #349
+  （run `47546496892`）全绿。镜像 `images/shim-iosroot-adsp-349-gpu.img`
+  （SHA-256 `3c15d7f9…`）已备好，第 112 次开机只验证 GMU/HFI/GX checkpoint。
+  Wi-Fi 配方不变。
 
 ## 0. 红线（先读）
 
