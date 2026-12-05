@@ -1,0 +1,61 @@
+diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -1063,6 +1063,11 @@
+ #define SWEET_WPA_JOB \
+ 	"/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist"
+ #define SWEET_WPA_CONFIG "/usr/libexec/sweetwpa.conf"
++/* Written once per boot and read back on the next one: the only direct way to
++ * tell "the userland cannot save settings" from "the volume did not keep them".
++ * A macOS host sees the same file after a clean shutdown, so the counter is
++ * also readable outside the device. */
++#define SWEET_WPA_COUNT "/usr/libexec/.sweetboot"
+ #define SWEET_WPA_BOUNCE (256 * 1024)
+ 
+ extern const void *nw_wpa_binary_image(size_t *);
+@@ -1230,6 +1235,37 @@
+ }
+ 
+ static void
++sweet_wpa_boot_count(void)
++{
++	char buffer[32];
++	size_t length = 0;
++	int previous = 0;
++	int error;
++	int written;
++	vfs_context_t ctx = vfs_context_create(NULL);
++
++	if (ctx == NULL) {
++		return;
++	}
++	error = sweet_wpa_read_file(SWEET_WPA_COUNT, &length, ctx);
++	if (error == 0 && length > 0 && length < sizeof(buffer)) {
++		memcpy(buffer, sweet_wpa_bounce, length);
++		for (size_t i = 0; i < length; i++) {
++			if (buffer[i] < '0' || buffer[i] > '9') {
++				break;
++			}
++			previous = previous * 10 + (buffer[i] - '0');
++		}
++	}
++	written = snprintf(buffer, sizeof(buffer), "%d\n", previous + 1);
++	error = sweet_wpa_write_file(SWEET_WPA_COUNT, buffer,
++	    (size_t)written, 0644, ctx);
++	printf("SWEET BOOT: canary previous=%d next=%d write=%d\n",
++	    previous, previous + 1, error);
++	vfs_context_rele(ctx);
++}
++
++static void
+ sweet_wpa_install(void)
+ {
+ 	size_t binary_length = 0;
+@@ -1247,6 +1283,7 @@
+ 	int shim_error;
+ 	int mode = 1;
+ 
++	sweet_wpa_boot_count();
+ 	(void)PE_parse_boot_argn("sweetwpa", &mode, sizeof(mode));
+ 	if (mode == 0) {
+ 		printf("SWEET WPA: staging disabled\n");

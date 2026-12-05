@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '340' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '341' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "340"
+        default: "341"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
@@ -511,6 +511,7 @@ jobs:
             'SWEET SHIM: config %s ok bytes=%d' \
             'sheng: unsupported interface' \
             'SWEET Sandbox: network privileges granted' \
+            'SWEET BOOT: canary previous=%d next=%d write=%d' \
             'smmu-banks'; do
             LC_ALL=C grep -aFq -- "$marker" "$K" || {
               echo "::error::missing marker $marker"
