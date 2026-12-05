@@ -121,7 +121,18 @@ if [ -n "$WIFI_FW" ]; then
     echo "missing WCN6855 firmware in $WIFI_FW; run python3 tools/fetch_wifi_firmware.py" >&2; exit 1; }
   FW_ARGS=(--wifi-fw "$WIFI_FW")
 fi
-python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" ${FW_ARGS[@]+"${FW_ARGS[@]}"}
+# GPU microcode is local Qualcomm binary data and lives outside the repo.
+# Only an opt-in sweetgpu=2 image carries it; the default boot stays untouched.
+GPU_ARGS=()
+GPU_FW="${GPU_FW:-$HOME/Desktop/marble-ios/work/gpu-fw/gmu_gen70000.bin}"
+if printf '%s' "$CMDLINE" | grep -q 'sweetgpu=2'; then
+  [ -f "$GPU_FW" ] || {
+    echo "missing GMU firmware: $GPU_FW (set GPU_FW=/path/to/gmu_gen70000.bin)" >&2
+    exit 1; }
+  GPU_ARGS=(--gpu-fw "$GPU_FW")
+fi
+python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
+  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"}
 python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
   "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
   --ramdisk "$OUT/adsp2.fwblob" | tail -2

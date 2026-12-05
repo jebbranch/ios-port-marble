@@ -185,6 +185,8 @@ jobs:
                    "SWEET GMU: ahbdiv witness gdscr=" \
                    "SWEET CANARY: n=" \
                    "SWEET CANARY: start v2 nc=" \
+                   "SWEET GPU: hook sweetgpu=%u" \
+                   "MarbleGPU: GMU firmware blocks=" \
                    "SWEET GMU: ahb burst ahb=" \
                    "SWEET MARK: ampfirst before bringup" \
                    "SWEET MARK: ampread %s addr=%#x reg=%#x" \
@@ -493,7 +495,8 @@ jobs:
           xcrun nm -gU "$K" > /tmp/wifi-kernel-symbols.txt
           for sym in _sweet_wifi_runtime_start _sweet_wifi_runtime_set_net _sweet_wifi_register_net _nw_wifi_start _sweet_wifi_smmu_commit _sweet_wifi_init \
                      _nw_wpa_binary_image _nw_wpa_shim_image _nw_wpa_job_description \
-                     _nw_wpa_is_staged _nw_supplicant_ios_image _nw_station_shim_ios_image; do
+                     _nw_wpa_is_staged _nw_supplicant_ios_image _nw_station_shim_ios_image \
+                     _sweet_gpu_boot_hook _native_marble_gpu_start; do
             LC_ALL=C grep -Eq "[[:space:]][A-Za-z][[:space:]]${sym}\$" /tmp/wifi-kernel-symbols.txt || {
               echo "::error::missing symbol $sym"
               exit 1
@@ -512,6 +515,8 @@ jobs:
             'sheng: unsupported interface' \
             'SWEET Sandbox: network privileges granted' \
             'SWEET BOOT: canary previous=%d next=%d write=%d' \
+            'SWEET GPU: hook sweetgpu=%u' \
+            'MarbleGPU: GMU firmware blocks=%lu bytes=%lu version=%x readback=passed' \
             'smmu-banks'; do
             LC_ALL=C grep -aFq -- "$marker" "$K" || {
               echo "::error::missing marker $marker"

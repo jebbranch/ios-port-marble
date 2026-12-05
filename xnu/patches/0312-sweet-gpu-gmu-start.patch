@@ -1,0 +1,3586 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1105,6 +1105,10 @@
+ 	{
+ 		extern void sweet_patch_ios_cache(void);
+ 		extern void sweet_reset_mg_cache(void);
++		extern void sweet_gpu_boot_hook(void);
++		/* sweetgpu=2 arms the GMU-first Adreno path; every other value
++		 * leaves the GPU exactly as the bootloader handed it over. */
++		sweet_gpu_boot_hook();
+ 		sweet_patch_ios_cache();
+ 		sweet_reset_mg_cache();
+ 	}
+--- a/iokit/conf/files.arm64
++++ b/iokit/conf/files.arm64
+@@ -23,3 +23,22 @@
+ iokit/Kernel/arm/hid/IOHIDEvent.cpp                              optional iokitcpp
+ iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp                  optional iokitcpp
+ iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp             optional iokitcpp
++
++# SWEET GPU: GMU-first Adreno 725 bring-up (opt-in with sweetgpu=2).
++# The microcode is not linked here; it arrives in the SWEETFW1 RAMDisk.
++iokit/Kernel/arm/SweetGpu/SweetGpu.cpp                           optional iokitcpp
++iokit/Kernel/arm/SweetGpu/MarbleGpu.cpp                          optional iokitcpp
++iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp                          optional iokitcpp
++iokit/Kernel/arm/SweetGpu/stub_adreno.cpp                        optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4K.c                  optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KAudit.c             optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KContext.c           optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KLive.c              optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KMmio.c              optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KProgram.c           optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KStreams.c           optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KTableMemory.c       optional iokitcpp
++iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoFirmware.c        optional iokitcpp
++iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfi.c             optional iokitcpp
++iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiStartup.c      optional iokitcpp
++iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
+--- a/iokit/conf/Makefile.arm64
++++ b/iokit/conf/Makefile.arm64
+@@ -25,6 +25,27 @@
+ SweetWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
+ 
+ 
++# SWEET GPU: reference driver code is kept warning-clean by the host gate;
++# do not let the kernel's -Weverything -Werror policy turn its style into
++# build failures before it has ever run on the device.
++MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/SweetGpu/ArmSmmu4K
++MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/SweetGpu/AdrenoFirmware
++SweetGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleGmu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++stub_adreno.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4K.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KAudit.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KContext.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KLive.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KMmio.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KProgram.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KStreams.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KTableMemory.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoFirmware.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfi.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfiStartup.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfiVotes.o_CWARNFLAGS_ADD += -Wno-everything
+ 
+ ######################################################################
+ #END    Machine dependent Makefile fragment for arm
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoFirmware.c
+@@ -0,0 +1,69 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "AdrenoFirmware.h"
++
++static uint32_t le32(const uint8_t *p)
++{
++  return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
++         (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++AdrenoFirmwareResult AdrenoFirmwarePlanGmu(
++    const uint8_t *firmware, size_t bytes,
++    const AdrenoFirmwareRegion *regions, size_t region_count,
++    AdrenoFirmwareBlock *blocks, size_t capacity, size_t *count)
++{
++  if (!count) return AdrenoFirmwareInvalid;
++  *count = 0;
++  if (!firmware || !regions || !blocks || !region_count || region_count > 64)
++    return AdrenoFirmwareInvalid;
++  if (bytes < 16) return AdrenoFirmwareTruncated;
++  for (size_t i = 0; i < region_count; ++i) {
++    const AdrenoFirmwareRegion *a = regions + i;
++    if (!a->bytes || (a->address & 3) || (a->bytes & 3) ||
++        a->bytes > UINT64_C(0x100000000) - a->address || a->identifier == UINT32_MAX)
++      return AdrenoFirmwareInvalid;
++    for (size_t j = 0; j < i; ++j) {
++      const AdrenoFirmwareRegion *b = regions + j;
++      if (a->identifier == b->identifier ||
++          ((uint64_t)a->address < (uint64_t)b->address + b->bytes &&
++           (uint64_t)b->address < (uint64_t)a->address + a->bytes))
++        return AdrenoFirmwareInvalid;
++    }
++  }
++  for (unsigned pass = 0; pass < 2; ++pass) {
++    size_t offset = 0, n = 0;
++    while (offset < bytes) {
++      if (bytes - offset < 16) return AdrenoFirmwareTruncated;
++      uint32_t address = le32(firmware + offset);
++      uint32_t length = le32(firmware + offset + 4);
++      uint32_t identifier = UINT32_MAX;
++      if (length > bytes - offset - 16) return AdrenoFirmwareTruncated;
++      if (length) {
++        if ((address & 3) || (length & 3) ||
++            length > UINT64_C(0x100000000) - address)
++          return AdrenoFirmwareInvalid;
++        for (size_t i = 0; i < region_count; ++i) {
++          if (address >= regions[i].address && length <= regions[i].bytes &&
++              (uint64_t)address - regions[i].address <= regions[i].bytes - length) {
++            identifier = regions[i].identifier;
++            break;
++          }
++        }
++        if (identifier == UINT32_MAX) return AdrenoFirmwareUnmapped;
++      }
++      if (n == capacity) return AdrenoFirmwareNoSpace;
++      if (pass) {
++        blocks[n].address = address;
++        blocks[n].bytes = length;
++        blocks[n].type = le32(firmware + offset + 8);
++        blocks[n].value = le32(firmware + offset + 12);
++        blocks[n].payload_offset = offset + 16;
++        blocks[n].region_identifier = identifier;
++      }
++      n++;
++      offset += 16 + (size_t)length;
++    }
++    if (pass) *count = n;
++  }
++  return AdrenoFirmwareSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoFirmware.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef ADRENO_FIRMWARE_H
++#define ADRENO_FIRMWARE_H
++#include <stddef.h>
++#include <stdint.h>
++
++typedef struct {
++  uint32_t address;
++  uint64_t bytes;
++  uint32_t identifier;
++} AdrenoFirmwareRegion;
++
++typedef struct {
++  uint32_t address, bytes, type, value;
++  size_t payload_offset;
++  uint32_t region_identifier;
++} AdrenoFirmwareBlock;
++
++typedef enum {
++  AdrenoFirmwareSuccess,
++  AdrenoFirmwareInvalid,
++  AdrenoFirmwareTruncated,
++  AdrenoFirmwareUnmapped,
++  AdrenoFirmwareNoSpace
++} AdrenoFirmwareResult;
++
++/* No output entries are changed on failure; *count is then zero.
++ * Zero-size metadata stays opaque, with region_identifier UINT32_MAX.
++ * Success validates structure/ranges, not firmware authenticity or execution.
++ */
++#ifdef __cplusplus
++extern "C" {
++#endif
++AdrenoFirmwareResult AdrenoFirmwarePlanGmu(
++    const uint8_t *firmware, size_t bytes,
++    const AdrenoFirmwareRegion *regions, size_t region_count,
++    AdrenoFirmwareBlock *blocks, size_t capacity, size_t *count);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfi.c
+@@ -0,0 +1,115 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/* HFI wire facts from the source pinned by the umbrella. No Linux runtime. */
++#include "AdrenoHfi.h"
++#if !defined(__aarch64__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
++#error Modern GMU HFI transport requires little-endian AArch64
++#endif
++#define WORDS 1024u
++static void acquire(void){__asm__ volatile("dmb oshld":::"memory");}
++static void publish(void){__asm__ volatile("dsb oshst":::"memory");}
++static void complete(void){__asm__ volatile("dmb osh":::"memory");}
++static AdrenoHfiStatus poison(AdrenoHfi *h,AdrenoHfiStatus status)
++{h->poisoned=1;return status;}
++static AdrenoHfiStatus valid(AdrenoHfi *h,unsigned q,volatile uint32_t **header,
++    volatile uint32_t **data,uint32_t *read,uint32_t *write)
++{
++    if(!h || !h->shared || !h->notify || !h->iova || (h->iova&4095) ||
++        ((uintptr_t)h->shared&4095))return AdrenoHfiInvalid;
++    if(h->poisoned)return AdrenoHfiPoisoned;
++    volatile uint32_t *m=h->shared;acquire();
++    if(m[0]!=0 || m[1]!=168 || m[2]!=6 || m[3]!=12 || m[4]!=3 || m[5]!=3)
++        return poison(h,AdrenoHfiCorrupt);
++    volatile uint32_t *v=m+6+12*q;
++    if(v[0]!=1 || v[1]!=h->iova+(q+1)*4096 || v[2]!=(0xa00|q) ||
++        v[3]!=WORDS || v[4]!=0)return poison(h,AdrenoHfiCorrupt);
++    *read=v[10];*write=v[11];acquire();
++    if(*read>=WORDS || *write>=WORDS || (*read&3) || (*write&3))return poison(h,AdrenoHfiCorrupt);
++    *header=v;*data=m+(q+1)*WORDS;return AdrenoHfiSuccess;
++}
++AdrenoHfiStatus AdrenoHfiInitializeStopped(AdrenoHfi *h,volatile uint32_t *shared,
++    size_t bytes,uint64_t iova,void *cookie,int (*notify)(void *))
++{
++    if(!h || !shared || !notify || bytes!=16384 || ((uintptr_t)shared&4095) ||
++        (uintptr_t)shared>UINTPTR_MAX-16383 || !iova || (iova&4095) || iova>UINT32_MAX-16383)
++        return AdrenoHfiInvalid;
++    for(unsigned i=0;i<4096;++i)shared[i]=0;
++    shared[1]=168;shared[2]=6;shared[3]=12;shared[4]=3;shared[5]=3;
++    for(unsigned q=0;q<3;++q) {
++        volatile uint32_t *v=shared+6+12*q;
++        v[0]=1;v[1]=(uint32_t)iova+(q+1)*4096;v[2]=0xa00|q;v[3]=WORDS;
++        v[6]=1;v[7]=1;v[8]=1;
++    }
++    publish();
++    *h=(AdrenoHfi){shared,(uint32_t)iova,0,0,0,cookie,notify,0,0,0,0};
++    return AdrenoHfiSuccess;
++}
++AdrenoHfiStatus AdrenoHfiSend(AdrenoHfi *h,unsigned id,const uint32_t *payload,
++    size_t words,uint32_t *wire_header)
++{
++    if(!wire_header || id>255 || words>254 || (words && !payload))return AdrenoHfiInvalid;
++    volatile uint32_t *v,*data;uint32_t read,write;
++    AdrenoHfiStatus status=valid(h,0,&v,&data,&read,&write);
++    if(status!=AdrenoHfiSuccess)return status;
++    if(h->pending_header)return AdrenoHfiBusy;
++    unsigned count=(unsigned)words+1,padded=(count+3)&~3u;
++    if(((read-write-1)&(WORDS-1))<padded)return AdrenoHfiNoSpace;
++    uint32_t sequence=(h->sequence+1)%4095;
++    uint32_t header=(sequence<<20)|(count<<8)|id;
++    data[write]=header;
++    for(unsigned i=0;i<words;++i)data[(write+1+i)&(WORDS-1)]=payload[i];
++    for(unsigned i=count;i<padded;++i)data[(write+i)&(WORDS-1)]=UINT32_C(0xfafafafa);
++    publish();v[11]=(write+padded)&(WORDS-1);publish();
++    h->pending_header=header;h->sequence=sequence;*wire_header=header;
++    if(h->notify(h->cookie))return poison(h,AdrenoHfiNotifyError);
++    return AdrenoHfiSuccess;
++}
++AdrenoHfiStatus AdrenoHfiPoll(AdrenoHfi *h,uint32_t *payload,size_t capacity,
++    size_t *payload_words,uint32_t *error)
++{
++    if(!payload || capacity<16 || !payload_words || !error)return AdrenoHfiInvalid;
++    *payload_words=0;*error=0;
++    volatile uint32_t *v,*data;uint32_t read,write;
++    AdrenoHfiStatus status=valid(h,1,&v,&data,&read,&write);
++    if(status!=AdrenoHfiSuccess)return status;
++    if(!h->pending_header)return AdrenoHfiInvalid;
++    /* A ring holds at most WORDS/4 packets; each pass consumes one. */
++    for(unsigned pass=0;pass<WORDS/4;++pass) {
++        if(read==write) {v[8]=1;publish();return AdrenoHfiEmpty;}
++        uint32_t packet[19];uint32_t header=data[read];unsigned count=(header>>8)&255;
++        unsigned available=(write-read)&(WORDS-1),padded=(count+3)&~3u;
++        if(!count || count>19 || padded>available)return poison(h,AdrenoHfiCorrupt);
++        for(unsigned i=0;i<count;++i)packet[i]=data[(read+i)&(WORDS-1)];
++        complete();
++        const int firmware_error=(header&255)==100;
++        const int match=!firmware_error && count>=3 && (packet[1]>>20)==(h->pending_header>>20);
++        if(!match) {
++            if(count<2)return poison(h,AdrenoHfiCorrupt);
++            if(!h->skipped++) {h->skipped_header=header;h->skipped_ret=packet[1];h->skipped_code=count>2?packet[2]:0;}
++            read=(read+padded)&(WORDS-1);v[10]=read;publish();
++            continue;
++        }
++        if(packet[2]) {*error=packet[2];return poison(h,AdrenoHfiFirmwareError);}
++        /* Copy only the checked matching response, never padding. This is not
++         * cryptographic authentication of firmware or its response. */
++        for(unsigned i=3;i<count;++i)payload[i-3]=packet[i];
++        complete();v[10]=(read+padded)&(WORDS-1);publish();
++        h->pending_header=0;*payload_words=count-3;return AdrenoHfiSuccess;
++    }
++    return poison(h,AdrenoHfiCorrupt);
++}
++AdrenoHfiStatus AdrenoHfiExchange(AdrenoHfi *h,unsigned id,const uint32_t *input,
++    size_t words,unsigned budget,int (*wait_once)(void *),uint32_t *output,
++    size_t capacity,size_t *count,uint32_t *error)
++{
++    if(!budget || budget>1048576 || !output || capacity<16 || !count || !error)
++        return AdrenoHfiInvalid;
++    *count=0;*error=0;uint32_t header;
++    AdrenoHfiStatus status=AdrenoHfiSend(h,id,input,words,&header);
++    if(status!=AdrenoHfiSuccess)return status;
++    for(unsigned i=0;i<budget;++i) {
++        status=AdrenoHfiPoll(h,output,capacity,count,error);
++        if(status!=AdrenoHfiEmpty)return status;
++        if(i+1<budget && wait_once && wait_once(h->cookie))return poison(h,AdrenoHfiWaitError);
++    }
++    return poison(h,AdrenoHfiTimeout);
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfi.h
+@@ -0,0 +1,60 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef ADRENO_HFI_H
++#define ADRENO_HFI_H
++#include <stddef.h>
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef enum {
++    AdrenoHfiSuccess,AdrenoHfiInvalid,AdrenoHfiBusy,AdrenoHfiNoSpace,
++    AdrenoHfiEmpty,AdrenoHfiCorrupt,AdrenoHfiUnexpected,AdrenoHfiFirmwareError,
++    AdrenoHfiNotifyError,AdrenoHfiWaitError,AdrenoHfiTimeout,AdrenoHfiPoisoned
++} AdrenoHfiStatus;
++typedef struct {
++    volatile uint32_t *shared;
++    uint32_t iova,sequence,pending_header,poisoned;
++    void *cookie;
++    int (*notify)(void *); /* real HOST2GMU interrupt write, 0=success */
++    /* Diagnostics of skipped response packets (a6xx_hfi_wait_for_ack skips firmware error messages and replies to
++     * another sequence number): their count and the first one's header, return header and code. */
++    uint32_t skipped,skipped_header,skipped_ret,skipped_code;
++} AdrenoHfi;
++/* Modern (nonlegacy) GMU HFI only. Caller owns an exclusive, 16KiB extent
++ * mapped with four native4K pages, coherent for CPU and GMU, and a valid 32bit
++ * GMU IOVA. Coherence, ownership and active mappings are platform obligations,
++ * not established by this API. The GMU MUST be stopped and unable to access
++ * this extent during initialization. No reset of a running queue is allowed.
++ * AArch64 little-endian; real outer-shareable barriers, no fake ACKs.
++ * All calls on an instance are serialized by the caller. Shared memory,
++ * object and message/output storage must be disjoint and remain owned.
++ * Never free/reuse shared storage until an external real stop+TLB drain is
++ * proved. Poison/timeout/notify failure do not establish safe release. */
++AdrenoHfiStatus AdrenoHfiInitializeStopped(AdrenoHfi *,volatile uint32_t *,
++    size_t shared_bytes,uint64_t iova,void *cookie,int (*notify)(void *));
++/* payload excludes the wire header. One command may be outstanding. A failed
++ * notify after publishing is indeterminate: poisons the session, no retry.
++ * NoSpace/Busy refuse before publishing. No firmware readiness is inferred. */
++AdrenoHfiStatus AdrenoHfiSend(AdrenoHfi *,unsigned id,const uint32_t *payload,
++    size_t payload_words,uint32_t *wire_header);
++/* Poll the response queue. As a6xx_hfi_wait_for_ack: the reply whose return
++ * header carries the pending command's sequence number completes it (error=0
++ * succeeds, otherwise FirmwareError); F2H error messages and replies to other
++ * sequence numbers are consumed, counted and skipped. payload_words reports
++ * actual returned words; output remains untouched on failure. Capacity must be
++ * >=16, the protocol's maximum ACK payload. Empty keeps the pending command.
++ * Malformed queues or packets poison the session; no success or queue reset is
++ * synthesized. Debug queue not drained. */
++AdrenoHfiStatus AdrenoHfiPoll(AdrenoHfi *,uint32_t *payload,size_t capacity,
++    size_t *payload_words,uint32_t *firmware_error);
++/* Serialized command + bounded response polling. Poll budget limits software
++ * iterations, not hardware elapsed microseconds. Optional wait callback must
++ * return promptly; an error poisons the session. Timeout also poisons it.
++ * This transport alone performs no power/firmware/performance-table startup. */
++AdrenoHfiStatus AdrenoHfiExchange(AdrenoHfi *,unsigned id,const uint32_t *,size_t,
++    unsigned poll_budget,int (*wait_once)(void *),uint32_t *,size_t,
++    size_t *,uint32_t *firmware_error);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiStartup.c
+@@ -0,0 +1,157 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/* Independent serialization from the pinned modern HFI wire contract. */
++#include "AdrenoHfiStartup.h"
++static int zero(const uint32_t *v,size_t n)
++{for(size_t i=0;i<n;++i)if(v[i])return 0;return 1;}
++static int levels(const AdrenoHfiPerformanceLevel *v,unsigned n,unsigned max)
++{
++    if(n<2 || n>max || v[0].hz)return 0;
++    for(unsigned i=0;i<n;++i)
++        if(v[i].hz%1000 || v[i].hz/1000>UINT32_MAX || (i && v[i].hz<=v[i-1].hz))return 0;
++    for(unsigned i=n;i<max;++i)if(v[i].hz || v[i].vote)return 0;
++    return 1;
++}
++static int addresses(const uint32_t *v,unsigned n,unsigned max)
++{
++    if(!n || n>max)return 0;
++    for(unsigned i=0;i<n;++i) {
++        if(!v[i] || (v[i]&3))return 0;
++        for(unsigned j=0;j<i;++j)if(v[i]==v[j])return 0;
++    }
++    return zero(v+n,max-n);
++}
++AdrenoHfiStartupStatus AdrenoHfiStartupValidate(const AdrenoHfiStartupConfig *c)
++{
++    if(!c || !levels(c->gpu,c->gpu_count,16) || !levels(c->gmu,c->gmu_count,4) ||
++        !c->bandwidth_count || c->bandwidth_count>16 || c->enable_ifpc>1 ||
++        !addresses(c->cnoc_addresses,c->cnoc_count,6) ||
++        !addresses(c->ddr_addresses,c->ddr_count,8))return AdrenoHfiStartupInvalid;
++    if(c->cnoc_wait_mask>>c->cnoc_count || c->ddr_wait_mask>>c->ddr_count)return AdrenoHfiStartupInvalid;
++    for(unsigned i=0;i<c->cnoc_count;++i)
++        for(unsigned j=0;j<c->ddr_count;++j)if(c->cnoc_addresses[i]==c->ddr_addresses[j])return AdrenoHfiStartupInvalid;
++    for(unsigned i=0;i<2;++i)if(!zero(c->cnoc_data[i]+c->cnoc_count,6-c->cnoc_count))return AdrenoHfiStartupInvalid;
++    for(unsigned i=0;i<16;++i)
++        if(!zero(c->ddr_data[i]+(i<c->bandwidth_count?c->ddr_count:0),
++            8-(i<c->bandwidth_count?c->ddr_count:0)))return AdrenoHfiStartupInvalid;
++    if(!c->acd_enable_mask) {
++        if(c->acd_version || c->acd_stride || c->acd_count || !zero(c->acd_data,32))return AdrenoHfiStartupInvalid;
++    } else {
++        if(c->acd_version!=1 || c->acd_stride!=1 || (c->acd_enable_mask&1) ||
++            c->acd_enable_mask>>c->gpu_count)return AdrenoHfiStartupInvalid;
++        unsigned count=0;
++        for(uint32_t bits=c->acd_enable_mask;bits;bits>>=1)count+=bits&1;
++        if(c->acd_count!=count || !zero(c->acd_data+count,32-count))return AdrenoHfiStartupInvalid;
++    }
++    return AdrenoHfiStartupSuccess;
++}
++AdrenoHfiStartupStatus AdrenoHfiStartupEncode(const AdrenoHfiStartupConfig *c,
++    AdrenoHfiStartupStage stage,uint32_t *id,uint32_t *p,size_t capacity,size_t *count)
++{
++    if(!count)return AdrenoHfiStartupInvalid;
++    *count=0;
++    if(!id || !p || capacity<159 || AdrenoHfiStartupValidate(c)!=AdrenoHfiStartupSuccess ||
++        stage<AdrenoHfiStagePerformance || stage>AdrenoHfiStageStart ||
++        ((stage==AdrenoHfiStageAcdEnable || stage==AdrenoHfiStageAcdTable) && !c->acd_enable_mask) ||
++        (stage==AdrenoHfiStageIfpc && !c->enable_ifpc))return AdrenoHfiStartupInvalid;
++    size_t n=0;unsigned message=0;
++    switch(stage) {
++    case AdrenoHfiStagePerformance:
++        message=4;n=58;
++        for(size_t i=0;i<n;++i)p[i]=0;
++        p[0]=c->gpu_count;p[1]=c->gmu_count;
++        for(unsigned i=0;i<c->gpu_count;++i) {
++            p[2+3*i]=c->gpu[i].vote;p[3+3*i]=UINT32_MAX;p[4+3*i]=(uint32_t)(c->gpu[i].hz/1000);
++        }
++        for(unsigned i=0;i<c->gmu_count;++i) {
++            p[50+2*i]=c->gmu[i].vote;p[51+2*i]=(uint32_t)(c->gmu[i].hz/1000);
++        }
++        break;
++    case AdrenoHfiStageBandwidth:
++        message=3;n=159;
++        p[0]=c->bandwidth_count;p[1]=c->cnoc_count;p[2]=c->ddr_count;
++        p[3]=c->cnoc_wait_mask;p[4]=c->ddr_wait_mask;
++        for(unsigned i=0;i<6;++i)p[5+i]=c->cnoc_addresses[i];
++        for(unsigned i=0;i<12;++i)p[11+i]=c->cnoc_data[i/6][i%6];
++        for(unsigned i=0;i<8;++i)p[23+i]=c->ddr_addresses[i];
++        for(unsigned i=0;i<128;++i)p[31+i]=c->ddr_data[i/8][i%8];
++        break;
++    case AdrenoHfiStageAcdEnable:message=11;n=3;p[0]=12;p[1]=1;p[2]=0;break;
++    case AdrenoHfiStageAcdTable:
++        message=7;n=36;p[0]=c->acd_version;p[1]=c->acd_enable_mask;p[2]=c->acd_stride;p[3]=c->acd_count;
++        for(unsigned i=0;i<32;++i)p[4+i]=c->acd_data[i];
++        break;
++    case AdrenoHfiStageIfpc:message=11;n=3;p[0]=9;p[1]=1;p[2]=0x1680;break;
++    case AdrenoHfiStageCoreStart:message=14;n=1;p[0]=0;break;
++    case AdrenoHfiStageStart:message=10;n=0;break;
++    default:return AdrenoHfiStartupInvalid;
++    }
++    *id=message;*count=n;return AdrenoHfiStartupSuccess;
++}
++AdrenoHfiStartupStatus AdrenoHfiStartupValidateServices(const AdrenoHfiStartupServices *s)
++{
++    if(!s || !s->now_us || !s->wait_us || !s->check_health ||
++        !s->polls_per_command || s->polls_per_command>1048576 ||
++        !s->wait_interval_us || s->wait_interval_us>1000000 ||
++        !s->command_timeout_us || s->command_timeout_us>10000000 ||
++        s->total_timeout_us<s->command_timeout_us || s->total_timeout_us>60000000)
++        return AdrenoHfiStartupInvalid;
++    return AdrenoHfiStartupSuccess;
++}
++static AdrenoHfiStartupStatus clock_check(const AdrenoHfiStartupServices *s,
++    uint64_t begin,uint64_t command,uint64_t *last,AdrenoHfiStartupResult *r)
++{
++    uint64_t now;
++    if(s->now_us(s->cookie,&now) || now<*last)return AdrenoHfiStartupClockError;
++    *last=now;r->elapsed_us=now-begin;
++    if(now-begin>=s->total_timeout_us || now-command>=s->command_timeout_us)return AdrenoHfiStartupTimeout;
++    return AdrenoHfiStartupSuccess;
++}
++AdrenoHfiStartupStatus AdrenoHfiStartupRun(AdrenoHfiStartup *state,AdrenoHfi *h,
++    const AdrenoHfiStartupConfig *c,const AdrenoHfiStartupServices *s,AdrenoHfiStartupResult *r)
++{
++    if(!r)return AdrenoHfiStartupInvalid;
++    *r=(AdrenoHfiStartupResult){0};r->resources_must_retain=1;
++    if(!state || !h || AdrenoHfiStartupValidateServices(s)!=AdrenoHfiStartupSuccess ||
++        AdrenoHfiStartupValidate(c)!=AdrenoHfiStartupSuccess)return AdrenoHfiStartupInvalid;
++    if(state->poisoned || h->poisoned)return AdrenoHfiStartupPoisoned;
++    if(state->attempted || state->completed || h->pending_header)return AdrenoHfiStartupBusy;
++    uint64_t begin,last,command;
++    if(s->now_us(s->cookie,&begin))return AdrenoHfiStartupClockError;
++    last=begin;
++    if(s->check_health(s->cookie))return AdrenoHfiStartupPlatformFault;
++    state->attempted=1;
++    AdrenoHfiStartupStatus status=AdrenoHfiStartupSuccess;
++    uint32_t payload[159],output[16],id;size_t words,returned;
++    for(unsigned step=AdrenoHfiStagePerformance;step<=AdrenoHfiStageStart;++step) {
++        if((step==AdrenoHfiStageAcdEnable || step==AdrenoHfiStageAcdTable) && !c->acd_enable_mask)continue;
++        if(step==AdrenoHfiStageIfpc && !c->enable_ifpc)continue;
++        r->stage=(AdrenoHfiStartupStage)step;command=last;
++        status=clock_check(s,begin,command,&last,r);if(status)goto failed;
++        if(s->check_health(s->cookie)) {status=AdrenoHfiStartupPlatformFault;goto failed;}
++        status=AdrenoHfiStartupEncode(c,r->stage,&id,payload,159,&words);if(status)goto failed;
++        r->wire_header=0;
++        r->transport_status=AdrenoHfiSend(h,id,payload,words,&r->wire_header);
++        if(r->wire_header)++r->published_commands;
++        if(r->transport_status!=AdrenoHfiSuccess) {status=AdrenoHfiStartupTransportError;goto failed;}
++        unsigned acknowledged=0;
++        for(unsigned i=0;i<s->polls_per_command;++i) {
++            status=clock_check(s,begin,command,&last,r);if(status)goto failed;
++            if(s->check_health(s->cookie)) {status=AdrenoHfiStartupPlatformFault;goto failed;}
++            ++r->poll_reads;
++            r->transport_status=AdrenoHfiPoll(h,output,16,&returned,&r->firmware_error);
++            if(r->transport_status==AdrenoHfiSuccess) {
++                status=clock_check(s,begin,command,&last,r);if(status)goto failed;
++                if(s->check_health(s->cookie)) {status=AdrenoHfiStartupPlatformFault;goto failed;}
++                r->acknowledged_stages|=1u<<step;acknowledged=1;break;
++            }
++            if(r->transport_status!=AdrenoHfiEmpty) {status=AdrenoHfiStartupTransportError;goto failed;}
++            if(i+1<s->polls_per_command && s->wait_us(s->cookie,s->wait_interval_us)) {
++                status=AdrenoHfiStartupWaitError;goto failed;
++            }
++        }
++        if(!acknowledged) {status=AdrenoHfiStartupTimeout;goto failed;}
++    }
++    state->completed=1;r->stage=AdrenoHfiStageComplete;return AdrenoHfiStartupSuccess;
++failed:
++    state->poisoned=1;h->poisoned=1;return status;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiStartup.h
+@@ -0,0 +1,75 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef ADRENO_HFI_STARTUP_H
++#define ADRENO_HFI_STARTUP_H
++#include "AdrenoHfi.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Modern A6xx/A7xx wire profile. Legacy and A8xx table formats are excluded. */
++typedef struct {uint64_t hz;uint32_t vote;} AdrenoHfiPerformanceLevel;
++typedef struct {
++    unsigned gpu_count,gmu_count;
++    AdrenoHfiPerformanceLevel gpu[16],gmu[4];
++    unsigned bandwidth_count,cnoc_count,ddr_count;
++    uint32_t cnoc_wait_mask,ddr_wait_mask;
++    uint32_t cnoc_addresses[6],cnoc_data[2][6];
++    uint32_t ddr_addresses[8],ddr_data[16][8];
++    uint32_t acd_version,acd_enable_mask,acd_stride,acd_count,acd_data[32];
++    unsigned enable_ifpc;
++} AdrenoHfiStartupConfig;
++typedef enum {
++    AdrenoHfiStageNone,AdrenoHfiStagePerformance,AdrenoHfiStageBandwidth,
++    AdrenoHfiStageAcdEnable,AdrenoHfiStageAcdTable,AdrenoHfiStageIfpc,
++    AdrenoHfiStageCoreStart,AdrenoHfiStageStart,AdrenoHfiStageComplete
++} AdrenoHfiStartupStage;
++typedef enum {
++    AdrenoHfiStartupSuccess,AdrenoHfiStartupInvalid,AdrenoHfiStartupBusy,
++    AdrenoHfiStartupPoisoned,AdrenoHfiStartupClockError,AdrenoHfiStartupWaitError,
++    AdrenoHfiStartupTimeout,AdrenoHfiStartupPlatformFault,AdrenoHfiStartupTransportError
++} AdrenoHfiStartupStatus;
++typedef struct {
++    void *cookie;
++    int (*now_us)(void *,uint64_t *);
++    int (*wait_us)(void *,unsigned);
++    int (*check_health)(void *); /* real platform fault/ownership checks */
++    unsigned polls_per_command,wait_interval_us;
++    uint64_t command_timeout_us,total_timeout_us;
++} AdrenoHfiStartupServices;
++typedef struct {unsigned attempted,poisoned,completed;} AdrenoHfiStartup;
++typedef struct {
++    AdrenoHfiStartupStage stage;
++    AdrenoHfiStatus transport_status;
++    uint32_t firmware_error,wire_header,acknowledged_stages;
++    unsigned published_commands,poll_reads,resources_must_retain;
++    uint64_t elapsed_us;
++} AdrenoHfiStartupResult;
++/* Validate every input before any queue publication. Frequencies include the
++ * zero/off entry, are strictly ascending, exactly representable in wire kHz.
++ * Votes and command-db addresses are trusted platform inputs, never guessed
++ * by this library. ACD entries are packed for each enabled GPU level; AOSS
++ * notification and IFPC power prerequisites must already be established.
++ * Unused fixed-capacity slots must be zero. This prevents silently ignoring
++ * unsupported or malformed configuration. No input is authenticated here. */
++AdrenoHfiStartupStatus AdrenoHfiStartupValidate(const AdrenoHfiStartupConfig *);
++AdrenoHfiStartupStatus AdrenoHfiStartupValidateServices(const AdrenoHfiStartupServices *);
++/* Payload excludes header. All output storage must be disjoint from inputs.
++ * Encodes one selected stage; unused optional stages refuse. Failure leaves
++ * payload/header outputs untouched except word_count=0. Capacity >=159. */
++AdrenoHfiStartupStatus AdrenoHfiStartupEncode(const AdrenoHfiStartupConfig *,
++    AdrenoHfiStartupStage,uint32_t *id,uint32_t *payload,size_t capacity,size_t *word_count);
++/* Single attempt, serialized, caller-owned zero-initialized state. Requires
++ * a real ready GMU, exclusive coherent HFI allocation and active native4K GMU
++ * mappings. Only matching actual ACKs advance the startup sequence. All
++ * commands and the whole sequence have monotonic-time AND iteration bounds.
++ * Callback operations must themselves be bounded. On any attempted-sequence
++ * failure the transport is poisoned; no replay, synthetic ACK or implicit
++ * stop occurs. Even success does not authorize resource release or prove GPU
++ * execution, power/coherence/SMMU readiness, shader submission or a desktop.
++ * Input, state, services, transport, result and shared queues must remain
++ * disjoint and pinned; config remains immutable throughout the sequence. */
++AdrenoHfiStartupStatus AdrenoHfiStartupRun(AdrenoHfiStartup *,AdrenoHfi *,
++    const AdrenoHfiStartupConfig *,const AdrenoHfiStartupServices *,AdrenoHfiStartupResult *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.c
+@@ -0,0 +1,89 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "AdrenoHfiVotes.h"
++static uint16_t le16(const uint8_t *p){return (uint16_t)(p[0]|(uint16_t)p[1]<<8);}
++static uint32_t le32(const uint8_t *p){return le16(p)|(uint32_t)le16(p+2)<<16;}
++static int rail(const uint8_t *p,size_t bytes)
++{
++    if(!p || !bytes || (bytes&1) || bytes>512 || le16(p))return 0;
++    unsigned padding=0;uint16_t last=0;
++    for(size_t i=2;i<bytes;i+=2) {
++        uint16_t value=le16(p+i);
++        if(!value)padding=1;
++        else if(padding || value<last)return 0;
++        last=value;
++    }
++    return 1;
++}
++AdrenoHfiStartupStatus AdrenoHfiArcVotes(const uint32_t *levels,size_t count,
++    const uint8_t *primary,size_t primary_bytes,const uint8_t *secondary,size_t secondary_bytes,
++    uint32_t *votes,size_t capacity)
++{
++    if(!levels || !votes || !count || count>16 || capacity<count || levels[0] ||
++        !rail(primary,primary_bytes) || !rail(secondary,secondary_bytes))return AdrenoHfiStartupInvalid;
++    uint32_t result[16];
++    for(size_t i=0;i<count;++i) {
++        if(levels[i]>UINT16_MAX || (i && levels[i]<levels[i-1]))return AdrenoHfiStartupInvalid;
++        size_t p=0,s=0;
++        while(p<primary_bytes/2 && le16(primary+2*p)<levels[i])++p;
++        if(p==primary_bytes/2)return AdrenoHfiStartupInvalid;
++        for(size_t j=0;j<secondary_bytes/2;++j) {
++            uint16_t value=le16(secondary+2*j);
++            if(value>=levels[i]) {s=j;break;}
++            if(value)s=j;
++        }
++        result[i]=(uint32_t)le16(primary+2*p)<<16 | (uint32_t)s<<8 | (uint32_t)p;
++    }
++    for(size_t i=0;i<count;++i)votes[i]=result[i];
++    return AdrenoHfiStartupSuccess;
++}
++AdrenoHfiStartupStatus AdrenoHfiBcmAux(AdrenoHfiBcm *b,const uint8_t *p,size_t bytes)
++{
++    if(!b || !p || bytes!=8 || p[7])return AdrenoHfiStartupInvalid;
++    b->unit=le32(p);b->width=le16(p+4);b->vcd=p[6];return AdrenoHfiStartupSuccess;
++}
++static int address(uint32_t a){return a && !(a&3);}
++AdrenoHfiStartupStatus AdrenoHfiBuildBandwidth(const uint32_t *kbps,size_t count,
++    const AdrenoHfiBcm *bcms,size_t n,uint32_t cn0,AdrenoHfiStartupConfig *c)
++{
++    if(!c || !kbps || !bcms || !count || count>16 || kbps[0] || !n || n>3 || !address(cn0))
++        return AdrenoHfiStartupInvalid;
++    for(size_t i=1;i<count;++i)if(kbps[i]<=kbps[i-1])return AdrenoHfiStartupInvalid;
++    for(size_t j=0;j<n;++j) {
++        const AdrenoHfiBcm *b=bcms+j;
++        if(!address(b->address) || b->address==cn0 || b->fixed>1 || b->perfmode>0x3fff ||
++            (!b->fixed && (!b->unit || !b->width || !b->buswidth || b->perfmode || b->perfmode_kbps)))
++            return AdrenoHfiStartupInvalid;
++        for(size_t k=0;k<j;++k)if(b->address==bcms[k].address)return AdrenoHfiStartupInvalid;
++    }
++    /* All input validation is finished before changing caller storage. */
++    c->bandwidth_count=(unsigned)count;c->cnoc_count=1;c->ddr_count=(unsigned)n;
++    c->cnoc_wait_mask=1;c->ddr_wait_mask=0;
++    for(size_t i=0;i<6;++i) {
++        c->cnoc_addresses[i]=i?0:cn0;c->cnoc_data[0][i]=i?0:0x40000000;
++        c->cnoc_data[1][i]=i?0:0x60000001;
++    }
++    for(size_t j=0;j<8;++j) {
++        c->ddr_addresses[j]=j<n?bcms[j].address:0;
++        unsigned commit=j<n && (j+1==n || bcms[j].vcd!=bcms[j+1].vcd);
++        if(commit)c->ddr_wait_mask|=1u<<j;
++        for(size_t i=0;i<16;++i) {
++            uint32_t data=0;
++            if(i<count && j<n) {
++                const AdrenoHfiBcm *b=bcms+j;data=commit?0x40000000:0;
++                if(kbps[i]) {
++                    data|=0x20000000;
++                    if(b->fixed) {
++                        if(b->perfmode_kbps && kbps[i]>=b->perfmode_kbps)data|=b->perfmode;
++                    } else {
++                        uint64_t peak=(uint64_t)kbps[i]*b->width/b->buswidth;
++                        peak=peak*1000/b->unit;
++                        uint32_t vote=peak>0x3fff?0x3fff:peak?(uint32_t)peak:1;
++                        data|=vote<<14|vote;
++                    }
++                }
++            }
++            c->ddr_data[i][j]=data;
++        }
++    }
++    return AdrenoHfiStartupSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef ADRENO_HFI_VOTES_H
++#define ADRENO_HFI_VOTES_H
++#include "AdrenoHfiStartup.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* CPU-side generation only, no RPMh transaction or power transition.
++ * Input levels are from exact enabled OPPs (including off=0), not frequencies
++ * or voltages. Rail byte spans are original little-endian cmd-db aux data.
++ * Caller selects actual primary/secondary rails (including GMxC discovery).
++ * Rail profile: off at entry zero, ascending active levels (duplicates allowed),
++ * optional zero padding at the end. Other profiles explicitly refuse.
++ * Supports <=256 rail entries, <=16 OPPs; no truncation or guessed fallback.
++ * Output remains unchanged on failure. Inputs/outputs must be disjoint and
++ * immutable during calls. Successful arithmetic does not authenticate inputs. */
++AdrenoHfiStartupStatus AdrenoHfiArcVotes(const uint32_t *levels,size_t level_count,
++    const uint8_t *primary,size_t primary_bytes,const uint8_t *secondary,size_t secondary_bytes,
++    uint32_t *votes,size_t capacity);
++typedef struct {
++    uint32_t address,unit;
++    uint16_t width,buswidth;
++    uint8_t vcd,fixed;
++    uint16_t perfmode;
++    uint32_t perfmode_kbps;
++} AdrenoHfiBcm;
++/* Decode exactly eight bytes of BCM aux data; address/buswidth/fixed/perfmode
++ * are separately supplied source/platform policy and are preserved. */
++AdrenoHfiStartupStatus AdrenoHfiBcmAux(AdrenoHfiBcm *,const uint8_t *,size_t);
++/* A7xx BCM arithmetic and modern HFI bandwidth layout. Off=0, then strictly
++ * ascending KB/s OPP bandwidths, <=16. Up to three platform-ordered BCMs;
++ * CN0 address must come from command-db. No source fallback address exists.
++ * Unit/width come from BCM aux; buswidth/fixed/perfmode from target catalog.
++ * Fills only bandwidth-related config fields, preserving performance/features.
++ * Failure leaves the entire config unchanged. Success requires no HFI/device.
++ * Does not validate actual rail/BCM ownership, limits, speed bin or power. */
++AdrenoHfiStartupStatus AdrenoHfiBuildBandwidth(const uint32_t *kbps,size_t level_count,
++    const AdrenoHfiBcm *bcms,size_t bcm_count,uint32_t cn0_address,AdrenoHfiStartupConfig *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/AdrenoFirmware/LICENSE
+@@ -0,0 +1,51 @@
++Copyright (c) 2026, ArmVirtPlatform contributors. All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4K.c
+@@ -0,0 +1,111 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4K.h"
++#define PAGE_BYTES UINT64_C(4096)
++#define ADDRESS_MASK UINT64_C(0x0000fffffffff000)
++
++static ArmSmmu4KStatus build_region(const ArmSmmu4KConfig *config,
++    const ArmSmmu4KRange *ranges, size_t range_count, uint64_t *tables,
++    size_t capacity, ArmSmmu4KResult *result, unsigned upper)
++{
++    if (!result) return ArmSmmu4KArgument;
++    result->root_physical = result->mair = 0;
++    result->table_pages = result->leaf_pages = result->start_level = 0;
++    result->upper_region = 0;
++    if (!config || !ranges || !range_count || !tables || !capacity ||
++        capacity > SIZE_MAX / PAGE_BYTES || range_count > SIZE_MAX / sizeof(*ranges) ||
++        config->input_bits < 32 || config->input_bits > 48 ||
++        !(config->output_bits == 32 || config->output_bits == 36 || config->output_bits == 40 ||
++          config->output_bits == 42 || config->output_bits == 44 || config->output_bits == 48) ||
++        !config->leaf_budget || config->leaf_budget > (SIZE_MAX - 1) / 3 ||
++        ((uintptr_t)tables & 7)) return ArmSmmu4KArgument;
++    if (range_count > config->leaf_budget) return ArmSmmu4KBudget;
++    uint64_t input_limit = UINT64_C(1) << config->input_bits;
++    uint64_t output_limit = UINT64_C(1) << config->output_bits;
++    uint64_t pool_bytes = (uint64_t)capacity * PAGE_BYTES;
++    uint64_t pool = config->table_physical;
++    if ((pool & 4095) || pool >= output_limit || pool_bytes > output_limit - pool)
++        return ArmSmmu4KBadRange;
++    size_t leaves = 0;
++    uint64_t previous_end = 0;
++    for (size_t i = 0; i < range_count; ++i) {
++        const ArmSmmu4KRange *r = &ranges[i];
++        if (!r->bytes || ((r->iova | r->physical | r->bytes) & 4095) ||
++            (!(r->permissions & ArmSmmu4KRead) || (r->permissions & ~15u)) || r->writeback > 1 || (r->shareability != 2 && r->shareability != 3) ||
++            r->physical >= output_limit || r->bytes > output_limit - r->physical)
++            return ArmSmmu4KBadRange;
++        if (upper ? (r->iova < UINT64_MAX-input_limit+1 || r->bytes-1 > UINT64_MAX-r->iova) :
++                    (r->iova >= input_limit || r->bytes > input_limit-r->iova))
++            return ArmSmmu4KBadRange;
++        if (i && r->iova <= previous_end) return ArmSmmu4KOverlap;
++        previous_end = r->iova + (r->bytes-1);
++        if (r->physical < pool + pool_bytes && pool < r->physical + r->bytes)
++            return ArmSmmu4KOverlap;
++        for (size_t j = 0; j < i; ++j) {
++            if ((r->writeback != ranges[j].writeback || r->shareability != ranges[j].shareability || ((r->permissions ^ ranges[j].permissions) & ArmSmmu4KPrivileged)) && r->physical < ranges[j].physical + ranges[j].bytes &&
++                ranges[j].physical < r->physical + r->bytes) return ArmSmmu4KOverlap;
++        }
++        uint64_t pages = r->bytes / PAGE_BYTES;
++        if (pages > config->leaf_budget - leaves) return ArmSmmu4KBudget;
++        leaves += (size_t)pages;
++    }
++    /* Each range has at least one leaf, so the validated leaf budget also
++     * bounds the range/alias loops. Sorted IOVAs make prefix counting exact. */
++    unsigned levels = (config->input_bits - 12 + 8) / 9;
++    unsigned start = 4 - levels;
++    size_t required = 1;
++    uint64_t last[3] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};
++    for (size_t i = 0; i < range_count; ++i) {
++        for (uint64_t offset = 0; offset < ranges[i].bytes; offset += PAGE_BYTES) {
++            uint64_t va = ranges[i].iova + offset;
++            for (unsigned level = start; level < 3; ++level) {
++                uint64_t prefix = va >> (39 - 9 * level);
++                if (prefix != last[level]) { ++required; last[level] = prefix; }
++            }
++        }
++    }
++    if (required > capacity) return ArmSmmu4KCapacity;
++    for (size_t i = 0; i < required * 512; ++i) tables[i] = 0;
++    size_t next = 1;
++    for (size_t i = 0; i < range_count; ++i) {
++        const ArmSmmu4KRange *r = &ranges[i];
++        uint64_t attributes = (1u << 11) | (1u << 10) | 3;
++        if (!(r->permissions & ArmSmmu4KExecute)) attributes |= UINT64_C(3) << 53;
++        if (!(r->permissions & ArmSmmu4KPrivileged)) attributes |= 1u << 6;
++        if (!(r->permissions & ArmSmmu4KWrite)) attributes |= 1u << 7;
++        attributes |= (uint64_t)r->shareability << 8;
++        if (r->writeback) attributes |= 1u << 2;
++        for (uint64_t offset = 0; offset < r->bytes; offset += PAGE_BYTES) {
++            uint64_t va = r->iova + offset;
++            size_t table = 0;
++            for (unsigned level = start; level < 3; ++level) {
++                unsigned shift = 39-9*level;
++                unsigned width = level==start ? config->input_bits-shift : 9;
++                size_t slot = table * 512 + ((va >> shift) & ((1u<<width)-1));
++                if (!tables[slot]) tables[slot] = (pool + PAGE_BYTES * next++) | 3;
++                table = (size_t)(((tables[slot] & ADDRESS_MASK) - pool) / PAGE_BYTES);
++            }
++            tables[table * 512 + ((va >> 12) & 511)] = (r->physical + offset) | attributes;
++        }
++    }
++    result->root_physical = pool;
++    result->mair = 0xff44;
++    result->table_pages = required;
++    result->leaf_pages = leaves;
++    result->start_level = start;
++    result->upper_region = upper;
++    return ArmSmmu4KSuccess;
++}
++
++ArmSmmu4KStatus ArmSmmu4KBuild(const ArmSmmu4KConfig *config,
++    const ArmSmmu4KRange *ranges, size_t range_count, uint64_t *tables,
++    size_t capacity, ArmSmmu4KResult *result)
++{
++    return build_region(config,ranges,range_count,tables,capacity,result,0);
++}
++
++ArmSmmu4KStatus ArmSmmu4KBuildUpper(const ArmSmmu4KConfig *config,
++    const ArmSmmu4KRange *ranges, size_t range_count, uint64_t *tables,
++    size_t capacity, ArmSmmu4KResult *result)
++{
++    return build_region(config,ranges,range_count,tables,capacity,result,1);
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4K.h
+@@ -0,0 +1,63 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_H
++#define ARM_SMMU_4K_H
++#include <stddef.h>
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef enum {
++    ArmSmmu4KSuccess = 0, ArmSmmu4KArgument, ArmSmmu4KBadRange,
++    ArmSmmu4KOverlap, ArmSmmu4KCapacity, ArmSmmu4KBudget,
++    ArmSmmu4KUnsupported, ArmSmmu4KStateMismatch,
++    ArmSmmu4KIoError, ArmSmmu4KTimeout, ArmSmmu4KBusy, ArmSmmu4KFault
++} ArmSmmu4KStatus;
++typedef struct {
++    unsigned input_bits;           /* 32..48, low-address TTBR0 profile. */
++    unsigned output_bits;          /* 32,36,40,42,44,48. */
++    uint64_t table_physical;        /* Caller-owned contiguous pool, aligned 4K. */
++    size_t leaf_budget;            /* Explicit upper bound on mapping work. */
++} ArmSmmu4KConfig;
++enum {ArmSmmu4KRead=1,ArmSmmu4KWrite=2,ArmSmmu4KExecute=4,ArmSmmu4KPrivileged=8};
++typedef struct {
++    uint64_t iova, physical, bytes;
++    unsigned permissions;          /* Read required; optional Write/Execute/Privileged. */
++    unsigned writeback;            /* 0=normal NC, 1=normal WB/WA. */
++    unsigned shareability;         /* 2=outer, 3=inner; explicit, no default. */
++} ArmSmmu4KRange;
++typedef struct {
++    uint64_t root_physical;
++    uint64_t mair;                 /* NC at index 0, WB/WA at index 1. */
++    size_t table_pages, leaf_pages;
++    unsigned start_level;
++    unsigned upper_region;        /* 0=Build TTBR0, 1=BuildUpper TTBR1. */
++} ArmSmmu4KResult;
++
++/* Build inactive ARM LPAE stage-1 tables with ONLY 4K level-3 leaves.
++ * Sorted disjoint low IOVA ranges; no sign extension or input conversion.
++ * No resource may map the table pool. Conflicting cache/shareability/privilege
++ * aliases refuse. Default 1/3 retains unprivileged PXN/UXN behavior. Execute
++ * and Privileged explicitly describe DEVICE-stage1 accesses (e.g. firmware),
++ * never CPU permissions or authorization to execute unauthenticated images.
++ * All validation/capacity checks precede table writes. Failure zeros result
++ * and leaves tables untouched. Success writes only result.table_pages pages.
++ * Caller guarantees real accessible, disjoint storage, immutable inputs,
++ * native-endian uint64_t table storage aligned to at least 8 bytes, actual
++ * physical ownership and matching CPU attributes/cache maintenance.
++ * NO MMIO, allocation, barriers, TLB operations or activation. This does NOT
++ * prove hardware support, coherent walks or a live isolated GPU context. */
++ArmSmmu4KStatus ArmSmmu4KBuild(const ArmSmmu4KConfig *config,
++    const ArmSmmu4KRange *ranges, size_t range_count, uint64_t *tables,
++    size_t table_capacity_pages, ArmSmmu4KResult *result);
++/* Same native 4K format for TTBR1's upper, sign-extended address region.
++ * IOVAs must already be in [2^64-2^input_bits,2^64); truncated low addresses
++ * refuse. Uses the architectural partial-root index width. No lower-region
++ * remapping, page-size conversion, MMIO or translation activation occurs. */
++ArmSmmu4KStatus ArmSmmu4KBuildUpper(const ArmSmmu4KConfig *config,
++    const ArmSmmu4KRange *ranges, size_t range_count, uint64_t *tables,
++    size_t table_capacity_pages, ArmSmmu4KResult *result);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KAudit.c
+@@ -0,0 +1,172 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KAudit.h"
++#define PAGE UINT64_C(4096)
++#define ADDRESS UINT64_C(0x0000fffffffff000)
++typedef struct {
++    const ArmSmmu4KTableIo *io;
++    const ArmSmmu4KConfig *c;
++    const ArmSmmu4KResult *built;
++    const ArmSmmu4KAuditRegion *a;
++    ArmSmmu4KTableAuditResult *r;
++    size_t range;
++    uint64_t offset;
++} Walk;
++static int intersects(uint64_t a,uint64_t an,uint64_t b,uint64_t bn)
++{return a<b+bn && b<a+an;}
++static int incompatible(const ArmSmmu4KRange *a,const ArmSmmu4KRange *b)
++{return a->writeback!=b->writeback || a->shareability!=b->shareability || ((a->permissions^b->permissions)&ArmSmmu4KPrivileged);}
++static ArmSmmu4KStatus validate(const ArmSmmu4KConfig *c,const ArmSmmu4KResult *b,
++    const ArmSmmu4KAuditRegion *a,uint64_t root)
++{
++    if(!c || !b || !a || !a->ranges || !a->range_count || !a->visited ||
++        !a->capacity_pages || a->capacity_pages>SIZE_MAX/4096 ||
++        a->visited_bytes<a->capacity_pages || !a->read_budget ||
++        c->input_bits<32 || c->input_bits>48 ||
++        !(c->output_bits==32 || c->output_bits==36 || c->output_bits==40 ||
++          c->output_bits==42 || c->output_bits==44 || c->output_bits==48) ||
++        !c->leaf_budget || c->leaf_budget>(SIZE_MAX-1)/3 ||
++        a->range_count>SIZE_MAX/sizeof(*a->ranges))return ArmSmmu4KArgument;
++    if(a->range_count>c->leaf_budget)return ArmSmmu4KBudget;
++    uint64_t limit=UINT64_C(1)<<c->output_bits,span=UINT64_C(1)<<c->input_bits;
++    uint64_t pool_bytes=(uint64_t)a->capacity_pages*PAGE;
++    if((c->table_physical&4095) || c->table_physical>=limit || pool_bytes>limit-c->table_physical)
++        return ArmSmmu4KBadRange;
++    if(root!=c->table_physical || b->root_physical!=root || b->mair!=0xff44 ||
++        !b->table_pages || b->table_pages>a->capacity_pages || !b->leaf_pages ||
++        b->start_level!=4-(c->input_bits-12+8)/9 || b->upper_region>1)
++        return ArmSmmu4KStateMismatch;
++    if(b->table_pages>a->read_budget/512)return ArmSmmu4KBudget;
++    size_t leaves=0;uint64_t end=0;
++    for(size_t i=0;i<a->range_count;++i) {
++        const ArmSmmu4KRange *r=&a->ranges[i];
++        if(!r->bytes || ((r->iova|r->physical|r->bytes)&4095) ||
++            !(r->permissions&ArmSmmu4KRead) || (r->permissions&~15u) ||
++            r->writeback>1 || (r->shareability!=2 && r->shareability!=3) ||
++            r->physical>=limit || r->bytes>limit-r->physical ||
++            (b->upper_region?(r->iova<UINT64_MAX-span+1 || r->bytes-1>UINT64_MAX-r->iova):
++             (r->iova>=span || r->bytes>span-r->iova)))return ArmSmmu4KBadRange;
++        if(i && r->iova<=end)return ArmSmmu4KOverlap;
++        end=r->iova+r->bytes-1;
++        if(intersects(r->physical,r->bytes,c->table_physical,pool_bytes))return ArmSmmu4KOverlap;
++        for(size_t j=0;j<i;++j)if(incompatible(r,&a->ranges[j]) &&
++            intersects(r->physical,r->bytes,a->ranges[j].physical,a->ranges[j].bytes))return ArmSmmu4KOverlap;
++        uint64_t pages=r->bytes/PAGE;
++        if(pages>c->leaf_budget-leaves)return ArmSmmu4KBudget;
++        leaves+=(size_t)pages;
++    }
++    return leaves==b->leaf_pages?ArmSmmu4KSuccess:ArmSmmu4KStateMismatch;
++}
++static ArmSmmu4KStatus walk(Walk *w,uint64_t table,unsigned level,uint64_t base)
++{
++    if((table&4095) || table<w->c->table_physical ||
++        (table-w->c->table_physical)/PAGE>=w->a->capacity_pages)return ArmSmmu4KBadRange;
++    size_t page=(size_t)((table-w->c->table_physical)/PAGE);
++    if(w->a->visited[page])return ArmSmmu4KOverlap;
++    if(w->r->table_pages>=w->built->table_pages)return ArmSmmu4KStateMismatch;
++    w->a->visited[page]=1;++w->r->table_pages;
++    size_t initial_leaves=w->r->leaf_pages;
++    unsigned shift=39-9*level;
++    unsigned width=level==w->built->start_level?w->c->input_bits-shift:9;
++    for(unsigned i=0;i<512;++i) {
++        w->r->descriptor_physical=table+8*i;w->r->descriptor=0;
++        w->r->level=level;w->r->iova=base|((uint64_t)i<<shift);w->r->expected_descriptor=0;
++        if(w->r->descriptor_reads==w->a->read_budget)return ArmSmmu4KBudget;
++        ++w->r->descriptor_reads;
++        uint64_t d;
++        if(w->io->read_descriptor(w->io->cookie,table+8*i,&d))return ArmSmmu4KIoError;
++        w->r->descriptor=d;
++        if(!d)continue;
++        if(i>=(1u<<width) || (d&3)!=3)return ArmSmmu4KStateMismatch;
++        if(level<3) {
++            if(d!=((d&ADDRESS)|3))return ArmSmmu4KStateMismatch;
++            ArmSmmu4KStatus status=walk(w,d&ADDRESS,level+1,base|((uint64_t)i<<shift));
++            if(status)return status;
++        } else {
++            if(w->range==w->a->range_count)return ArmSmmu4KStateMismatch;
++            const ArmSmmu4KRange *r=&w->a->ranges[w->range];
++            uint64_t expected=(r->physical+w->offset)|3|(1u<<11)|(1u<<10)|((uint64_t)r->shareability<<8);
++            if(!(r->permissions&ArmSmmu4KExecute))expected|=UINT64_C(3)<<53;
++            if(!(r->permissions&ArmSmmu4KPrivileged))expected|=1u<<6;
++            if(!(r->permissions&ArmSmmu4KWrite))expected|=1u<<7;
++            if(r->writeback)expected|=1u<<2;
++            w->r->expected_descriptor=expected;
++            if(w->r->iova!=r->iova+w->offset || d!=expected)return ArmSmmu4KStateMismatch;
++            ++w->r->leaf_pages;w->offset+=PAGE;
++            if(w->offset==r->bytes){++w->range;w->offset=0;}
++        }
++    }
++    /* Empty intermediate tables are not part of the declared resource graph. */
++    return w->r->leaf_pages>initial_leaves?ArmSmmu4KSuccess:ArmSmmu4KStateMismatch;
++}
++ArmSmmu4KStatus ArmSmmu4KAuditTables(const ArmSmmu4KTableIo *io,
++    const ArmSmmu4KConfig *c,const ArmSmmu4KResult *b,const ArmSmmu4KAuditRegion *a,
++    uint64_t root,ArmSmmu4KTableAuditResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;*r=(ArmSmmu4KTableAuditResult){0};
++    if(!io || !io->read_descriptor)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=validate(c,b,a,root);if(status)return status;
++    for(size_t i=0;i<a->capacity_pages;++i)a->visited[i]=0;
++    Walk w={io,c,b,a,r,0,0};
++    uint64_t base=b->upper_region?UINT64_MAX-(UINT64_C(1)<<c->input_bits)+1:0;
++    status=walk(&w,root,b->start_level,base);if(status)return status;
++    if(r->table_pages!=b->table_pages || r->leaf_pages!=b->leaf_pages || w.range!=a->range_count)
++        return ArmSmmu4KStateMismatch;
++    r->complete=1;return ArmSmmu4KSuccess;
++}
++static ArmSmmu4KStatus pair_validate(const ArmSmmu4KContextConfig *c,const ArmSmmu4KAuditConfig *a)
++{
++    if(!c || !a || !a->io.read_descriptor || (!c->lower && !c->upper) ||
++        !!c->lower!=!!c->lower_tables || !!c->upper!=!!c->upper_tables ||
++        !!c->lower!=!!a->lower || !!c->upper!=!!a->upper)return ArmSmmu4KArgument;
++    const ArmSmmu4KConfig *cs[2]={c->lower,c->upper};
++    const ArmSmmu4KResult *bs[2]={c->lower_tables,c->upper_tables};
++    const ArmSmmu4KAuditRegion *as[2]={a->lower,a->upper};
++    for(unsigned i=0;i<2;++i)if(cs[i]) {
++        ArmSmmu4KStatus status=validate(cs[i],bs[i],as[i],bs[i]->root_physical);if(status)return status;
++        if(bs[i]->upper_region!=i)return ArmSmmu4KStateMismatch;
++    }
++    if(c->lower && c->upper) {
++        if(c->lower->output_bits!=c->upper->output_bits)return ArmSmmu4KStateMismatch;
++        if(intersects(c->lower->table_physical,a->lower->capacity_pages*PAGE,
++                      c->upper->table_physical,a->upper->capacity_pages*PAGE))return ArmSmmu4KOverlap;
++        for(unsigned side=0;side<2;++side)for(size_t i=0;i<as[side]->range_count;++i) {
++            const ArmSmmu4KRange *r=&as[side]->ranges[i];
++            if(intersects(r->physical,r->bytes,cs[!side]->table_physical,as[!side]->capacity_pages*PAGE))return ArmSmmu4KOverlap;
++        }
++        for(size_t i=0;i<a->lower->range_count;++i)for(size_t j=0;j<a->upper->range_count;++j) {
++            const ArmSmmu4KRange *x=&a->lower->ranges[i],*y=&a->upper->ranges[j];
++            if(incompatible(x,y) && intersects(x->physical,x->bytes,y->physical,y->bytes))return ArmSmmu4KOverlap;
++        }
++    }
++    return ArmSmmu4KSuccess;
++}
++static ArmSmmu4KStatus regions(const ArmSmmu4KContextConfig *c,const ArmSmmu4KAuditConfig *a,
++    uint64_t lower,uint64_t upper,ArmSmmu4KAuditResult *r)
++{
++    ArmSmmu4KStatus status;
++    if(c->lower){r->phase=2;status=ArmSmmu4KAuditTables(&a->io,c->lower,c->lower_tables,a->lower,lower,&r->lower);if(status)return status;}
++    if(c->upper){r->phase=3;status=ArmSmmu4KAuditTables(&a->io,c->upper,c->upper_tables,a->upper,upper,&r->upper);if(status)return status;}
++    return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KAuditDeclaredContext(const ArmSmmu4KContextConfig *c,
++    const ArmSmmu4KAuditConfig *a,ArmSmmu4KAuditResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;*r=(ArmSmmu4KAuditResult){0};
++    ArmSmmu4KStatus status=pair_validate(c,a);if(status)return status;
++    status=regions(c,a,c->lower?c->lower_tables->root_physical:0,c->upper?c->upper_tables->root_physical:0,r);
++    if(!status){r->phase=4;r->complete=1;}return status;
++}
++ArmSmmu4KStatus ArmSmmu4KObserveAuditedContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *c,const ArmSmmu4KAuditConfig *a,ArmSmmu4KAuditResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;*r=(ArmSmmu4KAuditResult){0};
++    ArmSmmu4KStatus status=pair_validate(c,a);if(status)return status;
++    r->phase=1;status=ArmSmmu4KObserveOwnedContext(io,bank,c,&r->before);if(status)return status;
++    status=regions(c,a,r->before.readback.ttbr0&ADDRESS,r->before.readback.ttbr1&ADDRESS,r);if(status)return status;
++    r->phase=5;status=ArmSmmu4KObserveOwnedContext(io,bank,c,&r->after);if(status)return status;
++    /* Each complete image independently matched the same immutable expected
++     * context, including capabilities, ASID, roots, MAIR and granules. */
++    if(r->before.id0!=r->after.id0 || r->before.id1!=r->after.id1 || r->before.id2!=r->after.id2)
++        return ArmSmmu4KStateMismatch;
++    r->phase=6;r->complete=1;return ArmSmmu4KSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KAudit.h
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_AUDIT_H
++#define ARM_SMMU_4K_AUDIT_H
++#include "ArmSmmu4KProgram.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct {
++    void *cookie;
++    /* Read the actual descriptor at an owned physical address. No generated,
++     * cached reference-table or translated/shadow-table substitute. Return 0
++     * on success. Platform supplies a real coherent CPU mapping and ownership. */
++    int (*read_descriptor)(void *,uint64_t physical,uint64_t *);
++} ArmSmmu4KTableIo;
++typedef struct {
++    const ArmSmmu4KRange *ranges;
++    size_t range_count,capacity_pages,read_budget;
++    /* Scratch: one byte per pool page, reset by each audit. Disjoint from all
++     * inputs, outputs, mapped resources, physical tables and other scratch. */
++    unsigned char *visited;
++    size_t visited_bytes;
++} ArmSmmu4KAuditRegion;
++typedef struct {
++    ArmSmmu4KTableIo io;
++    const ArmSmmu4KAuditRegion *lower,*upper; /* exactly the enabled regions */
++} ArmSmmu4KAuditConfig;
++typedef struct {
++    size_t descriptor_reads,table_pages,leaf_pages;
++    uint64_t descriptor_physical,descriptor,iova,expected_descriptor;
++    unsigned level,complete;
++} ArmSmmu4KTableAuditResult;
++typedef struct {
++    ArmSmmu4KTableAuditResult lower,upper;
++    ArmSmmu4KProgramResult before,after;
++    unsigned phase,complete;
++} ArmSmmu4KAuditResult;
++/* Walk the physical graph, including every unused slot, with a strict read
++ * budget and bounded depth (four levels). Reject blocks, cycles, aliases of
++ * table pages, extra/missing mappings, permissions/attributes differing from
++ * declared resources, foreign PAs and nonzero reserved descriptor bits.
++ * No allocation, descriptor writes, rebuilding, conversion or MMIO. Each
++ * expected resource must appear exactly once, in ascending native IOVA order.
++ * Caller holds immutable tables/ranges/results and exclusive leases throughout;
++ * all masters are quiesced. Scratch and physical callback are trusted kernel
++ * boundaries. Declared bounds do NOT establish physical ownership/provenance. */
++ArmSmmu4KStatus ArmSmmu4KAuditTables(const ArmSmmu4KTableIo *,
++    const ArmSmmu4KConfig *,const ArmSmmu4KResult *,const ArmSmmu4KAuditRegion *,
++    uint64_t root_physical,ArmSmmu4KTableAuditResult *);
++/* Pre-activation audit of BOTH declared physical regions; also rejects pool
++ * overlap and resource access to either entire pool, including spare pages.
++ * This is not an observation of an active context. */
++ArmSmmu4KStatus ArmSmmu4KAuditDeclaredContext(const ArmSmmu4KContextConfig *,
++    const ArmSmmu4KAuditConfig *,ArmSmmu4KAuditResult *);
++/* Read actual context before AND after the physical walks; use its observed
++ * TTBR addresses as traversal roots. Require exact enabled 4K state and no
++ * faults at both observations. No writes, activation or hardware timing proof.
++ * Exclusive ownership/quiescence and coherent immutable tables are mandatory;
++ * two observations cannot detect an unowned writer changing and restoring state. */
++ArmSmmu4KStatus ArmSmmu4KObserveAuditedContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,const ArmSmmu4KAuditConfig *,ArmSmmu4KAuditResult *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KContext.c
+@@ -0,0 +1,89 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KContext.h"
++static int width_code(unsigned bits)
++{
++    switch(bits) {case 32:return 0;case 36:return 1;case 40:return 2;
++        case 42:return 3;case 44:return 4;case 48:return 5;default:return -1;}
++}
++static unsigned width_bits(unsigned code)
++{
++    switch(code) {case 0:return 32;case 1:return 36;case 2:return 40;
++        case 3:return 42;case 4:return 44;case 5:return 48;default:return 0;}
++}
++static int region_valid(const ArmSmmu4KConfig *c,const ArmSmmu4KResult *r,unsigned upper)
++{
++    if(!c || !r)return !c && !r;
++    if(c->input_bits<32 || c->input_bits>48 || width_code(c->output_bits)<0 ||
++        (c->table_physical&4095) || r->root_physical!=c->table_physical ||
++        r->mair!=0xff44 || r->upper_region!=upper || !r->table_pages ||
++        r->leaf_pages>c->leaf_budget ||
++        r->start_level!=4-(c->input_bits-12+8)/9)return 0;
++    /* The root is one page; the other tables are wherever their region allocated them (ArmSmmu4KLive). */
++    uint64_t limit=UINT64_C(1)<<c->output_bits;
++    return r->root_physical<limit;
++}
++ArmSmmu4KStatus ArmSmmu4KEncodeContext(const ArmSmmu4KContextConfig *c,
++    ArmSmmu4KContextImage *out)
++{
++    if(!out)return ArmSmmu4KArgument;
++    out->cbar=out->cba2r=out->tcr=out->tcr2=out->mair0=out->mair1=out->sctlr=0;
++    out->reserved_zero=0;
++    out->ttbr0=out->ttbr1=0;
++    if(!c || (!c->lower && !c->upper) || c->asid>65535 || c->coherent_walk>1 ||
++        c->stall_on_fault>1 || c->continue_after_fault>1 ||
++        !region_valid(c->lower,c->lower_tables,0) || !region_valid(c->upper,c->upper_tables,1))return ArmSmmu4KArgument;
++    unsigned va=width_bits((c->id2>>8)&15),pa=width_bits((c->id2>>4)&15);
++    if(!(c->id0&(UINT32_C(1)<<30)) || !(c->id2&(1u<<12)) || !va || !pa)return ArmSmmu4KUnsupported;
++    const ArmSmmu4KConfig *basis=c->lower?c->lower:c->upper;
++    if(basis->output_bits>pa || (c->lower && c->lower->input_bits>va) ||
++        (c->upper && (c->upper->input_bits>va || c->upper->output_bits!=basis->output_bits)))return ArmSmmu4KUnsupported;
++    if(c->lower && c->upper) {
++        const ArmSmmu4KResult *a=c->lower_tables,*b=c->upper_tables;
++        if(a->root_physical==b->root_physical)return ArmSmmu4KOverlap;
++    }
++    ArmSmmu4KContextImage v;
++    v.cbar=0x1f300; /* Stage1 translation, stage2 bypass; weakest bypass attrs. */
++    v.cba2r=1;      /* AArch64. No stage2 VMID or guest translation. */
++    v.tcr=UINT32_C(2)<<30; /* TG1=4K, TG0=4K. */
++    unsigned walk=c->coherent_walk?0x3500:0x2000;
++    if(c->lower)v.tcr|=walk|(64-c->lower->input_bits);
++    else v.tcr|=1u<<7; /* EPD0 */
++    if(c->upper)v.tcr|=(walk|(64-c->upper->input_bits))<<16;
++    else v.tcr|=1u<<23; /* EPD1 */
++    v.tcr2=(7u<<15)|(1u<<4)|(unsigned)width_code(basis->output_bits);
++    v.ttbr0=(uint64_t)c->asid<<48;v.ttbr1=v.ttbr0;
++    if(c->lower)v.ttbr0|=c->lower_tables->root_physical;
++    if(c->upper)v.ttbr1|=c->upper_tables->root_physical;
++    v.mair0=0xff44;v.mair1=0;
++    v.sctlr=0x1067|(c->stall_on_fault<<7)|(c->continue_after_fault<<8);
++    v.reserved_zero=0;
++    *out=v;
++    return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KValidateContextReadback(const ArmSmmu4KContextConfig *c,
++    const ArmSmmu4KContextImage *observed)
++{
++    if(!observed)return ArmSmmu4KArgument;
++    ArmSmmu4KContextImage expected;
++    ArmSmmu4KStatus status=ArmSmmu4KEncodeContext(c,&expected);
++    if(status!=ArmSmmu4KSuccess)return status;
++    /* TCR2.TBI0/TBI1 (bits 5/6, top-byte ignore) are written 0 but may read 1: the sheng Adreno MMU-500 reads
++     * 0x38071 for 0x38011 (int-008). Linux neither sets nor reads them back. With a 48-bit upstream bus the top
++     * byte of a device address is zero, so ignoring it changes no translation. Only 0 -> 1 is accepted here. */
++    const uint32_t tbi_set=observed->tcr2&~expected.tcr2&UINT32_C(0x60);
++    /* SCTLR.ASIDPNE (bit 12) is written 1 but may read 0: the same SMMU reads 0x167 for 0x1167 (int-009). Linux
++     * writes it and never reads it back. A shared ASID namespace is safe because every bank's ASID is the
++     * caller's exclusive lease. Only 1 -> 0 is accepted. */
++    const uint32_t asidpne_clear=expected.sctlr&~observed->sctlr&UINT32_C(0x1000);
++    /* TCR.EPD1 (bit 23) is written 1 without an upper region but reads 0 once the Adreno CP switched TTBR0 itself (CP_SMMU_TABLE_UPDATE:
++     * the firmware enables both walks, as for Linux's split tables with the kernel in TTBR1). The device's addresses all lie in the
++     * lower region, so an upper walk is never asked for. Only 1 -> 0, only for a switched TTBR0 without an upper region. */
++    const uint32_t epd1_clear=c->ttbr0_switched && !c->upper?expected.tcr&~observed->tcr&UINT32_C(0x800000):0;
++    if(expected.cbar!=observed->cbar || expected.cba2r!=observed->cba2r ||
++        ((expected.tcr^observed->tcr)&~epd1_clear) || ((expected.tcr2^observed->tcr2)&~tbi_set) ||
++        expected.mair0!=observed->mair0 || expected.mair1!=observed->mair1 ||
++        ((expected.sctlr^observed->sctlr)&~asidpne_clear) || observed->reserved_zero ||
++        (!c->ttbr0_switched && expected.ttbr0!=observed->ttbr0) ||
++        ((!c->ttbr0_switched || c->upper) && expected.ttbr1!=observed->ttbr1))return ArmSmmu4KStateMismatch;
++    return ArmSmmu4KSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KContext.h
+@@ -0,0 +1,47 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_CONTEXT_H
++#define ARM_SMMU_4K_CONTEXT_H
++#include "ArmSmmu4K.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct {
++    /* A config/result pair from Build, BuildUpper or LivePrepare; NULL pair disables it.
++     * A live arena may have zero mapped leaves while retaining its table topology.
++     * Both enabled regions need distinct physical pools and equal OAS/MAIR.
++     * The trusted caller retains actual pool ownership and immutable results. */
++    const ArmSmmu4KConfig *lower, *upper;
++    const ArmSmmu4KResult *lower_tables, *upper_tables;
++    uint32_t id0, id2;       /* Raw SMMUv2 identification register values. */
++    unsigned asid;          /* 0..65535, ownership managed by the caller. */
++    unsigned coherent_walk; /* Explicit: 1=inner WBWA, 0=outer NC. */
++    unsigned stall_on_fault, continue_after_fault; /* Each 0 or 1. */
++    /* 1: the bank's TTBR0 is switched among several lower-region tables, each with its own ASID (one table per GPU process, set by
++     * ArmSmmu4KWriteContextTtbr0 or by the device itself): a readback then holds whichever table is installed, so TTBR0 and, with no
++     * upper region, TTBR1 (the ASID alone) are not compared; every other register still is. 0 keeps the exact comparison. */
++    unsigned ttbr0_switched;
++} ArmSmmu4KContextConfig;
++typedef struct {
++    uint32_t cbar, cba2r, tcr, tcr2, mair0, mair1, sctlr, reserved_zero;
++    uint64_t ttbr0, ttbr1;
++} ArmSmmu4KContextImage;
++
++/* Encode AArch64 stage1, stage2-bypass native4K SMMUv2 context registers.
++ * Capability/width/result/refusal checks precede publishing an image. Failure
++ * zeros it. Both TG0/TG1 select 4K even for a disabled region. No MMIO, power,
++ * stream/context assignment, cache barriers, TLB operations or activation.
++ * ID inputs are not proof that the caller read actual hardware. Inputs,
++ * their pointed-to configs/results, and output must be disjoint and immutable
++ * throughout the call; this is a trusted kernel integration boundary. */
++ArmSmmu4KStatus ArmSmmu4KEncodeContext(const ArmSmmu4KContextConfig *,
++    ArmSmmu4KContextImage *);
++/* Compare all supplied readback fields with the freshly encoded expected
++ * image. Caller must read real hardware and independently walk its actual
++ * TTBR tables, verify ownership/coherency and handle faults/TLB lifetime.
++ * Matching caller-supplied values alone never qualify an active GPU mapping. */
++ArmSmmu4KStatus ArmSmmu4KValidateContextReadback(const ArmSmmu4KContextConfig *,
++    const ArmSmmu4KContextImage *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KLive.c
+@@ -0,0 +1,615 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KLive.h"
++#define PAGE UINT64_C(4096)
++#define PA_MASK UINT64_C(0x0000fffffffff000)
++
++static int output_width(unsigned bits)
++{return bits==32 || bits==36 || bits==40 || bits==42 || bits==44 || bits==48;}
++static int pages_valid(const ArmSmmu4KTablePages *p)
++{return p && p->allocate && p->find && p->overlaps;}
++/* The arena's shape: its root, MAIR and start level. table_pages is the state's own count (the tables a walk allocated). */
++static ArmSmmu4KStatus layout(const ArmSmmu4KLiveArena *a,ArmSmmu4KResult *out)
++{
++    if(!a || !pages_valid(a->pages) || a->upper_region>1 ||
++        a->config.input_bits<32 || a->config.input_bits>48 ||
++        !output_width(a->config.output_bits) || !a->config.leaf_budget)return ArmSmmu4KArgument;
++    uint64_t limit=UINT64_C(1)<<a->config.input_bits;
++    uint64_t physical_limit=UINT64_C(1)<<a->config.output_bits;
++    if(!a->bytes || ((a->iova|a->bytes|a->config.table_physical)&4095) ||
++        (a->upper_region ? a->iova<UINT64_MAX-limit+1 : a->iova>=limit) ||
++        a->bytes>limit-(a->iova&(limit-1)) ||
++        a->config.table_physical>=physical_limit)return ArmSmmu4KBadRange;
++    if(a->bytes/PAGE>a->config.leaf_budget)return ArmSmmu4KBudget;
++    if(!a->pages->find(a->pages->cookie,a->config.table_physical))return ArmSmmu4KArgument;
++    unsigned start=4-(a->config.input_bits-12+8)/9;
++    *out=(ArmSmmu4KResult){a->config.table_physical,0xff44,0,0,start,a->upper_region};
++    return ArmSmmu4KSuccess;
++}
++static uint64_t descriptor(const ArmSmmu4KRange *r,uint64_t iova)
++{
++    uint64_t attrs=(1u<<11)|(1u<<10)|3u|((uint64_t)r->shareability<<8);
++    if(!(r->permissions&ArmSmmu4KExecute))attrs|=UINT64_C(3)<<53;
++    if(!(r->permissions&ArmSmmu4KPrivileged))attrs|=1u<<6;
++    if(!(r->permissions&ArmSmmu4KWrite))attrs|=1u<<7;
++    if(r->writeback)attrs|=1u<<2;
++    return (r->physical+(iova-r->iova))|attrs;
++}
++static const ArmSmmu4KRange *find(const ArmSmmu4KRange *ranges,size_t count,uint64_t iova)
++{
++    size_t low=0,high=count;
++    while(low<high) {
++        size_t mid=low+(high-low)/2;
++        const ArmSmmu4KRange *r=&ranges[mid];
++        if(iova<r->iova)high=mid;
++        else if(iova-r->iova>=r->bytes)low=mid+1;
++        else return r;
++    }
++    return 0;
++}
++/* The walk visits addresses in ascending order, so one cursor per range list replaces a binary search for every leaf: lower_bound once per
++ * leaf page, then forward. A range is behind the address when the address lies past its end (written as a difference: native addresses
++ * may end at 2^64). */
++static size_t first_not_behind(const ArmSmmu4KRange *ranges,size_t count,uint64_t va)
++{
++    size_t low=0,high=count;
++    while(low<high) {
++        size_t mid=low+(high-low)/2;
++        if(va>=ranges[mid].iova && va-ranges[mid].iova>=ranges[mid].bytes)low=mid+1;
++        else high=mid;
++    }
++    return low;
++}
++static const ArmSmmu4KRange *scan(const ArmSmmu4KRange *ranges,size_t count,size_t *cursor,uint64_t va)
++{
++    while(*cursor<count && va>=ranges[*cursor].iova && va-ranges[*cursor].iova>=ranges[*cursor].bytes)++*cursor;
++    if(*cursor<count && va>=ranges[*cursor].iova && va-ranges[*cursor].iova<ranges[*cursor].bytes)return &ranges[*cursor];
++    return 0;
++}
++static uint64_t expected(const ArmSmmu4KRange *ranges,size_t count,uint64_t iova)
++{
++    const ArmSmmu4KRange *r=find(ranges,count,iova);
++    return r?descriptor(r,iova):0;
++}
++static ArmSmmu4KStatus validate_range(const ArmSmmu4KLiveArena *a,const ArmSmmu4KRange *r)
++{
++    uint64_t physical_limit=UINT64_C(1)<<a->config.output_bits;
++    if(!r || !r->bytes || ((r->iova|r->physical|r->bytes)&4095) ||
++        !(r->permissions&ArmSmmu4KRead) || (r->permissions&~15u) ||
++        r->writeback>1 || (r->shareability!=2 && r->shareability!=3) ||
++        r->physical>=physical_limit || r->bytes>physical_limit-r->physical ||
++        r->iova<a->iova || r->iova-a->iova>=a->bytes ||
++        r->bytes>a->bytes-(r->iova-a->iova))return ArmSmmu4KBadRange;
++    if(a->pages->overlaps(a->pages->cookie,r->physical,r->bytes))return ArmSmmu4KOverlap;
++    return ArmSmmu4KSuccess;
++}
++static int conflicting_alias(const ArmSmmu4KRange *a,const ArmSmmu4KRange *b)
++{
++    return (a->writeback!=b->writeback || a->shareability!=b->shareability ||
++        ((a->permissions^b->permissions)&ArmSmmu4KPrivileged)) &&
++        a->physical<b->physical+b->bytes && b->physical<a->physical+a->bytes;
++}
++/* Only ranges of different cache/shareability/privilege classes can alias in conflict, and of two conflicting ranges at most one
++ * is in the class most ranges of both sets have. So for every other class k, the members of class k in one set are compared with
++ * the members of other classes in the other set, both ways. Each such comparison sorts the smaller side by physical address in
++ * the arena's scratch and looks every range of the larger side up in it: a scattered buffer is one range per physical page, and
++ * with coherent imports (write-back) beside the GPU's own non-cacheable buffers a pairwise loop over both was some 2.4 billion
++ * comparisons per map (int-144: 368 ms per map on average, 8 s at worst). Without scratch, or a side larger than it, the
++ * comparison is the pairwise loop. */
++static unsigned alias_class(const ArmSmmu4KRange *r)
++{return (r->writeback&1u)|((r->shareability&3u)<<1)|((r->permissions&ArmSmmu4KPrivileged)?8u:0u);}
++typedef struct {
++    const ArmSmmu4KRange *ranges;size_t count;
++    unsigned cls;int same;   /* members: class == cls (same) or class != cls */
++} AliasSide;
++static int alias_member(const AliasSide *s,size_t i)
++{return (alias_class(&s->ranges[i])==s->cls)==(s->same!=0);}
++static void sift(const ArmSmmu4KRange *r,uint32_t *h,size_t root,size_t n)
++{
++    for(;;) {
++        size_t child=2*root+1;
++        if(child>=n)return;
++        if(child+1<n && r[h[child+1]].physical>r[h[child]].physical)++child;
++        if(r[h[root]].physical>=r[h[child]].physical)return;
++        uint32_t t=h[root];h[root]=h[child];h[child]=t;root=child;
++    }
++}
++/* np and nq: the members of each side, from the caller's one count per class (counting them here walked both sides again in every
++ * pass, four extra walks of the whole range list per buffer map). */
++static int alias_pass(const ArmSmmu4KLiveArena *arena,const AliasSide *p,const AliasSide *q,size_t np,size_t nq)
++{
++    if(!np || !nq)return 0;
++    const AliasSide *sorted=np<=nq?p:q,*probe=np<=nq?q:p;
++    const size_t n=np<=nq?np:nq;
++    uint32_t *h=arena?arena->alias_scratch:0;
++    if(!h || n>arena->alias_scratch_entries || sorted->count>UINT32_MAX) {
++        for(size_t i=0;i<p->count;++i)if(alias_member(p,i))
++            for(size_t j=0;j<q->count;++j)if(alias_member(q,j) && conflicting_alias(&p->ranges[i],&q->ranges[j]))return 1;
++        return 0;
++    }
++    const ArmSmmu4KRange *r=sorted->ranges;
++    size_t k=0;
++    for(size_t i=0;i<sorted->count;++i)if(alias_member(sorted,i)) {
++        h[k++]=(uint32_t)i;
++    }
++    for(size_t i=n/2;i-->0;)sift(r,h,i,n);
++    for(size_t end=n;end>1;) {--end;uint32_t t=h[0];h[0]=h[end];h[end]=t;sift(r,h,0,end);}
++    /* Drop intervals contained by an earlier interval. Both starts and ends of
++     * the retained indices are now monotonic, even with nested/duplicate runs.
++     * A distant long run cannot force gap queries to scan short runs backward.
++     * Every compared pair belongs to different classes by AliasSide's filter. */
++    size_t kept=0;
++    for(size_t i=0;i<n;++i) {
++        uint32_t index=h[i];
++        if(!kept || r[index].physical+r[index].bytes>r[h[kept-1]].physical+r[h[kept-1]].bytes)h[kept++]=index;
++    }
++    for(size_t j=0;j<probe->count;++j) {
++        if(!alias_member(probe,j))continue;
++        const ArmSmmu4KRange *y=&probe->ranges[j];
++        size_t lo=0,hi=kept;   /* first interval ending after y's start */
++        while(lo<hi) {size_t mid=lo+(hi-lo)/2;if(r[h[mid]].physical+r[h[mid]].bytes<=y->physical)lo=mid+1;else hi=mid;}
++        if(lo<kept && r[h[lo]].physical<y->physical+y->bytes)return 1;
++    }
++    return 0;
++}
++static int any_conflicting_alias(const ArmSmmu4KLiveArena *arena,const ArmSmmu4KRange *a,size_t na,
++    const ArmSmmu4KRange *b,size_t nb)
++{
++    if(!na || !nb)return 0;
++    size_t ma[16]={0},mb[16]={0},members[16];
++    for(size_t i=0;i<na;++i)++ma[alias_class(&a[i])];
++    const int self=a==b && na==nb;
++    if(self)for(unsigned k=0;k<16;++k)mb[k]=ma[k];else for(size_t j=0;j<nb;++j)++mb[alias_class(&b[j])];
++    for(unsigned k=0;k<16;++k)members[k]=self?ma[k]:ma[k]+mb[k];
++    unsigned reference=0;
++    for(unsigned k=1;k<16;++k)if(members[k]>members[reference])reference=k;
++    for(unsigned k=0;k<16;++k) {
++        if(k==reference || !members[k])continue;
++        const AliasSide ak={a,na,k,1},bo={b,nb,k,0};
++        if(alias_pass(arena,&ak,&bo,ma[k],nb-mb[k]))return 1;
++        if(self)continue;
++        const AliasSide bk={b,nb,k,1},ao={a,na,k,0};
++        if(alias_pass(arena,&bk,&ao,mb[k],na-ma[k]))return 1;
++    }
++    return 0;
++}
++static ArmSmmu4KStatus validate_ranges_checked(const ArmSmmu4KLiveArena *a,
++    const ArmSmmu4KRange *ranges,size_t count,size_t *leaves,int aliases);
++static ArmSmmu4KStatus validate_ranges(const ArmSmmu4KLiveArena *a,
++    const ArmSmmu4KRange *ranges,size_t count,size_t *leaves)
++{return validate_ranges_checked(a,ranges,count,leaves,1);}
++static ArmSmmu4KStatus validate_ranges_checked(const ArmSmmu4KLiveArena *a,
++    const ArmSmmu4KRange *ranges,size_t count,size_t *leaves,int aliases)
++{
++    *leaves=0;
++    if((count && !ranges) || count>a->config.leaf_budget ||
++        count>SIZE_MAX/sizeof(*ranges))return ArmSmmu4KArgument;
++    for(size_t i=0;i<count;++i) {
++        ArmSmmu4KStatus status=validate_range(a,&ranges[i]);
++        if(status!=ArmSmmu4KSuccess)return status;
++        if(i && ranges[i].iova<=ranges[i-1].iova+(ranges[i-1].bytes-1))return ArmSmmu4KOverlap;
++        size_t pages=(size_t)(ranges[i].bytes/PAGE);
++        if(pages>a->config.leaf_budget-*leaves)return ArmSmmu4KBudget;
++        *leaves+=pages;
++    }
++    return aliases && any_conflicting_alias(a,ranges,count,ranges,count)?ArmSmmu4KOverlap:ArmSmmu4KSuccess;
++}
++/* Whether a range of the list (and, mapping, a change) lies in [first, last]: what an absent table there must not have to hold. */
++static int any_in(const ArmSmmu4KRange *ranges,size_t count,const ArmSmmu4KRange *changes,size_t changed,unsigned map,
++    uint64_t first,uint64_t last)
++{
++    size_t i=first_not_behind(ranges,count,first);
++    if(i<count && ranges[i].iova<=last)return 1;
++    if(map && changed) {size_t j=first_not_behind(changes,changed,first);if(j<changed && changes[j].iova<=last)return 1;}
++    return 0;
++}
++/* The tables as they are, against the ranges (and the changes, with map telling what they leave): every table descriptor names a page
++ * of the arena's own; an absent table covers nothing mapped; a leaf holds its range's descriptor, or zero. Entries outside the
++ * aperture are zero. Tables are kept once made, so a present table may cover nothing. *seen counts the tables visited. */
++static ArmSmmu4KStatus walk(const ArmSmmu4KLiveArena *a,const ArmSmmu4KResult *shape,
++    unsigned level,const volatile uint64_t *table,uint64_t prefix,size_t *seen,
++    const ArmSmmu4KRange *ranges,size_t count,const ArmSmmu4KRange *changes,size_t changed,
++    unsigned map,ArmSmmu4KLiveResult *r)
++{
++    uint64_t limit=UINT64_C(1)<<a->config.input_bits;
++    uint64_t low=a->iova&(limit-1),high=low+a->bytes-1;
++    uint64_t physical_limit=UINT64_C(1)<<a->config.output_bits;
++    unsigned shift=39-9*level;
++    unsigned width=level==shape->start_level?a->config.input_bits-shift:9;
++    size_t range_cursor=0,change_cursor=0;
++    ++*seen;
++    if(level==3) {
++        uint64_t first=a->upper_region ? prefix|~(limit-1) : prefix;
++        range_cursor=first_not_behind(ranges,count,first);change_cursor=first_not_behind(changes,changed,first);
++    }
++    for(unsigned slot=0;slot<512;++slot) {
++        uint64_t begin=prefix+((uint64_t)slot<<shift),span=UINT64_C(1)<<shift;
++        int inside=slot<(1u<<width) && begin<=high && low<begin+span;
++        uint64_t value=table[slot];++r->descriptor_reads;
++        uint64_t va=a->upper_region ? begin|~(limit-1) : begin;
++        if(!inside) {if(value)return ArmSmmu4KStateMismatch;continue;}
++        if(level<3) {
++            if(!value) {
++                if(any_in(ranges,count,changes,changed,map,va,va+(span-1)))return ArmSmmu4KStateMismatch;
++                continue;
++            }
++            uint64_t physical=value&PA_MASK;
++            if(value!=(physical|3u) || physical>=physical_limit || physical==shape->root_physical)return ArmSmmu4KStateMismatch;
++            const volatile uint64_t *child=a->pages->find(a->pages->cookie,physical);
++            if(!child)return ArmSmmu4KStateMismatch;
++            ArmSmmu4KStatus status=walk(a,shape,level+1,child,begin,seen,ranges,count,changes,changed,map,r);
++            if(status!=ArmSmmu4KSuccess)return status;
++            continue;
++        }
++        uint64_t want=0;
++        const ArmSmmu4KRange *c=scan(changes,changed,&change_cursor,va);
++        if(c)want=map?descriptor(c,va):0;
++        else {
++            const ArmSmmu4KRange *r0=scan(ranges,count,&range_cursor,va);
++            want=r0?descriptor(r0,va):0;
++        }
++        if(value!=want)return ArmSmmu4KStateMismatch;
++    }
++    return ArmSmmu4KSuccess;
++}
++/* The level-3 descriptor of va: *entry its CPU address and *leaf its table, both NULL when a table on the path is absent and create
++ * is 0. With create an absent table is allocated, checked zero, published, linked and its parent published, so the walker never meets
++ * a table it cannot read: a linked empty table translates nothing, as the absent one did. */
++static ArmSmmu4KStatus leaf_entry(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state,const ArmSmmu4KLiveVisibility *visibility,
++    uint64_t va,int create,volatile uint64_t **entry,volatile uint64_t **leaf,ArmSmmu4KLiveResult *r)
++{
++    const ArmSmmu4KResult *shape=&state->tables;
++    uint64_t physical_limit=UINT64_C(1)<<a->config.output_bits;
++    *entry=*leaf=0;
++    volatile uint64_t *table=a->pages->find(a->pages->cookie,shape->root_physical);
++    if(!table)return ArmSmmu4KStateMismatch;
++    for(unsigned level=shape->start_level;level<3;++level) {
++        unsigned shift=39-9*level,width=level==shape->start_level?a->config.input_bits-shift:9;
++        size_t slot=(size_t)((va>>shift)&((UINT64_C(1)<<width)-1));
++        uint64_t value=table[slot];++r->descriptor_reads;
++        if(!value) {
++            if(!create)return ArmSmmu4KSuccess;
++            uint64_t physical=0;volatile uint64_t *page=0;
++            if(a->pages->allocate(a->pages->cookie,&physical,&page))return ArmSmmu4KCapacity;
++            if(!page || (physical&4095) || physical>=physical_limit || a->pages->find(a->pages->cookie,physical)!=page)
++                return ArmSmmu4KStateMismatch;
++            ++state->tables.table_pages;
++            for(size_t i=0;i<512;++i) {++r->descriptor_reads;if(page[i])return ArmSmmu4KStateMismatch;}
++            if(visibility->publish_table_page(visibility->cookie,page,4096))return ArmSmmu4KIoError;
++            ++r->published_pages;
++            value=physical|3u;table[slot]=value;++r->descriptor_writes;
++            if(visibility->publish_table_page(visibility->cookie,table,4096))return ArmSmmu4KIoError;
++            ++r->published_pages;
++        }
++        uint64_t physical=value&PA_MASK;
++        if(value!=(physical|3u))return ArmSmmu4KStateMismatch;
++        table=a->pages->find(a->pages->cookie,physical);
++        if(!table)return ArmSmmu4KStateMismatch;
++    }
++    *leaf=table;*entry=&table[(va>>12)&511];
++    return ArmSmmu4KSuccess;
++}
++/* One pass's last leaf table: the 512 pages of a 2 MiB block share it, so a pass over a change walks from the root once per block, not
++ * once per page (i14aef633e: 2.2 million spans, each walked five times through a binary search of the table pages per level, 4.8 s
++ * of batch maps under the driver's lock). Only a found table is kept; the walk counts its reads as before. */
++struct leaf_cache {uint64_t block;volatile uint64_t *leaf;};
++static ArmSmmu4KStatus leaf_entry_cached(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state,const ArmSmmu4KLiveVisibility *visibility,
++    uint64_t va,struct leaf_cache *cache,volatile uint64_t **entry,volatile uint64_t **leaf,ArmSmmu4KLiveResult *r)
++{
++    const uint64_t block=(va>>21)+1;
++    if(cache->leaf && cache->block==block) {*leaf=cache->leaf;*entry=&cache->leaf[(va>>12)&511];return ArmSmmu4KSuccess;}
++    ArmSmmu4KStatus status=leaf_entry(a,state,visibility,va,0,entry,leaf,r);
++    if(status==ArmSmmu4KSuccess && *leaf) {cache->block=block;cache->leaf=*leaf;}
++    return status;
++}
++/* The changed leaves alone, through the table path each one's address takes: before the store (after=0) each holds what the
++ * operation replaces (nothing for a map, its range's descriptor for an unmap; an absent table holds nothing), after it what the
++ * operation wrote. */
++static ArmSmmu4KStatus verify_changed(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state,const ArmSmmu4KLiveVisibility *visibility,
++    const ArmSmmu4KRange *changes,size_t changed,unsigned map,unsigned after,ArmSmmu4KLiveResult *r)
++{
++    struct leaf_cache cache={0,0};
++    for(size_t i=0;i<changed;++i)for(uint64_t offset=0;offset<changes[i].bytes;offset+=PAGE) {
++        const uint64_t va=changes[i].iova+offset;volatile uint64_t *entry,*leaf;
++        ArmSmmu4KStatus status=leaf_entry_cached(a,state,visibility,va,&cache,&entry,&leaf,r);if(status!=ArmSmmu4KSuccess)return status;
++        const uint64_t want=(map==after)?descriptor(&changes[i],va):0;
++        ++r->descriptor_reads;
++        if((entry?*entry:0)!=want)return ArmSmmu4KStateMismatch;
++    }
++    return ArmSmmu4KSuccess;
++}
++static ArmSmmu4KStatus verify(const ArmSmmu4KLiveArena *a,const ArmSmmu4KResult *shape,
++    const ArmSmmu4KRange *ranges,size_t count,const ArmSmmu4KRange *changes,size_t changed,
++    unsigned map,ArmSmmu4KLiveResult *r)
++{
++    const volatile uint64_t *root=a->pages->find(a->pages->cookie,shape->root_physical);
++    if(!root)return ArmSmmu4KStateMismatch;
++    size_t seen=0;
++    ArmSmmu4KStatus status=walk(a,shape,shape->start_level,root,0,&seen,ranges,count,changes,changed,map,r);
++    return status==ArmSmmu4KSuccess && seen!=shape->table_pages?ArmSmmu4KStateMismatch:status;
++}
++ArmSmmu4KStatus ArmSmmu4KLivePrepare(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state)
++{
++    if(!state || state->prepared || state->poisoned)return ArmSmmu4KArgument;
++    ArmSmmu4KResult shape;
++    ArmSmmu4KStatus status=layout(a,&shape);
++    if(status!=ArmSmmu4KSuccess)return status;
++    const volatile uint64_t *root=a->pages->find(a->pages->cookie,shape.root_physical);
++    for(size_t i=0;i<512;++i)if(root[i])return ArmSmmu4KStateMismatch;
++    shape.table_pages=1;
++    state->tables=shape;state->generation=0;state->prepared=1;state->context_offset=0;
++    return ArmSmmu4KSuccess;
++}
++static int same_config(const ArmSmmu4KConfig *a,const ArmSmmu4KConfig *b)
++{
++    return a && b && a->input_bits==b->input_bits && a->output_bits==b->output_bits &&
++        a->table_physical==b->table_physical && a->leaf_budget==b->leaf_budget;
++}
++ArmSmmu4KStatus ArmSmmu4KLiveAudit(const ArmSmmu4KLiveArena *a,const ArmSmmu4KLiveState *state,
++    const ArmSmmu4KRange *ranges,size_t count,ArmSmmu4KLiveResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KLiveResult){0};r->must_retain_resources=1;
++    if(!state || !state->prepared || state->poisoned)return ArmSmmu4KArgument;
++    ArmSmmu4KResult shape;
++    ArmSmmu4KStatus status=layout(a,&shape);
++    if(status!=ArmSmmu4KSuccess)return status;
++    if(state->tables.root_physical!=shape.root_physical || state->tables.mair!=shape.mair ||
++        state->tables.start_level!=shape.start_level ||
++        state->tables.upper_region!=shape.upper_region)return ArmSmmu4KArgument;
++    size_t leaves=0;
++    status=validate_ranges(a,ranges,count,&leaves);if(status!=ArmSmmu4KSuccess)return status;
++    if(leaves!=state->tables.leaf_pages)return ArmSmmu4KArgument;
++    status=verify(a,&state->tables,ranges,count,0,0,0,r);
++    r->complete=status==ArmSmmu4KSuccess;return status;
++}
++static int touches_pool(const ArmSmmu4KRange *r,const ArmSmmu4KLiveArena *a)
++{return a->pages->overlaps(a->pages->cookie,r->physical,r->bytes)!=0;}
++/* aliases=0 (an update that is not its region's whole-verification one) trusts the existing ranges: each was checked as a change when it
++ * was added (valid, disjoint from the others by the empty leaves it replaced, clear of both pools, in budget) and only those updates
++ * modified the list. Scanning every range in each of the update's five metadata passes cost about 1 ms per buffer map at 52609 ranges
++ * (i567: 15831 maps spent 15.5 s in the update, and the compositor dropped to 5-25 fps while it mapped). */
++static ArmSmmu4KStatus region_metadata(const ArmSmmu4KLiveRegion *region,
++    const ArmSmmu4KConfig *config,const ArmSmmu4KResult *root,unsigned upper,int aliases)
++{
++    if(!region)return (!config && !root)?ArmSmmu4KSuccess:ArmSmmu4KArgument;
++    if(!region->arena || !region->state || region->arena->upper_region!=upper ||
++        root!=&region->state->tables || !same_config(config,&region->arena->config) ||
++        !region->state->prepared || region->state->poisoned)return ArmSmmu4KArgument;
++    ArmSmmu4KResult shape;
++    ArmSmmu4KStatus status=layout(region->arena,&shape);if(status)return status;
++    const ArmSmmu4KResult *r=&region->state->tables;
++    if(r->root_physical!=shape.root_physical || r->mair!=shape.mair ||
++        r->start_level!=shape.start_level || r->upper_region!=shape.upper_region)return ArmSmmu4KArgument;
++    if(!aliases)return (region->count && !region->ranges) || region->count>r->leaf_pages?ArmSmmu4KArgument:ArmSmmu4KSuccess;
++    size_t leaves=0;
++    status=validate_ranges_checked(region->arena,region->ranges,region->count,&leaves,aliases);if(status)return status;
++    return leaves==r->leaf_pages?ArmSmmu4KSuccess:ArmSmmu4KArgument;
++}
++/* aliases=0 (an update that is not its region's whole-verification one) skips the existing ranges' alias and pool checks against each
++ * other and across the regions: each range was checked against all of them when it was mapped. */
++static ArmSmmu4KStatus context_metadata(const ArmSmmu4KContextConfig *context,
++    const ArmSmmu4KLiveRegion *lower,const ArmSmmu4KLiveRegion *upper,int aliases)
++{
++    if(!context || (!lower && !upper))return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=region_metadata(lower,context->lower,context->lower_tables,0,aliases);if(status)return status;
++    status=region_metadata(upper,context->upper,context->upper_tables,1,aliases);if(status)return status;
++    if(lower && upper) {
++        const ArmSmmu4KLiveArena *a=lower->arena,*b=upper->arena;
++        /* Each region's tables are its own pages: neither root may be a table of the other. */
++        if(lower->state==upper->state || a->config.output_bits!=b->config.output_bits || a->pages==b->pages ||
++            a->config.table_physical==b->config.table_physical ||
++            a->pages->overlaps(a->pages->cookie,b->config.table_physical,PAGE) ||
++            b->pages->overlaps(b->pages->cookie,a->config.table_physical,PAGE))
++            return ArmSmmu4KOverlap;
++        if(!aliases)return ArmSmmu4KSuccess;
++        for(size_t i=0;i<lower->count;++i)if(touches_pool(&lower->ranges[i],b))return ArmSmmu4KOverlap;
++        for(size_t i=0;i<upper->count;++i)if(touches_pool(&upper->ranges[i],a))return ArmSmmu4KOverlap;
++        if(any_conflicting_alias(lower->arena,lower->ranges,lower->count,upper->ranges,upper->count))return ArmSmmu4KOverlap;
++    }
++    return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KLiveAuditContext(const ArmSmmu4KContextConfig *context,
++    const ArmSmmu4KLiveRegion *lower,const ArmSmmu4KLiveRegion *upper,ArmSmmu4KLiveResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KLiveResult){0};r->must_retain_resources=1;
++    ArmSmmu4KStatus status=context_metadata(context,lower,upper,1);if(status)return status;
++    const ArmSmmu4KLiveRegion *regions[]={lower,upper};
++    for(unsigned i=0;i<2;++i)if(regions[i]) {
++        const ArmSmmu4KLiveRegion *v=regions[i];
++        status=verify(v->arena,&v->state->tables,v->ranges,v->count,0,0,0,r);if(status)return status;
++    }
++    r->complete=1;return ArmSmmu4KSuccess;
++}
++static ArmSmmu4KStatus update(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state,
++    const ArmSmmu4KIo *io,unsigned bank,const ArmSmmu4KContextConfig *context,
++    const ArmSmmu4KLiveVisibility *visibility,const ArmSmmu4KRange *before,size_t count,
++    const ArmSmmu4KLiveRegion *peer,const ArmSmmu4KRange *changes,size_t change_count,unsigned map,unsigned exclusive,unsigned budget,
++    ArmSmmu4KLiveResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KLiveResult){0};r->must_retain_resources=1;
++    if(!state || !state->prepared || state->poisoned || !context || (state->detached && (!state->context_offset || !context->ttbr0_switched)) ||
++        !visibility || !visibility->publish_table_page || map>1 || exclusive>map || !change_count ||
++        !budget || budget>1048576 || state->generation==UINT64_MAX)return ArmSmmu4KArgument;
++    ArmSmmu4KResult layout_shape;
++    ArmSmmu4KStatus status=layout(a,&layout_shape);
++    if(status!=ArmSmmu4KSuccess)return status;
++    const ArmSmmu4KResult *root=a->upper_region?context->upper_tables:context->lower_tables;
++    if((!peer && (a->upper_region?(context->lower || context->lower_tables):(context->upper || context->upper_tables))) ||
++        !same_config(a->upper_region?context->upper:context->lower,&a->config) ||
++        root!=&state->tables || state->tables.root_physical!=layout_shape.root_physical ||
++        state->tables.mair!=layout_shape.mair || !state->tables.table_pages ||
++        state->tables.start_level!=layout_shape.start_level || state->tables.upper_region!=layout_shape.upper_region)
++        return ArmSmmu4KArgument;
++    /* The state's own tables: the walks below count what this update allocates. */
++    const ArmSmmu4KResult *shape=&state->tables;
++    /* A region's first update proves the whole region: the existing ranges against each other and every table descriptor before and
++     * after. The others prove what they change: each changed leaf holds its old descriptor before the store and its new one after it,
++     * the existing ranges are still sorted, disjoint and in budget, and the changes conflict with none of them. The ranges were each
++     * checked as changes when they were added, so the tables stay what the first proof and the proved changes made them.
++     * A whole-region walk read every descriptor of a 2 GiB aperture four times per update (int-143: 10 ms per buffer map); repeated
++     * every 64th update it still stalled the caller 37 ms on a map and 79 ms on an unmap (i557u, 4.8 GiB apertures). */
++    const int whole=state->generation==0;
++    r->whole_verification=whole?1u:0u;
++    /* The others take the leaf count the proved updates kept and the existing ranges as region_metadata() trusts them: a changed page
++     * that an existing range covers still refuses below, through the binary search of the sorted list. */
++    size_t leaves=state->tables.leaf_pages;
++    if(whole) {
++        status=validate_ranges_checked(a,before,count,&leaves,1);if(status!=ArmSmmu4KSuccess)return status;
++        if(leaves!=state->tables.leaf_pages)return ArmSmmu4KArgument;
++    } else if((count && !before) || count>leaves)return ArmSmmu4KArgument;
++    /* The changes: sorted, disjoint, each valid; together within the leaf budget. */
++    size_t changed=0;
++    if(!changes)return ArmSmmu4KBadRange;
++    if(change_count>a->config.leaf_budget)return ArmSmmu4KArgument;
++    for(size_t i=0;i<change_count;++i) {
++        status=validate_range(a,&changes[i]);if(status!=ArmSmmu4KSuccess)return status;
++        if(i && changes[i].iova<=changes[i-1].iova+(changes[i-1].bytes-1))return ArmSmmu4KOverlap;
++        size_t pages=(size_t)(changes[i].bytes/PAGE);
++        if(pages>a->config.leaf_budget-changed)return ArmSmmu4KBudget;
++        changed+=pages;
++    }
++    if(peer) {
++        ArmSmmu4KLiveRegion target={a,state,before,count};
++        status=context_metadata(context,a->upper_region?peer:&target,a->upper_region?&target:peer,whole);
++        if(status)return status;
++        for(size_t i=0;i<change_count;++i)if(touches_pool(&changes[i],peer->arena))return ArmSmmu4KOverlap;
++        if(map && !exclusive && any_conflicting_alias(a,changes,change_count,peer->ranges,peer->count))return ArmSmmu4KOverlap;
++    }
++    if(map && changed>a->config.leaf_budget-leaves)return ArmSmmu4KBudget;
++    if(map && (any_conflicting_alias(a,changes,change_count,changes,change_count) ||
++        (!exclusive && any_conflicting_alias(a,changes,change_count,before,count))))return ArmSmmu4KOverlap;
++    for(size_t i=0;i<change_count;++i)for(uint64_t offset=0;offset<changes[i].bytes;offset+=PAGE) {
++        uint64_t va=changes[i].iova+offset,old=expected(before,count,va);
++        if(map?old!=0:old!=descriptor(&changes[i],va))return ArmSmmu4KStateMismatch;
++    }
++    /* The context image and faults are observed around the stores of the whole-verification update only, and remembered there; the
++     * caller observes its routes on its own schedule. After it the bank stays the caller's exclusively owned one; each of these
++     * reads is a device register access, and an update observed it five times (int-159: 1.1 ms of a 1.7 ms buffer map). */
++    const int observed=!state->detached && (whole || !state->context_offset);
++    if(observed) {
++        status=ArmSmmu4KObserveOwnedContext(io,bank,context,&r->synchronization);
++        if(status!=ArmSmmu4KSuccess)goto poisoned;
++    }
++    if(whole) {
++        status=verify(a,shape,before,count,0,0,0,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(peer) {
++            status=verify(peer->arena,&peer->state->tables,peer->ranges,peer->count,0,0,0,r);
++            if(status)goto poisoned;
++        }
++    } else {
++        status=verify_changed(a,state,visibility,changes,change_count,map,0,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++    }
++    if(observed) {
++        ArmSmmu4KProgramResult initial=r->synchronization;
++        status=ArmSmmu4KObserveOwnedContext(io,bank,context,&r->synchronization);
++        if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(initial.id0!=r->synchronization.id0 || initial.id1!=r->synchronization.id1 ||
++            initial.id2!=r->synchronization.id2 || initial.context_offset!=r->synchronization.context_offset)
++            {status=ArmSmmu4KStateMismatch;goto poisoned;}
++    }
++    /* A map first links every table its leaves need: empty tables, published before they are linked, change no translation. One that
++     * cannot be had ends the update here, with no leaf written and the tables made so far kept (they are the state's, counted). The
++     * whole-verification update proves them with the rest below. */
++    if(map) {
++        for(size_t i=0;i<change_count;++i)for(uint64_t offset=0;offset<changes[i].bytes;offset+=PAGE) {
++            volatile uint64_t *entry,*leaf;
++            status=leaf_entry(a,state,visibility,changes[i].iova+offset,1,&entry,&leaf,r);
++            if(status==ArmSmmu4KCapacity)return status;
++            if(status!=ArmSmmu4KSuccess)goto poisoned;
++            /* Each leaf table holds 512 pages: skip to the next one. */
++            const uint64_t next=((changes[i].iova+offset)|(UINT64_C(512)*PAGE-1))+1-changes[i].iova;
++            if(next>offset+PAGE)offset=next-PAGE;
++        }
++    }
++    /* All validation precedes the first leaf store. Caller keeps every master
++     * quiesced and retains both old/new object references through this call. */
++    struct leaf_cache stores={0,0},publishes={0,0};
++    for(size_t i=0;i<change_count;++i)for(uint64_t offset=0;offset<changes[i].bytes;offset+=PAGE) {
++        uint64_t va=changes[i].iova+offset;volatile uint64_t *entry,*leaf;
++        status=leaf_entry_cached(a,state,visibility,va,&stores,&entry,&leaf,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(!entry) {status=ArmSmmu4KStateMismatch;goto poisoned;}
++        *entry=map?descriptor(&changes[i],va):0;++r->descriptor_writes;
++    }
++    /* Sorted changes reach leaf tables in order, so each changed table is published once. */
++    const volatile uint64_t *last_leaf=0;
++    for(size_t i=0;i<change_count;++i)for(uint64_t offset=0;offset<changes[i].bytes;offset+=PAGE) {
++        volatile uint64_t *entry,*leaf;
++        status=leaf_entry_cached(a,state,visibility,changes[i].iova+offset,&publishes,&entry,&leaf,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(!leaf) {status=ArmSmmu4KStateMismatch;goto poisoned;}
++        if(leaf!=last_leaf) {
++            if(visibility->publish_table_page(visibility->cookie,leaf,4096)) {status=ArmSmmu4KIoError;goto poisoned;}
++            ++r->published_pages;last_leaf=leaf;
++        }
++    }
++    /* A map of leaves that were invalid needs no TLB invalidation: the TLBs hold no translation of an invalid descriptor (as Linux's
++     * io-pgtable maps without one). The unmap invalidates the ASID before it reports the translation removed. */
++    if(observed) {
++        status=ArmSmmu4KSynchronizeOwnedContext(io,bank,context,budget,&r->synchronization);
++        if(status!=ArmSmmu4KSuccess)goto poisoned;
++    } else if(!map) {
++        /* Up to ArmSmmu4KTlbPageLimit pages are dropped one by one and the rest of the ASID's translations stay cached; a bigger
++         * unmap invalidates the ASID (i568: 3622 unmaps each emptied the GPU's TLB). */
++        status=changed<=ArmSmmu4KTlbPageLimit?
++            ArmSmmu4KSyncContextTlbPages(io,state->context_offset,context->asid,changes,change_count,budget,&r->synchronization):
++            ArmSmmu4KSyncContextTlb(io,state->context_offset,context->asid,0,budget,&r->synchronization);
++        if(status!=ArmSmmu4KSuccess)goto poisoned;
++    }
++    if(whole) {
++        status=verify(a,shape,before,count,changes,change_count,map,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(peer) {
++            status=verify(peer->arena,&peer->state->tables,peer->ranges,peer->count,0,0,0,r);
++            if(status)goto poisoned;
++        }
++    } else {
++        status=verify_changed(a,state,visibility,changes,change_count,map,1,r);if(status!=ArmSmmu4KSuccess)goto poisoned;
++    }
++    if(observed) {
++        ArmSmmu4KProgramResult after;
++        status=ArmSmmu4KObserveOwnedContext(io,bank,context,&after);if(status!=ArmSmmu4KSuccess)goto poisoned;
++        if(after.id0!=r->synchronization.id0 || after.id1!=r->synchronization.id1 ||
++            after.id2!=r->synchronization.id2 || after.context_offset!=r->synchronization.context_offset)
++            {status=ArmSmmu4KStateMismatch;goto poisoned;}
++        state->context_offset=r->synchronization.context_offset;
++    }
++    state->tables.leaf_pages=map?leaves+changed:leaves-changed;++state->generation;
++    r->complete=1;r->translation_removed=!map;r->must_retain_resources=0;
++    return ArmSmmu4KSuccess;
++poisoned:
++    state->poisoned=1;if(peer)peer->state->poisoned=1;return status;
++}
++ArmSmmu4KStatus ArmSmmu4KLiveUpdate(const ArmSmmu4KLiveArena *a,ArmSmmu4KLiveState *state,
++    const ArmSmmu4KIo *io,unsigned bank,const ArmSmmu4KContextConfig *context,
++    const ArmSmmu4KLiveVisibility *visibility,const ArmSmmu4KRange *before,size_t count,
++    const ArmSmmu4KRange *change,unsigned map,unsigned budget,ArmSmmu4KLiveResult *r)
++{return update(a,state,io,bank,context,visibility,before,count,0,change,1,map,0,budget,r);}
++static ArmSmmu4KStatus update_context(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *context,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,const ArmSmmu4KLiveVisibility *visibility,
++    const ArmSmmu4KRange *changes,size_t change_count,unsigned map,unsigned exclusive,unsigned budget,ArmSmmu4KLiveResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KLiveResult){0};r->must_retain_resources=1;
++    if(change_upper>1)return ArmSmmu4KArgument;
++    const ArmSmmu4KLiveRegion *target=change_upper?upper:lower,*peer=change_upper?lower:upper;
++    if(!target || !target->state)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=context_metadata(context,lower,upper,target->state->generation==0);if(status)return status;
++    return update(target->arena,target->state,io,bank,context,visibility,target->ranges,target->count,
++        peer,changes,change_count,map,exclusive,budget,r);
++}
++ArmSmmu4KStatus ArmSmmu4KLiveUpdateContextBatch(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *context,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,const ArmSmmu4KLiveVisibility *visibility,
++    const ArmSmmu4KRange *changes,size_t change_count,unsigned map,unsigned budget,ArmSmmu4KLiveResult *r)
++{return update_context(io,bank,context,lower,upper,change_upper,visibility,changes,change_count,map,0,budget,r);}
++ArmSmmu4KStatus ArmSmmu4KLiveMapContextBatchExclusive(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *context,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,const ArmSmmu4KLiveVisibility *visibility,
++    const ArmSmmu4KRange *changes,size_t change_count,unsigned budget,ArmSmmu4KLiveResult *r)
++{return update_context(io,bank,context,lower,upper,change_upper,visibility,changes,change_count,1,1,budget,r);}
++ArmSmmu4KStatus ArmSmmu4KLiveUpdateContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *context,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,const ArmSmmu4KLiveVisibility *visibility,
++    const ArmSmmu4KRange *change,unsigned map,unsigned budget,ArmSmmu4KLiveResult *r)
++{return ArmSmmu4KLiveUpdateContextBatch(io,bank,context,lower,upper,change_upper,visibility,change,1,map,budget,r);}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KLive.h
+@@ -0,0 +1,138 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_LIVE_H
++#define ARM_SMMU_4K_LIVE_H
++#include "ArmSmmu4KProgram.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Where an arena's table pages come from: one 4 KiB page at a time, as a walk first needs it (Linux io-pgtable-arm allocates its
++ * tables so, and Apple's pmap its page-table pages): no table of the aperture exists before a mapping needs it. */
++typedef struct {
++    void *cookie;
++    /* A zeroed 4 KiB table page the caller owns for this arena, cacheable as every table page of it: its physical address and a
++     * writable CPU mapping of it. Nonzero: none could be had (nothing is changed). */
++    int (*allocate)(void *cookie,uint64_t *physical,volatile uint64_t **mapping);
++    /* The CPU mapping of a page allocate() gave this arena; NULL for any other physical address. */
++    volatile uint64_t *(*find)(void *cookie,uint64_t physical);
++    /* Nonzero when [physical, physical+bytes) overlaps a page allocate() gave this arena. */
++    int (*overlaps)(void *cookie,uint64_t physical,uint64_t bytes);
++} ArmSmmu4KTablePages;
++typedef struct {
++    ArmSmmu4KConfig config;           /* table_physical: the root table, a page of pages */
++    uint64_t iova,bytes;              /* Bounded native VA aperture, no conversion. */
++    unsigned upper_region;
++    const ArmSmmu4KTablePages *pages;
++    /* Optional caller-owned scratch for the physical-alias checks (one entry per range of the smaller compared side), used by one
++     * call at a time; absent or too small, those checks compare pairwise. Never read as state. */
++    uint32_t *alias_scratch;
++    size_t alias_scratch_entries;
++} ArmSmmu4KLiveArena;
++typedef struct {
++    ArmSmmu4KResult tables;
++    uint64_t generation;
++    unsigned prepared,poisoned;
++    /* The context bank's register offset the last whole-verification update observed its image at; 0 before the first. */
++    uint64_t context_offset;
++    /* 1: a table the bank does not run while it is updated (one of several switched into TTBR0, ArmSmmu4KContextConfig.ttbr0_switched).
++     * Its updates never observe the bank's image, which shows another table: the caller sets context_offset from the bank's owned
++     * table (whose updates observed it) before the first update. The table graphs are still proved as for an installed table, and an
++     * unmap still invalidates the table's own ASID, which also drops what it left cached while it ran. */
++    unsigned detached;
++} ArmSmmu4KLiveState;
++typedef struct {
++    void *cookie;
++    /* Clean/publish the actual mapped table page for device walks. Required
++     * even for coherent walks (where the platform may use ordering alone).
++     * Return zero only after visibility is established. No fake success. */
++    int (*publish_table_page)(void *,volatile uint64_t *,size_t bytes);
++} ArmSmmu4KLiveVisibility;
++typedef struct {
++    const ArmSmmu4KLiveArena *arena;
++    ArmSmmu4KLiveState *state;
++    const ArmSmmu4KRange *ranges;
++    size_t count;
++} ArmSmmu4KLiveRegion;
++typedef struct {
++    size_t descriptor_reads,descriptor_writes,published_pages;
++    unsigned complete,translation_removed,must_retain_resources;
++    unsigned whole_verification;   /* this update proved the whole region (a region's first) */
++    ArmSmmu4KProgramResult synchronization;
++} ArmSmmu4KLiveResult;
++/* Prepare an INACTIVE empty native4K arena over its root table (config.table_physical, a zeroed page of arena->pages). No other
++ * table exists yet: a map allocates the tables its walk needs, publishes each before linking it and keeps it for the arena's life
++ * (an unmap clears leaves only, as Linux's io-pgtable does for a page unmap). No MMIO, TLB or cache operation here; the caller
++ * publishes the root before enabling a context with &state->tables. state must be zero initialized and never reset while a context
++ * can walk the tables. The leaf budget bounds the aperture's pages. This is not activation. */
++ArmSmmu4KStatus ArmSmmu4KLivePrepare(const ArmSmmu4KLiveArena *,ArmSmmu4KLiveState *);
++/* Read-only exact graph check, including reserved empty intermediate tables.
++ * Use before context activation and while masters are quiesced. This neither
++ * observes a context/streams nor clears poison or authorizes resource release. */
++ArmSmmu4KStatus ArmSmmu4KLiveAudit(const ArmSmmu4KLiveArena *,const ArmSmmu4KLiveState *,
++    const ArmSmmu4KRange *ranges,size_t count,ArmSmmu4KLiveResult *);
++/* Incrementally map (map=1) an entirely invalid range, or unmap (map=0) an
++ * exactly matching mapped range. Replacement requires unmap then map; valid
++ * descriptors are never overwritten with different valid descriptors.
++ * before describes ALL currently mapped resources, sorted by native IOVA.
++ * Exact physical graph checks precede/follow changes to the actual pool.
++ * A map first links the tables its leaves need (empty tables: no translation changes); a table that cannot be had refuses with
++ * ArmSmmu4KCapacity before any leaf is written, with the arena still consistent. No block mappings or table retirement.
++ *
++ * Requires a SINGLE enabled region rooted in this arena, an exclusive powered
++ * bank/ASID/stream lease, installed fault handling, and ALL masters quiesced
++ * until successful completion. Caller establishes/retains actual CPU->PA
++ * ownership, attributes, object references, data-cache ordering and queue
++ * serialization. Metadata, arrays, state/results and table storage are disjoint
++ * and immutable during each call except the explicit outputs/table writes.
++ * These conditions are platform responsibilities, not caller boolean proofs.
++ * On any uncertain context/table/cache/TLB failure the state is poisoned and
++ * all old/new resources and tables must remain owned until an independently
++ * verified quiesce/fault/disable/reset. No automatic rollback/replay occurs.
++ * Successful unmap removes translation only; it does not generate a GPU fence
++ * or establish completion of previous DMA. No hardware ownership is inferred
++ * from declared addresses. The software tests are not hardware qualification. */
++ArmSmmu4KStatus ArmSmmu4KLiveUpdate(const ArmSmmu4KLiveArena *,ArmSmmu4KLiveState *,
++    const ArmSmmu4KIo *,unsigned bank,const ArmSmmu4KContextConfig *,
++    const ArmSmmu4KLiveVisibility *,const ArmSmmu4KRange *before,size_t count,
++    const ArmSmmu4KRange *change,unsigned map,unsigned poll_budget,ArmSmmu4KLiveResult *);
++/* Full enabled-context variant: supply exactly its enabled lower/upper regions.
++ * Both actual pool graphs are audited; cross-pool resource access, pool CPU/PA
++ * aliases and inconsistent cross-region physical aliases refuse before writes.
++ * Context roots/configs must match the actual supplied arena/state pairs.
++ * AuditContext is read-only and does not observe hardware or release anything.
++ * UpdateContext edits only the selected region, publishes its changed pages,
++ * synchronizes the actual shared ASID and rechecks BOTH graphs. Any uncertainty
++ * poisons both states and retains all resources. All ownership/quiescence/cache
++ * preconditions of LiveUpdate apply to the entire context. No context switch,
++ * TTBR change, copied/converted/shadow mapping or GPU fence is implemented. */
++ArmSmmu4KStatus ArmSmmu4KLiveAuditContext(const ArmSmmu4KContextConfig *,
++    const ArmSmmu4KLiveRegion *lower,const ArmSmmu4KLiveRegion *upper,ArmSmmu4KLiveResult *);
++ArmSmmu4KStatus ArmSmmu4KLiveUpdateContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,
++    const ArmSmmu4KLiveVisibility *,const ArmSmmu4KRange *change,unsigned map,
++    unsigned poll_budget,ArmSmmu4KLiveResult *);
++/* UpdateContext for several ranges of one region in one transaction: changes are
++ * sorted by native IOVA and disjoint; map wants each entirely invalid, unmap
++ * each exactly mapped. Every check of UpdateContext covers all of them before
++ * the first store; their leaf pages are published once, the ASID synchronized
++ * once and both graphs rechecked once. A buffer of scattered physical pages is
++ * one change per page, so its mapping costs one transaction, not one per page.
++ * The changes may lie inside the target region's ranges (an unmap). */
++ArmSmmu4KStatus ArmSmmu4KLiveUpdateContextBatch(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,
++    const ArmSmmu4KLiveVisibility *,const ArmSmmu4KRange *changes,size_t change_count,
++    unsigned map,unsigned poll_budget,ArmSmmu4KLiveResult *);
++/* UpdateContextBatch for a map whose pages the caller has cleared of cache-attribute aliases with every existing range of both
++ * regions: it owns them exclusively, or it checked them against those ranges itself. The changes are not checked against the
++ * existing ranges again (they still are against each other). Every other check stays. Those alias passes walked every existing
++ * range per class on each map (i568: 52609 ranges, 0.4 ms a map). */
++ArmSmmu4KStatus ArmSmmu4KLiveMapContextBatchExclusive(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,const ArmSmmu4KLiveRegion *lower,
++    const ArmSmmu4KLiveRegion *upper,unsigned change_upper,
++    const ArmSmmu4KLiveVisibility *,const ArmSmmu4KRange *changes,size_t change_count,
++    unsigned poll_budget,ArmSmmu4KLiveResult *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KMmio.c
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KMmio.h"
++#if !defined(__aarch64__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
++#error Direct SMMUv2 MMIO binding requires little-endian AArch64
++#endif
++static int fits(const ArmSmmu4KMmio *m,size_t at,size_t bytes)
++{return m && m->mapping && m->bytes && m->bytes-1<=UINTPTR_MAX-(uintptr_t)m->mapping && !((uintptr_t)m->mapping&7) && !(at&(bytes-1)) && at<=m->bytes && bytes<=m->bytes-at;}
++static int read32(void *cookie,size_t at,uint32_t *out)
++{ArmSmmu4KMmio *m=cookie;if(!out || !fits(m,at,4))return 1;*out=*(volatile uint32_t *)(m->mapping+at);return 0;}
++static int read64(void *cookie,size_t at,uint64_t *out)
++{ArmSmmu4KMmio *m=cookie;if(!out || !fits(m,at,8))return 1;*out=*(volatile uint64_t *)(m->mapping+at);return 0;}
++static int write32(void *cookie,size_t at,uint32_t value)
++{ArmSmmu4KMmio *m=cookie;if(!fits(m,at,4))return 1;*(volatile uint32_t *)(m->mapping+at)=value;return 0;}
++static int write64(void *cookie,size_t at,uint64_t value)
++{ArmSmmu4KMmio *m=cookie;if(!fits(m,at,8))return 1;*(volatile uint64_t *)(m->mapping+at)=value;return 0;}
++static int barrier(void *cookie)
++{(void)cookie;__asm__ volatile("dsb sy":::"memory");return 0;}
++ArmSmmu4KStatus ArmSmmu4KBindMmio(ArmSmmu4KMmio *mapping,ArmSmmu4KIo *out)
++{
++    if(!out)return ArmSmmu4KArgument;
++    *out=(ArmSmmu4KIo){0};
++    if(!mapping || !mapping->mapping || ((uintptr_t)mapping->mapping&7) || mapping->bytes<0x2c || mapping->bytes-1>UINTPTR_MAX-(uintptr_t)mapping->mapping)return ArmSmmu4KArgument;
++    out->cookie=mapping;out->register_bytes=mapping->bytes;out->read32=read32;out->read64=read64;
++    out->write32=write32;out->write64=write64;out->barrier=barrier;
++    return ArmSmmu4KSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KMmio.h
+@@ -0,0 +1,19 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_MMIO_H
++#define ARM_SMMU_4K_MMIO_H
++#include "ArmSmmu4KProgram.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct {volatile unsigned char *mapping;size_t bytes;} ArmSmmu4KMmio;
++/* AArch64 little-endian direct volatile MMIO adapter, with dsb sy barriers.
++ * Caller supplies an owned live Device mapping. This allocates/maps nothing,
++ * powers nothing and cannot recover a synchronous external bus abort. All
++ * inputs/output must be disjoint and retained for the I/O object's lifetime.
++ * Never bind arbitrary physical/virtual addresses or ordinary user buffers
++ * as a hardware mapping. Software tests are explicitly separate fixtures. */
++ArmSmmu4KStatus ArmSmmu4KBindMmio(ArmSmmu4KMmio *,ArmSmmu4KIo *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KProgram.c
+@@ -0,0 +1,240 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KProgram.h"
++#define FSR_FAULT UINT32_C(0xc00001fe)
++static int read_image(const ArmSmmu4KIo *io,size_t gr1,size_t cb,unsigned bank,
++    ArmSmmu4KContextImage *v)
++{
++    v->reserved_zero=0;
++    return io->read32(io->cookie,gr1+bank*4,&v->cbar) ||
++        io->read32(io->cookie,gr1+0x800+bank*4,&v->cba2r) ||
++        io->read32(io->cookie,cb+0x30,&v->tcr) ||
++        io->read32(io->cookie,cb+0x10,&v->tcr2) ||
++        io->read64(io->cookie,cb+0x20,&v->ttbr0) ||
++        io->read64(io->cookie,cb+0x28,&v->ttbr1) ||
++        io->read32(io->cookie,cb+0x38,&v->mair0) ||
++        io->read32(io->cookie,cb+0x3c,&v->mair1) ||
++        io->read32(io->cookie,cb,&v->sctlr);
++}
++static int write32(const ArmSmmu4KIo *io,size_t at,uint32_t value,ArmSmmu4KProgramResult *r)
++{
++    ++r->writes;return io->write32(io->cookie,at,value);
++}
++static int write64(const ArmSmmu4KIo *io,size_t at,uint64_t value,ArmSmmu4KProgramResult *r)
++{
++    ++r->writes;return io->write64(io->cookie,at,value);
++}
++/* TLBIASID (+0x610, value = ASID) or, with all set, TLBIALL (+0x618, value ignored), then TLBSYNC/TLBSTATUS. */
++static ArmSmmu4KStatus sync_tlb(const ArmSmmu4KIo *io,size_t cb,unsigned asid,unsigned all,
++    unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    r->tlb_synchronized=0;
++    if(io->barrier(io->cookie) || write32(io,cb+(all?0x618:0x610),all?0:asid,r) ||
++        write32(io,cb+0x7f0,UINT32_MAX,r) || io->barrier(io->cookie))return ArmSmmu4KIoError;
++    for(unsigned i=0;i<budget;++i) {
++        uint32_t status;++r->poll_reads;
++        if(io->read32(io->cookie,cb+0x7f4,&status))return ArmSmmu4KIoError;
++        if(!(status&1)) {
++            /* Order the completed device observation before callers recycle
++             * normal-memory tables or publish subsequent context work. */
++            if(io->barrier(io->cookie))return ArmSmmu4KIoError;
++            r->tlb_synchronized=1;return ArmSmmu4KSuccess;
++        }
++    }
++    return ArmSmmu4KTimeout;
++}
++static ArmSmmu4KStatus sync_asid(const ArmSmmu4KIo *io,size_t cb,unsigned asid,
++    unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    return sync_tlb(io,cb,asid,0,budget,r);
++}
++static ArmSmmu4KStatus disable_sync(const ArmSmmu4KIo *io,size_t cb,unsigned asid,
++    unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    r->must_retain_tables=1;r->disabled_verified=0;
++    uint32_t value;
++    if(write32(io,cb,0,r) || io->barrier(io->cookie) || io->read32(io->cookie,cb,&value))return ArmSmmu4KIoError;
++    if(value)return ArmSmmu4KStateMismatch;
++    r->disabled_verified=1;r->enabled=0;
++    ArmSmmu4KStatus status=sync_asid(io,cb,asid,budget,r);
++    if(status==ArmSmmu4KSuccess)r->must_retain_tables=0;
++    return status;
++}
++static ArmSmmu4KStatus prepare(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned budget,ArmSmmu4KProgramResult *r,
++    ArmSmmu4KContextConfig *actual,ArmSmmu4KContextImage *image,size_t *gr1)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KProgramResult){0};
++    r->must_retain_tables=1;
++    if(!io || !config || !io->read32 || !io->read64 || !io->write32 || !io->write64 ||
++        !io->barrier || io->register_bytes<0x2c || !budget || budget>1048576 || bank>255)return ArmSmmu4KArgument;
++    r->phase=1;
++    if(io->read32(io->cookie,0x20,&r->id0) || io->read32(io->cookie,0x24,&r->id1) ||
++        io->read32(io->cookie,0x28,&r->id2))return ArmSmmu4KIoError;
++    unsigned shift=(r->id1>>31)?16:12;
++    size_t pages=(size_t)1<<(((r->id1>>28)&7)+1);
++    size_t stride=(size_t)1<<shift;
++    unsigned banks=r->id1&255,s2=(r->id1>>16)&255;
++    if(!banks || banks>pages || s2>banks || bank<s2 || bank>=banks ||
++        io->register_bytes<2*pages*stride)return ArmSmmu4KUnsupported;
++    *gr1=stride;r->context_offset=(pages+bank)*stride;
++    if(r->context_offset>io->register_bytes || io->register_bytes-r->context_offset<0x7f8 ||
++        *gr1+0x804+bank*4>io->register_bytes)return ArmSmmu4KBadRange;
++    *actual=*config;actual->id0=r->id0;actual->id2=r->id2;
++    return ArmSmmu4KEncodeContext(actual,image);
++}
++ArmSmmu4KStatus ArmSmmu4KProgramDisabledContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    ArmSmmu4KContextConfig actual;ArmSmmu4KContextImage image;size_t gr1;
++    ArmSmmu4KStatus status=prepare(io,bank,config,budget,r,&actual,&image,&gr1);
++    if(status!=ArmSmmu4KSuccess)return status;
++    size_t cb=(size_t)r->context_offset;uint32_t sctlr;
++    if(io->read32(io->cookie,cb,&sctlr))return ArmSmmu4KIoError;
++    if(sctlr&1){r->enabled=1;return ArmSmmu4KBusy;}
++    r->must_retain_tables=1;r->phase=2;
++    /* A disabled owned bank only. TCR2/TCR precede all TTBR accesses. */
++    if(write32(io,cb,0,r) || io->barrier(io->cookie) ||
++        write32(io,gr1+0x800+bank*4,image.cba2r,r) || write32(io,gr1+bank*4,image.cbar,r) ||
++        write32(io,cb+0x10,image.tcr2,r) || write32(io,cb+0x30,image.tcr,r) ||
++        write64(io,cb+0x20,image.ttbr0,r) || write64(io,cb+0x28,image.ttbr1,r) ||
++        write32(io,cb+0x38,image.mair0,r) || write32(io,cb+0x3c,image.mair1,r) ||
++        write32(io,cb+0x58,UINT32_MAX,r)) {status=ArmSmmu4KIoError;goto failed;}
++    status=sync_asid(io,cb,actual.asid,budget,r);if(status!=ArmSmmu4KSuccess)goto failed;
++    r->phase=3;
++    if(read_image(io,gr1,cb,bank,&r->readback)) {status=ArmSmmu4KIoError;goto failed;}
++    r->readback_valid=1;
++    /* Verify configuration while M is still zero; never enable a bad granule. */
++    sctlr=r->readback.sctlr;r->readback.sctlr=image.sctlr;
++    status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);r->readback.sctlr=sctlr;
++    if(status!=ArmSmmu4KSuccess || sctlr) {status=ArmSmmu4KStateMismatch;goto failed;}
++    r->readback_valid=0;
++    if(io->barrier(io->cookie) || write32(io,cb,image.sctlr,r) || io->barrier(io->cookie)) {status=ArmSmmu4KIoError;goto failed;}
++    r->phase=4;
++    if(read_image(io,gr1,cb,bank,&r->readback)) {status=ArmSmmu4KIoError;goto failed;}
++    r->readback_valid=1;r->enabled=r->readback.sctlr&1;
++    if(io->read32(io->cookie,cb+0x58,&r->fault_status)) {status=ArmSmmu4KIoError;goto failed;}
++    status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);if(status!=ArmSmmu4KSuccess)goto failed;
++    if(r->fault_status&FSR_FAULT) {status=ArmSmmu4KFault;goto failed;}
++    r->phase=5;r->enabled=1;return ArmSmmu4KSuccess;
++failed:
++    /* Even a reported failed write may have reached hardware. On uncertainty
++     * retain all tables/leases; never claim safe recycling after timeout. */
++    r->readback_valid=0;(void)disable_sync(io,cb,actual.asid,budget,r);
++    r->phase=6;return status;
++}
++ArmSmmu4KStatus ArmSmmu4KDisableOwnedContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    ArmSmmu4KContextConfig actual;ArmSmmu4KContextImage image;size_t gr1;
++    ArmSmmu4KStatus status=prepare(io,bank,config,budget,r,&actual,&image,&gr1);
++    if(status!=ArmSmmu4KSuccess)return status;
++    size_t cb=(size_t)r->context_offset;r->must_retain_tables=1;
++    if(read_image(io,gr1,cb,bank,&r->readback))return ArmSmmu4KIoError;
++    r->readback_valid=1;uint32_t sctlr=r->readback.sctlr;
++    /* An enabled bank must match the owned image (ValidateContextReadback, with its documented read-only bits); a
++     * disabled one is compared with SCTLR substituted. */
++    if(sctlr)status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);
++    else {r->readback.sctlr=image.sctlr;status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);r->readback.sctlr=sctlr;}
++    if(status!=ArmSmmu4KSuccess)return status; /* Another context: do not touch. */
++    r->readback_valid=0;status=disable_sync(io,cb,actual.asid,budget,r);r->phase=status==ArmSmmu4KSuccess?7:6;
++    return status;
++}
++
++ArmSmmu4KStatus ArmSmmu4KObserveOwnedContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,ArmSmmu4KProgramResult *r)
++{
++    ArmSmmu4KContextConfig actual;ArmSmmu4KContextImage image;size_t gr1;
++    ArmSmmu4KStatus status=prepare(io,bank,config,1,r,&actual,&image,&gr1);
++    if(status!=ArmSmmu4KSuccess)return status;
++    if(read_image(io,gr1,(size_t)r->context_offset,bank,&r->readback))return ArmSmmu4KIoError;
++    r->readback_valid=1;r->enabled=r->readback.sctlr&1;
++    status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);
++    if(status!=ArmSmmu4KSuccess)return status;
++    if(io->read32(io->cookie,(size_t)r->context_offset+0x58,&r->fault_status) || io->barrier(io->cookie))return ArmSmmu4KIoError;
++    if(r->fault_status&FSR_FAULT)return ArmSmmu4KFault;
++    r->phase=8;return ArmSmmu4KSuccess;
++}
++
++static ArmSmmu4KStatus synchronize(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned all,unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KProgramResult){0};r->must_retain_tables=1;
++    if(!budget || budget>1048576)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=ArmSmmu4KObserveOwnedContext(io,bank,config,r);
++    if(status!=ArmSmmu4KSuccess)return status;
++    status=sync_tlb(io,(size_t)r->context_offset,config->asid,all,budget,r);
++    if(status!=ArmSmmu4KSuccess)return status;
++    ArmSmmu4KProgramResult after;
++    status=ArmSmmu4KObserveOwnedContext(io,bank,config,&after);
++    r->readback=after.readback;r->readback_valid=after.readback_valid;
++    r->fault_status=after.fault_status;r->enabled=after.enabled;
++    if(status!=ArmSmmu4KSuccess)return status;
++    if(r->id0!=after.id0 || r->id1!=after.id1 || r->id2!=after.id2 ||
++        r->context_offset!=after.context_offset)return ArmSmmu4KStateMismatch;
++    r->phase=9;return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KWriteContextTtbr0(const ArmSmmu4KIo *io,uint64_t context_offset,uint64_t ttbr0,ArmSmmu4KProgramResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KProgramResult){0};r->must_retain_tables=1;
++    if(!io || !io->write64 || !io->read64 || !io->barrier || !context_offset || (ttbr0&0xfffu) ||
++        context_offset>io->register_bytes || io->register_bytes-context_offset<0x7f8)return ArmSmmu4KArgument;
++    r->context_offset=context_offset;
++    uint64_t readback=0;
++    if(io->barrier(io->cookie) || write64(io,(size_t)context_offset+0x20,ttbr0,r) || io->barrier(io->cookie) ||
++        io->read64(io->cookie,(size_t)context_offset+0x20,&readback))return ArmSmmu4KIoError;
++    if(readback!=ttbr0)return ArmSmmu4KStateMismatch;
++    r->phase=9;return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KSyncContextTlb(const ArmSmmu4KIo *io,uint64_t context_offset,unsigned asid,unsigned all,
++    unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KProgramResult){0};r->must_retain_tables=1;
++    if(!io || !io->write32 || !io->read32 || !io->barrier || !budget || budget>1048576 || !context_offset ||
++        context_offset>io->register_bytes || io->register_bytes-context_offset<0x7f8)return ArmSmmu4KArgument;
++    r->context_offset=context_offset;
++    ArmSmmu4KStatus status=sync_tlb(io,(size_t)context_offset,asid,all,budget,r);
++    if(status==ArmSmmu4KSuccess)r->phase=9;
++    return status;
++}
++ArmSmmu4KStatus ArmSmmu4KSyncContextTlbPages(const ArmSmmu4KIo *io,uint64_t context_offset,unsigned asid,
++    const ArmSmmu4KRange *ranges,size_t count,unsigned budget,ArmSmmu4KProgramResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KProgramResult){0};r->must_retain_tables=1;
++    if(!io || !io->write32 || !io->write64 || !io->read32 || !io->barrier || !budget || budget>1048576 || !context_offset ||
++        context_offset>io->register_bytes || io->register_bytes-context_offset<0x7f8 || !count || !ranges || asid>0xffff)
++        return ArmSmmu4KArgument;
++    size_t pages=0;
++    for(size_t i=0;i<count;++i) {
++        if(((ranges[i].iova|ranges[i].bytes)&4095) || !ranges[i].bytes || ranges[i].bytes/4096>ArmSmmu4KTlbPageLimit-pages)
++            return ArmSmmu4KArgument;
++        pages+=(size_t)(ranges[i].bytes/4096);
++    }
++    r->context_offset=context_offset;r->tlb_synchronized=0;
++    const size_t cb=(size_t)context_offset;
++    if(io->barrier(io->cookie))return ArmSmmu4KIoError;
++    /* TLBIVAL (+0x620), AArch64 format: VA[55:12] in bits 43:0, the ASID in bits 63:48. Leaf entries only: the tables above the leaves
++     * are fixed for the context's life. */
++    for(size_t i=0;i<count;++i)for(uint64_t offset=0;offset<ranges[i].bytes;offset+=4096)
++        if(write64(io,cb+0x620,(((ranges[i].iova+offset)>>12)&((UINT64_C(1)<<44)-1))|((uint64_t)asid<<48),r))return ArmSmmu4KIoError;
++    if(write32(io,cb+0x7f0,UINT32_MAX,r) || io->barrier(io->cookie))return ArmSmmu4KIoError;
++    for(unsigned i=0;i<budget;++i) {
++        uint32_t status;++r->poll_reads;
++        if(io->read32(io->cookie,cb+0x7f4,&status))return ArmSmmu4KIoError;
++        if(!(status&1)) {
++            if(io->barrier(io->cookie))return ArmSmmu4KIoError;
++            r->tlb_synchronized=1;r->phase=9;return ArmSmmu4KSuccess;
++        }
++    }
++    return ArmSmmu4KTimeout;
++}
++ArmSmmu4KStatus ArmSmmu4KSynchronizeOwnedContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned budget,ArmSmmu4KProgramResult *r)
++{return synchronize(io,bank,config,0,budget,r);}
++ArmSmmu4KStatus ArmSmmu4KInvalidateAllOwnedContext(const ArmSmmu4KIo *io,unsigned bank,
++    const ArmSmmu4KContextConfig *config,unsigned budget,ArmSmmu4KProgramResult *r)
++{return synchronize(io,bank,config,1,budget,r);}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KProgram.h
+@@ -0,0 +1,83 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_PROGRAM_H
++#define ARM_SMMU_4K_PROGRAM_H
++#include "ArmSmmu4KContext.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Byte offsets are relative to one real, owned SMMUv2 MMIO mapping. All I/O
++ * callbacks return 0 on success. read/write64 must perform actual aligned
++ * 64-bit TTBR accesses; barrier orders table visibility and device writes.
++ * A barrier is NOT cache cleaning. No callback may silently fake success. */
++typedef struct {
++    void *cookie;
++    size_t register_bytes;
++    int (*read32)(void *,size_t,uint32_t *);
++    int (*read64)(void *,size_t,uint64_t *);
++    int (*write32)(void *,size_t,uint32_t);
++    int (*write64)(void *,size_t,uint64_t);
++    int (*barrier)(void *);
++} ArmSmmu4KIo;
++typedef struct {
++    uint64_t context_offset;
++    uint32_t id0,id1,id2,phase,writes,poll_reads,fault_status;
++    uint32_t readback_valid,enabled,disabled_verified,tlb_synchronized,must_retain_tables;
++    ArmSmmu4KContextImage readback;
++} ArmSmmu4KProgramResult;
++
++/* REAL register programming primitive, not a device-discovery/ownership layer.
++ * Caller MUST hold an exclusive bank/ASID/stream lease, keep the device powered
++ * and clocked, quiesce/fault its streams, install its fault interrupt handler,
++ * establish platform ACTLR/security requirements, and clean/publish real owned
++ * native4K tables before calling. Every argument/result must be disjoint.
++ * Reads actual ID0/ID1/ID2 through I/O and overrides config's supplied IDs.
++ * Refuses enabled banks before any write. Enables SCTLR only after register
++ * readback and bounded ASID invalidation/synchronization. No global reset,
++ * stream reassignment or other bank is touched. On failure attempts disable
++ * and sync; must_retain_tables stays set unless both are confirmed. Success
++ * also retains table ownership while the installed context is active.
++ * This does not walk tables or establish actual GPU execution/correctness. */
++ArmSmmu4KStatus ArmSmmu4KProgramDisabledContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,unsigned poll_budget,ArmSmmu4KProgramResult *);
++/* Read-only observation of actual IDs and all owned context registers. Requires
++ * exact enabled native4K image and no pending context fault. Does not walk the
++ * physical tables or establish ownership. Readback is a momentary observation;
++ * callers retain resources, quiescence/exclusive lease and fault handling. */
++ArmSmmu4KStatus ArmSmmu4KObserveOwnedContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,ArmSmmu4KProgramResult *);
++/* Publish already cleaned descriptor changes with a real ASID invalidation
++ * and bounded context TLBSYNC. Observe the complete enabled native4K image and
++ * faults before and after. Caller exclusively owns this bank/ASID, serializes
++ * all page-table updates and keeps every master quiesced. A barrier is not a
++ * cache clean. No SCTLR/TTBR/stream writes or recovery/reset are performed.
++ * Any failure retains all mappings/resources; success is not a GPU fence. */
++ArmSmmu4KStatus ArmSmmu4KSynchronizeOwnedContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,unsigned poll_budget,ArmSmmu4KProgramResult *);
++/* TLBIASID (or, with all set, TLBIALL) and the bounded TLBSYNC of the context bank at context_offset alone: no image or fault
++ * observation. For a caller that observed this owned bank's image at that offset already and keeps it owned (the live updater
++ * between its whole-verification updates). */
++ArmSmmu4KStatus ArmSmmu4KSyncContextTlb(const ArmSmmu4KIo *,uint64_t context_offset,unsigned asid,unsigned all,
++    unsigned poll_budget,ArmSmmu4KProgramResult *);
++/* As ArmSmmu4KSyncContextTlb, but TLBIVAL of every page of the given ranges (4K aligned, at most ArmSmmu4KTlbPageLimit pages) for the ASID
++ * instead of TLBIASID, then the bounded TLBSYNC: an unmap drops the translations it removed and keeps every other cached one, as
++ * Linux's io-pgtable unmap does (TLBIASID on each unmap emptied the GPU's whole TLB). For leaf changes only. */
++enum {ArmSmmu4KTlbPageLimit=512};
++ArmSmmu4KStatus ArmSmmu4KSyncContextTlbPages(const ArmSmmu4KIo *,uint64_t context_offset,unsigned asid,
++    const ArmSmmu4KRange *ranges,size_t count,unsigned poll_budget,ArmSmmu4KProgramResult *);
++/* As ArmSmmu4KSynchronizeOwnedContext, but with TLBIALL for the bank instead of TLBIASID: every cached translation of the bank goes,
++ * whatever ASID it was tagged with. */
++ArmSmmu4KStatus ArmSmmu4KInvalidateAllOwnedContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,unsigned poll_budget,ArmSmmu4KProgramResult *);
++/* Installs ttbr0 (a lower-region table root with its ASID in bits 63:48) in the context bank at context_offset, for a bank whose
++ * config has ttbr0_switched: barrier, the 64-bit write, barrier, readback. The caller keeps every master that uses the bank quiesced
++ * (no translation in flight) and owns the table; no TLB operation is needed for a table whose ASID is its own. */
++ArmSmmu4KStatus ArmSmmu4KWriteContextTtbr0(const ArmSmmu4KIo *,uint64_t context_offset,uint64_t ttbr0,ArmSmmu4KProgramResult *);
++/* Disable only if actual stage/format/roots/ASID/attributes still match the
++ * expected owned context. Retain bank, mappings and tables on any uncertainty.
++ * Does not release the caller's lease or power/stream/interrupt resources. */
++ArmSmmu4KStatus ArmSmmu4KDisableOwnedContext(const ArmSmmu4KIo *,unsigned bank,
++    const ArmSmmu4KContextConfig *,unsigned poll_budget,ArmSmmu4KProgramResult *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KStreams.c
+@@ -0,0 +1,157 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KStreams.h"
++#define FAULT (UINT32_C(2)<<16)
++static int rd(const ArmSmmu4KIo *io,size_t at,uint32_t *v,ArmSmmu4KStreamResult *r)
++{++r->reads;return io->read32(io->cookie,at,v);}
++static int wr(const ArmSmmu4KIo *io,size_t at,uint32_t v,ArmSmmu4KStreamResult *r)
++{++r->writes;return io->write32(io->cookie,at,v);}
++static unsigned exids(uint32_t id){return (id>>8)&1;}
++static uint32_t valid_smr(uint32_t id){return exids(id)?0:UINT32_C(1)<<31;}
++static uint32_t valid_s2cr(uint32_t id){return exids(id)?1u<<10:0;}
++static int valid(uint32_t id,uint32_t smr,uint32_t s2cr)
++{return exids(id)?!!(s2cr&(1u<<10)):!!(smr&(UINT32_C(1)<<31));}
++static ArmSmmu4KStatus global(const ArmSmmu4KIo *io,ArmSmmu4KStreamResult *r)
++{
++    if(!io || !io->read32 || !io->write32 || !io->barrier || io->register_bytes<0xc04)return ArmSmmu4KArgument;
++    if(rd(io,0x20,&r->id0,r) || rd(io,0,&r->scr0,r) || rd(io,0x48,&r->global_fault,r))return ArmSmmu4KIoError;
++    if(!(r->id0&(1u<<27)) || !(r->id0&255) || 0xc00u+4*(r->id0&255)>io->register_bytes)return ArmSmmu4KUnsupported;
++    /* Real global enable (CLIENTPD clear), global fault reporting (GFRE/GFIE) and unmatched-stream fault
++     * policy (USFCFG). Configuration-access fault reporting (GCFGFRE/GCFGFIE) is not required: Linux sets
++     * it only in its own global reset, and firmware that owns sCR0 may leave it clear (an Adreno SMMU read
++     * 0x002f0406). It reports bad register accesses, it does not change translation or bypass. */
++    if((r->scr0&0x407)!=0x406 || !!(r->scr0&8)!=exids(r->id0))return ArmSmmu4KStateMismatch;
++    return r->global_fault?ArmSmmu4KFault:ArmSmmu4KSuccess;
++}
++static ArmSmmu4KStatus scan(const ArmSmmu4KIo *io,const ArmSmmu4KStream *s,unsigned n,
++    unsigned bank,unsigned attached,ArmSmmu4KStreamResult *r)
++{
++    unsigned slots=r->id0&255;uint32_t sidmask=exids(r->id0)?0xffffu:(1u<<((r->id0>>9)&15))-1;
++    for(unsigned i=0;i<n;++i) {
++        if(s[i].slot>=slots || (s[i].sid&~sidmask))return ArmSmmu4KArgument;
++        for(unsigned j=0;j<i;++j)if(s[i].slot==s[j].slot || s[i].sid==s[j].sid)return ArmSmmu4KOverlap;
++    }
++    r->streams_verified=0;
++    for(unsigned slot=0;slot<slots;++slot) {
++        uint32_t smr,s2cr;
++        if(rd(io,0x800+4*slot,&smr,r) || rd(io,0xc00+4*slot,&s2cr,r))return ArmSmmu4KIoError;
++        unsigned own=n;
++        for(unsigned i=0;i<n;++i)if(s[i].slot==slot){own=i;break;}
++        if(own<n) {
++            unsigned live=valid(r->id0,smr,s2cr);
++            if(attached) {
++                if(smr!=(valid_smr(r->id0)|s[own].sid) || s2cr!=(bank|valid_s2cr(r->id0)))return ArmSmmu4KStateMismatch;
++            } else if((s2cr&~valid_s2cr(r->id0))!=FAULT ||
++                (live && smr!=(valid_smr(r->id0)|s[own].sid)))return ArmSmmu4KBusy;
++            ++r->streams_verified;
++        } else if(valid(r->id0,smr,s2cr)) {
++            if(!(s2cr&(3u<<16)) && (s2cr&255)==bank)return ArmSmmu4KBusy;
++            uint32_t mask=(smr>>16)&(exids(r->id0)?0xffffu:0x7fffu),id=smr&0xffff;
++            for(unsigned i=0;i<n;++i)if(!((s[i].sid^id)&~mask&sidmask))return ArmSmmu4KOverlap;
++        }
++    }
++    return ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KCheckFaultedStreams(const ArmSmmu4KIo *io,const ArmSmmu4KStream *s,
++    unsigned n,unsigned bank,ArmSmmu4KStreamResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KStreamResult){0};r->must_retain_resources=1;
++    if(!s || !n || n>8 || bank>255)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=global(io,r);if(status)return status;
++    return scan(io,s,n,bank,0,r);
++}
++static int quarantine(const ArmSmmu4KIo *io,const ArmSmmu4KStreamState *state,unsigned count,ArmSmmu4KStreamResult *r)
++{
++    r->streams_faulted=0;int failed=0;
++    for(unsigned i=0;i<count;++i) {
++        size_t at=0xc00+4*state->streams[i].slot;uint32_t value;
++        /* First stop translation. Only after confirmed FAULT may we restore
++         * the exact owned SID and make EXIDS matching valid again. This also
++         * handles an indeterminate/failed SMR publication without activating
++         * an old or corrupted SID from an initially invalid slot. */
++        size_t smr=0x800+4*state->streams[i].slot;
++        uint32_t match=valid_smr(state->id0)|state->streams[i].sid;
++        if(wr(io,at,FAULT,r) || io->barrier(io->cookie) || rd(io,at,&value,r) || value!=FAULT ||
++            wr(io,smr,match,r) || io->barrier(io->cookie) || rd(io,smr,&value,r) || value!=match ||
++            wr(io,at,FAULT|valid_s2cr(state->id0),r) || io->barrier(io->cookie) ||
++            rd(io,at,&value,r) || value!=(FAULT|valid_s2cr(state->id0)))failed=1;
++        else ++r->streams_faulted;
++    }
++    return failed;
++}
++static ArmSmmu4KStatus observe(const ArmSmmu4KIo *io,const ArmSmmu4KStreamState *s,
++    const ArmSmmu4KContextConfig *c,ArmSmmu4KStreamResult *r)
++{
++    ArmSmmu4KStatus status=global(io,r);if(status)return status;
++    if(r->id0!=s->id0 || r->scr0!=s->scr0)return ArmSmmu4KStateMismatch;
++    status=ArmSmmu4KObserveOwnedContext(io,s->bank,c,&r->context);if(status)return status;
++    status=scan(io,s->streams,s->count,s->bank,1,r);if(status)return status;
++    return io->barrier(io->cookie)?ArmSmmu4KIoError:ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KObserveStreams(const ArmSmmu4KIo *io,const ArmSmmu4KStreamState *s,
++    const ArmSmmu4KContextConfig *c,ArmSmmu4KStreamResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KStreamResult){0};r->must_retain_resources=1;
++    if(!s || !s->attached || s->poisoned || !s->count || s->count>8)return ArmSmmu4KArgument;
++    return observe(io,s,c,r);
++}
++ArmSmmu4KStatus ArmSmmu4KObserveOwnedStreams(const ArmSmmu4KIo *io,const ArmSmmu4KStreamState *s,
++    const ArmSmmu4KContextConfig *c,ArmSmmu4KStreamResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KStreamResult){0};r->must_retain_resources=1;
++    if(!s || !s->attached || s->poisoned || !s->count || s->count>8)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=global(io,r);if(status)return status;
++    if(r->id0!=s->id0 || r->scr0!=s->scr0)return ArmSmmu4KStateMismatch;
++    status=ArmSmmu4KObserveOwnedContext(io,s->bank,c,&r->context);if(status)return status;
++    for(unsigned i=0;i<s->count;++i) {
++        uint32_t smr,s2cr;
++        if(rd(io,0x800+4*s->streams[i].slot,&smr,r) || rd(io,0xc00+4*s->streams[i].slot,&s2cr,r))return ArmSmmu4KIoError;
++        if(smr!=(valid_smr(r->id0)|s->streams[i].sid) || s2cr!=(s->bank|valid_s2cr(r->id0)))return ArmSmmu4KStateMismatch;
++        ++r->streams_verified;
++    }
++    return io->barrier(io->cookie)?ArmSmmu4KIoError:ArmSmmu4KSuccess;
++}
++ArmSmmu4KStatus ArmSmmu4KAttachStreams(const ArmSmmu4KIo *io,ArmSmmu4KStreamState *state,
++    const ArmSmmu4KStream *s,unsigned n,unsigned bank,const ArmSmmu4KContextConfig *c,ArmSmmu4KStreamResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KStreamResult){0};r->must_retain_resources=1;
++    if(!state || !s || !n || n>8 || bank>255)return ArmSmmu4KArgument;
++    if(state->attempted || state->attached || state->poisoned)return ArmSmmu4KBusy;
++    r->phase=1;ArmSmmu4KStatus status=global(io,r);if(status)return status;
++    status=ArmSmmu4KObserveOwnedContext(io,bank,c,&r->context);if(status)return status;
++    status=scan(io,s,n,bank,0,r);if(status)return status;
++    state->attempted=1;state->id0=r->id0;state->scr0=r->scr0;state->count=n;state->bank=bank;
++    for(unsigned i=0;i<n;++i)state->streams[i]=s[i];
++    unsigned touched=0;r->phase=2;
++    for(unsigned i=0;i<n;++i) {
++        uint32_t value;size_t smr=0x800+4*s[i].slot,s2cr=0xc00+4*s[i].slot;
++        touched=i+1;
++        /* In EXIDS mode make this leased slot invalid until its new SID is
++         * installed. All masters are quiesced, and unmatched SIDs fault. */
++        if(wr(io,s2cr,bank,r) || io->barrier(io->cookie) || rd(io,s2cr,&value,r)) {status=ArmSmmu4KIoError;goto failed;}
++        if(value!=bank){status=ArmSmmu4KStateMismatch;goto failed;}
++        if(wr(io,smr,valid_smr(r->id0)|s[i].sid,r) || io->barrier(io->cookie) || rd(io,smr,&value,r)) {status=ArmSmmu4KIoError;goto failed;}
++        if(value!=(valid_smr(r->id0)|s[i].sid)){status=ArmSmmu4KStateMismatch;goto failed;}
++        if(exids(r->id0) && (wr(io,s2cr,bank|valid_s2cr(r->id0),r) || io->barrier(io->cookie))) {status=ArmSmmu4KIoError;goto failed;}
++    }
++    r->phase=3;status=observe(io,state,c,r);if(status)goto failed;
++    state->attached=1;r->phase=4;return ArmSmmu4KSuccess;
++failed:
++    state->poisoned=1;state->attached=0;r->phase=5;
++    (void)quarantine(io,state,touched,r);return status;
++}
++ArmSmmu4KStatus ArmSmmu4KFaultStreams(const ArmSmmu4KIo *io,ArmSmmu4KStreamState *s,ArmSmmu4KStreamResult *r)
++{
++    if(!r)return ArmSmmu4KArgument;
++    *r=(ArmSmmu4KStreamResult){0};r->must_retain_resources=1;
++    if(!s || !s->attached || s->poisoned || !s->count || s->count>8)return ArmSmmu4KArgument;
++    ArmSmmu4KStatus status=global(io,r);if(status)return status;
++    if(r->id0!=s->id0 || r->scr0!=s->scr0)return ArmSmmu4KStateMismatch;
++    status=scan(io,s->streams,s->count,s->bank,1,r);if(status)return status;
++    r->phase=6;
++    if(quarantine(io,s,s->count,r)){s->poisoned=1;s->attached=0;return ArmSmmu4KIoError;}
++    s->attached=0;r->phase=7;return ArmSmmu4KSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KStreams.h
+@@ -0,0 +1,63 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_STREAMS_H
++#define ARM_SMMU_4K_STREAMS_H
++#include "ArmSmmu4KProgram.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct {unsigned slot;uint16_t sid;} ArmSmmu4KStream;
++typedef struct {
++    unsigned attempted,attached,poisoned,count,bank;
++    uint32_t id0,scr0;
++    ArmSmmu4KStream streams[8];
++} ArmSmmu4KStreamState;
++typedef struct {
++    unsigned phase,reads,writes,streams_verified,streams_faulted,must_retain_resources;
++    uint32_t id0,scr0,global_fault;
++    ArmSmmu4KProgramResult context;
++} ArmSmmu4KStreamResult;
++/* Read-only preflight of global fault policy, target faulting slots and all
++ * conflicting live routes, including unrelated SIDs using the selected bank.
++ * Intended before programming a disabled context under the same global lease. */
++ArmSmmu4KStatus ArmSmmu4KCheckFaultedStreams(const ArmSmmu4KIo *,const ArmSmmu4KStream *,
++    unsigned count,unsigned bank,ArmSmmu4KStreamResult *);
++/* Native SMMUv2 exact stream matching (SMS), both legacy and EXIDS layouts.
++ * Caller owns the listed slots, bank/ASID, mappings and a global configuration
++ * lock. All client masters MUST remain quiesced until successful attachment.
++ * Requires live powered MMIO and installed context/global fault handlers,
++ * active native4K context/tables with verified physical ownership/coherence,
++ * and global fault-on-unmatched (no bypass). Global setup/quirks and context
++ * creation belong to the platform; no global reset or mask probing occurs.
++ * All target S2CRs must already fault; valid target SMRs must be exact matches.
++ * Every other active SMR is checked for overlapping requested SIDs. No masked
++ * attachment, bypass, privilege override, implicit slot selection or context
++ * reassignment is supported. Reads actual ID0 and enabled context registers.
++ * Inputs/state/result must be disjoint; state is zero-initialized and remains
++ * exclusively owned. Configuration/tables remain immutable while attached.
++ * Writes S2CR before publishing SMR; EXIDS keeps EXIDVALID clear until the
++ * exact SMR has been read back. Success rereads actual context/stream state.
++ * Any failure after a mutation attempt faults only the leased touched slots,
++ * poisons state and forbids replay. Resources are retained on EVERY outcome.
++ * Successful software I/O fixtures are not proof of active hardware tables. */
++ArmSmmu4KStatus ArmSmmu4KAttachStreams(const ArmSmmu4KIo *,ArmSmmu4KStreamState *,
++    const ArmSmmu4KStream *,unsigned count,unsigned bank,const ArmSmmu4KContextConfig *,ArmSmmu4KStreamResult *);
++/* Read-only, checks all routes/conflicts/global fault policy and complete
++ * enabled native4K context image. No fault clear or recovery is synthesized. */
++ArmSmmu4KStatus ArmSmmu4KObserveStreams(const ArmSmmu4KIo *,const ArmSmmu4KStreamState *,
++    const ArmSmmu4KContextConfig *,ArmSmmu4KStreamResult *);
++/* Read-only, the global fault policy, the complete enabled native4K context
++ * image and the exact owned routes, without the scan of every other slot for
++ * conflicting routes: a fixed read count however many slots the SMMU has. A
++ * route another agent added later is only seen by ArmSmmu4KObserveStreams,
++ * which a caller observing this way must still run at a bounded interval. */
++ArmSmmu4KStatus ArmSmmu4KObserveOwnedStreams(const ArmSmmu4KIo *,const ArmSmmu4KStreamState *,
++    const ArmSmmu4KContextConfig *,ArmSmmu4KStreamResult *);
++/* Require exact owned active routes before changing them to FAULT. SMRs stay
++ * valid, so those SIDs remain blocked. Does not drain transactions/TLBs, stop
++ * devices, disable context, release ownership or authorize freeing tables.
++ * Failure poisons state; external real reset/recovery is required. */
++ArmSmmu4KStatus ArmSmmu4KFaultStreams(const ArmSmmu4KIo *,ArmSmmu4KStreamState *,ArmSmmu4KStreamResult *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KTableMemory.c
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: MIT */
++#include "ArmSmmu4KTableMemory.h"
++static int read_descriptor(void *cookie,uint64_t physical,uint64_t *value)
++{
++    const ArmSmmu4KTableMemory *memory=cookie;
++    if(!value || (physical&7))return 1;
++    for(unsigned i=0;i<memory->count;++i) {
++        const ArmSmmu4KTableMapping *p=&memory->pools[i];
++        if(physical>=p->physical && physical-p->physical<(uint64_t)p->pages*4096) {
++            *value=p->mapping[(physical-p->physical)/8];return 0;
++        }
++    }
++    return 1;
++}
++ArmSmmu4KStatus ArmSmmu4KBindTableMemory(const ArmSmmu4KTableMemory *memory,ArmSmmu4KTableIo *io)
++{
++    if(!io)return ArmSmmu4KArgument;*io=(ArmSmmu4KTableIo){0};
++    if(!memory || !memory->count || memory->count>2)return ArmSmmu4KArgument;
++    for(unsigned i=0;i<memory->count;++i) {
++        const ArmSmmu4KTableMapping *p=&memory->pools[i];uintptr_t cpu=(uintptr_t)p->mapping;
++        if(!cpu || (cpu&4095) || (p->physical&4095) || !p->pages || p->pages>SIZE_MAX/4096 ||
++            p->physical>=(UINT64_C(1)<<48) || p->pages*UINT64_C(4096)>(UINT64_C(1)<<48)-p->physical ||
++            p->pages*4096>UINTPTR_MAX-cpu)return ArmSmmu4KBadRange;
++        for(unsigned j=0;j<i;++j) {
++            const ArmSmmu4KTableMapping *q=&memory->pools[j];
++            if((p->physical<q->physical+q->pages*UINT64_C(4096) && q->physical<p->physical+p->pages*UINT64_C(4096)) ||
++                (cpu<(uintptr_t)q->mapping+q->pages*4096 && (uintptr_t)q->mapping<cpu+p->pages*4096))return ArmSmmu4KOverlap;
++        }
++    }
++    io->cookie=(void *)memory;io->read_descriptor=read_descriptor;return ArmSmmu4KSuccess;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/ArmSmmu4KTableMemory.h
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef ARM_SMMU_4K_TABLE_MEMORY_H
++#define ARM_SMMU_4K_TABLE_MEMORY_H
++#include "ArmSmmu4KAudit.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct {
++    const volatile uint64_t *mapping;
++    uint64_t physical;
++    size_t pages;
++} ArmSmmu4KTableMapping;
++typedef struct {
++    unsigned count;
++    ArmSmmu4KTableMapping pools[2];
++} ArmSmmu4KTableMemory;
++/* Concrete aligned volatile 64-bit descriptor reads through already existing
++ * CPU mappings of one/two physically contiguous owned table pools. Validates
++ * CPU/physical bounds and aliasing; it cannot create or establish the claimed
++ * VA->PA relation, ownership, cache attributes or visibility. Platform must
++ * obtain and retain those mappings from its real allocator, clean tables for
++ * device visibility and order publication before activation/audit. Caller
++ * retains immutable memory metadata and tables under an exclusive lease.
++ * No fallback tables, copying/rebuilding, MMIO, cache clean, allocation or
++ * hardware probe. A matching software buffer alone is not hardware evidence.
++ * On bind failure io is cleared. Inputs/output/storage must be disjoint. */
++ArmSmmu4KStatus ArmSmmu4KBindTableMemory(const ArmSmmu4KTableMemory *,ArmSmmu4KTableIo *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSmmu4K/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 ArmSmmu4K contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
+@@ -0,0 +1,450 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
++#include <IOKit/IOLib.h>
++#include <IOKit/IOService.h>
++#include <IOKit/IOBufferMemoryDescriptor.h>
++#include <IOKit/IOMemoryDescriptor.h>
++#include "ArmSmmu4K.h"
++#include "ArmSmmu4KMmio.h"
++#include "ArmSmmu4KProgram.h"
++#include "AdrenoFirmware.h"
++#include "AdrenoHfi.h"
++#include "AdrenoHfiVotes.h"
++#include "MarbleGpu.h"
++
++/* The GMU microcode is Qualcomm binary data: it is packed into the SWEETFW1
++ * RAMDisk by the image build and copied in by the firmware provider.  The
++ * provider lives in the Wi-Fi bundle; a weak fallback keeps the plain
++ * (no-fixture) kernel linkable and makes sweetgpu=2 fail loudly at boot. */
++extern "C" int sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size);
++extern "C" __attribute__((weak)) int
++sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size)
++{
++    (void)path;
++    (void)data;
++    (void)size;
++    return -2; /* ENOENT: no RAMDisk provider in this build */
++}
++extern "C" { volatile uint32_t native_gpu_dcvs[15] = {0, 7}; }
++
++namespace {
++struct Registers {
++    IOMemoryMap *mapping = nullptr;
++    volatile uint32_t *words = nullptr;
++    bool map(uint64_t physical, size_t bytes) {
++        auto *memory = IODeviceMemory::withRange(physical, bytes);
++        mapping = memory ? memory->map(kIOMapAnywhere | kIOMapInhibitCache) : nullptr;
++        OSSafeReleaseNULL(memory);
++        words = mapping ? reinterpret_cast<volatile uint32_t *>(mapping->getVirtualAddress()) : nullptr;
++        return words != nullptr;
++    }
++    uint32_t read(unsigned offset) const { return words[offset / 4]; }
++    void write(unsigned offset, uint32_t value) {
++        words[offset / 4] = value;
++        __asm__ volatile("dsb sy" ::: "memory");
++    }
++};
++struct Memory {
++    IOBufferMemoryDescriptor *descriptor = nullptr;
++    IOMemoryMap *mapping = nullptr;
++    uint8_t *cpu = nullptr;
++    uint64_t physical = 0;
++    bool allocate(size_t bytes, bool uncached = true) {
++        descriptor = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
++            kIODirectionInOut | kIOMemoryPhysicallyContiguous | (uncached ? kIOMapInhibitCache : 0), bytes, 0xffffff000ULL);
++        if (!descriptor || descriptor->prepare() != kIOReturnSuccess) return false;
++        mapping = descriptor->map(kIOMapAnywhere | (uncached ? kIOMapInhibitCache : kIOMapCopybackCache));
++        if (!mapping) return false;
++        cpu = reinterpret_cast<uint8_t *>(mapping->getVirtualAddress());
++        addr64_t span = 0;
++        physical = descriptor->getPhysicalSegment(0, &span);
++        if (span < bytes) return false;
++        if (uncached) {
++            auto *words = reinterpret_cast<volatile uint64_t *>(cpu);
++            for (size_t i = 0; i < bytes / 8; ++i) words[i] = 0;
++        } else memset(cpu, 0, bytes);
++        return true;
++    }
++};
++struct Gmu {
++    Registers core, rscc, pdc, gpu, smmu, database, clocks;
++    Memory cache, scratch, tables;
++    ArmSmmu4KIo smmuIo = {};
++    ArmSmmu4KMmio smmuMmio = {};
++    ArmSmmu4KProgramResult programmed = {};
++    AdrenoHfi hfi = {};
++    unsigned bank = 0, slot = 0;
++    unsigned offset(uint32_t word) const { return word * 4 - 0x68000; }
++    uint32_t read(uint32_t word) const { return core.read(offset(word)); }
++    void write(uint32_t word, uint32_t value) { core.write(offset(word), value); }
++    static int notify(void *cookie) {
++        static_cast<Gmu *>(cookie)->write(0x1f994, 1);
++        return 0;
++    }
++    struct Resource { const uint8_t *data = nullptr; unsigned bytes = 0; uint32_t address = 0; };
++    Resource resource(const char *name) const {
++        auto *db = reinterpret_cast<const uint8_t *>(database.mapping->getVirtualAddress());
++        auto u16 = [](const uint8_t *p) { return unsigned(p[0]) | unsigned(p[1]) << 8; };
++        auto u32 = [](const uint8_t *p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; };
++        if (u32(db + 4) != 0x0c0330db) return {};
++        for (unsigned group = 0; group < 8; ++group) {
++            const uint8_t *header = db + 8 + group * 16;
++            unsigned entries = 144 + u16(header + 2), aux = 144 + u16(header + 4), count = u16(header + 6);
++            if (entries + count * 24 > 0x20000) return {};
++            for (unsigned index = 0; index < count; ++index) {
++                const uint8_t *entry = db + entries + index * 24;
++                if (strncmp(reinterpret_cast<const char *>(entry), name, 8)) continue;
++                unsigned bytes = u16(entry + 20), offset = aux + u16(entry + 22);
++                if (offset + bytes > 0x20000) return {};
++                return {db + offset, bytes, u32(entry + 16)};
++            }
++        }
++        return {};
++    }
++    int exchange(unsigned command, const uint32_t *payload, size_t words) {
++        uint32_t header = 0, error = 0, reply[16] = {};
++        size_t replyWords = 0;
++        auto status = AdrenoHfiSend(&hfi, command, payload, words, &header);
++        if (status) return -5;
++        unsigned elapsed = 0;
++        for (; elapsed < 100; ++elapsed) {
++            // Match KGSL's inline reply path: acknowledge MSGQ before consuming it.
++            write(0x1f991, 1);
++            status = AdrenoHfiPoll(&hfi, reply, 16, &replyWords, &error);
++            if (status != AdrenoHfiEmpty) break;
++            IOSleep(1);
++        }
++        IOLog("MarbleGPU: HFI command=%u header=%x status=%u error=%x reply_words=%lu elapsed=%u skipped=%x/%x/%x\n",
++            command, header, status, error, replyWords, elapsed, hfi.skipped_header, hfi.skipped_ret, hfi.skipped_code);
++        if (status) {
++            volatile uint32_t *queues = hfi.shared;
++            IOLog("MarbleGPU: HFI timeout queues cmd=%u/%u reply=%u/%u debug=%u/%u AO=%x CM3=%x init=%x HFI=%x FSR=%x\n",
++                queues[16], queues[17], queues[28], queues[29], queues[40], queues[41],
++                read(0x23b05), read(0x1f992), read(0x1f81c), read(0x1f980),
++                smmu.read(programmed.context_offset + 0x58));
++            unsigned debugRead = queues[40], debugWrite = queues[41];
++            for (unsigned at = debugRead; at != debugWrite && at - debugRead < 32; at = (at + 4) & 1023)
++                IOLog("MarbleGPU: HFI debug[%u]=%08x %08x %08x %08x\n", at,
++                    queues[3072 + at], queues[3072 + ((at + 1) & 1023)],
++                    queues[3072 + ((at + 2) & 1023)], queues[3072 + ((at + 3) & 1023)]);
++        }
++        return status ? -5 : 0;
++    }
++    int performance() {
++        native_marble_gpu_checkpoint(MarbleGpuVotes);
++        if (!database.map(0x80860000, 0x20000)) return -12;
++        Resource gfx = resource("gfx.lvl"), mx = resource("mx.lvl"), cx = resource("cx.lvl");
++        IOLog("MarbleGPU: ARC gfx=%x/%u mx=%x/%u cx=%x/%u\n",
++            gfx.address, gfx.bytes, mx.address, mx.bytes, cx.address, cx.bytes);
++        const uint32_t gpuHz[] = {0, 220000000, 285000000, 324000000, 364000000, 439000000, 515000000, 580000000};
++        const uint32_t gpuLevels[] = {0, 0x30, 0x38, 0x40, 0x50, 0x60, 0x80, 0x90};
++        const uint32_t dependentCx[] = {0, 0x40, 0x40, 0x40, 0x80, 0x80, 0x80, 0xc0};
++        const uint32_t gmuHz[] = {0, 200000000, 500000000}, gmuLevels[] = {0, 0x40, 0x80};
++        uint32_t gpuVotes[8], gmuVotes[3];
++        if (AdrenoHfiArcVotes(gpuLevels, 8, gfx.data, gfx.bytes, mx.data, mx.bytes, gpuVotes, 8) ||
++            AdrenoHfiArcVotes(gmuLevels, 3, cx.data, cx.bytes, mx.data, mx.bytes, gmuVotes, 3)) return -22;
++        uint32_t payload[58] = {8, 3};
++        for (unsigned i = 0; i < 8; ++i) {
++            payload[2 + i * 3] = gpuVotes[i];
++            unsigned index = 0;
++            for (; index < cx.bytes / 2; ++index) {
++                unsigned level = unsigned(cx.data[index * 2]) | unsigned(cx.data[index * 2 + 1]) << 8;
++                if (level >= dependentCx[i]) break;
++            }
++            if (index == cx.bytes / 2) return -22;
++            payload[3 + i * 3] = index;
++            payload[4 + i * 3] = gpuHz[i] / 1000;
++        }
++        for (unsigned i = 0; i < 3; ++i) {
++            payload[50 + i * 2] = gmuVotes[i];
++            payload[51 + i * 2] = gmuHz[i] / 1000;
++        }
++        int result = exchange(4, payload, 58);
++        if (result) return result;
++        return bandwidth();
++    }
++    int bandwidth() {
++        Resource resources[] = {resource("SH0"), resource("MC0"), resource("ACV"), resource("CN0")};
++        AdrenoHfiBcm buses[4] = {};
++        const unsigned widths[] = {16, 4, 0, 4};
++        for (unsigned i = 0; i < 4; ++i) {
++            buses[i].address = resources[i].address;
++            buses[i].buswidth = widths[i];
++            buses[i].fixed = i == 2;
++            if (!buses[i].address || AdrenoHfiBcmAux(&buses[i], resources[i].data, resources[i].bytes)) return -22;
++            IOLog("MarbleGPU: BCM=%u address=%x unit=%u width=%u vcd=%u\n", i,
++                buses[i].address, buses[i].unit, buses[i].width, buses[i].vcd);
++        }
++        const uint32_t rates[] = {0, 0xbebc2, 0x1ae1b6, 0x209a8e, 0x28973c, 0x2dc6c0,
++            0x5caf6a, 0x65ce03, 0x7cb163, 0xa3140c, 0xbe7f17, 0xc7acf1};
++        uint32_t payload[159] = {12, 1, 3, 1, 0};
++        auto vote = [](const AdrenoHfiBcm &bus, uint32_t rate, bool commit) {
++            uint64_t peak = bus.fixed ? (rate ? 8 : 0) :
++                uint64_t(rate) * bus.width / bus.buswidth * 1000 / bus.unit;
++            if (rate && !peak) peak = 1;
++            if (peak > 0x3fff) peak = 0x3fff;
++            return (commit ? 1U << 30 : 0) | (rate ? 1U << 29 : 0) | uint32_t(peak);
++        };
++        payload[5] = buses[3].address;
++        payload[11] = vote(buses[3], 0, true);
++        payload[17] = vote(buses[3], 100, true);
++        for (unsigned j = 0; j < 3; ++j) {
++            payload[23 + j] = buses[j].address;
++            bool commit = j == 2 || buses[j].vcd != buses[j + 1].vcd;
++            if (commit) payload[4] |= 1U << j;
++            for (unsigned i = 0; i < 12; ++i) payload[31 + i * 8 + j] = vote(buses[j], rates[i], commit);
++        }
++        int result = exchange(3, payload, 159);
++        if (result) return result;
++        const uint32_t handle = 0;
++        result = exchange(14, &handle, 1);
++        if (result) return result;
++        return powerGpu();
++    }
++    int powerGpu() {
++        native_marble_gpu_checkpoint(MarbleGpuGx);
++        // KGSL gen7: blocking DCVS vote, OOB GPU request, then HFI START.
++        const uint32_t vote[] = {1, 7, 11}; // DT pwrlevel 0: 580 MHz and DDR table level 11.
++        int result = exchange(30, vote, 3);
++        if (result) return result;
++        IOLog("MarbleGPU: performance gpu_hz=580000000 bandwidth_index=11\n");
++        write(0x1f994, 1U << 30);
++        unsigned elapsed = 0;
++        for (; elapsed < 100 && !(read(0x1f992) & (1U << 31)); ++elapsed) IOSleep(1);
++        uint32_t response = read(0x1f992), power = read(0x1f8d0), state = read(0x1f8ec);
++        IOLog("MarbleGPU: GX OOB response=%x power=%x state=%x elapsed=%u\n",
++            response, power, state, elapsed);
++        write(0x1f991, 1U << 31);
++        if (elapsed == 100 || (power & 3)) {
++            write(0x1f994, 1U << 31);
++            return -110;
++        }
++        result = exchange(10, nullptr, 0);
++        if (!result) IOLog("MarbleGPU: GX RBBM status=%x secure=%x\n",
++            gpu.read(0x210 * 4), gpu.read(0xf400 * 4));
++        // Hold the GPU OOB vote while the command processor is being brought up.
++        return result;
++    }
++    int mapMemory() {
++        if (!smmu.map(0x3da0000, 0x40000)) return -12;
++        uint32_t id0 = smmu.read(0x20), id1 = smmu.read(0x24), id2 = smmu.read(0x28);
++        unsigned banks = id1 & 255, slots = id0 & 255;
++        unsigned page = (id1 & (1U << 31)) ? 0x10000 : 0x1000;
++        unsigned contextBase = page << (((id1 >> 28) & 7) + 1);
++        IOLog("MarbleGPU: SMMU banks=%u slots=%u context_base=%x\n", banks, slots, contextBase);
++        // Reuse a route for the stopped GMU, or select an unused hardware slot.
++        bool found = false;
++        for (unsigned i = 0; i < slots; ++i) {
++            uint32_t match = smmu.read(0x800 + i * 4);
++            if (match & (1U << 31)) IOLog("MarbleGPU: inherited route=%u SMR=%x S2CR=%x\n",
++                i, match, smmu.read(0xc00 + i * 4));
++            if ((match & 0x8000ffffU) == 0x80000005U) {
++                slot = i;
++                bank = smmu.read(0xc00 + i * 4) & 255;
++                found = true;
++                smmu.write(0xc00 + slot * 4, 2U << 16);
++                smmu.write(contextBase + bank * page, 0);
++                break;
++            }
++        }
++        if (!found) {
++            for (slot = 0; slot < slots; ++slot)
++                if (!(smmu.read(0x800 + slot * 4) & (1U << 31))) break;
++            if (slot == slots) { IOLog("MarbleGPU: SMMU stream slots occupied\n"); return -28; }
++            for (bank = banks; bank > 0; --bank) {
++                if (smmu.read(contextBase + (bank - 1) * page) & 1) continue;
++                bool routed = false;
++                for (unsigned i = 0; i < slots; ++i) {
++                    uint32_t match = smmu.read(0x800 + i * 4), route = smmu.read(0xc00 + i * 4);
++                    if ((match & (1U << 31)) && !(route & (3U << 16)) && (route & 255) == bank - 1) routed = true;
++                }
++                if (!routed) break;
++            }
++            if (!bank) { IOLog("MarbleGPU: SMMU context banks occupied\n"); return -28; }
++            --bank;
++        }
++        if (!cache.allocate(0xffc000) || !scratch.allocate(0x13000) || !tables.allocate(32 * 4096, false)) return -12;
++        static const unsigned outputBits[] = {32, 36, 40, 42, 44, 48};
++        unsigned output = (id2 >> 4) & 15;
++        if (output >= 6) return -22;
++        ArmSmmu4KConfig config = {32, outputBits[output], tables.physical, 8192};
++        const ArmSmmu4KRange ranges[] = {
++            {0x4000, cache.physical, 0xffc000, 15, 0, 2},
++            {0x60000000, scratch.physical, 0xc000, 3, 0, 2},
++            {0x60400000, scratch.physical + 0xc000, 0x7000, 3, 0, 2}
++        };
++        ArmSmmu4KResult built = {};
++        auto result = ArmSmmu4KBuild(&config, ranges, 3,
++            reinterpret_cast<uint64_t *>(tables.cpu), 32, &built);
++        IOLog("MarbleGPU: GMU tables status=%u pages=%lu root=%llx bank=%u slot=%u\n",
++            result, built.table_pages, built.root_physical, bank, slot);
++        if (result) return -22;
++        uint64_t ctr;
++        __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
++        size_t line = 4U << ((ctr >> 16) & 15);
++        for (uintptr_t at = reinterpret_cast<uintptr_t>(tables.cpu);
++             at < reinterpret_cast<uintptr_t>(tables.cpu) + built.table_pages * 4096; at += line)
++            __asm__ volatile("dc cvac, %0" :: "r"(at) : "memory");
++        __asm__ volatile("dsb sy" ::: "memory");
++        smmuMmio = {reinterpret_cast<volatile unsigned char *>(smmu.words), 0x40000};
++        if (ArmSmmu4KBindMmio(&smmuMmio, &smmuIo)) return -22;
++        ArmSmmu4KContextConfig context = {&config, nullptr, &built, nullptr,
++            id0, id2, bank + 1, 0, 0, 0};
++        __asm__ volatile("dsb sy" ::: "memory");
++        result = ArmSmmu4KProgramDisabledContext(&smmuIo, bank, &context, 10000, &programmed);
++        IOLog("MarbleGPU: GMU SMMU status=%u phase=%u context=%llx SCTLR=%x TTBR=%llx\n",
++            result, programmed.phase, programmed.context_offset, programmed.readback.sctlr, programmed.readback.ttbr0);
++        if (result) return -5;
++        // The live DT masks SID bit 10 for privileged and unprivileged GMU accesses.
++        smmu.write(0xc00 + slot * 4, bank);
++        smmu.write(0x800 + slot * 4, 0x84000005);
++        IOLog("MarbleGPU: GMU route SMR=%x S2CR=%x\n", smmu.read(0x800 + slot * 4), smmu.read(0xc00 + slot * 4));
++        return 0;
++    }
++    int loadFirmware() {
++        const uint8_t *firmware = nullptr;
++        size_t firmwareSize = 0;
++        if (sweet_wifi_firmware_get("gmu_gen70000.bin", &firmware, &firmwareSize) ||
++            !firmware || !firmwareSize) {
++            IOLog("MarbleGPU: GMU firmware gmu_gen70000.bin unavailable\n");
++            return -2;
++        }
++        const AdrenoFirmwareRegion regions[] = {{0, 0x4000, 1}, {0x4000, 0xffc000, 2}, {0x10004000, 0x4000, 3}};
++        AdrenoFirmwareBlock blocks[32];
++        size_t count = 0;
++        auto plan = AdrenoFirmwarePlanGmu(firmware, firmwareSize,
++            regions, 3, blocks, 32, &count);
++        if (plan) return -22;
++        for (size_t i = 0; i < count; ++i) {
++            const auto &block = blocks[i];
++            for (unsigned at = 0; at < block.bytes; at += 4) {
++                uint32_t value;
++                memcpy(&value, firmware + block.payload_offset + at, 4);
++                if (block.region_identifier == 2)
++                    *reinterpret_cast<volatile uint32_t *>(cache.cpu + block.address - 0x4000 + at) = value;
++                else write((block.region_identifier == 1 ? 0x1b400 : 0x1c400) +
++                    ((block.address - (block.region_identifier == 1 ? 0 : 0x10004000)) + at) / 4, value);
++            }
++        }
++        __asm__ volatile("dsb sy" ::: "memory");
++        for (size_t i = 0; i < count; ++i) {
++            const auto &block = blocks[i];
++            for (unsigned at = 0; at < block.bytes; at += 4) {
++                uint32_t expected;
++                memcpy(&expected, firmware + block.payload_offset + at, 4);
++                uint32_t observed = block.region_identifier == 2 ?
++                    *reinterpret_cast<volatile uint32_t *>(cache.cpu + block.address - 0x4000 + at) :
++                    read((block.region_identifier == 1 ? 0x1b400 : 0x1c400) +
++                        ((block.address - (block.region_identifier == 1 ? 0 : 0x10004000)) + at) / 4);
++                if (observed != expected) return -5;
++            }
++        }
++        IOLog("MarbleGPU: GMU firmware blocks=%lu bytes=%lu version=%x readback=passed\n",
++            (unsigned long)count, (unsigned long)firmwareSize, read(0x1d3f8));
++        return 0;
++    }
++    int start() {
++        if (!core.map(0x3d68000, 0x37000) || !rscc.map(0x3d50000, 0x10000) ||
++            !pdc.map(0xb290000, 0x10000) || !gpu.map(0x3d00000, 0x40000)) return -12;
++        write(0x1f800, 1);
++        IODelay(100);
++        // CORE_FW_START requires GX off, including after a runtime kernel return.
++        if (!clocks.map(0x3d90000, 0xa000)) return -12;
++        uint32_t gxControl = clocks.read(0x905c);
++        clocks.write(0x905c, (gxControl & ~6U) | 1U);
++        unsigned gxElapsed = 0;
++        for (; gxElapsed < 100 && !(clocks.read(0x9060) & (1U << 15)); ++gxElapsed) IOSleep(1);
++        IOLog("MarbleGPU: GX cold state control=%x/%x status=%x power=%x elapsed=%u\n",
++            gxControl, clocks.read(0x905c), clocks.read(0x9060), read(0x1f8d0), gxElapsed);
++        if (gxElapsed == 100) return -110;
++        clocks.write(0x9504, clocks.read(0x9504) | 1U);
++        native_marble_gpu_checkpoint(MarbleGpuGmuMemory);
++        int result = mapMemory();
++        if (result) return result;
++        const uint32_t setup[][2] = {
++            {0x4, 1U << 24}, {0xb, 1}, {0xe, 0}, {0xd, 0},
++            {0x10, 0}, {0xf, 0}, {0x12, 0x80000000}, {0x11, 0},
++            {0x100, 0}, {0x8, 0x4520}, {0x9, 0x4510}, {0xa, 0x4514}
++        };
++        for (const auto &entry:setup) rscc.write(entry[0] * 4, entry[1]);
++        const uint32_t sequence[] = {0xeaaae5a0, 0xe1a1ebab, 0xa2e0a581, 0xecac82e2, 0x0020edad};
++        for (unsigned i = 0; i < 5; ++i) rscc.write((0x180 + i) * 4, sequence[i]);
++        pdc.write(0x1148 * 4, 0);
++        pdc.write(0x1140 * 4, 0x80000001);
++        native_marble_gpu_checkpoint(MarbleGpuGmuFirmware);
++        result = loadFirmware();
++        if (result) return result;
++        if (AdrenoHfiInitializeStopped(&hfi, reinterpret_cast<volatile uint32_t *>(scratch.cpu + 0x8000),
++            0x4000, 0x60008000, this, notify)) return -22;
++        write(0x1f8f1, 1);
++        write(0x1f8f0, 1);
++        write(0x1f81c, 0);
++        write(0x1f801, 2);
++        write(0x1f985, 0x60008000);
++        write(0x1f984, 1);
++        write(0x23b11, 0x80c808a0);
++        write(0x1f82d, 0x4052);
++        for (unsigned i = 0; i < 4; ++i) gpu.write((0x3c03 + i) * 4, 0x71620);
++        gpu.write(0x3c45 * 4, 0);
++        write(0x1f9ce, 0);
++        write(0x1f9cf, 0x07030200);
++        write(0x1f9cd, 0x60004003);
++        write(0x1f40f, 1);
++        write(0x1f400, 1);
++        write(0x1f401, 1);
++        // Runtime polls replies; keep host IRQs masked and clear retained status.
++        write(0x1f993, UINT32_MAX);
++        write(0x23b06, UINT32_MAX);
++        write(0x1f991, UINT32_MAX);
++        write(0x23b04, UINT32_MAX);
++        IOLog("MarbleGPU: HFI interrupt lifecycle v1 AO=%x CM3=%x\n",
++            read(0x23b05), read(0x1f992));
++        native_marble_gpu_checkpoint(MarbleGpuGmuBoot);
++        write(0x1f800, 0);
++        unsigned elapsed = 0;
++        for (; elapsed < 100 && (read(0x1f81c) & 0x1ff) != 0x100; ++elapsed) IOSleep(1);
++        IOLog("MarbleGPU: GMU init=%x elapsed=%u AO=%x CM3=%x FSR=%x\n", read(0x1f81c),
++            elapsed, read(0x23b05), read(0x1f992), smmu.read(programmed.context_offset + 0x58));
++        if (elapsed == 100) { write(0x1f800, 1); return -110; }
++        native_marble_gpu_checkpoint(MarbleGpuHfi);
++        write(0x1f986, 1);
++        for (elapsed = 0; elapsed < 100 && !(read(0x1f980) & 1); ++elapsed) IOSleep(1);
++        IOLog("MarbleGPU: HFI status=%x elapsed=%u\n", read(0x1f980), elapsed);
++        if (elapsed == 100) { write(0x1f800, 1); return -110; }
++        return performance();
++    }
++};
++Gmu *device;
++bool ready;
++}
++extern "C" bool native_marble_gmu_ready(void) {
++    return __atomic_load_n(&ready, __ATOMIC_ACQUIRE);
++}
++extern "C" int native_marble_gmu_read(uint32_t reg, uint32_t *value) {
++    if (!device || !device->core.words || !value || reg < 0x1a000 || (uint64_t(reg) * 4 - 0x68000) >= 0x37000)
++        return -22;
++    *value = device->read(reg);
++    return 0;
++}
++extern "C" int native_marble_gmu_write(uint32_t reg, uint32_t value) {
++    if (!device || !device->core.words || reg < 0x1a000 || (uint64_t(reg) * 4 - 0x68000) >= 0x37000)
++        return -22;
++    device->write(reg, value);
++    return 0;
++}
++extern "C" void native_marble_gmu_stop(void) {
++    __atomic_store_n(&ready, false, __ATOMIC_RELEASE);
++    if (device && device->core.words) {
++        device->write(0x1f800, 1);
++        IODelay(100);
++    }
++}
++extern "C" int native_marble_gmu_load(void) {
++    // Context tables and firmware buffers remain mapped while the GMU owns them.
++    if (device) return -16;
++    device = new Gmu;
++    int status = device ? device->start() : -12;
++    __atomic_store_n(&ready, status == 0, __ATOMIC_RELEASE);
++    native_gpu_dcvs[0] = status == 0;
++    return status;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/MarbleGpu.cpp
+@@ -0,0 +1,222 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// marble DT, MiCode gcc-waipio.c and gpucc-waipio.c.
++#include <IOKit/IOLib.h>
++#include <pexpert/pexpert.h>
++#include <IOKit/IOService.h>
++#include <IOKit/IOMemoryDescriptor.h>
++#include <IOKit/IOLocks.h>
++#include <kern/thread.h>
++#include "MarbleGpu.h"
++
++extern "C" void native_root_block_capture_log(void);
++extern "C" int native_marble_gmu_load(void);
++extern "C" int native_marble_adreno_start(void);
++extern "C" unsigned native_marble_adreno_report(char *, unsigned);
++
++namespace {
++IOLock *startupLock;
++bool startupFinished;
++int startupStatus;
++void completeStartup(int status) {
++    IOLockLock(startupLock);
++    startupStatus = status;
++    startupFinished = true;
++    IOLockWakeup(startupLock, &startupFinished, false);
++    IOLockUnlock(startupLock);
++}
++struct Registers {
++    IOMemoryMap *mapping = nullptr;
++    volatile uint32_t *words = nullptr;
++    bool map(uint64_t address, unsigned bytes) {
++        auto *memory = IODeviceMemory::withRange(address, bytes);
++        mapping = memory ? memory->map(kIOMapAnywhere | kIOMapInhibitCache) : nullptr;
++        OSSafeReleaseNULL(memory);
++        words = mapping ? reinterpret_cast<volatile uint32_t *>(mapping->getVirtualAddress()) : nullptr;
++        return words != nullptr;
++    }
++    ~Registers() { OSSafeReleaseNULL(mapping); }
++    uint32_t read(unsigned offset) const { return words[offset / 4]; }
++    void write(unsigned offset, uint32_t value) {
++        words[offset / 4] = value;
++        __asm__ volatile("dsb sy" ::: "memory");
++    }
++    void set(unsigned offset, uint32_t bits) { write(offset, read(offset) | bits); }
++    bool wait(unsigned offset, uint32_t mask, uint32_t value) const {
++        for (unsigned i = 0; i < 500; ++i) {
++            if ((read(offset) & mask) == value) return true;
++            IODelay(1);
++        }
++        IOLog("MarbleGPU: register=%x observed=%x mask=%x expected=%x\n",
++            offset, read(offset), mask, value);
++        return false;
++    }
++    bool clock(unsigned offset, unsigned divider) {
++        uint32_t config = read(offset + 4);
++        // GPLL0 / 2 is 300 MHz. HID encodes twice the divisor minus one.
++        write(offset + 4, (config & ~0x71fu) | (6u << 8) | divider);
++        set(offset, 3);
++        return wait(offset, 1, 0);
++    }
++    bool branch(unsigned offset) {
++        set(offset, 1);
++        return wait(offset, 1u << 31, 0);
++    }
++};
++uint64_t checkpoint;
++bool probeOnly() {
++    unsigned enabled = 0;
++    return PE_parse_boot_argn("marble-gpu-probe", &enabled, sizeof(enabled)) && enabled == 1;
++}
++void drawCheckpoint(unsigned stage, int status) {
++    static IOMemoryMap *mapping;
++    static PE_Video video;
++    if (!mapping) {
++        if (PE_current_console(&video) || !video.v_baseAddr || video.v_depth != 32 ||
++            video.v_width < 112 || video.v_height < 64) return;
++        auto *memory = IODeviceMemory::withRange(video.v_baseAddr, video.v_rowBytes * video.v_height);
++        mapping = memory ? memory->map(kIOMapAnywhere | kIOMapWriteCombineCache) : nullptr;
++        OSSafeReleaseNULL(memory);
++        if (!mapping) return;
++    }
++    static const uint8_t digits[10][7] = {
++        {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31},
++        {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
++        {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
++        {14,17,17,15,1,1,14}
++    };
++    auto *pixels = reinterpret_cast<volatile uint32_t *>(mapping->getVirtualAddress());
++    for (unsigned y = 0; y < 64; ++y) {
++        for (unsigned x = 0; x < 112; ++x) {
++            unsigned digit = x / 56, column = (x % 56) / 8, row = y / 8;
++            unsigned number = digit ? stage % 10 : stage / 10 % 10;
++            bool ink = column < 5 && row < 7 && (digits[number][row] & (1U << (4 - column)));
++            pixels[y * (video.v_rowBytes / 4) + x] = ink ? 0xffffffff : status ? 0xff800000 : 0xff002060;
++        }
++    }
++    __asm__ volatile("dsb sy" ::: "memory");
++}
++int probe() {
++    native_marble_gpu_checkpoint(MarbleGpuProbe);
++    Registers gcc, cc, gmu;
++    if (!gcc.map(0x100000, 0x82000) || !cc.map(0x3d90000, 0xa000)) return -12;
++    uint32_t cx = cc.read(0x953c), gmuClock = cc.read(0x913c);
++    IOLog("MarbleGPU: probe GCC=%x/%x/%x/%x/%x CX=%x/%x clocks=%x/%x/%x/%x\n",
++        gcc.read(0x62018), gcc.read(0x62000), gcc.read(0x81004), gcc.read(0x81010), gcc.read(0x81018),
++        cc.read(0x9108), cx, gmuClock, cc.read(0x93e8), cc.read(0x9148), cc.read(0x7000));
++    if (!(cx & (1U << 31)) || !(gmuClock & 1) || (gmuClock & (1U << 31))) return -6;
++    if (!gmu.map(0x3d68000, 0x37000)) return -12;
++    IOLog("MarbleGPU: probe GMU reset=%x init=%x HFI=%x GX=%x state=%x AO=%x\n",
++        gmu.read(0x16000), gmu.read(0x16070), gmu.read(0x16600),
++        gmu.read(0x16340), gmu.read(0x163b0), gmu.read(0x26c14));
++    return 0;
++}
++int powerCx() {
++    Registers gcc, cc, gmu, smmu;
++    if (!gcc.map(0x100000, 0x82000)) return -12;
++    gcc.set(0x62018, 1);
++    gcc.set(0x62000, (1u << 15) | (1u << 16));
++    gcc.set(0x81004, 1);
++    gcc.set(0x81010, 1);
++    gcc.set(0x81018, 1);
++    IODelay(3);
++    IOLog("MarbleGPU: GCC cfg=%x memnoc=%x dvm=%x\n",
++        gcc.read(0x81004), gcc.read(0x81010), gcc.read(0x81018));
++    if (!cc.map(0x3d90000, 0xa000)) return -12;
++    uint32_t power = cc.read(0x9108);
++    // The DT supplies CLK_DIS_WAIT=8 and a separate CX power-status register.
++    cc.write(0x9108, (power & ~0xf007u) | (8u << 12));
++    IODelay(1);
++    if (!cc.wait(0x953c, 1u << 31, 1u << 31)) return -110;
++    IODelay(1);
++    // GMU 200 MHz, hub 150 MHz; both use the inherited GPLL0 source.
++    if (!cc.clock(0x9318, 2) || !cc.clock(0x93ec, 3)) return -110;
++    cc.set(0x911c, 1);
++    IODelay(3);
++    if (!cc.branch(0x913c) || !cc.branch(0x93e8) ||
++        !cc.branch(0x9148) || !cc.branch(0x7000)) return -110;
++    IOLog("MarbleGPU: CX=%x status=%x GMU=%x hub=%x SMMU=%x\n",
++        cc.read(0x9108), cc.read(0x953c), cc.read(0x913c), cc.read(0x9148), cc.read(0x7000));
++    if (!gmu.map(0x3d68000, 0x37000) || !smmu.map(0x3da0000, 0x1000)) return -12;
++    IOLog("MarbleGPU: GMU reset=%x firmware=%x SMMU=%x/%x/%x control=%x\n",
++        gmu.read(0x16000), gmu.read(0x16070), smmu.read(0x20),
++        smmu.read(0x24), smmu.read(0x28), smmu.read(0));
++    return 0;
++}
++void worker(void *, wait_result_t) {
++    if (probeOnly()) {
++        int result = probe();
++        native_marble_gpu_checkpoint(MarbleGpuProbe, result);
++        completeStartup(result);
++        thread_terminate(current_thread());
++        return;
++    }
++    native_marble_gpu_checkpoint(MarbleGpuCx);
++    int result = powerCx();
++    IOLog("MarbleGPU: CX initialization result=%d\n", result);
++    if (!result) {
++        native_marble_gpu_checkpoint(MarbleGpuGmu);
++        result = native_marble_gmu_load();
++        IOLog("MarbleGPU: GMU initialization result=%d\n", result);
++        unsigned nativeMetal = 1;
++        PE_parse_boot_argn("marble-adreno", &nativeMetal, sizeof(nativeMetal));
++        if (!result && nativeMetal) {
++            result = native_marble_adreno_start();
++            IOLog("MarbleGPU: native Metal initialization result=%d\n", result);
++        }
++    }
++    if (result) native_marble_gpu_failed(result);
++    completeStartup(result);
++    thread_terminate(current_thread());
++}
++}
++extern "C" void native_marble_gpu_checkpoint(unsigned stage, int status) {
++    __atomic_store_n(&checkpoint, uint64_t(stage) << 32 | uint32_t(status), __ATOMIC_RELEASE);
++    IOLog("MarbleGPU: checkpoint=%u status=%d\n", stage, status);
++    unsigned diagnostics = 0;
++    if (PE_parse_boot_argn("marble-gpu-diagnostics", &diagnostics, sizeof(diagnostics)) && diagnostics == 1) {
++        drawCheckpoint(stage, status);
++        native_root_block_capture_log();
++        unsigned pauseMs = 0;
++        if (stage >= MarbleGpuContextAllocate &&
++            PE_parse_boot_argn("marble-gpu-pause-ms", &pauseMs, sizeof(pauseMs)) && pauseMs)
++            IOSleep(pauseMs);
++    }
++}
++extern "C" void native_marble_gpu_failed(int status) {
++    uint64_t value = __atomic_load_n(&checkpoint, __ATOMIC_ACQUIRE);
++    native_marble_gpu_checkpoint(unsigned(value >> 32), status);
++}
++extern "C" void native_marble_gpu_report(char *text, unsigned capacity) {
++    uint64_t value = __atomic_load_n(&checkpoint, __ATOMIC_ACQUIRE);
++    unsigned used=snprintf(text, capacity, "MarbleGPU checkpoint=%u status=%d ready=%u\n",
++        unsigned(value >> 32), int32_t(value), native_marble_gmu_ready());
++    if (used<capacity) native_marble_adreno_report(text+used,capacity-used);
++}
++extern "C" void native_marble_gpu_quiesce_inherited(void) {
++    if (probeOnly()) return;
++    Registers cc, core;
++    if (!cc.map(0x3d90000, 0xa000)) return;
++    if (!(cc.read(0x953c) & (1U << 31)) || !(cc.read(0x913c) & 1)) return;
++    if (!core.map(0x3d68000, 0x37000)) return;
++    core.write(0x16000, 1);
++    IODelay(100);
++    IOLog("MarbleGPU: inherited GMU held in reset\n");
++}
++extern "C" void native_marble_gpu_start(void) {
++    static bool started;
++    if (__atomic_exchange_n(&started, true, __ATOMIC_RELAXED)) return;
++    startupLock = IOLockAlloc();
++    if (!startupLock) panic("MarbleGPU: startup lock allocation failed");
++    thread_t thread;
++    kern_return_t result = kernel_thread_start(worker, nullptr, &thread);
++    if (!result) thread_deallocate(thread);
++    else { completeStartup(result); IOLog("MarbleGPU: thread start=%d\n", result); }
++}
++
++extern "C" int native_marble_gpu_wait(void) {
++    IOLockLock(startupLock);
++    while (!startupFinished) IOLockSleep(startupLock, &startupFinished, THREAD_UNINT);
++    int status = startupStatus;
++    IOLockUnlock(startupLock);
++    return status;
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/MarbleGpu.h
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++#pragma once
++
++// Stage numbers are shared by the log report and the on-screen diagnostic.
++enum MarbleGpuStage : unsigned {
++    MarbleGpuCx = 10,
++    MarbleGpuProbe = 11,
++    MarbleGpuGmu = 20,
++    MarbleGpuGmuMemory = 21,
++    MarbleGpuGmuFirmware = 22,
++    MarbleGpuGmuBoot = 23,
++    MarbleGpuHfi = 24,
++    MarbleGpuVotes = 25,
++    MarbleGpuGx = 26,
++    MarbleGpuContextAllocate = 31,
++    MarbleGpuContextPrepare = 32,
++    MarbleGpuContextProgram = 33,
++    MarbleGpuContextAttach = 34,
++    MarbleGpuContextVm = 35,
++    MarbleGpuContextMap = 36,
++    MarbleGpuContextReady = 37,
++    MarbleGpuContext = 40,
++    MarbleGpuCpFirmware = 41,
++    MarbleGpuCpRegisters = 42,
++    MarbleGpuCpRing = 43,
++    MarbleGpuCpInit = 44,
++    MarbleGpuCpScratch = 45,
++    MarbleGpuZap = 46,
++    MarbleGpuSecureExit = 47,
++    MarbleGpuPublish = 50,
++    MarbleGpuFamily = 51,
++    MarbleGpuMetaclass = 52,
++    MarbleGpuAccelerator = 53,
++    MarbleGpuRegister = 54,
++    MarbleGpuReady = 60,
++    MarbleGpuGbif = 70,
++    MarbleGpuSecvid = 71,
++    MarbleGpuHwcg = 72,
++    MarbleGpuUche = 73,
++    MarbleGpuProtect = 74,
++    MarbleGpuNoncoherent = 75,
++    MarbleGpuAperture = 76,
++    MarbleGpuSqeBase = 77,
++    MarbleGpuRingReady = 78,
++    MarbleGpuPwrupRead = 79
++};
++
++extern "C" void native_marble_gpu_checkpoint(unsigned stage, int status = 0);
++extern "C" void native_marble_gpu_failed(int status);
++extern "C" void native_marble_gpu_report(char *text, unsigned capacity);
++extern "C" bool native_marble_gmu_ready(void);
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/SweetGpu.cpp
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// Boot hook for the GMU-first Adreno bring-up.  Opt-in only: the default
++// image keeps the GPU untouched, because a bad power sequence must not be
++// able to take down Wi-Fi or the display.
++#include <IOKit/IOLib.h>
++#include <pexpert/pexpert.h>
++
++extern "C" void native_marble_gpu_start(void);
++
++extern "C" void
++sweet_gpu_boot_hook(void)
++{
++	unsigned mode = 0;
++
++	if (!PE_parse_boot_argn("sweetgpu", &mode, sizeof(mode))) {
++		return;
++	}
++	if (mode != 2) {
++		IOLog("SWEET GPU: sweetgpu=%u, hardware left alone\n", mode);
++		return;
++	}
++	IOLog("SWEET GPU: hook sweetgpu=%u\n", mode);
++	native_marble_gpu_start();
++}
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/stub_adreno.cpp
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/* GMU-only milestone: keep the Adreno context / Metal frontend out of the
++ * link until the GMU, HFI and GX power path are proven on the device. */
++extern "C" int native_marble_adreno_start(void) { return 0; }
++extern "C" unsigned native_marble_adreno_report(char *text, unsigned capacity)
++{
++	(void)text; (void)capacity; return 0;
++}
++extern "C" void native_root_block_capture_log(void) {}

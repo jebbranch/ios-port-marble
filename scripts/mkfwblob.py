@@ -15,6 +15,7 @@ Container (little endian):
 
 Usage:
     mkfwblob.py SRCDIR OUT [--prefix adsp2] [--wifi-fw WCN_DIR]
+                          [--gpu-fw GMU_FILE]
 """
 import argparse
 import hashlib
@@ -67,11 +68,16 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--prefix', default='adsp2')
     ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
+    ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
     a = ap.parse_args()
 
     paths = collect(a.srcdir, a.prefix)
     if a.wifi_fw:
         paths.extend(collect_wifi(a.wifi_fw))
+    if a.gpu_fw:
+        if not os.path.isfile(a.gpu_fw):
+            sys.exit('error: GMU firmware not found: %s' % a.gpu_fw)
+        paths.append(a.gpu_fw)
     if len(paths) > 64:
         sys.exit('error: SWEETFW1 supports at most 64 entries, got %d' % len(paths))
     entries_off = HDR.size

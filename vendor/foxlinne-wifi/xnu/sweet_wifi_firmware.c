@@ -48,6 +48,8 @@ static struct fw_slot files[] = {
 	{"board-2.bin", 0, 0, NULL, 0, 0},
 	{"m3.bin", 0, 0, NULL, 0, 0},
 	{"regdb.bin", 0, 0, NULL, 0, 0},
+	/* GMU microcode for the opt-in Adreno path (sweetgpu=2). */
+	{"gmu_gen70000.bin", 0, 0, NULL, 0, 0},
 };
 
 static struct {
