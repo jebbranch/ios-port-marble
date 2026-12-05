@@ -100,6 +100,10 @@ static int scan(struct cfg80211_registered_device *rdev, const struct nw_control
   eth_broadcast_addr(request->req.bssid);
   request->req.wdev = primary->ieee80211_ptr; request->req.wiphy = wiphy;
   request->req.scan_start = jiffies; request->req.tsf_report_link_id = -1;
+  /* Expire entries from earlier scans once this one completes. Without it a BSS
+   * that changed SSID (or a second SSID on the same BSSID) stays in the list
+   * next to the fresh entry, and the UI shows one MAC with several SSIDs. */
+  request->req.flags = NL80211_SCAN_FLAG_FLUSH;
   rdev->scan_req = request;
   int result = cfg80211_scan(rdev);
   if (result) { rdev->scan_req = NULL; kfree(request); return result; }

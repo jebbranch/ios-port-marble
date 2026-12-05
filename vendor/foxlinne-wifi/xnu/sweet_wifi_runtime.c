@@ -158,6 +158,9 @@ static uint32_t self_join_seq;
 static uint64_t self_join_deadline;
 static uint64_t self_join_wait_from;
 static unsigned self_join_tries;
+static uint32_t self_deauth_seq;
+static uint8_t self_deauth_bssid[6];
+static int self_deauth_req;
 /* Diagnostics written by the worker, read when a join stage times out. */
 static int self_join_replies;
 static int self_join_last_kind;
@@ -924,7 +927,8 @@ self_join_resolve(void)
 
 /* Open association only: no pairwise/group cipher, no AKM, no MFP. */
 static int
-self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
+self_join_build(uint16_t op, uint32_t seq, uint8_t *msg, size_t capacity,
+    size_t *length)
 {
 	size_t at = NW_CONTROL_HEADER_SIZE;
 	memset(msg, 0, capacity);
@@ -956,6 +960,11 @@ self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
 	} else if (op == NW_CONTROL_SET_PORT) {
 		if (join_attr_put_u32(msg, capacity, &at,
 		    NW_CONTROL_ATTR_AUTHORIZED, 1u)) return -1;
+	} else if (op == NW_CONTROL_DEAUTHENTICATE) {
+		if (join_attr_put(msg, capacity, &at, NW_CONTROL_ATTR_BSSID,
+		    self_deauth_bssid, 6u) ||
+		    join_attr_put_u32(msg, capacity, &at, NW_CONTROL_ATTR_REASON,
+		    3u)) return -1;
 	} else if (op == NW_CONTROL_REPORT_RESULT) {
 		if (join_attr_put_u32(msg, capacity, &at,
 		    NW_CONTROL_ATTR_STATUS_CODE, (uint32_t)self_join_status) ||
@@ -966,7 +975,7 @@ self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
 	ctl_w16(msg + 4, NW_CONTROL_VERSION);
 	ctl_w16(msg + 6, NW_CONTROL_REQUEST);
 	ctl_w16(msg + 8, op);
-	ctl_w32(msg + 12, self_join_seq);
+	ctl_w32(msg + 12, seq);
 	ctl_w32(msg + 16, (uint32_t)at);
 	ctl_w64(msg + 24, self_scan_sess);
 	ctl_w64(msg + 32, __atomic_load_n(&self_scan_gen, __ATOMIC_ACQUIRE));
@@ -975,16 +984,28 @@ self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
 }
 
 static int
-self_join_send(uint16_t op)
+self_join_send(uint16_t op, uint32_t seq)
 {
 	uint8_t msg[256];
 	size_t length = 0;
 	uint64_t session = __atomic_load_n(&self_scan_sess, __ATOMIC_ACQUIRE);
 	if (!session) return NW_CONTROL_NOT_READY;
-	if (self_join_build(op, msg, sizeof(msg), &length)) return NW_CONTROL_INVALID;
+	if (self_join_build(op, seq, msg, sizeof(msg), &length)) return NW_CONTROL_INVALID;
 	int rc = nw_wifi_control_receive(session, length, self_scan_reader, msg);
 	memset(msg, 0, sizeof(msg));
 	return rc;
+}
+
+/* Leaving a BSS has to reach the AP: without a deauth the access point keeps
+ * the station associated and ignores the authentication of the next attempt. */
+static void
+self_deauth(const uint8_t *bssid)
+{
+	int rc;
+	if (!bssid) return;
+	memcpy(self_deauth_bssid, bssid, 6u);
+	rc = self_join_send(NW_CONTROL_DEAUTHENTICATE, ++self_deauth_seq | 0x4000u);
+	mark("self-deauth", (unsigned)rc, 0);
 }
 
 /* Runs on the wireless worker: record and hand the transition to the thread. */
@@ -1034,6 +1055,12 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 		__atomic_store_n(&self_join_consumed, 0, __ATOMIC_RELEASE);
 		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_SEND,
 		    __ATOMIC_RELEASE);
+		return;
+	}
+	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_DISCONNECT_REQUEST) {
+		if (state != SWEET_JOIN_IDLE)
+			self_join_fail(NW_CONTROL_TIMED_OUT);
+		__atomic_store_n(&self_deauth_req, 1, __ATOMIC_RELEASE);
 		return;
 	}
 	if (state == SWEET_JOIN_IDLE) return;
@@ -1105,6 +1132,18 @@ self_join_poll(uint64_t now)
 {
 	int state = __atomic_load_n(&self_join_state, __ATOMIC_ACQUIRE);
 	int rc;
+	if (__atomic_exchange_n(&self_deauth_req, 0, __ATOMIC_ACQ_REL)) {
+		struct nw_wifi_status st;
+		int sent = 0;
+		nw_wifi_status_get(&st);
+		if (st.state == NW_STA_UP) {
+			self_deauth(st.bssid);
+			sent = 1;
+		}
+		/* Report "busy" once when there is no join to drive, so the caller
+		 * keeps polling instead of dropping the request on the floor. */
+		if (state == SWEET_JOIN_IDLE) return sent;
+	}
 	switch (state) {
 	case SWEET_JOIN_IDLE:
 		return 0;
@@ -1132,7 +1171,7 @@ self_join_poll(uint64_t now)
 		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_WAIT,
 		    __ATOMIC_RELEASE);
-		rc = self_join_send(NW_CONTROL_AUTHENTICATE);
+		rc = self_join_send(NW_CONTROL_AUTHENTICATE, self_join_seq);
 		mark("self-join-auth", self_join_target.frequency, (unsigned)rc);
 		if (rc) self_join_fail(rc);
 		return 1;
@@ -1152,7 +1191,7 @@ self_join_poll(uint64_t now)
 		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_WAIT,
 		    __ATOMIC_RELEASE);
-		rc = self_join_send(NW_CONTROL_ASSOCIATE);
+		rc = self_join_send(NW_CONTROL_ASSOCIATE, self_join_seq);
 		mark("self-join-assoc", self_join_target.frequency, (unsigned)rc);
 		if (rc) self_join_fail(rc);
 		return 1;
@@ -1162,7 +1201,7 @@ self_join_poll(uint64_t now)
 		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_PORT_WAIT,
 		    __ATOMIC_RELEASE);
-		rc = self_join_send(NW_CONTROL_SET_PORT);
+		rc = self_join_send(NW_CONTROL_SET_PORT, self_join_seq);
 		mark("self-join-port", 0, (unsigned)rc);
 		if (rc) self_join_fail(rc);
 		return 1;
@@ -1192,7 +1231,7 @@ self_join_poll(uint64_t now)
 			self_join_tries++;
 			self_join_seq++;
 			self_join_deadline = now + SWEET_JOIN_REPLY_MS;
-			rc = self_join_send((uint16_t)op);
+			rc = self_join_send((uint16_t)op, self_join_seq);
 			mark("self-join-retry", (unsigned)state,
 			    (unsigned)self_join_tries);
 			if (rc) self_join_fail(rc);
@@ -1207,7 +1246,7 @@ self_join_poll(uint64_t now)
 		self_join_fail(NW_CONTROL_TIMED_OUT);
 		return 1;
 	case SWEET_JOIN_REPORT:
-		rc = self_join_send(NW_CONTROL_REPORT_RESULT);
+		rc = self_join_send(NW_CONTROL_REPORT_RESULT, self_join_seq);
 		mark("self-join-failed", (unsigned)self_join_status, (unsigned)rc);
 		self_join_clear();
 		return 1;

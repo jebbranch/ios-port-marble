@@ -92,7 +92,8 @@ void nw_wifi_power(int enabled) { (void)enabled; }
 int nw_wifi_tx_packet(void *c, size_t l, nw_packet_reader r, void (*rel)(void *)) {
   (void)c; (void)l; (void)r; (void)rel; return -1;
 }
-void nw_wifi_status_get(struct nw_wifi_status *st) { if (st) memset(st, 0, sizeof(*st)); }
+static struct nw_wifi_status fake_status;
+void nw_wifi_status_get(struct nw_wifi_status *st) { if (st) *st = fake_status; }
 void nw_wifi_set_events(const struct nw_wifi_events *ev) { (void)ev; }
 void nw_wifi_set_platform(const struct lx_platform *p) { (void)p; }
 void nw_wifi_irq_mode(int m) { (void)m; }
@@ -137,6 +138,7 @@ static void reset_all(void) {
   self_scan_sess = 7;
   self_scan_gen = 42;
   __atomic_store_n(&self_scan_ui_req, 0, __ATOMIC_RELEASE);
+  memset(&fake_status, 0, sizeof(fake_status));
   self_join_clear();
 }
 
@@ -347,6 +349,28 @@ static void auth_failure_is_reported(void) {
   assert(self_join_state == SWEET_JOIN_REPORT);
 }
 
+static void disconnect_deauthenticates(void) {
+  reset_all();
+  fake_status.state = NW_STA_UP;
+  fake_status.bssid[0] = 0x02; fake_status.bssid[5] = 0x77;
+  feed_event(NW_CONTROL_DISCONNECT_REQUEST);
+  assert(self_join_poll(12000) == 1);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_DEAUTHENTICATE);
+  assert(u32_of(0, NW_CONTROL_ATTR_REASON) == 3);
+  {
+    struct nw_control_view view; size_t length = 0;
+    view_of(0, &view);
+    assert(!memcmp(nw_control_get(&view, NW_CONTROL_ATTR_BSSID, &length), fake_status.bssid, 6) && length == 6);
+  }
+  assert(strstr(captured, "self-deauth") != NULL);
+
+  /* nothing to deauthenticate when the station is idle */
+  reset_all();
+  feed_event(NW_CONTROL_DISCONNECT_REQUEST);
+  assert(self_join_poll(12100) == 0);       /* nothing associated, nothing sent */
+  assert(sent.count == 0);
+}
+
 static void ui_scan_aborts_join(void) {
   static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x59};
   reset_all();
@@ -417,11 +441,12 @@ int main(void) {
   stale_reply_is_resent();
   silent_driver_times_out();
   auth_failure_is_reported();
+  disconnect_deauthenticates();
   ui_scan_aborts_join();
   assoc_rejected();
   no_bss_without_scan();
   bss_filled_from_scan();
-  printf("{\"passed\":true,\"scenarios\":11}\n");
+  printf("{\"passed\":true,\"scenarios\":12}\n");
   return 0;
 }
 '''
@@ -458,6 +483,7 @@ def main():
         "a UI scan request aborts the join so the list is not left blank",
         "a STALE reply is resent instead of failing the join",
         "an auth rejection or auth timeout is reported as a failure",
+        "a disconnect request deauthenticates the AP (and does nothing when idle)",
         "an assoc rejection is reported as a driver failure",
         "a join without a known BSS is refused, and one BSS is taken from the scan list",
     ]
