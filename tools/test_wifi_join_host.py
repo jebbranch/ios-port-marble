@@ -136,6 +136,7 @@ static void reset_all(void) {
   memset(fake_bss, 0, sizeof(fake_bss));
   self_scan_sess = 7;
   self_scan_gen = 42;
+  __atomic_store_n(&self_scan_ui_req, 0, __ATOMIC_RELEASE);
   self_join_clear();
 }
 
@@ -353,10 +354,14 @@ static void ui_scan_aborts_join(void) {
   assert(self_join_poll(6000) == 1);
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
   __atomic_store_n(&self_scan_ui_req, 1, __ATOMIC_RELEASE);
-  assert(self_join_poll(6010) == 1);
+  assert(self_join_poll(6010) == 1);                /* inside the grace window */
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(sent.count == 1);
+  assert(self_join_poll(6000 + SWEET_JOIN_ABORT_GRACE_MS) == 1);
   assert(strstr(captured, "self-join-abort") != NULL);
+  assert(strstr(captured, "self-join-last") != NULL);
   assert(self_join_state == SWEET_JOIN_REPORT);
-  assert(self_join_poll(6020) == 1);
+  assert(self_join_poll(6000 + SWEET_JOIN_ABORT_GRACE_MS + 10) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
   assert(__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE) == 1);  /* left for the scan path */

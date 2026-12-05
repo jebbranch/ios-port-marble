@@ -388,9 +388,13 @@ static void closed(void *unused, uint64_t session) {
 int nw_cfg80211_begin_attempt(void) {
   if (!owner || !primary) return -ENOTCONN;
   if (!radio_enabled) return -ERFKILL;
-  rtnl_lock(); dev_close(primary); generation++; snapshot_free();
-  int result = dev_open(primary, NULL); rtnl_unlock();
-  return result;
+  /* This runs on the thread that also drains the wireless worker. dev_close()
+   * stops the netdev and waits for that worker, which cannot run while we wait
+   * here, so every join used to stall for the whole caller deadline (~30 s)
+   * before it was even published. Starting an attempt only needs the previous
+   * generation to lapse; mac80211 aborts its own pending auth/assoc. */
+  generation++;
+  return 0;
 }
 int nw_cfg80211_set_power(int enabled) {
   if (!primary) return -ENODEV;

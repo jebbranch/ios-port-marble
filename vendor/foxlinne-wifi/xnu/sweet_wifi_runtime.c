@@ -135,6 +135,8 @@ static unsigned self_scan_retries;
 #define SWEET_JOIN_AUTH_RESULT_MS 6000u
 /* Let a scan that was already running finish before starting auth. */
 #define SWEET_JOIN_SCAN_WAIT_MS 3000u
+/* A UI scan may take the radio back, but not in the first seconds of a join. */
+#define SWEET_JOIN_ABORT_GRACE_MS 4000u
 
 struct self_join_target {
 	uint8_t ssid[32];
@@ -1169,10 +1171,15 @@ self_join_poll(uint64_t now)
 	case SWEET_JOIN_PORT_WAIT:
 		/* Going back to the Settings list must win over a join that is not
 		 * producing anything: drop it and let the UI scan run. */
-		if (__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE)) {
+		if (__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE) &&
+		    now - self_join_wait_from >= SWEET_JOIN_ABORT_GRACE_MS) {
 			mark("self-join-abort", (unsigned)state,
 			    (unsigned)__atomic_load_n(&self_join_replies,
 			    __ATOMIC_RELAXED));
+			mark("self-join-last", (unsigned)((self_join_last_kind << 8) |
+			    (self_join_last_op & 0xff)),
+			    (unsigned)((self_join_last_status << 8) |
+			    (self_join_last_seq & 0xff)));
 			self_join_fail(NW_CONTROL_TIMED_OUT);
 			return 1;
 		}
