@@ -1,11 +1,10 @@
 diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 --- a/bsd/dev/sweet_ufs.c
 +++ b/bsd/dev/sweet_ufs.c
-@@ -1040,13 +1040,271 @@
- 	{ SWEET_CACHE_PREWARM, "MG closed-loop key",
+@@ -1041,12 +1041,248 @@
  	  SWEET_CACHE_MG_CLOSEDLOOP_OFF, 12, sweet_mg_closedloop_orig,
  	  sweet_hap_true },
-+};
+ };
 +
 +/*
 + * Stage the station daemon into the iOS root.
@@ -29,7 +28,6 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	"/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist"
 +#define SWEET_WPA_BOUNCE (256 * 1024)
 +
-+extern const char *csblob_get_identity(void *);
 +extern const void *nw_wpa_binary_image(size_t *);
 +extern const void *nw_wpa_shim_image(size_t *);
 +extern const char *nw_wpa_job_description(size_t *);
@@ -39,7 +37,7 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	"/usr/libexec/launchd_cache_loader",
 +	"/usr/sbin/launchd_cache_loader",
 +	"/sbin/launchd_cache_loader",
- };
++};
 +
 +static char sweet_wpa_bounce[SWEET_WPA_BOUNCE];
 +
@@ -114,31 +112,11 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	return 0;
 +}
 +
-+/* The boot path validates the identity of the binaries it runs, so a
-+ * replacement that is rejected says nothing about why. Log what the file on
-+ * disk claims before it is touched. */
-+static void
-+sweet_wpa_log_identity(const char *path, vfs_context_t ctx)
-+{
-+	vnode_t vp = NULLVP;
-+
-+	if (vnode_lookup(path, 0, &vp, ctx) != 0) {
-+		return;
-+	}
-+	if (vp->v_csblob != NULL) {
-+		printf("SWEET WPA: identity %s = %s\n", path,
-+		    csblob_get_identity(vp->v_csblob));
-+	} else {
-+		printf("SWEET WPA: identity %s = unsigned\n", path);
-+	}
-+	vnode_put(vp);
-+}
-+
 +static int
 +sweet_wpa_exists(const char *path, vfs_context_t ctx)
 +{
 +	vnode_t vp = NULLVP;
- 
++
 +	if (vnode_lookup(path, 0, &vp, ctx) != 0) {
 +		return 0;
 +	}
@@ -154,7 +132,7 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +	char real[128];
 +	size_t copied = 0;
 +	int result = ENOENT;
-+
+ 
 +	for (size_t i = 0; i < sizeof(sweet_wpa_loaders) /
 +	    sizeof(sweet_wpa_loaders[0]); i++) {
 +		const char *path = sweet_wpa_loaders[i];
@@ -163,7 +141,6 @@ diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
 +		if (sweet_wpa_read_file(path, &copied, ctx) != 0) {
 +			continue;
 +		}
-+		sweet_wpa_log_identity(path, ctx);
 +		snprintf(real, sizeof(real), "%s.real", path);
 +		if (!sweet_wpa_exists(real, ctx)) {
 +			error = sweet_wpa_write_file(real, sweet_wpa_bounce,

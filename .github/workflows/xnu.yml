@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '333' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '334' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "333"
+        default: "334"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
@@ -507,7 +507,6 @@ jobs:
             'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
             'SWEET WPA: installer binary=%d job=%d bytes=%u staged=%d' \
             'SWEET WPA: shim installed=%d bytes=%u path=%s' \
-            'SWEET WPA: identity %s = %s' \
             'smmu-banks'; do
             LC_ALL=C grep -aFq -- "$marker" "$K" || {
               echo "::error::missing marker $marker"
