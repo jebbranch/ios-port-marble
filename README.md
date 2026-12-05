@@ -8,7 +8,8 @@
 > 研究项目，仅供学习与实验。不分发 Apple 固件/用户态镜像；
 > 不要把这套东西当作日常可用的手机系统。
 
-**当前主线是 Wi-Fi（0299–0303，总开机 74/120）；音频暂停在 73/120；GPU 第二优先。**
+**Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
+蓝牙未做；音频暂停在 73/120；GPU 是下一站。总开机 106/150。
 按时间的记录看 [`docs/chronology.md`](docs/chronology.md)，当前状态看
 [`docs/STATUS.md`](docs/STATUS.md)，可复现配方看 [`docs/START-HERE.md`](docs/START-HERE.md)。
 
@@ -26,9 +27,12 @@
 | USB（枚举 / 部分传输） | 🟡 |
 | ADSP（PAS + GLINK + AudioReach APM） | ✅ GLINK 通、图可 open/prepare/start、TDM 参数全 status 0 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停在 73/120；0298 离线修好 PRM 回包绑定，尚无新内核/镜像/开机 |
-| Wi-Fi / 蓝牙 | 🚧 当前主线：第 74 轮只读 handoff 通过，确认 QCA6490/PCIe0 交接后保持关闭。0303 已接入板级诊断启动代码，待完整内核构建与实机验证 |
+| Wi-Fi | ✅ 扫描列出真实 AP，`authenticate → associate status=0`，DHCP 拿到地址（`10.212.125.48` / `192.168.179.48`），`configd` 挂到 `en0`。开放与 WPA2-PSK 均通过：四次握手由装进根卷的用户态守护进程完成 |
+| 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
 | GPU（kgsl-smmu / GPU_CC / GMU） | 🚧 第二优先：旧 XNU 8796 线冻结，FoXLinne 上游 iOS 18 实现可参考，iOS 16 适配未开始 |
 | 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
+
+Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/wifi-station-handoff.md`](docs/wifi-station-handoff.md)。
 
 ## 安全规则（请先读）
 

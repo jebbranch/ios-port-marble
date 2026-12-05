@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:title" content="iOS 16 核心跑在 Redmi Note 12 Turbo 上">
-<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；音訊暫停，Wi-Fi 施工中。">
+<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，GPU 第二優先。">
 <link rel="alternate" hreflang="zh-Hans" href="../">
 <link rel="alternate" hreflang="zh-Hant" href="./">
 <link rel="alternate" hreflang="en" href="../en/">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">把 iOS 16 的核心，<br>開機到一台<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple 開放原始碼的 XNU（iOS 16 那一代）跑在小米這顆 Snapdragon 7+ Gen 2 上，上面是 iPhone X 的 iOS 16.7.16 使用者態：launchd、系統守護程序、backboardd、SpringBoard、內建 App。啟動鏈是自己寫的裸機 shim，從 fastboot 直接把映像檔推進記憶體跑，<strong>不刷 boot、不寫 userdata、不動分割表</strong>。</p>
-    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵；音訊暫停在 73/120，Wi-Fi 正在施工，GPU 第二優先。缺的東西比列出來的多。</p>
+    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵，Wi-Fi 能連上真實熱點並取得位址；音訊暫停在 73/120，GPU 是下一站。缺的東西比列出來的多。</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">從 <code>docs/START-HERE.md</code> 接手</a>
@@ -120,7 +120,8 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <tr><th scope="row">觸感反饋</th><td><span class="s-warn">○</span></td><td>AP 端用 SPMI 直接驅動 PMIC HAP520 真的會震（44/44 次有震感）；UIKit / CoreHaptics 的要求被 <code>backboardd</code> 的使用者端 gate 擋下，核心端看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>螢幕上顯示的時間來自啟動參數。PMK8350 的 RTC 歸 ADSP 所有，AP 端寫入被拒。</td></tr>
         <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>第二優先。舊 XNU 8796 線仍凍結；FoXLinne 的上游 iOS 18 實作可參考，但 iOS 16 適配尚未開始。絕不主動 collapse GPU。</td></tr>
-        <tr><th scope="row">Wi-Fi / 藍牙</th><td><span class="s-warn">○</span></td><td>目前主線。第 74 輪唯讀 handoff 通過，確認 QCA6490/PCIe0 交接後保持關閉。0303 已接入板級診斷啟動程式碼，待完整核心建置與實機驗證。</td></tr>
+        <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>第 106 次開機連上實機熱點：掃描列出 6 個 AP，<code>authenticate → associate status=0</code>，DHCP 取得 <code>10.212.125.48</code> 與 <code>192.168.179.48</code>，<code>configd</code> 把位址掛到 <code>en0</code>。開放網路與 WPA2-PSK 都通過（四次握手由使用者態守護程序完成）。</td></tr>
+        <tr><th scope="row">藍牙</th><td><span class="s-bad">×</span></td><td>沒有做。無線共用同一顆 QCA6490，但 BT 的韌體／傳輸層還沒碰。</td></tr>
         <tr><th scope="row">基頻</th><td><span class="s-bad">×</span></td><td>還沒做過實機實驗。先決門檻是 306 MB 的 <code>mpss_region</code> 在我們 XNU 啟動時能否持有；真正的牆是 iOS 16 的 telephony 使用者態。</td></tr>
       </tbody>
     </table>
@@ -128,7 +129,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
 </section>
 
 <section class="wrap stats" aria-label="專案數字">
-  <div><b>293</b><span>個 XNU 移植補丁<br><em>編號到 0303</em></span></div>
+  <div><b>298</b><span>個 XNU 移植補丁<br><em>編號到 0308</em></span></div>
   <div><b>8<span class="u">/8</span></b><span>起核<br><em>16 KB 頁 / GICv3</em></span></div>
   <div><b>10-21</b><span>專案立項<br><em>2026 年，從一句「不可能」開始</em></span></div>
   <div><b>33</b><span>篇技術文件<br><em>含失敗記錄</em></span></div>
@@ -136,7 +137,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
 
 <section class="wrap" id="timeline">
   <p class="eyebrow">03 / 時間軸</p>
-  <h2>十五個節點，從一句「不可能」到 2026-11-28</h2>
+  <h2>十六個節點，從一句「不可能」到 2026-12-05</h2>
   <p class="sec-lede">日期取自倉庫提交時間戳與 GitHub Actions 的建置記錄，順序按實際發生排；<code>docs/status-log.md</code> 裡若干條日期在幾次轉手之後已經和當時不符，不作依據。</p>
   <div class="tl-wrap">
     <span class="tl-rail" aria-hidden="true"></span>
@@ -254,7 +255,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
   <div class="two-col">
     <div>
       <p><strong>聲音。</strong>音訊暫停在 73/120。資料面、HAL 連續流、功放修正都已通過；最後一次有效負讀數是功放沒有 TDM 時脈。0298 已離線修好 PRM 回包綁定，尚無新核心/映像/開機。</p>
-      <p><strong>Wi-Fi。</strong>0303 已接入診斷啟動程式碼，尚無可啟動映像。端點識別、韌體傳輸和連網均未在本專案實機驗證。</p>
+      <p><strong>Wi-Fi。</strong>已經能連，但三件事沒做：設定頁的「已連接」打勾仍不穩（<code>kCurrentNetwork</code> 在 BSS 老化後回傳 ENOENT）、6 GHz 與 PMF/SAE 未驗證、藍牙完全沒碰。</p>
       <p><strong>圖形。</strong>每個像素仍是 CPU 算的。FoXLinne 的上游 iOS 18 GPU 實作可參考，但 iOS 16 適配尚未開始；舊 XNU 8796 線仍凍結。</p>
     </div>
     <div>
