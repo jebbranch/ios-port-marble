@@ -160,6 +160,7 @@ static uint64_t self_join_wait_from;
 static unsigned self_join_tries;
 static uint32_t self_deauth_seq;
 static uint8_t self_deauth_bssid[6];
+static uint8_t self_connected_bssid[6];
 static int self_deauth_req;
 /* Diagnostics written by the worker, read when a join stage times out. */
 static int self_join_replies;
@@ -1090,8 +1091,9 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 	}
 	if (kind == NW_CONTROL_EVENT &&
 	    (op == NW_CONTROL_AUTH_TIMEOUT || op == NW_CONTROL_ASSOC_TIMEOUT)) {
-		self_join_fail(op == NW_CONTROL_AUTH_TIMEOUT ?
-		    NW_CONTROL_AUTH_FAILED : NW_CONTROL_TIMED_OUT);
+		/* A timeout is not a wrong key: NW_RES_BAD_KEY makes iOS delete the
+		 * saved network and ask for the password again. */
+		self_join_fail(NW_CONTROL_TIMED_OUT);
 		return;
 	}
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_ASSOC_RESULT) {
@@ -1138,6 +1140,13 @@ self_join_poll(uint64_t now)
 		nw_wifi_status_get(&st);
 		if (st.state == NW_STA_UP) {
 			self_deauth(st.bssid);
+			sent = 1;
+		} else if (self_connected_bssid[0] || self_connected_bssid[1] ||
+		    self_connected_bssid[2] || self_connected_bssid[3] ||
+		    self_connected_bssid[4] || self_connected_bssid[5]) {
+			/* The status already fell back to idle, but the AP still has
+			 * us associated, so the next authentication is ignored. */
+			self_deauth(self_connected_bssid);
 			sent = 1;
 		}
 		/* Report "busy" once when there is no join to drive, so the caller
@@ -1251,6 +1260,7 @@ self_join_poll(uint64_t now)
 		self_join_clear();
 		return 1;
 	case SWEET_JOIN_DONE:
+		memcpy(self_connected_bssid, self_join_target.bssid, 6u);
 		mark("self-join-up", self_join_target.ssid_len,
 		    self_join_target.frequency);
 		self_join_clear();

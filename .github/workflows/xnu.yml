@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '322' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '327' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -165,6 +165,7 @@ jobs:
           K="dxb/fakeroot/System/Library/Kernels/kernel.development.sweet"
           for s in "SWEET: halt: SCM deassert" \
                    "SWEET: skip PM halt/restart notifications" \
+                   "current network from live status state=%u" \
                    "SWEET BATT: immediate re-check" \
                    "SWEET BATT: tick %d ok=" \
                    "SWEET CACHE: %s patched %s" \
