@@ -10,6 +10,8 @@
 
 #include <fcntl.h>
 #include <netdb.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -476,7 +478,36 @@ static void sheng_deinit(void *priv)
  */
 #define SWEET_NETPROBE_ROUNDS 8
 #define SWEET_NETPROBE_POLL_MS 3000
+#define SWEET_NETPROBE_FILE "/usr/libexec/.sweetnetprobe"
 static unsigned sweet_netprobe_round;
+static int sweet_netprobe_file_started;
+
+/* stdout is a character device, so libc buffers it; the daemon also has no
+ * terminal to flush it. Write the probe result to a file as well, so the
+ * answer survives a silent console and a reboot. */
+static void
+sweet_netprobe_line(const char *format, ...)
+{
+	char line[320];
+	int flags, fd;
+	va_list ap;
+
+	va_start(ap, format);
+	vsnprintf(line, sizeof(line), format, ap);
+	va_end(ap);
+	wpa_printf(MSG_INFO, "%s", line);
+	fflush(stdout);
+	flags = O_WRONLY | O_CREAT |
+	    (sweet_netprobe_file_started ? O_APPEND : O_TRUNC);
+	fd = open(SWEET_NETPROBE_FILE, flags, 0644);
+	if (fd >= 0) {
+		(void)write(fd, line, strlen(line));
+		(void)write(fd, "\n", 1);
+		(void)fsync(fd);
+		close(fd);
+	}
+	sweet_netprobe_file_started = 1;
+}
 
 static int
 sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
@@ -544,7 +575,7 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 		error = getaddrinfo(targets[i].host, targets[i].port, &hints,
 		    &results);
 		if (error) {
-			wpa_printf(MSG_INFO,
+			sweet_netprobe_line(
 			    "SWEET NETPROBE: dns %s round=%u rc=%d (%s)",
 			    targets[i].host, round, error, gai_strerror(error));
 			continue;
@@ -560,7 +591,7 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 			    sizeof(text));
 			tcp = sweet_netprobe_tcp(result->ai_addr,
 			    result->ai_addrlen);
-			wpa_printf(MSG_INFO,
+			sweet_netprobe_line(
 			    "SWEET NETPROBE: tcp %s:%s ip=%s round=%u rc=%d",
 			    targets[i].host, targets[i].port, text, round,
 			    tcp ? -tcp : 0);
@@ -580,13 +611,13 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 		address.sin_addr.s_addr = htonl(0x01010101);   /* 1.1.1.1 */
 		tcp = sweet_netprobe_tcp((const struct sockaddr *)&address,
 		    sizeof(address));
-		wpa_printf(MSG_INFO,
+		sweet_netprobe_line(
 		    "SWEET NETPROBE: tcp 1.1.1.1:443 round=%u rc=%d", round,
 		    tcp ? -tcp : 0);
 		if (tcp == 0)
 			reachable++;
 	}
-	wpa_printf(MSG_INFO,
+	sweet_netprobe_line(
 	    "SWEET NETPROBE: summary round=%u resolved=%u reachable=%u",
 	    round, resolved, reachable);
 	if (round < SWEET_NETPROBE_ROUNDS && (!resolved || !reachable))
@@ -595,6 +626,10 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 
 static void *sheng_init(void *context, const char *ifname)
 {
+  /* A character-device stdout is fully buffered; a long-lived daemon then
+   * leaves every diagnostic in libc until it exits. Keep the console live. */
+  (void)setvbuf(stdout, NULL, _IONBF, 0);
+  (void)setvbuf(stderr, NULL, _IONBF, 0);
   /* The port's net device is en0; the control interface itself is name
    * independent, so either spelling is accepted. Without that, a daemon started
    * as "-i wlan0" refused to initialise and said nothing at all. */
