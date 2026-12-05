@@ -1,0 +1,3452 @@
+Darwin Kernel Version 22.6.0: Mon Aug 14 05:06:07 UTC 2023; runner:xnu-8796.141.3
+pmap_startup() init/release time: 15587 microsec
+pmap_startup() delayed init/release of 0 pages
+vm_page_bootstrap: 256416 free pages, 5728 wired pages, (up to 0 of which are delayed free)
+VM boostrap: 97 maps, 204 entries and 512 holes available
+Maximum number of VM swap files: 100
+gIOKitPageableFixed0    : 0xfffffe1000794000 - 0xfffffe1006794000 (96M)
+zones                   : 0xfffffe1006794000 - 0xfffffe3006794000 (128G)
+compressor              : 0xfffffe3006794000 - 0xfffffe4006dfc000 (64G)
+mb                      : 0xfffffe4006dfc000 - 0xfffffe400cdfc000 (96M)
+kmem_ptr_range_meta     : 0xfffffe400cdfc000 - 0xfffffe400d578000 (7M)
+gIOKitPageableFixed3    : 0xfffffe400d578000 - 0xfffffe4013578000 (96M)
+ipc_kernel_copy_map     : 0xfffffe4013578000 - 0xfffffe4013d78000 (8M)
+bufferhdr               : 0xfffffe4013d78000 - 0xfffffe401403c000 (2832K)
+bsd_pageable            : 0xfffffe401403c000 - 0xfffffe4018344000 (67M)
+ipc_kernel_map          : 0xfffffe4018344000 - 0xfffffe401c344000 (64M)
+gIOKitPageableFixed1    : 0xfffffe401c344000 - 0xfffffe4022344000 (96M)
+io_submap               : 0xfffffe4022344000 - 0xfffffe4026344000 (64M)
+kmem_sprayqtn_range     : 0xfffffe4026344000 - 0xfffffe40a3e7c000 (2011M)
+kmem_data_range         : 0xfffffe40a3e7c000 - 0xfffffe7bfec10000 (237G)
+zone_meta               : 0xfffffe7bfec10000 - 0xfffffe7c077fc000 (139M)
+gIOKitPageableFixed2    : 0xfffffe7c077fc000 - 0xfffffe7c0d7fc000 (96M)
+kmem_ptr_range          : 0xfffffe7c0d7fc000 - 0xfffffe8fffdfc000 (79G)
+kmem_large_ranges[1]    : 0 - 0 (0B)
+kmem_large_ranges[2]    : 0 - 0 (0B)
+kmem_large_ranges[3]    : 0 - 0 (0B)
+kmem_large_ranges[4]    : 0xfffffe4035eab000 - 0xfffffe40a3e7c000 (1759M)
+kmem_large_ranges[5]    : 0xfffffe480f42e800 - 0xfffffe7bfec10000 (207G)
+"vm_compressor_mode" is 4
+zone_init: pgzalloc  0xfffffe1006794000:0xfffffe1008700000 (31M) [1005 slots]
+zone_init: map VM    0xfffffe1008700000:0xfffffe14d4f14000 (19G)
+zone_init: map RO    0xfffffe14d4f14000:0xfffffe166e718000 (6G)
+zone_init: map GEN0  0xfffffe166e718000:0xfffffe1b3af2c000 (19G)
+zone_init: map GEN1  0xfffffe1b3af2c000:0xfffffe2007744000 (19G)
+zone_init: map GEN2  0xfffffe2007744000:0xfffffe24d3f5c000 (19G)
+zone_init: map GEN3  0xfffffe24d3f5c000:0xfffffe29a0774000 (19G)
+zone_init: map DATA  0xfffffe29a0774000:0xfffffe3006794000 (25G)
+zone_init: metadata  0xfffffe7bfec20000:0xfffffe7c06c20000 (128M)
+zone_init: metabits  0xfffffe7c06c20000:0xfffffe7c077ec000 (11M)
+zone_init: extra     0:0 (0B)
+VM bootstrap done: 85 maps, 165 entries and 503 holes left
+Log queues configured: slot count: 64, per-slot size: 32768, total size: 2097152
+Firehose configured: 16 chunks, 8 io pages
+Long logs support configured: size: 16384
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+mig_table_max_displ = 54 mach_kobj_count = 374
+debug_log_init: Error!! gPanicBase is still not initialized
+debug_log_init: Error!! gPanicBase is still not initialized
+kdp_core zlib memory 0x8000
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+iBoot version: marble-shim
+"name" not a kext
+"AAPL,phandle" not a kext
+"RAMDisk" not a kext
+SWEET AMFI: built-in interface registered (XML entitlements)
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+SWEET: trust caches unavailable (Image4/AMFI not installed)
+keepsyms boot arg specified; keeping linkedit segment for symbols.
+No POST boot-arg set.
+SWEET: starting device-tree platform expert
+SWEET: platform expert registered
+SWEET AKS: AppleKeyStore registered (no passcode, unlocked)
+SWEET WDT: IOWatchdog registered (accepts check-ins, never fires)
+SWEET SURF: IOCoreSurfaceRoot registered
+SWEET AMFI: AppleMobileFileIntegrity service registered
+SWEET HID: buttons registered (test every 0 s)
+SWEET HID: touch registered
+SWEET BATTERY: static fallback, 100% 4200mV external=0 charging=0
+SWEET HAPTICS: AppleSPUHapticsAudioDriver registered
+SWEET HAPTICS: AppleSPUHapticsAudioDriver registered
+SWEET HAPTICS: AppleSPUHapticsManagerDriver registered
+SWEET HAPTICS: AppleSPUHapticsManagerDriver registered
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPID: bhap start self=0xfffffe29a068b880 provider=0xfffffe29a068bf60 pname=IOResources
+SWEET HAPID: bhap start self=0xfffffe29a068b880 provider=0xfffffe29a068bf60 pname=IOResources
+SWEET AUDPROBE: AppleAOPAudioController start
+SWEET AUDPROBE: gate flag=0 exp=0
+SWEET AUDPROBE: IOAudio2Device start uid=Speaker
+SWEET AUDPROBE: AppleEmbeddedAudioDevice start uid=Codec
+SWEET AUDPROBE: AppleActuatorSecondaryAudio start uid=Actuator
+SWEET AUDPROBE: AppleARMIISAudioDevice start uid=Hawking
+SWEET AUDPROBE: AppleARMDMAAudioDevice start uid=Loopback
+SWEET MARK: wifi net v1 en0 io80211 ctl
+SWEET FB: AppleCLCD 1080x2400 stride 4320 at 0xb8000000, default surface 1, presented as 1125x2436
+SWEET HAPTICS: AppleHapticsSupportCallan::start provider=haptics-support-interface(IOPlatformDevice)
+SWEET HAPTICS: AppleHapticsSupportCallan::start provider=haptics-support-interface(IOPlatformDevice)
+SWEET HAPTICS: AppleHapticsSupport::start provider=haptics-support-interface(IOPlatformDevice) self=AppleHapticsSupportCallan
+SWEET HAPTICS: AppleHapticsSupport::start provider=haptics-support-interface(IOPlatformDevice) self=AppleHapticsSupportCallan
+SWEET HAPTICS: AppleHapticsSupport chain AppleHapticsSupportCallan<-AppleHapticsSupport<-IOService<-IORegistryEntry<-OSObject
+SWEET HAPTICS: AppleHapticsSupport chain AppleHapticsSupportCallan<-AppleHapticsSupport<-IOService<-IORegistryEntry<-OSObject
+SWEET HAPTICS: AppleHapticsSupport::start registerService done class=AppleHapticsSupportCallan
+SWEET HAPTICS: AppleHapticsSupport::start registerService done class=AppleHapticsSupportCallan
+SWEET CPU: requested=8 selected=8 (limit=8)
+SWEET CPU: cpu=0 mpidr=0x0 came alive; SGI1 OK
+SWEET CPU: cpu=1 CPU_ON target=0x100 entry_pa=0x84159e000 context=1
+SWEET CPU: cpu=1 PSCI CPU_ON rc=0
+SWEET CPU: cpu=1 mpidr=0x100 came alive; SGI1 OK
+SWEET CPU: cpu=2 CPU_ON target=0x200 entry_pa=0x84159e000 context=2
+SWEET CPU: cpu=2 PSCI CPU_ON rc=0
+SWEET CPU: cpu=2 mpidr=0x200 came alive; SGI1 OK
+SWEET CPU: cpu=3 CPU_ON target=0x300 entry_pa=0x84159e000 context=3
+SWEET CPU: cpu=3 PSCI CPU_ON rc=0
+SWEET CPU: cpu=3 mpidr=0x300 came alive; SGI1 OK
+SWEET CPU: cpu=4 CPU_ON target=0x400 entry_pa=0x84159e000 context=4
+SWEET CPU: cpu=4 PSCI CPU_ON rc=0
+SWEET CPU: cpu=4 mpidr=0x400 came alive; SGI1 OK
+SWEET CPU: cpu=5 CPU_ON target=0x500 entry_pa=0x84159e000 context=5
+SWEET CPU: cpu=5 PSCI CPU_ON rc=0
+SWEET CPU: cpu=5 mpidr=0x500 came alive; SGI1 OK
+SWEET CPU: cpu=6 CPU_ON target=0x600 entry_pa=0x84159e000 context=6
+SWEET CPU: cpu=6 PSCI CPU_ON rc=0
+SWEET CPU: cpu=6 mpidr=0x600 came alive; SGI1 OK
+SWEET CPU: cpu=7 CPU_ON target=0x700 entry_pa=0x84159e000 context=7
+SWEET CPU: cpu=7 PSCI CPU_ON rc=0
+SWEET CPU: cpu=7 mpidr=0x700 came alive; SGI1 OK
+SWEET CPU: 8/8 CPUs initialized, SGI1 verified
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the USWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+niversity of CalSWEET HAPID: bhap start self=0xfffffe29a06880e0 provider=0xfffffe29a068bf60 pname=IOResources
+ifornia. All rights reserved.
+
+MAC Framework successfully initialized
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPID: bhap start self=0xfffffe29a06880e0 provider=0xfffffe29a068bf60 pname=IOResources
+using 5148 buffer headers and 4622 cluster IO buffer headers
+ktriage_register_subsystem_strings: set subsystem 8 strings
+calling mpo_policy_init for SWEET AMFI
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPTICS: ASWEET HAPID: bhap start self=0xfffffe29a068b6a0 provider=0xfffffe29a068bf60 pname=IOResources
+ppleAOPAudioButtonHapticDevice registered
+SWEET HAPID: bhap start self=0xfffffe29a068b6a0 provider=0xfffffe29a068bf60 pname=IOResources
+Security policy loaded: SWEET built-in Mobile File Integrity (SWEET AMFI)
+SWEET AMFI: platform binary policy registered (0)
+calling mpo_policy_init for Sandbox
+Security policy loaded: SWEET permissive sandbox stand-in (Sandbox)
+SWEET Sandbox: permissive policy registered (0)
+SWEET HFS: hfs-627.100.6 registered
+mcache: 8 CPU(s), 64 bytes CPU cache line size
+mbinit: done [96 MB total pool size, (64/32) split]
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPTICS: AppleAOPAudioButtonHapticDevice registered
+SWEET HAPID: bhap start self=0xfffffe29a068b060 provider=0xfffffe29a068bf60 pname=IOResources
+SWEET HAPID: bhap start self=0xfffffe29a068b060 provider=0xfffffe29a068bf60 pname=IOResources
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+ifnet_attach: All kernel threads created for interface gif0 have been scheduled at least once. Proceeding.
+skip attaching fsw to lo0 using legacy TX modelifnet_attach: All kernel threads created for interface stf0 have been scheduled at least once. Proceeding.
+Added memory device md0/rmd0 (01000000/12000000) at FFFFFE00087CC000 for 0000000002198000
+SWEET UFS: root range override 0x3603600 + 5243387 blocks
+SWEET UFS: "userdata" on LUN 0: first block 0x3603600, 20481 MiB, read-write, DMA at 0x846f80000
+SWEET LOG: console log to the last 4100 KiB of the partition (block 0x3b033fa)
+SWEET KEYS: pon-subtype=0x8/1 pwr-bit=0x80 res-bit=0x40
+SWEET KEYS: arb=0x70000000 v7 apids=768 pon-apid=536 gpio6-apid=434 pon=0x10/1 gpio=0x1/1 mode=0/1 en=0x80/1 subtype=0x11/1
+SWEET TOUCH: disabled (sweettouch=0)
+SWEET MARBLE TOUCH: stage-9 start in 15s
+SWEET USB: marble clk master       0x00000221 (on)
+SWEET USB: marble clk sleep        0x00000001 (on)
+SWEET USB: marble clk utmi         0x00000001 (on)
+SWEET USB: marble clk cfg-noc      0x00000001 (on)
+SWEET USB: marble clk aggre        0x00000001 (on)
+SWEET USB: marble clk eusb-clkref  0x00000001 (on)
+SWEET USB: marble GDSC 0xf822f000 (on)
+SWEET USB: DWC3 GSNPSID 0x33313130 GCTL 0x00102001 GSTS 0x7e800000 GUSB2PHYCFG 0x00102400
+SWEET USB: DWC3 DCFG 0x0048080c DCTL 0x10f00000 DEVTEN 0x00001277 DSTS 0x00d32fe4 DALEPENA 0x0000000f
+SWEET USB: DWC3 GEVNTADR 0x00000000fc261000 GEVNTSIZ 0x80001000 GEVNTCOUNT 0x00000000 GHWPARAMS0 0x4020400a
+ifnet_attach: All kernel threads created for interface ue0 have been scheduled at least once. Proceeding.
+skip attaching fsw to ue0 using legacy TX modelSWEET NET: kernel_task ue0 add address 192.168.7.2
+SWEET USB: ue0 192.168.7.2/24 up (err 0)
+SWEET USB: soft reset done after 3 ms, GCTL 0x00102001 DCFG 0x0048080c
+SWEET USB: QSCRATCH HS_PHY_CTRL 0x00000000 SS_PHY_CTRL 0x00000000 GENERAL_CFG 0x00000004
+SWEET USB: VBUS override on: HS_PHY_CTRL 0x10100000 SS_PHY_CTRL 0x01000000
+SWEET USB: running (DSTS 0x00820001 after 0 ms), DMA at 0x847084000
+SWEET USB: marble eUSB2 PHY left to ABL
+SWEET USB: livelog thread started at 0
+SWEET AUDIO: disabled (sweetaudio=1 sweetcmddb=1 sweetscm=1)
+SWEET MARK: wifi runtime v1 embedded=1 admitted=1
+BSD root: ufsroot0, major 2, minor 0
+SWEET ADSP: disabled (sweetadsp=1)
+SWEET ADSP: ===== done =====
+jnl: b(2, 0): replay_journal: from: 5099520 to: 7745536 (joffset 0x82000)
+SWEET WIFI: phase2 milestone=1
+jnl: b(2, 0): journal replay done.
+hfs: Removed 38 orphaned / unlinked files and 119 directories 
+hfs: mounted iOSRoot on device b(2, 0)
+SWEET: root volume is not authenticated (error 25); continuing unsealed
+No POST boot-arg set.
+VM Swap Subsystem is ON
+SWEET USB: event 0x00000101
+SWEET USB: bus reset
+SWEET WPA: config readback=0 bytes=266 first=23
+SWEET WPA: shim installed=0 bytes=69520 path=/usr/libexec/launchd_cache_loader
+SWEET WPA: installer binary=0 job=0 config=0 bytes=778528 staged=1
+SWEET CACHE: portrait prewarm already patched
+SWEET CACHE: haptics capability (vibrator) already patched
+SWEET CACHE: haptics capability (haptics) already patched
+SWEET CACHE: haptics capability (closed loop) already patched
+SWEET CACHE: MG haptics key already patched
+SWEET CACHE: MG closed-loop key already patched
+SWEET HFS: invalid mangled name len=-28780 ptr=0xfffffe24d3c42230
+SWEET MG: cache removed
+SWEET MG: cache absent
+load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+load_init_program: attempting to load /sbin/launchd
+exec launchd
+shared_region: 0xb9b801ab1783a86b [1(launchd)] check_np(0x16f377bc0) vm_shared_region_start_address() failed
+SWEET Sandbox: launchd op 2
+Darwin Ignition Sequence Version 1.0.0: Tue Jul  2 20:41:23 PDT 2024; root:libignition-51~1974/libignition_core/RELEASE_ARM64
+libignition: 1: arguments           :
+libignition: 1:   ignition level    : 0x5
+libignition: 1:   force dylib root  : 0x0
+libignition: 1:   halt after stage  : n/a
+libignition: 1: ignition blob not available
+libignition: 1: configuration         :
+libignition: 1:   program             : launchd
+libignition: 1:   os environment      : n/a
+libignition: 1:   rd                  : ufsroot0
+libignition: 1:   arp0                : n/a
+libignition: 1:   rp                  : n/a
+libignition: 1:   pivot src           : n/a
+libignition: 1:   root ramdisk        : 0x0
+libignition: 1:   restore             : 0x0
+libignition: 1:   root device info    : 0x0
+libignition: 1:   can haz debugger    : 0x1
+libignition: 1:   rootfs mount flags  : 0x480d000
+libignition: 1:   ecid                : 0x0
+libignition: 1:   hardware target     : d22ap
+libignition: 1:   initproc            : 0x1
+libignition: 1:   single user         : 0x0
+libignition: 1:   userspace reboot    : 0x0
+libignition: 1:   secure boot level   : 0x0
+libignition: 1:   os version          : n/a
+libignition: 1: parameters          :
+libignition: 1:   version           : 0x1
+libignition: 1:   argc              : 0x1
+libignition: 1:   log fd            : 0xffffffffffffffff
+libignition: 1:   platform          : 0x2
+libignition: 1: boot spec           :
+libignition: 1:   name              : local
+libignition: 1:   stage count       : 0x7
+libignition: 1:        hello: commence primary ignition
+libignition: 1:        hello: hello from launchd.1
+libignition: 1:      preboot: mounting preboot
+libignition: 1: failed to lookup preboot: 25
+libignition: 1:      preboot: failed to get preboot device: 25
+libignition: 1:      preboot: ignition failed: 25
+libignition: 1: ignition boot failed: 25
+ignite() returned 25
+shared_region: 0xb9b801ab1783a86b [1(launchd)] check_np(0x16f377150) vm_shared_region_start_address() failed
+SWEET USB: event 0x00000201
+SWEET USB: connected, speed 0
+SWEET USB: event 0x0000c040
+SWEET USB: setup 00 05 0001 0000 len 0
+SWEET USB: address 1
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0100 0000 len 18
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0302 0409 len 2
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0302 0409 len 50
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x000090c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0301 0409 len 2
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0301 0409 len 20
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0303 0409 len 2
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0303 0409 len 10
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0200 0000 len 9
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0200 0000 len 80
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 00 09 0001 0000 len 0
+SWEET USB: ECM endpoints configured
+SWEET USB: configured (1)
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 01 0b 0000 0001 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 01 0b 0001 0001 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 0000 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: livelog first datagram ok
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0304 0409 len 2
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET USB: event 0x0000c040
+SWEET USB: setup 80 06 0304 0409 len 26
+SWEET USB: event 0x000010c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x000020c0
+SWEET USB: event 0x0000c040
+SWEET MARK: wifi pcie v2 stage=3 id=0x110317cb subsystem=0x10817cb bar=0x60400004 bytes=0x200000 soc=0x400c1211 sub=0x1016d0e1
+SWEET WIFI: cfg fw=3 mhi=30s drv=6 net=1 reside=0s
+SWEET WIFI RUNTIME: map-pcie a=0x60400000 b=0x200000
+SWEET WIFI RUNTIME: msi-cap a=0x50 b=0x5
+SWEET WIFI RUNTIME: map-smmu a=0x15000000 b=0x4000
+SWEET WIFI RUNTIME: smmu-banks a=0x4b b=0x1
+SWEET WIFI RUNTIME: wired-alloc a=0x8000000 b=0x4000
+SWEET WIFI RUNTIME: map-dma-wc a=0x8 b=0x49600000
+SWEET WIFI RUNTIME: smmu a=0x1 b=0x4a0080
+SWEET WIFI RUNTIME: smmu a=0x2 b=0x4a0006
+SWEET WIFI RUNTIME: smmu a=0x3 b=0x4a0006
+SWEET WIFI RUNTIME: smmu a=0x5 b=0x4a0006
+SWEET WIFI RUNTIME: smmu a=0x6 b=0x4a0006
+SWEET WIFI RUNTIME: smmu a=0x7 b=0x4a0006
+SWEET WIFI RUNTIME: msi-poll-setup a=0x50 b=0x70
+SWEET WIFI RUNTIME: bhi-state a=0 b=0
+SWEET WIFI RUNTIME: bme-enable a=0x4a b=0x6
+SWEET WIFI NET: ctl endpoint registered: org.unixnu.wifi.control
+SWEET WIFI RUNTIME: net-ctl-ready a=0 b=0
+SWEET WIFI RUNTIME: fw-inv a=0x2fbf b=0x3
+SWEET WIFI FWDIAG: pre m=3 s=7 dt=1/1(16) w=6 pa=0x8427cc000 sz=0x2198000 mg=4545575331574654 v=1 c=31 o=24 se=0 rc=0 cg=0
+SWEET WIFI RUNTIME: mhi-start a=0 b=0
+SWEET WIFI DRV: 6 pci: device control 2810 -> 0810
+SWEET WIFI DRV: 6 MSI vectors: 32
+SWEET WIFI DRV: 6 wcn6855 hw2.1
+SWEET WIFI FWFAIL: i=1 rc=-2 p=ath11k/WCN6855/hw2.1/firmware-2.bin s=7 se=0 lrc=-2
+SWEET Sandbox: launchd op 4
+com.apple.xpc.launchd|1969-12-31 16:00:40.025669 <Notice>: hello
+com.apple.xpc.launchd|1969-12-31 16:00:40.029986 <Error>: Could not opt into 50 MB Jetsam high watermark: 22: Invalid argument
+com.apple.xpc.launchd|1969-12-31 16:00:40.030272 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Feb  1 20:33:09 PST 2024; root:libxpc_executables-2462.140.4.702.1~1/launchd/RELEASE_ARM64
+com.apple.xpc.launchd|1969-12-31 16:00:40.030354 <Notice>: boot-args = debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 sweettouch=0 marble_touch=1 sweetfb_noconsole=1 sweetiolog=- sweetadsp=0 gicrstride=0x40000 sweetbatt=0 sweetglink=0 sweetwifi=3 sweetwifitouch=1 sweetwifinet=1 sweetwifireside=0 sweetwifimhi=30 sweetwifidrv=6 sweethap=0 sweetgpu=0 sweettime=1796475020
+com.apple.xpc.launchd|1969-12-31 16:00:40.034374 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|1969-12-31 16:00:40.034974 (system) <Notice>: created
+SWEET NET: launchd lo0 add address 127.0.0.1
+skip attaching fsw to lo0 using legacy TX modelcom.apple.xpc.launchd|1969-12-31 16:00:40.035833 (mount-phase-1) <Notice>: Doing boot task
+exec mount
+failed to get filesystem info
+failed to get filesystem info
+mount: data volume missing, but not required in env: 0
+vnode_create_internal: alias vnode 0xfffffe1b3abeb010 is in state of change (start)
+vnode_create_internal: alias vnode 0xfffffe1b3abeb010 is in state of change (end)
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000c 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000c 0000 len 0
+SWEET USB: event 0x000020c2
+exec mount_hfs
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c04a
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+GetMasterBlock: Error 16 opening /dev/ufsroot0
+/dev/ufsroot0 on / (hfs, local, journaled, noatime)
+com.apple.xpc.launchd|1969-12-31 16:00:40.151830 (data-protection) <Notice>: Doing boot task
+exec seputil
+SWEET WIFI DRV: 6 Requested to power ON
+SWEET WIFI DRV: 6 Power on setup success
+init_data_protection: No SEP present on this device
+com.apple.xpc.launchd|1969-12-31 16:00:40.238678 (finish-obliteration) <Notice>: Doing boot task
+exec mobile_obliterator
+Obliterator: In INIT check
+Wed Dec 31 16:00:40 1969: checkOblitNVRAMkey: IORegistryEntryFromPath failed [gF: 0x0000000000000000]
+Obliterator: No obliteration needed, continue booting, returning 0
+com.apple.xpc.launchd|1969-12-31 16:00:40.285062 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.285624 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|1969-12-31 16:00:40.285805 <Notice>: Found cookie: /privatSWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+e/preboot/C5C71F68C1964E946937B34AD1D46185C4CDF5B0DA092400EB84C1587B7548437A7FFE45A962E0D97307E802EDBB59DF/.roots-installed
+com.apple.xpc.launchd|1969-12-31 16:00:40.285834 <Notice>: Found roots installed cookie
+com.apple.xpc.launchd|1969-12-31 16:00:40.285885 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.285914 <Notice>: boot-mode committed: SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c042
+(null)
+com.apple.xpc.launchd|1969-12-31 16:00:40.285941 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.288370 (restore-datapartition) <NoticeSWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000e044
+>: optional boot task not present
+com.apple.xpc.launchd|1969-12-31 16:00:40.288426 (mount-phase-2) <Notice>: Doing boot task
+SWEET USB: event 0x0000c042
+exec mount
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+failed to get filesystem info
+failed to get filesystem info
+mount: data volume missing, but not required in env: 0
+ERROR: BindFS bindfs_mount: lookup of /private/var/hardware/Pearl/System/Library/Pearl/ReferenceFrames failed error: 2
+ERROR: BindFS bindfs_mount: lookup of /private/var/hardware/FactoryData/System/Library/Caches/com.apple.factorydata failed error: 2
+com.apple.xpc.launchd|1969-12-31 16:00:40.303663 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.304478 (MSUEarlyBootTask) <Notice>: Doing boot task
+exec MSUEarlyBootTask
+MSUEarlyBootTask: MSUEarlyBootTask running
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000e044
+SWEET CS: keep CS_VALID on tainted page (0x1d6e3c000 p=8[MSUEarlyBootTask] flags=0x22000001)
+main: Content from the ramdisk will be present at /private/var/MobileSoftwareUpdate//c5c71f68c1964e946937b34ad1d46185c4cdf5b0da092400eb84c1587b7548437a7ffe45a962e0d97307e802edbb59df-MSUData if it exists
+MSUEarlyBootTask: I have nothing to do. Goodbye!!
+com.apple.xpc.launchd|1969-12-31 16:00:40.369308 (fips) <Notice>: Doing boot task
+exec cc_fips_test
+About to call the FIPS_POST function in the corecrypto.dylib
+Tracing: disabled
+FIPSPOST_USER [775289653] fipspost_post:152: [FIPSPOST][Module-ID] Apple corecrypto Module v13.0 [Apple ARM, User, Software, SL1]
+FIPSPOST_USER [775314091] fipspost_post:160: PASSED: (0 ms) - fipspost_post_hmac
+FIPSPOST_USER [775381014] fipspost_post:164: PASSED: (3 ms) - fipspost_post_integrity
+FIPSPOST_USER [775389647] fipspost_post:168: PASSED: (0 ms) - fipspost_post_indicator
+FIPSPOST_USER [775394361] fipspost_post:169: PASSED: (0 ms) - fipspost_post_aes_ecb
+FIPSPOST_USER [775399377] fipspost_post:170: PASSED: (0 ms) - fipspost_post_aes_cbc
+FIPSPOST_USER [775651306] fipspost_post:171: PASSED: (12 ms) - fipspost_post_rsa_sig
+FIPSPOST_USER [776089313] fipspost_post:172: PASSED: (22 ms) - fipspost_post_ecdsa
+FIPSPOST_USER [776109112] fipspost_post:173: PASSED: (0 ms) - fipspost_post_ecdh
+FIPSPOST_USER [776113807] fipspost_post:174: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [776118633] fipspost_post:175: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [776124862] fipspost_post:176: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [776775504] fipspost_post:177: PASSED: (33 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [776784084] fipspost_post:178: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [776789565] fipspost_post:180: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [776794222] fipspost_post:181: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [776798842] fipspost_post:182: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [776804570] fipspost_post:183: PASSED: (0 ms) - fipspost_post_tdes_ecb
+FIPSPOST_USER [776809358] fipspost_post:184: PASSED: (0 ms) - fipspost_post_drbg_ctr
+SWEET USB: event 0x0000e044
+FIPSPOST_USER [777710857] fipspost_post:186: PASSED: (46 ms) - fipspost_post_ffdh
+FIPSPOST_USER [778203248] fipspost_post:187: PASSED: (25 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [778208098] fipspost_post:206: all tests PASSED (152 ms)
+Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
+com.apple.xpc.launchd|1969-12-31 16:00:40.532655 (keybag) <Notice>: Doing boot task
+exec keybagd
+****** IN MKB_INIT ****
+MKB_INIT: mount is with NO CPROTECT:0x1480d000 on  (/private/var/)
+MKB_INIT: mount point (/private/var/) does not support Data Protection
+MKB_INIT: System Keybag loaded
+MKB_INIT: Could not get options entry from the device tree
+Unable to set /private/var//tmp to class D!****** DONE MKB_INIT ****
+com.apple.xpc.launchd|1969-12-31 16:00:40.577324 (usermanagerd) <Notice>: Doing boot task
+exec usermanagerd
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+****** IN UMD_INIT ****
+****** STARTING EARLYBOOT SETUP ****
+UMD_INIT: STARTING EARLYBOOT SETUP
+UMD_INIT: LOADING USER SESSIONS
+UMD_INIT: Device Configuration Type:0
+UMD_INIT: BOOTEDUSER is:501
+UMD_INIT: diskLoadUserSessions, APNSID:, set to 18446744073709551615
+UMD_INIT: Reloaded _gUserSessionTable (
+        {
+        MKBUserSessionCreateTimeStamp = "1970-01-01 00:00:48 +0000";
+        MKBUserSessionDirty = 0;
+        MKBUserSessionDisplayName = mobile;
+        MKBUserSessionFirstName = mobile;
+        MKBUserSessionForeground = 1;
+        MKBUserSessionGroupID = 501;
+        MKBUserSessionID = 501;
+        MKBUserSessionLanguage = "en_US";
+        MKBUserSessionLastName = mobile;
+        MKBUserSessionLibinfoHomeDir = "/var/mobile";
+        MKBUserSessionLoginTimeStamp = "1970-01-01 00:00:48 +0000";
+        MKBUserSessionLoginUser = 0;
+        MKBUserSessionName = mobile;
+        MKBUserSessionNeedsMount = 1;
+        MKBUserSessionShortName = mobile;
+        MKBUserSessionType = UserSessionOther;
+        MKBUserSessionUUID = "10E32093-E439-4E22-ABD1-E3AD9BC5B152";
+        MKBUserSessionVolumeFSType = UserVolumeAPFSNative;
+        MKBUserSessionisAdminKey = 1;
+        MKBUserSessionisPrimary = 1;
+    }
+)
+UMD_INIT: FOUND NO SYNC BUBBLE UIDS:0
+UMD_INIT: FOUND NO LRU TABLE UIDS:0
+UMD_INIT: FOUND NO VOLUMETYPE, setting up volume type
+UMD_INIT: Set the new volume type to APFSNativeDevice
+UMD_INIT: SAVING SESSION TODISK
+UMD_INIT: SESSION TABLE TO BLOB
+UMD_INIT: NOTHING TO SAVE IN LRU UID LIST
+UMD_INIT: diskSaveUserSessions Success
+UMD_INIT: Read user sessions in _gUserSessionTable (
+        {
+        MKBUserSessionCreateTimeStamp = "1970-01-01 00:00:48 +0000";
+        MKBUserSessionDirty = 0;
+        MKBUserSessionDisplayName = mobile;
+        MKBUserSessionFirstName = mobile;
+        MKBUserSessionForeground = 1;
+        MKBUserSessionGroupID = 501;
+        MKBUserSessionID = 501;
+        MKBUserSessionLanguage = "en_US";
+        MKBUserSessionLastName = mobile;
+        MKBUserSessionLibinfoHomeDir = "/var/mobile";
+        MKBUserSessionLoginTimeStamp = "1970-01-01 00:00:48 +0000";
+        MKBUserSessionLoginUser = 0;
+        MKBUserSessionName = mobile;
+        MKBUserSessionNeedsMount = 1;
+        MKBUserSessionShortName = mobile;
+        MKBUserSessionType = UserSessionOther;
+        MKBUserSessionUUID = "10E32093-E439-4E22-ABD1-E3AD9BC5B152";
+        MKBUserSessionVolumeFSType = UserVolumeAPFSNative;
+        MKBUserSessionisAdminKey = 1;
+        MKBUserSessionisPrimary = 1;
+    }
+)
+UMD_INIT: LOADED USER SESSIONS
+UMD_INIT: failed to read nextsession dict
+UMD_INIT: Unable to Obtained foreground, curFG:502, nextID:-1
+UMD_INIT: Failed to get next session, booting with default id to be Loginwindow UID
+UMD_INIT: BootedUser is:501
+UMD_INIT: Regular mode Setup for user:501: Num Sessions:1, CurrentsessionID:-1
+UMD_INIT: FAILED to Set Foreground ID + multiuser in commpage successfully
+UMD_INIT: LOADING PERSONA..
+UMD_INIT: Manifest version: 1
+UMD_INIT: Loaded Persona Generation ID from manifest:1
+UMD_INIT: Adding 200 entry to persona Table for user:10E32093-E439-4E22-ABD1-E3AD9BC5B152
+UMD_INIT: Adding 100 entry to persona Table for user:10E32093-E439-4E22-ABD1-E3AD9BC5B152
+UMD_INIT: Adding 0 entry to persona Table for user:10E32093-E439-4E22-ABD1-E3AD9BC5B152
+UMD_INIT: Adding 1000 entry to persona Table for user:10E32093-E439-4E22-ABD1-E3AD9BC5B152
+UMD_INIT: Adding 99 entry to persona Table for user:FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF
+UMD_INIT: Adding 199 entry to persona Table for user:FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF
+UMD_INIT: Loaded persona manifest
+UMD_INIT: Failed to retrieve info for kernel persona 99: No such process
+UMD_INIT: PersonaID:99 not loaded, loading..
+UMD_INIT: Allocated kernel persona with ID: 99, Type: 4, UID: 4294967295
+UMD_INIT: Failed to retrieve info for kernel persona 199: No such process
+UMD_INIT: PersonaID:199 not loaded, loading..
+UMD_INIT: Allocated kernel persona with ID: 199, Type: 6, UID: 4294967295
+UMD_INIT: Failed to retrieve info for kernel persona 200: No such process
+UMD_INIT: PersonaID:200 not loaded, loading..
+UMD_INIT: Allocated kernel persona with ID: 200, Type: 6, UID: 501
+UMD_INIT: Failed to retrieve info for kernel persona 100: No such process
+UMD_INIT: PersonaID:100 not loaded, loading..
+UMD_INIT: Allocated kernel persona with ID: 100, Type: 4, UID: 501
+UMD_INIT: Failed to retrieve info for kernel persona 1000: No such process
+UMD_INIT: PersonaID:1000 not loaded, loading..
+UMD_INIT: Allocated kernel persona with ID: 1000, Type: 5, UID: 501
+UMD_INIT: setup kernel personas
+UMD_INIT: Failed to notify_register_check com.apple.mobile.usermanagerd.personageneration_changed: 8
+UMD_INIT: Failed to notify generation changed: Failed to register for darwin notification token
+UMD_INIT: DONE EARLYBOOT SETUP
+****** DONE EARLYBOOT SETUP ****
+****** DONE UMD_INIT ****
+com.apple.xpc.launchd|1969-12-31 16:00:40.730003 (dirs_cleaner) <Notice>: Doing boot task
+exec dirs_cleaner
+dc_reset: /tmp: Invalid argument
+dc_reset: /var/run: Invalid argument
+exec xpcroleaccountd
+exec init_featureflags
+[System Event] [782988340] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [782994671] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [783000423] [INFO] [Subsystem: launchd] [Event: finish-obliteration] Doing boot task
+[System Event] [783006373] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [783014263] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [783020651] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [783026469] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [783032447] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [783038066] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [783043748] [INFO] [Subsystem: launchd] [Event: MSUEarlyBootTask] Doing boot task
+[System Event] [783049256] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [783054765] [INFO] [Subsystem: launchd] [Event: keybag] Doing boot task
+[System Event] [783060071] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [783065561] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.739028 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+com.apple.xpc.launchd|1969-12-31 16:00:40.739037 (xpcroleaccountd) <Notice>: Doing boot task
+[System Event] [783081886] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+com.apple.xpc.launchd|1969-12-31 16:00:40.751477 (init_featureflags) <Notice>: Doing boot task
+[System Event] [783094841] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+com.apple.xpc.launchd|1969-12-31 16:00:40.974527 (auearlyboot) <Notice>: Doing boot task
+[System Event] [786719916] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+exec auearlyboot
+auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
+auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
+)
+auearlyboot: No Early Boot Accessories
+auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
+auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
+auearlyboot: Exitng Early Boot
+com.apple.xpc.launchd|1969-12-31 16:00:41.006775 (tzinit) <Notice>: Doing boot task
+[System Event] [787338934] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
+exec tzinit
+com.apple.xpc.launchd|1969-12-31 16:00:41.016187 (finish-restore) <Notice>: Doing boot task
+[System Event] [787518956] [INFO] [Subsystem: launchd] [Event: finish-restore] Doing boot task
+exec FinishRestoreFromBackup
+com.apple.xpc.launchd|1969-12-31 16:00:41.023130 (finish-demo-restore) <Notice>: Doing boot task
+[System Event] [787652112] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
+exec finish_demo_restore
+com.apple.xpc.launchd|1969-12-31 16:00:41.036783 (sysstatuscheck) <Notice>: Doing boot task
+[System Event] [787914349] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
+exec sysstatuscheck
+com.apple.xpc.launchd|1969-12-31 16:00:41.044486 (prng_seedctl) <Notice>: Doing boot task
+[System Event] [788061884] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
+exec prng_seedctl
+kern.prng.user_reseed_count: (-1) (2) No such file or directory
+failed to load virtual random: (-147) (-536870212)
+com.apple.xpc.launchd|1969-12-31 16:00:41.052795 (launchd_cache_loader) <Notice>: Doing boot task
+[System Event] [788221327] [INFO] [Subsystem: launchd] [Event: launchd_cache_loader] Doing boot task
+exec launchd_cache_loader
+exec launchd_cache_loader
+exec launchd_cache_loader.real
+SWEET SHIM: config /usr/libexec/sweetwpa.conf wrote=64 errno=0
+SWEET SHIM: config /usr/libexec/sweetwpa.conf ok bytes=64
+SWEET SHIM: config /usr/libexec/sweetwpa.conf written
+SWEET SHIM: supervisor uid=0 config=/usr/libexec/sweetwpa.conf
+exec sweetwpa
+wpa_supplicant v2.12
+Successfully initialized wpa_supplicant
+Initializing interface 'wlan0' conf '/usr/libexec/sweetwpa.conf' driver 'sheng' ctrl_interface 'N/A' bridge 'N/A'
+Configuration file '/usr/libexec/sweetwpa.conf' -> '/usr/libexec/sweetwpa.conf'
+Reading configuration file '/usr/libexec/sweetwpa.conf'
+ap_scan=1
+wlan0: Failed to initialize driver interface
+Failed to add interface wlan0
+wlan0: Cancelling scan request
+wlan0: Cancelling authentication timeout
+QM: Clear all active DSCP policies
+wlan0: CTRL-EVENT-DSCP-POLICY clear_all
+SWEET USB: event 0x0000e044
+0 Found valid port: 7427 Valid: 1
+1 Found valid port: 0 Valid: 0
+2 Found valid port: 0 Valid: 0
+Using default cache paths
+Code: /System/Library/xpc/launchd.plist Sig: /System/Library/xpc/launchd.plist.sig
+cdhash: {length = 20, bytes = 0x17f4f2e748701d9e2d79ec16fdfd96a76e528bc2} is trusted
+Attached signature to file, checking ...
+Trying to send bytes to launchd: 7427 16384
+Sending validated cache to launchd
+Cache sent to launchd successfully
+SWEET WIFI RUNTIME: firmware-borrow a=0x1 b=0x4c2000
+SWEET WIFI DRV: 6 firmware ath11k/WCN6855/hw2.1/amss.bin: 4988928 bytes, sum of the first 512 KiB dea90014, first word 464c457f
+SWEET WIFI RUNTIME: bhi-transfer a=0x80000 b=0xb9a74ae
+SWEET WIFI RUNTIME: msi-observed a=0x1 b=0
+SWEET WIFI DRV: 6 Wait for device to enter SBL or Mission mode
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+com.apple.xpc.launchd|1969-12-31 16:00:41.363439 <Notice>: launchd UUID: 5C15DB07-B3BC-3DF3-B62F-3E498B993B8E
+com.apple.xpc.launchd|1969-12-31 16:00:41.363514 (boot) <Notice>: Early boot complete. Continuing system boot.
+[System Event] [794194425] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.
+exec xpcproxy
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+exec xpcproxy
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec SpringBoard
+exec xpcproxy
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+SWEET USB: event 0x0000c046
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec UserEventAgent
+exec logd
+exec configd
+exec keybagd
+exec nfcd
+exec usermanagerd
+exec seld
+exec safetyalertsd
+exec accessoryupdaterd
+exec atc
+exec OTACrashCopier
+exec routined
+exec thermalmonitord
+SWEET USB: event 0x0000e044
+exec rapportd
+exec driverkitd
+exec fseventsd
+exec containermanagerd
+exec remoted
+exec lockdownd
+exec IOMFB_FDR_Loader
+exec sharingd
+exec distnoted
+exec misd
+exec ptpd
+exec watchdogd
+exec peakpowermanagerd
+exec fairplayd.H2
+exec mtmergeprops
+exec notifyd
+exec wifid
+exec wcd
+exec runningboardd
+exec DumpPanic
+exec bluetoothuserd
+exec timed
+exec mediaserverd
+exec identityservicesd
+exec amfid
+SWEET USB: event 0x0000c046
+exec AppleCredentialManagerDaemon
+exec backboardd
+exec dasd
+exec locationd
+exec sleepd
+exec bluetoothd
+exec powerd
+exec mobiletimerd
+exec WirelessRadioManagerd
+exec imagent
+SWEET USB: event 0x0000c046
+exec ManagedSettingsAgent
+SWEET WIFI RUNTIME: bhi-state a=0x2 b=0x8b9a74ae
+SWEET WIFI DRV: 6 chip_id 0x12 chip_family 0xb board_id 0xff soc_id 0x400c1211
+SWEET WIFI DRV: 6 fw_version 0x11088c35 fw_build_timestamp 2024-04-17 08:34 fw_build_id WLAN.HSP.1.1-03125-QCAHSPSWPL_V1_V2_SILICONZ_LITE-3.6510.41
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c040
+SWEET USB: setup 21 43 000e 0000 len 0
+SWEET USB: event 0x000020c2
+SWEET USB: event 0x0000c042
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec healthd
+exec xpcproxy
+exec logd_helper
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET Sandbox: logd privilege 1002 denied
+exec xpcproxy
+exec cfprefsd
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec xpcproxy
+SWEET USB: event 0x0000e044
+SWEET Sandbox: distnoted op 28
+SWEET WDT: watchdogd sel 0 in 0/0 out 1/0 -> ok
+exec xpcproxy
+exec mobileassetd
+exec xpcproxy
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec MobileGestaltHelper
+exec passd
+SWEET Sandbox: cfprefsd op 12
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec apfs_iosd
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec PowerUIAgent
+exec contextstored
+KextLog: kernelmanagerd is not active
+exec com.apple.datamigrator
+KextLog: Loading FileSet KC(s)
+deferred rematching count 0
+KextLog: kernelmanagerd is active
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec ACCHWComponentAuthService
+SWEET USB: event 0x0000e044
+exec xpcproxy
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec apsd
+exec nehelper
+exec xpcproxy
+exec lsd
+exec biomed
+SWEET Sandbox: containermanager op 16
+SWEET Sandbox: containermanager op 15
+exec xpcproxy
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+exec nanoregistryd
+|backboardd| objc[59]: Class _GCHapticEvent is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e20) and /System/Library/HIDPlugins/ServicePlugins/DualShock4HIDServicePlugin.|backboardd| ck4HIDServicePlugin (0x102326bc0). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCHapticMotor is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e70) and /System/Library/HIDPlugins/ServicePlugins/DualShock4HIDServicePlugin.p|backboardd| k4HIDServicePlugin (0x102326c10). One of the two will be used. Which one is undefined.
+exec xpcproxy
+|backboardd| objc[59]: Class GCGamepadHIDServicePlugin is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302ec0) and /System/Library/HIDPlugins/ServicePlugins/DualShock4HIDSer|backboardd| gin/DualShock4HIDServicePlugin (0x102326cb0). One of the two will be used. Which one is undefined.
+exec xpcproxy
+|backboardd| objc[59]: Class GCGamepadHIDServicePlugin is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302ec0) and /System/Library/HIDPlugins/ServicePlugins/GenericGamepadHI|backboardd| .plugin/GenericGamepadHIDServicePlugin (0x10234aa88). One of the two will be used. Which one is undefined.
+exec cloudpaird
+|backboardd| objc[59]: Class GCHapticMotor is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e70) and /System/Library/HIDPlugins/ServicePlugins/GenericGamepadHIDServicePlug|backboardd| ricGamepadHIDServicePlugin (0x10234aad8). One of the two will be used. Which one is undefined.
+exec coreduetd
+|backboardd| objc[59]: Class _GCHapticEvent is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e20) and /System/Library/HIDPlugins/ServicePlugins/GenericGamepadHIDServicePlu|backboardd| ericGamepadHIDServicePlugin (0x10234ab78). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCGamepadHIDServicePlugin is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302ec0) and /System/Library/HIDPlugins/ServicePlugins/JoyConHIDService|backboardd| JoyConHIDServicePlugin (0x1023aaba0). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCHapticMotor is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e70) and /System/Library/HIDPlugins/ServicePlugins/JoyConHIDServicePlugin.plugi|backboardd| vicePlugin (0x1023aabf0). One of the two will be used. Which one is undefined.
+exec WiFiCloudAssetsXPCService
+|backboardd| objc[59]: Class _GCHapticEvent is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e20) and /System/Library/HIDPlugins/ServicePlugins/JoyConHIDServicePlugin.plug|backboardd| rvicePlugin (0x1023aac40). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class _GCHapticEvent is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e20) and /System/Library/HIDPlugins/ServicePlugins/LunaHIDServicePlugin.plugin|backboardd| ePlugin (0x102366628). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCHapticMotor is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e70) and /System/Library/HIDPlugins/ServicePlugins/LunaHIDServicePlugin.plugin/|backboardd| Plugin (0x102366678). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCGamepadHIDServicePlugin is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302ec0) and /System/Library/HIDPlugins/ServicePlugins/LunaHIDServicePl|backboardd| naHIDServicePlugin (0x102366718). One of the two will be used. Which one is undefined.
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+|backboardd| objc[59]: Class _GCHapticEvent is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e20) and /System/Library/HIDPlugins/ServicePlugins/XboxOneHIDServicePlugin.plu|backboardd| ServicePlugin (0x1023ca780). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCHapticMotor is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302e70) and /System/Library/HIDPlugins/ServicePlugins/XboxOneHIDServicePlugin.plug|backboardd| ervicePlugin (0x1023ca7d0). One of the two will be used. Which one is undefined.
+|backboardd| objc[59]: Class GCGamepadHIDServicePlugin is implemented in both /System/Library/HIDPlugins/ServicePlugins/DualSenseHIDServicePlugin.plugin/DualSenseHIDServicePlugin (0x102302ec0) and /System/Library/HIDPlugins/ServicePlugins/XboxOneHIDServic|backboardd| /XboxOneHIDServicePlugin (0x1023ca870). One of the two will be used. Which one is undefined.
+SWEET HID: SweetHIDTouch open by IOHIDEventServiceUserClient -> 1
+exec xpcproxy
+exec xpcproxy
+exec nsurlsessiond
+exec remindd
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec accountsd
+ifnet_attach: Waiting for all kernel threads created for interface utun0 to get scheduled at least once.
+ifnet_attach: All kernel threads created for interface utun0 have been scheduled at least once. Proceeding.
+_dlil_attach_flowswitch_nexus: not attaching flowswitch to utun0
+SWEET Sandbox: rapportd privilege 12000 denied
+exec xpcproxy
+exec donotdisturbd
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+SWEET HID: SweetHIDButtons open by IOHIDEventServiceUserClient -> 1
+exec xpcproxy
+exec securityd
+exec chronod
+exec aggregated
+SWEET FB: backboardd sel 57 in 0/0 out 1/0 -> 0x0
+SWEET FB: backboardd sel 15 in 2/0 out 1/0 -> 0x0
+SWEET FB: backboardd sel 22 in 1/0 out 0/0 -> 0x0
+SWEET FB: backboardd sel 8 in 0/0 out 2/0 -> 0x0
+SWEET FB: backboardd sel 28 in 0/0 out 1/0 -> 0x0
+SWEET FB: backboardd sel 29 in 0/0 out 0/8 -> 0x0
+SWEET FB: backboardd sel 33 in 1/0 out 0/0 -> 0x0
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+SWEET FB: backboardd sel 79 in 2/0 out 0/1580 -> 0x0
+SWEET USB: event 0x0000e044
+exec xpcproxy
+SWEET FB: backboardd sel 74 in 1/0 out 1/64 -> 0x0
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec siriactionsd
+exec navd
+exec xpcproxy
+exec xpcproxy
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec CircleJoinRequested
+exec xpcproxy
+exec seserviced
+exec profiled
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec ind
+exec remotepairingdeviced
+exec xpcproxy
+exec dmd
+exec corespeechd
+exec installcoordinationd
+exec xpcproxy
+exec xpcproxy
+exec assistantd
+exec xpcproxy
+exec calaccessd
+exec adprivacyd
+exec appleaccountd
+exec xpcproxy
+exec ScreenTimeAgent
+exec mapspushd
+exec CloudKeychainProxy
+exec liveactivitiesd
+SWEET NET: configd lo0 add address 127.0.0.1
+SWEET NET: configd route add 127.0.0.0 gw 127.0.0.1 ifindex 0 flags 0x901
+SWEET USB: event 0x0000e044
+SWEET USB: event 0x0000e044
+exec akd
+SWEET USB: event 0x0000c046
+SWEET USB: event 0x0000e044
+exec xpcproxy
+exec audioclocksyncd
+exec analyticsd
+SWEET USB: event 0x0000e044
+exec xpcproxy
+SWEET NET: confiSWEET WIFI RUNTIME: firmware-borrow a=0x2 b=0x6e6f10
+SWEET WIFI RUNTIME: firmware-borrow a=0x3 b=0x6e6f10
+gd route add 224.0.0.0 gw 0.0.0.0 ifindex 0 flags 0x901
+exec awdd
+SWEET WIFI RUNTIME: firmware-borrow a=0x4 b=0x6e6f10
+SWEET WIFI RUNTIME: firmware-borrow a=0x5 b=0x411bc
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec syncdefaultsd
+exec xpcproxy
+exec nanoprefsyncd
+exec nanoregistrylaunchd
+exec symptomsd
+exec fitnesscoachingd
+exec xpcproxy
+exec xpcproxy
+exec mDNSResponder
+exec IMDPersistenceAgent
+exec xpcproxy
+exec mobileactivationd
+SWEET Sandbox: mDNSResponder op 22
+SWEET Sandbox: mDNSResponder op 1
+exec tccd
+exec xpcproxy
+exec findmydeviced
+exec xpcproxy
+exec geod
+exec xpcproxy
+exec xpcproxy
+exec amsaccountsd
+exec fmflocatord
+exec coreidvd
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec sociallayerd
+exec symptomsd-diag
+exec xpcproxy
+exec amsengagementd
+exec CallHistorySyncHelper
+exec siriknowledged
+exec xpcproxy
+exec xpcproxy
+exec SafariBookmarksSyncAgent
+exec xpcproxy
+exec xpcproxy
+exec FamilyControlsAgent
+exec suggestd
+exec xpcproxy
+exec transparencyd
+exec xpcproxy
+exec xpcproxy
+exec fmfd
+exec familycircled
+SWEET Sandbox: tccd op 5
+exec xpcproxy
+exec askpermissiond
+exec kbd
+exec fitcored
+exec xpcproxy
+exec nanotimekitcompaniond
+SWEET WIFI FWFAIL: i=2 rc=-2 p=wlan_mac.bin s=10 se=0 lrc=-2
+SWEET WIFI RUNTIME: firmware-and-stack-ready a=0x4 b=0x2c
+ifnet_attach: Waiting for all kernel threads created for interface en0 to get scheduled at least once.
+ifnet_attach: All kernel threads created for interface en0 have been scheduled at least once. Proceeding.
+SWEET WIFI NET: en0 is up mac=00:03:7f:12:fe:b2 caps=0
+SWEET WIFI RUNTIME: net-if-up a=0xfeb2 b=0x66
+SWEET WIFI RUNTIME: self-scan-yield a=0 b=0
+SWEET WIFI RUNTIME: net-scan-started a=0 b=0
+SWEET WIFI NET: network stack opened type 0
+exec xpcproxy
+exec xpcproxy
+exec triald
+exec gamed
+exec xpcproxy
+exec cloudd
+SWEET WIFI NET: IO80211Interface uc type 0 refused (ioctl path)
+SWEET WIFI NET: req 1: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 2: type 1 get len 32 val 0 -> 2 (len 32 val 0)
+skip attaching fsw to en0 using legacy TX modelskip attaching fsw to en0 using legacy TX modelSWEET WIFI NET: IO80211Interface uc type 0 refused (ioctl path)
+SWEET WIFI NET: req 3: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 4: type 1 get len 32 val 0 -> 2 (len 32 val 0)
+SWEET WIFI DRV: 6 wifi: radio on applied
+exec xpcproxy
+exec homed
+SWEET NET: configd route delete 192.168.7.1 gw 0.0.0.0 ifindex 4 flags 0x5020405
+SWEET NET: configd en0 delete address 192.0.0.2
+exec xpcproxy
+exec xpcproxy
+exec misagent
+exec adid
+exec xpcproxy
+exec mobilerepaird
+SWEET WIFI NET: IO80211Interface uc type 0 refused (ioctl path)
+SWEET WIFI NET: req 5: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 6: type 96 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 7: type 97 get len 16 val 0 -> 0 (len 16 val 0)
+exec xpcproxy
+exec deleted
+exec xpcproxy
+exec cdpd
+exec xpcproxy
+exec ContextService
+exec xpcproxy
+exec pfd
+exec xpcproxy
+exec com.apple.siri.embeddedspeech
+exec xpcproxy
+exec xpcproxy
+exec announced
+exec followupd
+exec xpcproxy
+exec duetexpertd
+SWEET WIFI NET: IO80211Interface uc type 0 refused (ioctl path)
+SWEET WIFI NET: req 8: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 9: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 10: type 106 get len 16 val 0 -> 0 (len 16 val 0)
+SWEET WIFI NET: req 11: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 12: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 13: type 207 get len 10016 val 0 -> 0 (len 10016 val 0)
+SWEET WIFI NET: req 14: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 15: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 16: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: setprop len=252: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 17: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 18: type 12 get len 13 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: setprop len=247: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 19: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 20: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 21: type 18 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 22: type 5 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 23: type 13 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 24: type 14 get len 12 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 25: type 15 get len 0 val 0 -> 0 (len 0 val 1)
+SWEET WIFI NET: req 26: type 8 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 27: type 57 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 28: type 16 get len 52 val 0 -> 2 (len 52 val 0)
+SWEET WIFI NET: req 29: type 17 get len 52 val 0 -> 0 (len 52 val 0)
+SWEET WIFI NET: req 30: type 4 get len 16 val 0 -> 2 (len 16 val 0)
+SWEET WIFI NET: req 31: type 2 get len 16 val 0 -> 0 (len 16 val 0)
+SWEET WIFI NET: req 32: type 6 get len 12 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 33: type 1 get len 32 val 0 -> 2 (len 32 val 0)
+SWEET WIFI NET: req 34: type 9 get len 6 val 0 -> 2 (len 6 val 0)
+SWEET WIFI NET: req 35: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 36: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 37: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec mediaremoted
+SWEET WIFI NET: req 38: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 39: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 40: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 41: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 42: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 43: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 44: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 45: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 46: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: setprop len=304: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 47: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 48: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 49: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 50: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: setprop len=247: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 51: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 52: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 53: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 54: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 55: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 56: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 57: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: setprop len=246: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 58: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 59: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 60: type 25 set len 0 val 2 -> 0 (len 0 val 2)
+SWEET WIFI NET: req 61: type 51 get len 3 val 0 -> 0 (len 3 val 0)
+SWEET WIFI NET: req 62: type 423 get len 0 val 0 -> 0 (len 0 val 3)
+SWEET WIFI NET: req 63: type 51 get len 3 val 0 -> 0 (len 3 val 0)
+SWEET WIFI NET: req 64: type 423 get len 0 val 0 -> 0 (len 0 val 3)
+SWEET WIFI NET: req 65: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+SWEET WIFI NET: req 66: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec wifianalyticsd
+SWEET WIFI NET: req 67: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 68: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 69: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 70: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 71: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 72: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec xpcproxy
+exec contactsd
+exec xpcproxy
+exec appstored
+exec xpcproxy
+exec coreauthd
+exec xpcproxy
+exec sweetwpa
+exec pkd
+SWEET Sandbox: cloudd privilege 1002 denied
+exec xpcproxy
+exec itunesstored
+SWEET WIFI NET: req 73: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec promotedcontentd
+SWEET Sandbox: healthd privilege 1002 denied
+SWEET WIFI NET: req 74: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 75: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec xpcproxy
+exec swcd
+exec nesessionmanager
+exec xpcproxy
+exec xpcproxy
+exec addNetworkInterface
+exec ckdiscretionaryd
+exec xpcproxy
+exec searchd
+exec xpcproxy
+exec nearbyd
+exec peopled
+exec xpcproxy
+exec xpcproxy
+exec fileproviderd
+SWEET Sandbox: symptomsd privilege 10003 denied
+exec xpcproxy
+exec searchpartyd
+SWEET WIFI NET: req 76: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 77: type 1 get len 32 val 0 -> 2 (len 32 val 0)
+ifnet_attach: Waiting for all kernel threads created for interface utun1 to get scheduled at least once.
+ifnet_attach: All kernel threads created for interface utun1 have been scheduled at least once. Proceeding.
+SWEET Sandbox: identityservicesd privilege 12001 denied
+_dlil_attach_flowswitch_nexus: not attaching flowswitch to utun1
+SWEET WIFI NET: req 78: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 79: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec axassetsd
+exec countryd
+SWEET WIFI NET: req 80: type 51 get len 3 val 0 -> 0 (len 3 val 0)
+SWEET WIFI NET: req 81: type 423 get len 0 val 0 -> 0 (len 0 val 3)
+SWEET WIFI NET: req 82: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec ThreeBarsXPCService
+exec xpcproxy
+exec pipelined
+exec xpcproxy
+exec WiFiCloudAssetsXPCService
+SWEET Sandbox: identityservicesd privilege 12000 denied
+ifnet_attach: Waiting for all kernel threads created for interface utun2 to get scheduled at least once.
+ifnet_attach: All kernel threads created for interface utun2 have been scheduled at least once. Proceeding.
+_dlil_attach_flowswitch_nexus: not attaching flowswitch to utun2
+_dlil_attach_flowswitch_nexus: not attaching flowswitch to utun2
+SWEET WIFI NET: req 83: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 84: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 85: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec xpcproxy
+exec ProtectedCloudKeySyncing
+exec backupd
+exec xpcproxy
+exec sosd
+exec familynotificationd
+exec callservicesd
+exec softwareupdated
+exec UsageTrackingAgent
+exec privacyaccountingd
+exec xpcproxy
+exec com.apple.MobileSoftwareUpdate.C
+exec xpcproxy
+exec networkserviceproxy
+exec xpcproxy
+SWEET WIFI NET: req 86: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+SWEET WIFI NET: req 87: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec UARPUpdaterServiceAFU
+exec UARPUpdaterServiceHID
+exec UARPUpdaterServiceLegacyAudio
+exec UARPUpdaterServiceUSBPD
+exec xpcproxy
+exec linkd
+exec sweetwpa
+exec xpcproxy
+exec carkitd
+SWEET WIFI NET: setprop len=338: <?xml version="1.0" encoding="UTF-8"?> <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "ht
+SWEET WIFI NET: req 88: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 89: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 90: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 91: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec CAReportingService
+exec xpcproxy
+exec xpcproxy
+exec siriinferenced
+exec parsec-fbf
+exec xpcproxy
+exec voiced
+exec xpcproxy
+exec com.apple.siri.embeddedspeech
+SWEET WIFI NET: req 92: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 93: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 94: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 95: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec intelligenceplatformd
+SWEET WIFI NET: req 96: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET Sandbox: rapportd privilege 1002 denied
+exec xpcproxy
+exec contactsdonationagent
+SWEET WIFI NET: req 97: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 98: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 99: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 100: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 101: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec xpcproxy
+exec com.apple.FaceTime.FTConversatio
+exec xpcproxy
+exec useractivityd
+SWEET WIFI NET: req 102: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 103: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 104: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 105: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+CRASH dasd[70] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1000e4000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fd1b2e0 fp 0x16fd1b300 far 0x102ec9de8
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100121cfc 0x10012efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+exec xpcproxy
+exec xpcproxy
+exec dasd
+exec ReportCrash
+exec xpcproxy
+exec parsecd
+SWEET Sandbox: cloudd privilege 10001 denied
+exec xpcproxy
+exec rtcreportingd
+exec xpcproxy
+exec itunescloudd
+CRASH dasd[216] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104ae8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b3172e0 fp 0x16b317300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104b25cfc 0x104b32fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+exec xpcproxy
+exec osanalyticshelper
+exec KonaSynthesizer
+CRASH KonaSynthesizer[222] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102880000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d57de90 fp 0x16d57deb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+exec sweetwpa
+exec MacinTalkAUSP
+CRASH MacinTalkAUSP[224] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100370000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fa8dec0 fp 0x16fa8dee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+exec xpcproxy
+exec coresymbolicationd
+exec SiriTTSSynthesizerAU
+CRASH SiriTTSSynthesiz[226] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104e7c000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16af81e90 fp 0x16af81eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+exec xpcproxy
+exec aggregated
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec watchdogd
+exec sweetwpa
+SWEET MARBLE TOUCH: map gcc=0xfffffe40227d8000 gpio=0xfffffe40229d0000 se=0xfffffe4022cd0000
+SWEET MARBLE TOUCH: GCC read in 2s
+exec KonaSynthesizer
+CRASH KonaSynthesizer[232] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10024c000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fbb1e90 fp 0x16fbb1eb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[232] crashed: KonaSynthesizer. Too many corpses being created.
+exec MacinTalkAUSP
+CRASH MacinTalkAUSP[233] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104770000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b68dec0 fp 0x16b68dee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[233] crashed: MacinTalkAUSP. Too many corpses being created.
+exec SiriTTSSynthesizerAU
+CRASH SiriTTSSynthesiz[234] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100338000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fac5e90 fp 0x16fac5eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[234] crashed: SiriTTSSynthesiz. Too many corpses being created.
+SWEET MARBLE TOUCH: gcc vote=0x400283ff core_halt=0x4220 se4_halt=0x80004220
+SWEET MARBLE TOUCH: se4 rcg cmd=0x80000000 cfg=0x100000 m=0 n=0 d=0 dfs=0x21
+SWEET MARBLE TOUCH: se4 RCG is DFS-owned; not rewriting
+SWEET MARBLE TOUCH: voting QUP0 clocks
+exec sweetwpa
+SWEET MARBLE TOUCH: gcc vote=0x4002c3ff (mask 0x43c0)
+SWEET MARBLE TOUCH: halt 0x33000 clear value=0x4220
+SWEET MARBLE TOUCH: halt 0x3300c clear value=0x4220
+SWEET MARBLE TOUCH: halt 0x27004 clear value=0
+SWEET MARBLE TOUCH: halt 0x27008 TIMEOUT value=0x80000002
+SWEET MARBLE TOUCH: halt 0x274dc clear value=0x4220
+SWEET MARBLE TOUCH: SE after-clock read in 2s
+exec sweetwpa
+exec xpcproxy
+exec dasd
+SWEET MARBLE TOUCH: SE after-clock fw=0x102 protocol=1 revision=2
+SWEET MARBLE TOUCH: SE after-clock status=0 if_dis=0x1 hwtx=0x20102864 hwrx=0x20104800
+SWEET MARBLE TOUCH: SE after-clock tx_count=0 rx_count=0 ios=0 clk_sel=0 m_clk_cfg=0x11
+SWEET MARBLE TOUCH: SE after-clock irq=0
+SWEET MARBLE TOUCH: rails in 1s
+CRASH dasd[237] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100bb0000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f24f2e0 fp 0x16f24f300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100bedcfc 0x100bfafd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[237] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+SWEET MARBLE TOUCH: wifi rpmh settled=1 waited=0ms
+SWEET RPMH: rsc=0x17a20000 tcs=0x17a20d00 DRV=2 id=0x20700 solver=0x4010100 config=0x800c8104 TCS=8 ncpt=16
+SWEET RPMH: ACTIVE TCS0 idle=0x1 control=0 enable=0 wait=0
+SWEET RPMH: ACTIVE TCS1 idle=0x1 control=0 enable=0 wait=0
+SWEET RPMH: TCS0 ACTIVE 1800 mV mode=7 enable=1 irq-enable=0x1
+SWEET RPMH: TCS0 done=1 irq=0 idle=0x1 control=0x1010000 cmd-status=0x10101/0x10101/0x10101
+SWEET RPMH: L11C ACTIVE vote complete (rail voltage requires hardware verification)
+SWEET MARBLE TOUCH: ldoc2 err=0
+SWEET RPMH: rsc=0x17a20000 tcs=0x17a20d00 DRV=2 id=0x20700 solver=0x4010100 config=0x800c8104 TCS=8 ncpt=16
+SWEET RPMH: ACTIVE TCS0 idle=0x1 control=0 enable=0 wait=0
+SWEET RPMH: ACTIVE TCS1 idle=0x1 control=0 enable=0 wait=0
+SWEET RPMH: TCS0 ACTIVE 3224 mV mode=7 enable=1 irq-enable=0x1
+SWEET RPMH: TCS0 done=1 irq=0 idle=0x1 control=0x1010000 cmd-status=0x10101/0x10101/0x10101
+SWEET RPMH: L11C ACTIVE vote complete (rail voltage requires hardware verification)
+SWEET MARBLE TOUCH: ldoc9 err=0
+SWEET MARBLE TOUCH: IC reset low in 1s
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+SWEET MARBLE TOUCH: IC reset done gpio20=0x3 gpio21=0
+SWEET MARBLE TOUCH: se4 fw=0x102 proto=1 fifodis=1 depth=16 width=32
+SWEET MARBLE TOUCH: SE4 not usable for SPI
+SWEET MARBLE TOUCH: geni spi unavailable (mux=1)
+SWEET MARBLE TOUCH: pre-confirm: 21 86 f7 c4 6f a5 64 18
+SWEET MARBLE TOUCH: post-confirm: aa aa aa aa aa aa aa aa MATCH
+SWEET MARBLE TOUCH: ver first=42
+SWEET MARBLE TOUCH: ver 0000: 42 45 52 4c 49 4e 02 00 04 00 39 39 31 36 52 00 00 00 00 80 02 94 00 ff 00 00 02 05 71 45 32 43  |BERLIN....9916R.............qE2C|
+SWEET MARBLE TOUCH: ver pid=BERLIN patch=9916R sum=0x502 want=0x502 ok
+SWEET MARBLE TOUCH: icinfo first=bf len=191 raw=bf 00 01 00
+SWEET MARBLE TOUCH: icinfo len=191 off=47 touch_data_addr=0x10308
+SWEET MARBLE TOUCH: polling IRQ gpio21
+exec sweetwpa
+SWEET WIFI NET: req 106: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 107: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 108: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 109: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 110: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec sweetwpa
+exec KonaSynthesizer
+CRASH KonaSynthesizer[243] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102550000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d8ade90 fp 0x16d8adeb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[243] crashed: KonaSynthesizer. Too many corpses being created.
+exec MacinTalkAUSP
+CRASH MacinTalkAUSP[244] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1005c4000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f839ec0 fp 0x16f839ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[244] crashed: MacinTalkAUSP. Too many corpses being created.
+exec SiriTTSSynthesizerAU
+CRASH SiriTTSSynthesiz[245] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104024000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16bdd9e90 fp 0x16bdd9eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[245] crashed: SiriTTSSynthesiz. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec coresymbolicationd
+CRASH dasd[247] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1023c0000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16da3f2e0 fp 0x16da3f300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1023fdcfc 0x10240afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[247] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+SWEET USB: ue0 rx 187 tx 141 frames
+SWEET WIFI NET: req 111: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+exec sweetwpa
+SWEET WIFI NET: req 112: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 113: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 114: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 115: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec sweetwpa
+SWEET WIFI NET: req 116: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 117: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 118: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 119: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 120: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 121: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET FB: thermalmonitord sel 78 in 2/1788 out 0/0 -> 0x0
+SWEET SURF: backboardd sel 13
+SWEET FB: display on
+SWEET FB: backboardd sel 12 in 1/0 out 0/0 -> 0x0
+SWEET FB: backboardd sel 79 in 2/0 out 0/40 -> 0x0
+SWEET FB: backboardd sel 6 in 3/0 out 0/0 -> 0x0
+SWEET FB: backboardd sel 27 in 0/0 out 0/3084 -> 0x0
+SWEET FB: backboardd sel 17 in 0/3084 out 0/0 -> 0x0
+SWEET FB: backboardd sel 84 in 0/4 out 0/0 -> 0x0
+SWEET FB: backboardd sel 50 in 2/0 out 0/0 -> 0x0
+SWEET FB: backboardd sel 68 in 1/8 out 0/0 -> 0x0
+SWEET SURF: backboardd create id 2 1125x2436 fmt 0x42475241 bpe 4 bpr 4608 planes 0 size 11239424 keys 11 -> 0x0
+SWEET SURF: backboardd sel 9
+SWEET SURF: backboardd sel 27
+SWEET SURF: backboardd sel 5
+SWEET SURF: backboardd trap 2
+SWEET SURF: backboardd trap 3
+SWEET FB: backboardd sel 4 in 0/0 out 1/0 -> 0x0
+SWEET FB: backboardd sel 68 in 1/8 out 0/0 -> 0x0
+SWEET FB: backboardd sel 5 in 0/1132 out 0/0 -> 0x0
+SWEET FB: backboardd sel 3 in 2/0 out 1/0 -> 0x0
+SWEET SURF: backboardd sel 34
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient open by pid 59 type 0
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient open by pid 59 type 0
+SWEET FB: backboardd sel 55 in 1SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient map type=0 options=0
+/72 out 0/0 -> 0x0
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient map type=0 options=0
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient buffer watch on
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient buffer watch on
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient sel=1 sin=0 sout=1 struct_in=0 struct_out=0
+SWEET HAPID: uc=0xfffffe2007616f60 prov=0xfffffe29a068b060 pname=AppleAOPAudioButtonHapticDevice
+SWEET HAPTICS: asset count 18
+SWEET HAPTICS: AppleAOPButtonHapticsServiceUserClient sel=1 sin=0 sout=1 struct_in=0 struct_out=0
+SWEET HAPID: uc=0xfffffe2007616f60 prov=0xfffffe29a068b060 pname=AppleAOPAudioButtonHapticDevice
+SWEET HAPTICS: asset count 18
+SWEET SURF: backboardd create id 3 1125x2436 fmt 0x42475241 bpe 4 bpr 4608 planes 0 size 11239424 keys 11 -> 0x0
+SWEET HAPTICS: AppleSPUHapticsAudioUC open by pid 59 type 0
+SWEET HAPTICS: AppleSPUHapticsAudioUC open by pid 59 type 0
+SWEET HAPTICS: AppleSPUHapticsAudioDriver setProperties count=1
+SWEET HAPTICS: AppleSPUHapticsAudioDriver setProperties count=1
+SWEET HAPTICS:   GlobalConfig = dict(1)
+SWEET HAPTICS:   GlobalConfig = dict(1)
+SWEET HAPTICS:   GlobalForceFeel = 1 (0x1)
+SWEET HAPTICS:   GlobalForceFeel = 1 (0x1)
+exec xpcproxy
+exec com.apple.datamigrator
+exec xpcproxy
+exec com.apple.CallKit.CallDirectoryM
+exec xpcproxy
+exec vmd
+SWEET FB: swap 3 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET Sandbox: SpringBoard privilege 1007 denied
+exec xpcproxy
+exec localizationswitcherd
+SWEET FB: swap 4 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET FB: display off
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec xpcproxy
+exec watchlistd
+exec matd
+exec languageassetd
+exec CommCenterMobileHelper
+SWEET SURF: SpringBoard sel 40
+exec xpcproxy
+exec extensionkitservice
+exec com.apple.mobilenotes.WidgetExte
+exec NewsToday2
+exec LockScreenPeopleWidget_iOSExtens
+exec FitnessWidget
+exec BooksWidgetExtension
+CRASH BooksWidgetExten[267] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1043ac000
+CRASH BooksWidgetExten pc 0x1def4cee4 lr 0x1def56bcc sp 0x16ba52820 fp 0x16ba52860 far 0x217fe1eb0
+CRASH BooksWidgetExten bt 0x1def56bfc 0x1deefff1c 0x1deefe468 0x1deefc2e0 0x0
+CRASH BooksWidgetExten reason ns 6 code 0x1: Library not loaded: @rpath/BookCore.framework/BookCore
+  Referenced from: <86D82639-0664-3478-85E8-D8927607BDDC> /private/var/containers/Bundle/Application/929C8B50-44C0-4B02-8622-C92B6DD65309/Books.app/PlugIns/BooksWidgetExtension.appex/BooksWidgetExtension
+  Reason: tried: '/System/Library/Frameworks/BookCore.framework/BookCore' (no such file, not in dyld cache), (security policy does not allow @ path expansion)
+Process[267] crashed: BooksWidgetExten. Too many corpses being created.
+exec PosterBoard
+exec xpcproxy
+exec fontservicesd
+exec xpcproxy
+exec UserFontManager
+SWEET HAPTICS:   buffer len=64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...
+SWEET HAPTICS:   buffer len=64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...
+exec xpcproxy
+exec iconservicesagent
+exec xpcproxy
+exec extensionkitservice
+exec GradientPosterExtension
+exec CollectionsPoster
+exec ExtragalacticPoster
+exec WeatherPoster
+exec EmojiPosterExtension
+exec PridePosterExtension
+exec UnityPosterExtension
+exec PhotosPosterProvider
+exec xpcproxy
+exec assetsd
+CRASH assetsd[281] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102b0c000
+CRASH assetsd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d636cd0 fp 0x16d636cf0 far 0x21974ae28
+CRASH assetsd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8447d48 0x1c8447480 0x1c8454c68
+CRASH assetsd reason ns 2 code 0x6: (none)
+Process[281] crashed: assetsd. Too many corpses being created.
+exec xpcproxy
+exec assetsd
+CRASH assetsd[282] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100620000
+CRASH assetsd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fa0acd0 fp 0x16fa0acf0 far 0x21974ae28
+CRASH assetsd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8447d48 0x1c8447480 0x1c8454c68
+CRASH assetsd reason ns 2 code 0x6: (none)
+Process[282] crashed: assetsd. Too many corpses being created.
+exec xpcproxy
+exec assetsd
+SWEET WIFI NET: req 122: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 123: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 124: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 125: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+SWEET WIFI NET: req 126: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 127: type 18 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 128: type 5 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 129: type 13 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 130: type 14 get len 12 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 131: type 15 get len 0 val 0 -> 0 (len 0 val 1)
+SWEET WIFI NET: req 132: type 8 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 133: type 57 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 134: type 16 get len 52 val 0 -> 2 (len 52 val 0)
+SWEET WIFI NET: req 135: type 17 get len 52 val 0 -> 0 (len 52 val 0)
+SWEET WIFI NET: req 136: type 4 get len 16 val 0 -> 2 (len 16 val 0)
+SWEET WIFI NET: req 137: type 2 get len 16 val 0 -> 0 (len 16 val 0)
+SWEET WIFI NET: req 138: type 6 get len 12 val 0 -> 0 (len 12 val 0)
+SWEET WIFI NET: req 139: type 1 get len 32 val 0 -> 2 (len 32 val 0)
+SWEET WIFI NET: req 140: type 9 get len 6 val 0 -> 2 (len 6 val 0)
+SWEET Sandbox: aggregated privilege 1002 denied
+|SpringBoard| 1969-12-31 16:01:21.-488 SpringBoard[28:265] 
+|SpringBoard| Unbalanced calls to begin/end appearance transitions for <SBCoverSheetPrimarySlidingViewController: 0x114042800>.
+|SpringBoard| 
+|SpringBoard| ACM: LibCall_ACMContextCreate: returning, err = -5.
+SWEET WIFI NET: req 141: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 142: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+|SpringBoard| 1969-12-31 16:01:21.-343 SpringBoard[28:584] 
+|SpringBoard| ### Failed to Soft Linked: /System/Library/Frameworks/CarKit.framework/CarKit
+|SpringBoard| 
+SWEET FB: display on
+SWEET FB: backboardd sel 79 in 2/0 out 0/40 -> 0x0
+exec xpcproxy
+exec xpcproxy
+exec dasd
+exec SiriTTSSynthesizerAU
+exec webbookmarksd
+exec KonaSynthesizer
+CRASH SiriTTSSynthesiz[288] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100bbc000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f241e90 fp 0x16f241eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[288] crashed: SiriTTSSynthesiz. Too many corpses being created.
+CRASH KonaSynthesizer[289] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1046b8000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b745e90 fp 0x16b745eb0 far 0x124328000
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[289] crashed: KonaSynthesizer. Too many corpses being created.
+|SpringBoard| 1969-12-31 16:01:21.-193 SpringBoard[28:265] 
+|SpringBoard| #configurationUpdateManager longPressBehavior: 1 previousValue: 0
+|SpringBoard| 
+exec MacinTalkAUSP
+|SpringBoard| objc[28]: Class RPFeatureFlagUtility is implemented in both /System/Library/Frameworks/ReplayKit.framework/ReplayKit (0x24c77c4e8) and /System/Library/ControlCenter/Bundles/ReplayKitModule.bundle/ReplayKitModule (0x12437f178). One of the two|SpringBoard| Which one is undefined.
+CRASH MacinTalkAUSP[290] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104eb4000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16af49ec0 fp 0x16af49ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[290] crashed: MacinTalkAUSP. Too many corpses being created.
+SWEET WIFI NET: req 143: type 115 get len 1288 val 0 -> 0 (len 1288 val 0)
+SWEET WIFI NET: req 144: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+CRASH dasd[287] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1003cc000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fa332e0 fp 0x16fa33300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100409cfc 0x100416fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[287] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+SWEET SURF: SpringBoard create id 4 272x184 fmt 0x42475241 bpe 4 bpr 1088 planes 0 size 212992 keys 6 -> 0x0
+SWEET SURF: SpringBoard trap 0
+exec fairplayd.H2
+SWEET SURF: SpringBoard create id 5 312x202 fmt 0x4c413038 bpe 2 bpr 640 planes 0 size 131072 keys 6 -> 0x0
+SWEET SURF: SpringBoard create id 6 230x186 fmt 0x4c413038 bpe 2 bpr 480 planes 0 size 98304 keys 6 -> 0x0
+exec xpcproxy
+exec bluetoothd
+SWEET SURF: SpringBoard sel 35
+SWEET FB: swap 7 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec CollectionsPoster
+exec BooksWidgetExtension
+CRASH BooksWidgetExten[294] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100050000
+CRASH BooksWidgetExten pc 0x1def4cee4 lr 0x1def56bcc sp 0x16fdae820 fp 0x16fdae860 far 0x217fe1eb0
+CRASH BooksWidgetExten bt 0x1def56bfc 0x1deefff1c 0x1deefe468 0x1deefc2e0 0x0
+CRASH BooksWidgetExten reason ns 6 code 0x1: Library not loaded: @rpath/BookCore.framework/BookCore
+  Referenced from: <86D82639-0664-3478-85E8-D8927607BDDC> /private/var/containers/Bundle/Application/929C8B50-44C0-4B02-8622-C92B6DD65309/Books.app/PlugIns/BooksWidgetExtension.appex/BooksWidgetExtension
+  Reason: tried: '/System/Library/Frameworks/BookCore.framework/BookCore' (no such file, not in dyld cache), (security policy does not allow @ path expansion)
+Process[294] crashed: BooksWidgetExten. Too many corpses being created.
+exec xpcproxy
+exec wifip2pd
+SWEET SURF: SpringBoard sel 41
+exec AccessibilityUIServer
+|SpringBoard| objc[28]: Class MSDPreferencesFile is implemented in both /System/Library/PrivateFrameworks/MobileStoreDemoKit.framework/MobileStoreDemoKit (0x24c73d038) and /System/Library/SpringBoardPlugins/StoreDemoPlugin.servicebundle/StoreDemoPlugin (0|SpringBoard| e of the two will be used. Which one is undefined.
+|SpringBoard| objc[28]: Class MSDLogModel is implemented in both /System/Library/PrivateFrameworks/MobileStoreDemoKit.framework/MobileStoreDemoKit (0x24c73d088) and /System/Library/SpringBoardPlugins/StoreDemoPlugin.servicebundle/StoreDemoPlugin (0x124b19|SpringBoard| e two will be used. Which one is undefined.
+|SpringBoard| objc[28]: Class MSDTestPreferences is implemented in both /System/Library/PrivateFrameworks/MobileStoreDemoKit.framework/MobileStoreDemoKit (0x24f72a008) and /System/Library/SpringBoardPlugins/StoreDemoPlugin.servicebundle/StoreDemoPlugin (0|SpringBoard| e of the two will be used. Which one is undefined.
+|SpringBoard| 1969-12-31 16:01:22.-95 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d620> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-94 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d620> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-94 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d660> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-94 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d660> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-94 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d6c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-94 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d6c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-93 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d720> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-93 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d720> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-83 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150df20> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-82 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150df20> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-82 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d1c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-82 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d1c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-82 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150ef00> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-82 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150ef00> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-80 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x281501b80> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-80 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x281501b80> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-78 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d6c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d6c0> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d660> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d660> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d620> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d620> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d720> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-77 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28150d720> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET WIFI NET: req 145: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET WIFI NET: req 146: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+|SpringBoard| 1969-12-31 16:01:22.-48 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b3c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-48 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b3c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-48 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b3c0> - changing property backgroundColor in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-48 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b420> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-48 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b420> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-46 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b540> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-46 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b540> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET WIFI NET: req 147: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 148: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+|SpringBoard| 1969-12-31 16:01:22.-45 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b520> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-45 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b520> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-44 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b6a0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-44 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b6a0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-43 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b9c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-42 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x28153b9c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-31 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec7a0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-31 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec7a0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-31 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec7a0> - changing property backgroundColor in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-30 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec660> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-30 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec660> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-30 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec880> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-29 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec880> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-29 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec8c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:22.-29 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815ec8c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 7 1326x1326 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: CollectionsPoster sel 21
+SWEET SURF: mediaserverd create id 8 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: mediaserverd create id 9 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: mediaserverd trap 1
+SWEET SURF: mediaserverd trap 4
+SWEET SURF: mediaserverd trap 5
+SWEET SURF: CollectionsPoster sel 20
+|SpringBoard| 1969-12-31 16:01:23.-938 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9400> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-937 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9400> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-937 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d93a0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-937 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d93a0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-937 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9320> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-937 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9320> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-936 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d88a0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-936 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d88a0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-936 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9540> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-936 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9540> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-936 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9300> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-935 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9300> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-935 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d92e0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-935 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d92e0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-934 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d95e0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-934 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d95e0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-934 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9600> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-934 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9600> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-934 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9620> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-933 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9620> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-933 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9640> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-933 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d9640> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-932 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d96c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-932 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d96c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 10 1326x1326 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 11 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: mediaserverd create id 12 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-911 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d94a0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-910 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2815d94a0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 13 1326x1326 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 14 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: mediaserverd create id 15 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: CollectionsPoster create id 16 1271x1823 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 3145728 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 17 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-831 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-831 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-831 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-831 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-830 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-827 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-827 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-827 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-827 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-827 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-820 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0720> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-820 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0720> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-820 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0780> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-820 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0780> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-819 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c05c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-819 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c05c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 18 1271x1823 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 3145728 keys 11 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c14e0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c14e0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0a40> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0a40> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c11e0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-814 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c11e0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: mediaserverd create id 19 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c05c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c05c0> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0780> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0780> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0720> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-806 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c0720> - changing property allowsGroupBlending in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 20 1271x1823 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 3145728 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 21 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-783 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c2400> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-783 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c2400> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-783 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c23c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-783 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c23c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-782 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c2340> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-782 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c2340> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-766 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c3420> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-766 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c3420> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-766 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c3320> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-766 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c3320> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-766 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c35c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-765 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c35c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-764 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c36c0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-764 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c36c0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-764 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c36e0> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-763 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814c36e0> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-744 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9d60> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-744 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9d60> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-743 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9300> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-743 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9300> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-742 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9660> - changing property allowsEdgeAntialiasing in transform-only layer, will have no effect
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-742 SpringBoard[28:265] 
+|SpringBoard| <CATransformLayer: 0x2814f9660> - changing property allowsGroupOpacity in transform-only layer, will have no effect
+|SpringBoard| 
+SWEET SURF: CollectionsPoster create id 22 650x684 fmt 0x4c303038 bpe 1 bpr 704 planes 1 size 491520 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 23 656x688 fmt 0x4c303038 bpe 1 bpr 832 planes 0 size 704512 keys 17 -> 0x0
+exec xpcproxy
+exec replayd
+SWEET SURF: CollectionsPoster create id 24 650x684 fmt 0x4c303038 bpe 1 bpr 704 planes 1 size 491520 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 25 656x688 fmt 0x4c303038 bpe 1 bpr 832 planes 0 size 704512 keys 17 -> 0x0
+SWEET SURF: CollectionsPoster create id 26 650x684 fmt 0x4c303038 bpe 1 bpr 704 planes 1 size 491520 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 27 656x688 fmt 0x4c303038 bpe 1 bpr 832 planes 0 size 704512 keys 17 -> 0x0
+SWEET SURF: CollectionsPoster create id 28 1105x1160 fmt 0x34323066 bpe 4 bpr 4480 planes 2 size 5210112 keys 9 -> 0x0
+SWEET SURF: CollectionsPoster create id 29 1105x1160 fmt 0x42475241 bpe 4 bpr 6144 planes 0 size 9437184 keys 11 -> 0x0
+SWEET SURF: CollectionsPoster create id 30 512x512 fmt 0x34323066 bpe 4 bpr 2048 planes 2 size 1048576 keys 9 -> 0x0
+SWEET SURF: CollectionsPoster create id 31 1105x1160 fmt 0x42475241 bpe 4 bpr 6144 planes 0 size 9437184 keys 11 -> 0x0
+SWEET SURF: CollectionsPoster create id 32 512x512 fmt 0x34323066 bpe 4 bpr 2048 planes 2 size 1048576 keys 9 -> 0x0
+SWEET SURF: CollectionsPoster create id 33 1105x1160 fmt 0x42475241 bpe 4 bpr 6144 planes 0 size 9437184 keys 11 -> 0x0
+SWEET SURF: CollectionsPoster create id 34 512x512 fmt 0x34323066 bpe 4 bpr 2048 planes 2 size 1048576 keys 9 -> 0x0
+SWEET SURF: CollectionsPoster create id 35 1326x1160 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 36 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: CollectionsPoster create id 37 1326x1160 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 38 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET SURF: CollectionsPoster create id 39 1326x1160 fmt 0x4c303038 bpe 1 bpr 1536 planes 1 size 2359296 keys 11 -> 0x0
+SWEET SURF: mediaserverd create id 40 512x512 fmt 0x4c303038 bpe 1 bpr 704 planes 0 size 475136 keys 17 -> 0x0
+SWEET FB: swap 10 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+|SpringBoard| 1969-12-31 16:01:23.-537 SpringBoard[28:265] 
+|SpringBoard| The behavior of the UICollectionViewFlowLayout is not defined because:
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-537 SpringBoard[28:265] 
+|SpringBoard| the item width must be less than the width of the UICollectionView minus the section insets left and right values, minus the content insets left and right values.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-537 SpringBoard[28:265] 
+|SpringBoard| The relevant UICollectionViewFlowLayout instance is <UICollectionViewFlowLayout: 0x116591260>, and it is attached to <UICollectionView: 0x1180e5600; frame = (0 0; 153 153); clipsToBounds = YES; alpha = 0; gestureRecognizers = <NSArray: 0x281|SpringBoard| oundColor = UIExtendedGrayColorSpace 0 0; layer = <CALayer: 0x2815b6f60>; contentOffset: {0, -76.333333333333329}; contentSize: {153, 0}; adjustedContentInset: {76.5, 0, 76.5, 0}; layout: <UICollectionViewFlowLayout: 0x116591260>; dataSource|SpringBoard| DataSource 0x282c42d00: sectionCounts=[_UIDataSourceSnapshotter - 0x2814992e0:(0:1)]; sections=[0x2814993c0]; identifiers=[0x2814993a0]>>.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-537 SpringBoard[28:265] 
+|SpringBoard| Make a symbolic breakpoint at UICollectionViewFlowLayoutBreakForInvalidSizes to catch this in the debugger.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-528 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-510 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-510 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-510 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-485 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-485 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+SWEET FB: swap 16 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET WIFI NET: req 149: type 19 get len 24 val 0 -> 0 (len 24 val 0)
+SWEET FB: swap 23 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET WIFI NET: req 150: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 151: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+|SpringBoard| 1969-12-31 16:01:23.-337 SpringBoard[28:265] 
+|SpringBoard| [_micButton setEnabled:NO];
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-331 SpringBoard[28:265] 
+|SpringBoard| [_micButton setEnabled:NO];
+|SpringBoard| 
+SWEET SURF: SpringBoard create id 41 102x144 fmt 0x4c413038 bpe 2 bpr 224 planes 0 size 32768 keys 6 -> 0x0
+SWEET SURF: SpringBoard create id 42 75x144 fmt 0x4c413038 bpe 2 bpr 160 planes 0 size 32768 keys 6 -> 0x0
+SWEET SURF: SpringBoard create id 43 105x144 fmt 0x4c413038 bpe 2 bpr 224 planes 0 size 32768 keys 6 -> 0x0
+SWEET SURF: SpringBoard create id 44 360x246 fmt 0x4c413038 bpe 2 bpr 736 planes 0 size 196608 keys 6 -> 0x0
+|SpringBoard| 1969-12-31 16:01:23.-255 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-254 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-254 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-254 SpringBoard[28:265] 
+|SpringBoard| trying to set state of nil layer.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-254 SpringBoard[28:265] 
+|SpringBoard| The behavior of the UICollectionViewFlowLayout is not defined because:
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-254 SpringBoard[28:265] 
+|SpringBoard| the item width must be less than the width of the UICollectionView minus the section insets left and right values, minus the content insets left and right values.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-253 SpringBoard[28:265] 
+|SpringBoard| The relevant UICollectionViewFlowLayout instance is <UICollectionViewFlowLayout: 0x116591260>, and it is attached to <UICollectionView: 0x1180e5600; frame = (0 0; 153 153); clipsToBounds = YES; alpha = 0; gestureRecognizers = <NSArray: 0x281|SpringBoard| oundColor = UIExtendedGrayColorSpace 0 0; layer = <CALayer: 0x2815b6f60>; contentOffset: {0, -22.333333333333332}; contentSize: {153, 108}; adjustedContentInset: {22.5, 0, 22.5, 0}; layout: <UICollectionViewFlowLayout: 0x116591260>; dataSour|SpringBoard| leDataSource 0x282c42d00: sectionCounts=[_UIDataSourceSnapshotter - 0x281734c80:(0:1)]; sections=[0x281734ba0]; identifiers=[0x281734be0]>>.
+|SpringBoard| 
+|SpringBoard| 1969-12-31 16:01:23.-253 SpringBoard[28:265] 
+|SpringBoard| Make a symbolic breakpoint at UICollectionViewFlowLayoutBreakForInvalidSizes to catch this in the debugger.
+|SpringBoard| 
+SWEET FB: swap 30 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET FB: swap 31 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET SURF: SpringBoard create id 45 1125x2436 fmt 0x42475241 bpe 4 bpr 4608 planes 0 size 11239424 keys 10 -> 0x0
+SWEET FB: swap 32 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+|SpringBoard| IOServiceMatchingfailed for: AppleM2ScalerCSCDriver
+SWEET SURF: SpringBoard create id 46 94x203 fmt 0x42475241 bpe 4 bpr 384 planes 0 size 81920 keys 12 -> 0x0
+SWEET FB: swap 33 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+SWEET FB: swap 35 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec xpcproxy
+exec OTATaskingAgent
+exec MacinTalkAUSP
+exec SiriTTSSynthesizerAU
+CRASH SiriTTSSynthesiz[301] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1001b4000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fc49e90 fp 0x16fc49eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[301] crashed: SiriTTSSynthesiz. Too many corpses being created.
+CRASH MacinTalkAUSP[300] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102bac000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d251ec0 fp 0x16d251ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[300] crashed: MacinTalkAUSP. Too many corpses being created.
+exec KonaSynthesizer
+CRASH KonaSynthesizer[302] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10215c000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16dca1e90 fp 0x16dca1eb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[302] crashed: KonaSynthesizer. Too many corpses being created.
+exec sweetwpa
+SWEET WIFI NET: req 152: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 153: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: display state 1
+SWEET WIFI NET: req 154: type 365 set len 0 val 1 -> 0 (len 0 val 1)
+SWEET WIFI NET: req 155: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 156: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 157: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 158: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 159: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 160: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 161: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 162: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+CRASH dasd[306] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104bd4000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b22b2e0 fp 0x16b22b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104c11cfc 0x104c1efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[306] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec MacinTalkAUSP
+exec SiriTTSSynthesizerAU
+CRASH MacinTalkAUSP[312] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102530000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d8cdec0 fp 0x16d8cdee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[312] crashed: MacinTalkAUSP. Too many corpses being created.
+exec KonaSynthesizer
+CRASH SiriTTSSynthesiz[313] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104304000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16baf9e90 fp 0x16baf9eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[313] crashed: SiriTTSSynthesiz. Too many corpses being created.
+CRASH KonaSynthesizer[314] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10031c000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fae1e90 fp 0x16fae1eb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[314] crashed: KonaSynthesizer. Too many corpses being created.
+exec sweetwpa
+SWEET WIFI NET: req 163: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 164: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 165: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 166: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 167: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec dasd
+CRASH dasd[321] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100804000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f5fb2e0 fp 0x16f5fb300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100841cfc 0x10084efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[321] crashed: dasd. Too many corpses being created.
+SWEET WIFI NET: req 168: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+SWEET WIFI NET: req 169: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 170: type 254 get len 4824 val 0 -> 0 (len 4824 val 0)
+SWEET WIFI NET: req 171: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 172: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+exec sweetwpa
+SWEET USB: ue0 rx 306 tx 252 frames
+exec sweetwpa
+exec xpcproxy
+exec IMDMessageServicesAgent
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+SWEET WIFI NET: req 173: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 174: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 175: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 176: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[330] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104958000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b4a72e0 fp 0x16b4a7300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104995cfc 0x1049a2fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[330] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+SWEET FB: swap 36 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+SWEET WIFI NET: req 177: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 178: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 179: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 180: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 181: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 182: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 183: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 184: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 185: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 186: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec xpcproxy
+exec dasd
+CRASH dasd[339] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1002bc000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fb432e0 fp 0x16fb43300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1002f9cfc 0x100306fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[339] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+SWEET WIFI NET: req 187: type 383 set len 4104 val 0 -> 0 (len 4104 val 0)
+exec xpcproxy
+exec sweetwpa
+exec dasd
+SWEET WIFI NET: req 188: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 189: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 190: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 191: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+CRASH dasd[347] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1004b0000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f94f2e0 fp 0x16f94f300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1004edcfc 0x1004fafd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[347] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+SWEET USB: ue0 rx 347 tx 293 frames
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[356] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1045bc000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b8432e0 fp 0x16b843300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1045f9cfc 0x104606fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[356] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+SWEET WIFI NET: req 192: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 193: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 194: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 195: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 196: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec KonaSynthesizer
+exec MacinTalkAUSP
+exec SiriTTSSynthesizerAU
+CRASH KonaSynthesizer[361] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10483c000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b5c1ea0 fp 0x16b5c1ec0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[361] crashed: KonaSynthesizer. Too many corpses being created.
+CRASH MacinTalkAUSP[362] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10006c000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fd91ec0 fp 0x16fd91ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[362] crashed: MacinTalkAUSP. Too many corpses being created.
+CRASH SiriTTSSynthesiz[363] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1001d8000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fc25e90 fp 0x16fc25eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[363] crashed: SiriTTSSynthesiz. Too many corpses being created.
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec MacinTalkAUSP
+exec SiriTTSSynthesizerAU
+CRASH MacinTalkAUSP[369] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102054000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16dda9ec0 fp 0x16dda9ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[369] crashed: MacinTalkAUSP. Too many corpses being created.
+CRASH SiriTTSSynthesiz[370] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100d30000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f0cde90 fp 0x16f0cdeb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[370] crashed: SiriTTSSynthesiz. Too many corpses being created.
+exec KonaSynthesizer
+CRASH KonaSynthesizer[371] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104bf4000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b209e90 fp 0x16b209eb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[371] crashed: KonaSynthesizer. Too many corpses being created.
+CRASH dasd[368] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1022a8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16db572e0 fp 0x16db57300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1022e5cfc 0x1022f2fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[368] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+SWEET WIFI NET: req 197: type 11 get len 1164 val 0 -> 5 (len 1164 val 0)
+SWEET WIFI NET: req 198: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 199: type 103 get len 1164 val 0 -> 2 (len 1164 val 0)
+SWEET WIFI NET: req 200: type 10 set len 5456 val 0 -> 0 (len 5456 val 0)
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec xpcproxy
+exec MacinTalkAUSP
+exec dasd
+exec KonaSynthesizer
+CRASH MacinTalkAUSP[380] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102290000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16db6dec0 fp 0x16db6dee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[380] crashed: MacinTalkAUSP. Too many corpses being created.
+exec SiriTTSSynthesizerAU
+CRASH KonaSynthesizer[381] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1023a0000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16da5de90 fp 0x16da5deb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[381] crashed: KonaSynthesizer. Too many corpses being created.
+CRASH SiriTTSSynthesiz[382] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1022c8000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16db35e90 fp 0x16db35eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[382] crashed: SiriTTSSynthesiz. Too many corpses being created.
+CRASH dasd[379] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10497c000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b4832e0 fp 0x16b483300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1049b9cfc 0x1049c6fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[379] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+CRASH com.apple.mobile[263] sig 9 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102cbc000
+CRASH com.apple.mobile pc 0x1fcee9030 lr 0x1fcefab18 sp 0x16d13cb10 fp 0x16d13cb60 far 0x1dc734554
+CRASH com.apple.mobile bt 0x1fcefadb8 0x1fcee9524 0x1c8442308 0x1c8442694 0x20c4c60ec 0x1bbae4224 0x1bba7dcb0 0x1bba7d48c 0x1bba7cad4 0x1dc7345a0
+CRASH com.apple.mobile reason ns 15 code 0xdead10cc: <RBSTerminateContext| domain:15 code:0xDEAD10CC explanation:[xpcservice<com.apple.mobilenotes.WidgetExtension([osservice<com.apple.chronod>:112])>:263] was suspended with locked system files:
+/var/mobile/Library/Caches/com.apple.notes.objectcreation.lock
+not in allowed directories:
+(null) reportType:CrashLog maxTerminationResistance:Absolute>
+Process[263] crashed: com.apple.mobile. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+SWEET USB: ue0 rx 404 tx 333 frames
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[391] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100904000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f4fb2e0 fp 0x16f4fb300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100941cfc 0x10094efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[391] crashed: dasd. Too many corpses being created.
+SWEET FB: swap 37 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec MacinTalkAUSP
+exec KonaSynthesizer
+CRASH MacinTalkAUSP[396] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1041a0000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16bc5dec0 fp 0x16bc5dee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[396] crashed: MacinTalkAUSP. Too many corpses being created.
+exec SiriTTSSynthesizerAU
+CRASH KonaSynthesizer[397] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1029f0000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d40de90 fp 0x16d40deb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[397] crashed: KonaSynthesizer. Too many corpses being created.
+CRASH SiriTTSSynthesiz[398] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104a2c000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b3d1e90 fp 0x16b3d1eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[398] crashed: SiriTTSSynthesiz. Too many corpses being created.
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec sweetwpa
+exec SiriTTSSynthesizerAU
+exec MacinTalkAUSP
+CRASH SiriTTSSynthesiz[402] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1026b8000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d745e90 fp 0x16d745eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[402] crashed: SiriTTSSynthesiz. Too many corpses being created.
+exec KonaSynthesizer
+CRASH KonaSynthesizer[404] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102dd0000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d02de90 fp 0x16d02deb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+CRASH MacinTalkAUSP[403] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104574000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b889ec0 fp 0x16b889ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[404] crashed: KonaSynthesizer. Too many corpses being created.
+Process[403] crashed: MacinTalkAUSP. Too many corpses being created.
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[405] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100754000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f6ab2f0 fp 0x16f6ab310 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100791cfc 0x10079efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[405] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec SiriTTSSynthesizerAU
+exec MacinTalkAUSP
+exec KonaSynthesizer
+CRASH MacinTalkAUSP[414] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104e14000
+CRASH MacinTalkAUSP pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16afe9ec0 fp 0x16afe9ee0 far 0x21974ae28
+CRASH MacinTalkAUSP bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH MacinTalkAUSP reason ns 2 code 0x6: (none)
+Process[414] crashed: MacinTalkAUSP. Too many corpses being created.
+CRASH SiriTTSSynthesiz[413] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1004c8000
+CRASH SiriTTSSynthesiz pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f935e90 fp 0x16f935eb0 far 0x21974ae28
+CRASH SiriTTSSynthesiz bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH SiriTTSSynthesiz reason ns 2 code 0x6: (none)
+Process[413] crashed: SiriTTSSynthesiz. Too many corpses being created.
+CRASH KonaSynthesizer[415] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10250c000
+CRASH KonaSynthesizer pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d8f1e90 fp 0x16d8f1eb0 far 0x21974ae28
+CRASH KonaSynthesizer bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b8da0 0x20c3b8d60 0x1ba9a5d58 0x1c17ab704 0x1e5811d5c
+CRASH KonaSynthesizer reason ns 2 code 0x6: (none)
+Process[415] crashed: KonaSynthesizer. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[417] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1000c4000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fd3b2e0 fp 0x16fd3b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100101cfc 0x10010efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[417] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+SWEET USB: ue0 rx 439 tx 368 frames
+exec dasd
+exec xpcproxy
+exec coresymbolicationd
+CRASH dasd[426] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102838000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d5c72e0 fp 0x16d5c7300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102875cfc 0x102882fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[426] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec dasd
+CRASH dasd[435] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104c00000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b1ff2e0 fp 0x16b1ff300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104c3dcfc 0x104c4afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[435] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec wifip2pd
+CRASH dasd[444] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104d64000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b09b2e0 fp 0x16b09b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104da1cfc 0x104daefd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[444] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+SWEET FB: swap 38 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[455] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102630000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d7cf2f0 fp 0x16d7cf310 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x10266dcfc 0x10267afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[455] crashed: dasd. Too many corpses being created.
+SWEET USB: ue0 rx 488 tx 403 frames
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec sweetwpa
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+CRASH dasd[464] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1006c8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f7372e0 fp 0x16f737300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100705cfc 0x100712fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[464] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[473] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102a40000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d3bf2e0 fp 0x16d3bf300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102a7dcfc 0x102a8afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[473] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[481] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104b1c000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b2e32e0 fp 0x16b2e3300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104b59cfc 0x104b66fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[481] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+SWEET USB: ue0 rx 518 tx 433 frames
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[490] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102130000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16dccf2e0 fp 0x16dccf300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x10216dcfc 0x10217afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[490] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[498] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100efc000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16ef032e0 fp 0x16ef03300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100f39cfc 0x100f46fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[498] crashed: dasd. Too many corpses being created.
+SWEET FB: swap 39 layer 0 surface 3 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[507] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102a44000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d3bb2e0 fp 0x16d3bb300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102a81cfc 0x102a8efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[507] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+SWEET USB: ue0 rx 554 tx 468 frames
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[516] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104bb8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b2472e0 fp 0x16b247300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104bf5cfc 0x104c02fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[516] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[524] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102938000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d4c72e0 fp 0x16d4c7300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102975cfc 0x102982fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[524] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[533] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100f00000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16eeff2e0 fp 0x16eeff300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100f3dcfc 0x100f4afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[533] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+SWEET USB: ue0 rx 587 tx 498 frames
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+CRASH dasd[541] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100ea8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16ef572e0 fp 0x16ef57300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100ee5cfc 0x100ef2fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[541] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+SWEET FB: swap 40 layer 0 surface 2 1125x2436 fmt 0x42475241 bpr 4608 a 0,0 1125x2436 b 0,0 1125x2436
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec fairplayd.H2
+CRASH dasd[551] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104818000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b5e72e0 fp 0x16b5e7300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104855cfc 0x104862fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[551] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec dasd
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+CRASH dasd[560] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1025f8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d8072e0 fp 0x16d807300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102635cfc 0x102642fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[560] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+SWEET USB: ue0 rx 634 tx 531 frames
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+CRASH dasd[571] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102330000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16dacf2e0 fp 0x16dacf300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x10236dcfc 0x10237afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[571] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[580] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100f24000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16eedb2e0 fp 0x16eedb300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100f61cfc 0x100f6efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[580] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+CRASH dasd[588] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1048ec000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b5132e0 fp 0x16b513300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104929cfc 0x104936fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[588] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+SWEET USB: ue0 rx 675 tx 567 frames
+CRASH dasd[597] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102cb4000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d14b2f0 fp 0x16d14b310 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102cf1cfc 0x102cfefd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[597] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[605] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100c94000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f16b2e0 fp 0x16f16b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100cd1cfc 0x100cdefd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[605] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[614] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102a00000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d3ff2e0 fp 0x16d3ff300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102a3dcfc 0x102a4afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[614] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[623] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104754000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b6ab2e0 fp 0x16b6ab300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104791cfc 0x10479efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[623] crashed: dasd. Too many corpses being created.
+SWEET USB: ue0 rx 710 tx 598 frames
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec com.apple.SiriTTSService.TrialPr
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[632] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104270000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16bb8f2e0 fp 0x16bb8f300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1042adcfc 0x1042bafd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[632] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[641] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1025fc000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d8032e0 fp 0x16d803300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102639cfc 0x102646fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[641] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+CRASH dasd[649] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102a10000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16d3ef2e0 fp 0x16d3ef300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102a4dcfc 0x102a5afd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[649] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+SWEET USB: ue0 rx 750 tx 635 frames
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec dasd
+CRASH dasd[659] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100b80000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f27f2e0 fp 0x16f27f300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100bbdcfc 0x100bcafd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[659] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+exec xpcproxy
+CRASH dasd[668] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x1045b4000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16b84b2e0 fp 0x16b84b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1045f1cfc 0x1045fefd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[668] crashed: dasd. Too many corpses being created.
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+CRASH dasd[676] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100c18000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f1e72e0 fp 0x16f1e7300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100c55cfc 0x100c62fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[676] crashed: dasd. Too many corpses being created.
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec sweetwpa
+SWEET USB: ue0 rx 789 tx 664 frames
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec dasd
+exec xpcproxy
+exec bluetoothd
+CRASH dasd[687] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100164000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16fc9b2e0 fp 0x16fc9b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1001a1cfc 0x1001aefd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[687] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[696] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104fa8000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16ae572e0 fp 0x16ae57300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104fe5cfc 0x104ff2fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[696] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec dasd
+CRASH dasd[705] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x102f7c000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16ce832e0 fp 0x16ce83300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x102fb9cfc 0x102fc6fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[705] crashed: dasd. Too many corpses being created.
+SWEET HID: touch 0 down at 615,2358 edge
+SWEET HID: touch 0 up at 617,2359 edge
+exec sweetwpa
+SWEET HID: touch 0 down at 509,2392 edge
+exec xpcproxy
+exec com.apple.sbd
+exec Spotlight
+SWEET HID: touch 0 up at 382,2045 edge
+SWEET HID: touch 0 down at 678,1713
+SWEET HID: touch 0 up at 678,1713
+exec sweetwpa
+exec Preferences
+|SpringBoard| 1969-12-31 16:09:11.-512 SpringBoard[28:265] 
+|SpringBoard| Unbalanced calls to begin/end appearance transitions for <SBSwitcherViewController: 0x113d90a30>.
+|SpringBoard| 
+SWEET SURF: SpringBoard create id 47 1125x2436 fmt 0x42475241 bpe 4 bpr 4608 planes 0 size 11239424 keys 10 -> 0x0
+SWEET SURF: SpringBoard create id 48 94x203 fmt 0x42475241 bpe 4 bpr 384 planes 0 size 81920 keys 12 -> 0x0
+SWEET WIFI NET: req 201: type 27 get len 4824 val 0 -> 0 (len 4824 val 0)
+exec xpcproxy
+exec progressd
+hfs_clonefile: cluster_write failed - 34
+exec xpcproxy
+exec com.apple.VideoSubscriberAccount
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+SWEET USB: ue0 rx 843 tx 711 frames
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec xpcproxy
+exec dasd
+exec sweetwpa
+CRASH dasd[718] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x104174000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16bc8b2e0 fp 0x16bc8b300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x1041b1cfc 0x1041befd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[718] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec sweetwpa
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+SWEET HID: touch 0 down at 34,1246 edge
+SWEET SURF: backboardd create id 49 128x132 fmt 0x42475241 bpe 4 bpr 512 planes 0 size 81920 keys 10 -> 0x0
+SWEET HID: touch 0 up at 538,1510 edge
+exec xpcproxy
+exec dasd
+SWEET HID: touch 0 down at 116,910
+SWEET HID: touch 0 up at 116,910
+SWEET SURF: backboardd create id 50 24x132 fmt 0x42475241 bpe 4 bpr 256 planes 0 size 49152 keys 10 -> 0x0
+CRASH dasd[727] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100754000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f6ab2e0 fp 0x16f6ab300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100791cfc 0x10079efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[727] crashed: dasd. Too many corpses being created.
+SWEET HID: touch 0 down at 926,453
+SWEET HID: touch 0 up at 926,453
+SWEET WIFI NET: power set 0
+SWEET WIFI NET: explicit link down
+SWEET WIFI NET: event 4 bytes 32 -> 0
+SWEET WIFI NET: event 2 bytes 0 -> 0
+SWEET WIFI NET: event 3 bytes 0 -> 0
+SWEET WIFI NET: event 1 bytes 0 -> 0
+SWEET WIFI NET: req 202: type 29 get len 16 val 0 -> 102 (len 16 val 0)
+SWEET WIFI DRV: 6 wifi: radio off applied
+SWEET NET: configd route delete 192.168.7.1 gw 0.0.0.0 ifindex 4 flags 0x5020405
+SWEET NET: configd en0 delete address 192.0.0.2
+exec sweetwpa
+SWEET HID: touch 0 down at 892,450
+SWEET HID: touch 0 up at 892,450
+SWEET WIFI NET: power set 1
+SWEET WIFI NET: event 1 bytes 0 -> 0
+SWEET WIFI NET: req 203: type 13 get len 0 val 0 -> 0 (len 0 val 0)
+SWEET WIFI NET: req 204: type 2 get len 16 val 0 -> 0 (len 16 val 0)
+SWEET WIFI DRV: 6 wifi: radio on applied
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+exec xpcproxy
+exec fairplayd.H2
+exec xpcproxy
+exec wifip2pd
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+exec xpcproxy
+exec sweetwpa
+exec dasd
+CRASH dasd[735] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x10430c000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16baf32e0 fp 0x16baf3300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x104349cfc 0x104356fd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[735] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+exec xpcproxy
+exec coresymbolicationd
+SWEET KEYS: key=1 down=1 pon=0x10 gpio6:8d10=0
+SWEET HID: key 0xe9 down (1 clients)
+SWEET KEYS: key=0 down=1 pon=0x90 gpio6:8d10=0
+SWEET BATTERY: SPMI arb=0x70000000 APIDs=768 obs-stride=0x20 hap-rev=0x2
+SWEET BATTERY: ppid 0x8 apid=4 map=0x1000800 owner=4
+SWEET BATTERY: ppid 0x4c1 apid=247 map=0x104c100 owner=4
+SWEET BATTERY: ppid 0x61 apid=51 map=0x1006100 owner=4
+SWEET BATTERY: ppid 0x3f0 apid=465 map=0x103f000 owner=0
+SWEET BATTERY: ppid 0x3f1 apid=466 map=0x103f100 owner=0
+SWEET BATTERY: ppid 0x3f2 apid=400 map=0x103f200 owner=3
+SWEET BATTERY: ppid 0x319 apid=454 map=0x1031900 owner=0
+SWEET BATTERY: ppid 0x71 apid=412 map=0x1007100 owner=0
+SWEET BATTERY: ppid 0x7d apid=414 map=0x1007d00 owner=0
+SWEET BATTERY: ppid 0x9d apid=428 map=0x1009d00 owner=0
+SWEET BATTERY: ppid 0x39d absent from the APID map
+SWEET BATTERY: gpio subtype stride20=0x82 stride80=0 (want 0x11)
+SWEET HAP: cfg=0/0x2 ptn=0x2 boost-vreg=0 hboost-follow=0xe0
+SWEET BATTERY: RW slot verified at stride 0x1000
+SWEET HAP: vmax 0xf048<-1d rc=0
+SWEET HAP: wave 0xf049<-01 rc=0
+SWEET HAP: tlra 0x498 rc=0
+SWEET HAP: direct amplitude 0xf126<-7f rc=0
+SWEET HAP: autores off 0xf063<-8a rc=0
+SWEET HAP: boost vreg=0
+SWEET HAP: hboost trigger rc=0/0
+SWEET HAP: boost vreg now=0x80
+SWEET HAP: vreg ready 0xf068<-01 rc=0
+SWEET HAP: fault clear 0xf066<-07 rc=0
+SWEET HAP: fault after clear=0
+SWEET HAP: enable 0xf046<-80 rc=0
+SWEET HAP: play 0xf04c<-81 rc=0
+SWEET HAP: fault during play=0x2
+SWEET HAP: stop 0xf04c<-00 rc=0
+SWEET HAP: disable 0xf046<-00 rc=0
+SWEET HAP: fault=0x2 auto_res=0x26/0x5b irt=0x10
+SWEET HAP: final en=0
+SWEET HID: key 0x30 down (1 clients)
+exec xpcproxy
+exec fairplayd.H2
+exec sweetwpa
+exec InCallService
+exec xpcproxy
+exec wifip2pd
+SWEET SURF: InCallService create id 51 298x286 fmt 0x4c413038 bpe 2 bpr 608 planes 0 size 180224 keys 6 -> 0x0
+SWEET SURF: InCallService create id 52 1152x72 fmt 0x4c413038 bpe 2 bpr 2304 planes 0 size 180224 keys 6 -> 0x0
+SWEET SURF: InCallService create id 53 1152x72 fmt 0x4c413038 bpe 2 bpr 2304 planes 0 size 180224 keys 6 -> 0x0
+SWEET SURF: InCallService create id 54 396x248 fmt 0x4c413038 bpe 2 bpr 800 planes 0 size 212992 keys 6 -> 0x0
+exec xpcproxy
+exec bluetoothd
+exec sweetwpa
+SWEET USB: ue0 rx 895 tx 759 frames
+exec xpcproxy
+exec dasd
+CRASH dasd[745] sig 6 code 0x0 sub 0x0 slide 0x3a8d8000 mh 0x100814000
+CRASH dasd pc 0x1fceef198 lr 0x20c47e5f8 sp 0x16f5eb2e0 fp 0x16f5eb300 far 0x21974ae28
+CRASH dasd bt 0x1c85344b8 0x20c3b6f54 0x20c3a7a4c 0x1ba9aaafc 0x20c3b6424 0x20c3b63d4 0x1c8470794 0x1c8440ddc 0x100851cfc 0x10085efd4
+CRASH dasd reason ns 2 code 0x6: (none)
+Process[745] crashed: dasd. Too many corpses being created.
+exec sweetwpa
+SWEET FB: 1000 swaps
