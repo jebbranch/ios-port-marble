@@ -139,6 +139,8 @@ static void reset_all(void) {
   self_scan_gen = 42;
   __atomic_store_n(&self_scan_ui_req, 0, __ATOMIC_RELEASE);
   memset(&fake_status, 0, sizeof(fake_status));
+  memset(self_connected_bssid, 0, sizeof(self_connected_bssid));
+  nw_wifi_stats.scans = 0;
   self_join_clear();
 }
 
@@ -407,30 +409,37 @@ static void assoc_rejected(void) {
   assert(u32_of(2, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_DRIVER_FAILED);
 }
 
-static void no_bss_without_scan(void) {
+static void missing_bss_asks_for_a_scan(void) {
   reset_all();
   feed_join("Ghost", NULL, 0, NULL);
-  assert(self_join_poll(6000) == 1);
-  assert(strstr(captured, "self-join-nobss") != NULL);
-  assert(self_join_poll(6010) == 1);
-  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_REPORT_RESULT);
-  assert(u32_of(0, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_NOT_FOUND);
+  assert(self_join_poll(11000) == 1);
+  /* one scan on the control channel, and no association attempt yet */
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_SCAN);
+  assert(strstr(captured, "self-join-scan") != NULL);
+  assert(self_join_state == SWEET_JOIN_AUTH_SEND);
+
+  /* the scan comes back with the network: association follows */
+  nw_wifi_stats.scans++;
+  fake_bss_count = 1;
+  memcpy(fake_bss[0].ssid, "Ghost", 5); fake_bss[0].ssid_len = 5;
+  fake_bss[0].freq_mhz = 2412; fake_bss[0].signal_dbm = -44;
+  fake_bss[0].bssid[0] = 0x02; fake_bss[0].bssid[5] = 0x03;
+  assert(self_join_poll(11010) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
+  assert(u32_of(1, NW_CONTROL_ATTR_FREQUENCY) == 2412);
 }
 
-static void bss_filled_from_scan(void) {
+static void scan_that_never_finds_it_fails(void) {
   reset_all();
-  fake_bss_count = 2;
-  memcpy(fake_bss[0].ssid, "Ghost", 5); fake_bss[0].ssid_len = 5;
-  fake_bss[0].freq_mhz = 5180; fake_bss[0].signal_dbm = -70;
-  fake_bss[0].bssid[0] = 0x02; fake_bss[0].bssid[5] = 0x01;
-  memcpy(fake_bss[1].ssid, "Ghost", 5); fake_bss[1].ssid_len = 5;
-  fake_bss[1].freq_mhz = 2412; fake_bss[1].signal_dbm = -40;
-  fake_bss[1].bssid[0] = 0x02; fake_bss[1].bssid[5] = 0x02;
   feed_join("Ghost", NULL, 0, NULL);
-  assert(self_join_poll(7000) == 1);
-  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
-  assert(u32_of(0, NW_CONTROL_ATTR_FREQUENCY) == 2412);
-  assert(u32_of(0, NW_CONTROL_ATTR_AUTH_TYPE) == 0);
+  assert(self_join_poll(12000) == 1);                  /* asks for the scan */
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_SCAN);
+  assert(self_join_poll(12000 + SWEET_JOIN_SCAN_WAIT_MS) == 1);
+  assert(strstr(captured, "self-join-nobss") != NULL);
+  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_poll(12000 + SWEET_JOIN_SCAN_WAIT_MS + 10) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_NOT_FOUND);
 }
 
 int main(void) {
@@ -444,9 +453,9 @@ int main(void) {
   disconnect_deauthenticates();
   ui_scan_aborts_join();
   assoc_rejected();
-  no_bss_without_scan();
-  bss_filled_from_scan();
-  printf("{\"passed\":true,\"scenarios\":12}\n");
+  missing_bss_asks_for_a_scan();
+  scan_that_never_finds_it_fails();
+  printf("{\"passed\":true,\"scenarios\":13}\n");
   return 0;
 }
 '''
@@ -485,7 +494,8 @@ def main():
         "an auth rejection or auth timeout is reported as a failure",
         "a disconnect request deauthenticates the AP (and does nothing when idle)",
         "an assoc rejection is reported as a driver failure",
-        "a join without a known BSS is refused, and one BSS is taken from the scan list",
+        "a join whose BSS is missing asks for one scan and then associates",
+        "a scan that never returns the SSID ends in NOT_FOUND",
     ]
     print(json.dumps(result, indent=2))
     if args.keep:

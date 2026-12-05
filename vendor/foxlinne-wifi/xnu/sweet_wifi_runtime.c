@@ -152,6 +152,8 @@ static struct self_join_target self_join_target;
 static struct self_join_target self_join_stage[2];
 static int self_join_stage_index = 1;
 static int self_join_consumed = 1;
+static int self_join_scanned;
+static uint32_t self_join_scans_before;
 static int self_join_state;
 static int self_join_status;
 static uint32_t self_join_seq;
@@ -873,6 +875,7 @@ static void
 self_join_clear(void)
 {
 	memset(&self_join_target, 0, sizeof(self_join_target));
+	self_join_scanned = 0;
 	__atomic_store_n(&self_join_consumed, 1, __ATOMIC_RELEASE);
 	self_join_status = 0;
 	self_join_seq = 0;
@@ -892,6 +895,7 @@ self_join_adopt(void)
 	slot = __atomic_load_n(&self_join_stage_index, __ATOMIC_ACQUIRE);
 	self_join_target = self_join_stage[slot];
 	self_join_wait_from = 0;
+	self_join_scanned = 0;
 	__atomic_store_n(&self_join_consumed, 1, __ATOMIC_RELEASE);
 }
 
@@ -1166,9 +1170,32 @@ self_join_poll(uint64_t now)
 		if (!self_join_target.has_bssid || !self_join_target.frequency)
 			self_join_resolve();
 		if (!self_join_target.has_bssid || !self_join_target.frequency) {
-			mark("self-join-nobss", self_join_target.ssid_len, 0);
-			self_join_fail(NW_CONTROL_NOT_FOUND);
-			return 1;
+			/* The UI may be listing a network that the last scan did not
+			 * return (the AP was mid-restart, or the entry aged out). Ask
+			 * for one scan of exactly this SSID and use its result. */
+			if (!self_join_scanned) {
+				uint64_t gen = __atomic_load_n(&self_scan_gen,
+				    __ATOMIC_ACQUIRE);
+				self_join_scanned = 1;
+				self_join_scans_before = nw_wifi_stats.scans;
+				self_join_deadline = now + SWEET_JOIN_SCAN_WAIT_MS;
+				/* One scan on the control channel; the UI-facing
+				 * nw_wifi_scan() only asks mainline to request it. */
+				rc = self_scan_send(NW_CONTROL_SCAN,
+				    ++self_scan_seq, gen);
+				mark("self-join-scan", self_join_target.ssid_len,
+				    (unsigned)rc);
+				return 1;
+			}
+			if (nw_wifi_stats.scans == self_join_scans_before &&
+			    now < self_join_deadline) return 1;
+			if (!self_join_target.has_bssid ||
+			    !self_join_target.frequency) {
+				mark("self-join-nobss",
+				    self_join_target.ssid_len, 0);
+				self_join_fail(NW_CONTROL_NOT_FOUND);
+				return 1;
+			}
 		}
 		/* A scan that was already running would otherwise turn the first
 		 * auth into an off-channel attempt, so wait for it (bounded). */
