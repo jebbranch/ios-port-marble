@@ -44,7 +44,7 @@ supervise(void)
 
 		if (pid == 0) {
 			char *const argv[] = {
-				STATION, "-D", "sheng", "-i", "wlan0", "-s",
+				STATION, "-D", "sheng", "-i", "wlan0", "-d",
 				"-c", CONFIG, NULL
 			};
 			execv(STATION, argv);
@@ -59,7 +59,9 @@ supervise(void)
 	}
 }
 
-/* Silence the supervisor's stdio: early boot output goes to the console. */
+/* The supervisor keeps its stdin quiet but sends the daemon's output to the
+ * console, which is the only stream this machine records: without it a daemon
+ * that exits immediately leaves no trace at all. */
 static void
 spawn_supervisor(void)
 {
@@ -72,10 +74,10 @@ spawn_supervisor(void)
 	}
 	(void)posix_spawn_file_actions_addopen(&actions, 0, "/dev/null",
 	    O_RDWR, 0);
-	(void)posix_spawn_file_actions_addopen(&actions, 1, "/dev/null",
-	    O_RDWR, 0);
-	(void)posix_spawn_file_actions_addopen(&actions, 2, "/dev/null",
-	    O_RDWR, 0);
+	(void)posix_spawn_file_actions_addopen(&actions, 1, "/dev/console",
+	    O_WRONLY, 0);
+	(void)posix_spawn_file_actions_addopen(&actions, 2, "/dev/console",
+	    O_WRONLY, 0);
 	(void)posix_spawn(&pid, SELF, &actions, NULL, child, environ);
 	posix_spawn_file_actions_destroy(&actions);
 }

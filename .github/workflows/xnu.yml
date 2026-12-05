@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '335' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '336' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -9,7 +9,7 @@ on:
     inputs:
       build_label:
         description: Build counter label shown in Actions run title
-        default: "335"
+        default: "336"
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"

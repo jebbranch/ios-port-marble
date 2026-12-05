@@ -50,7 +50,10 @@ static const char nw_wpa_job_text[] =
 /* The daemon refuses to start without a configuration file (it prints its
  * usage), and the control interface directory must exist for the same reason. */
 static const char nw_wpa_config_text[] =
-    "ctrl_interface=/var/run/wpa_supplicant\n"
+    "# The native control frontend drives this instance through its own\n"
+    "# interface, so no external control socket is required: an early-boot\n"
+    "# /var/run may not exist yet and a missing socket directory would end\n"
+    "# the process before the radio is even up.\n"
     "update_config=0\n";
 
 /* Read by xnu/sweet_wifi_runtime.c: once the daemon is on disk the kernel-side
