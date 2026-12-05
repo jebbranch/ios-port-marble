@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="The iOS 16 kernel, booted on a Redmi Note 12 Turbo">
-<meta property="og:description" content="XNU 8796 plus the iPhone X userland, our own shim, RAM-only, no partitions written. It reaches SpringBoard. Audio is paused; Wi-Fi is under construction.">
+<meta property="og:description" content="XNU 8796 plus the iPhone X userland, our own shim, RAM-only, no partitions written. It reaches SpringBoard; Wi-Fi joins real networks (open and WPA2-PSK). Audio is paused; GPU is next.">
 <link rel="alternate" hreflang="zh-Hans" href="../">
 <link rel="alternate" hreflang="zh-Hant" href="../zh-hant/">
 <link rel="alternate" hreflang="en" href="./">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">The iOS 16 kernel,<br>booted on a<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple's open-source XNU — the iOS 16 generation — running on Xiaomi's Snapdragon 7+ Gen 2, with the iPhone X's iOS 16.7.16 userland on top: launchd, the system daemons, backboardd, SpringBoard, the stock apps. The boot chain is a bare-metal shim we wrote ourselves, which takes the image straight into memory from fastboot — <strong>no boot partition flashed, no userdata written, no partition table touched</strong>.</p>
-    <p class="lede lede-flat">It is a research project, not a phone you can use. It reaches the home screen, the touchscreen works, the hardware buttons work. Audio is paused at 73/120, Wi-Fi is under construction, and GPU is second priority. What's missing outweighs what's listed here.</p>
+    <p class="lede lede-flat">It is a research project, not a phone you can use. It reaches the home screen, the touchscreen works, the hardware buttons work, and Wi-Fi joins real access points and gets a lease. Audio is paused at 73/120; GPU is next. What's missing outweighs what's listed here.</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">start with <code>docs/START-HERE.md</code></a>
@@ -120,7 +120,8 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <tr><th scope="row">Haptics</th><td><span class="s-warn">○</span></td><td>Driving PMIC HAP520 directly over SPMI really buzzes (44/44 felt). Requests from UIKit and CoreHaptics are stopped by a user-space gate in <code>backboardd</code>, so the kernel never sees the IPC.</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>The time on screen comes from a boot argument. PMK8350's RTC is owned by the ADSP, and writes from the AP are refused.</td></tr>
         <tr><th scope="row">GPU (Adreno 725 / gen7 GMU)</th><td><span class="s-warn">○</span></td><td>Second priority. The old XNU 8796 line is still frozen; FoXLinne's upstream iOS 18 implementation is a reference, but the iOS 16 port has not started. We never collapse the GPU on purpose.</td></tr>
-        <tr><th scope="row">Wi-Fi / Bluetooth</th><td><span class="s-warn">○</span></td><td>Current main line. Boot 74 passed the read-only handoff and confirmed QCA6490/PCIe0 stays powered down after ABL/TWRP handoff; endpoint identification is not verified on hardware. 0302/0303 integrate the wireless stack, firmware and DMA/SMMU core into one object, with no full-machine boot yet.</td></tr>
+        <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>Boot 106 joined real access points: six APs listed, <code>authenticate → associate status=0</code>, DHCP leases <code>10.212.125.48</code> and <code>192.168.179.48</code>, and <code>configd</code> attached the address to <code>en0</code>. Both an open network and WPA2-PSK work (the four-way handshake runs in a userspace daemon).</td></tr>
+        <tr><th scope="row">Bluetooth</th><td><span class="s-bad">×</span></td><td>Not started. It shares the QCA6490, but the Bluetooth firmware and transport layer have not been touched.</td></tr>
         <tr><th scope="row">Baseband</th><td><span class="s-bad">×</span></td><td>No hardware experiment yet. The precondition is whether the 306 MB <code>mpss_region</code> can be held when our XNU starts; the real wall is the iOS 16 telephony userland.</td></tr>
       </tbody>
     </table>
@@ -128,7 +129,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
 </section>
 
 <section class="wrap stats" aria-label="Project numbers">
-  <div><b>293</b><span>XNU porting patches<br><em>numbered to 0303</em></span></div>
+  <div><b>298</b><span>XNU porting patches<br><em>numbered to 0308</em></span></div>
   <div><b>8<span class="u">/8</span></b><span>cores up<br><em>16 KB pages / GICv3</em></span></div>
   <div><b>10-21</b><span>project kickoff<br><em>2026, from one "impossible"</em></span></div>
   <div><b>33</b><span>technical docs<br><em>failures included</em></span></div>
@@ -136,7 +137,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
 
 <section class="wrap" id="timeline">
   <p class="eyebrow">03 / Timeline</p>
-  <h2>Fifteen turning points, from "impossible" to 2026-11-28</h2>
+  <h2>Sixteen turning points, from "impossible" to 2026-12-05</h2>
   <p class="sec-lede">Dates come from commit timestamps in the repository and from the GitHub Actions build log, ordered by what actually happened. Several dates inside <code>docs/status-log.md</code> drifted during hand-offs and are not used here.</p>
   <div class="tl-wrap">
     <span class="tl-rail" aria-hidden="true"></span>
@@ -215,7 +216,12 @@ clock set from sweettime=<span class="dim">1794588906</span>
       <li class="tl-item">
         <p class="tl-date">2026-11-20 → 28</p>
         <h3>Wi-Fi becomes the main line; GPU moves to second priority</h3>
-        <p>FoXLinne's marble port is brought in as a reference. Boot 74 passed the read-only handoff and confirmed QCA6490/PCIe0 stays powered down after ABL/TWRP handoff; endpoint identification is not verified. 0302/0303 integrate 109 wireless-stack objects, firmware and the DMA/SMMU core into one object, but it has not entered XNU's real boot path. The budget remains 74/120.</p>
+        <p>FoXLinne's marble port serves as the reference. Boot 74 confirmed that QCA6490/PCIe0 stays powered down after handoff. Patches 0302/0303 wire the wireless stack, firmware and DMA/SMMU into the diagnostic boot path; there is no full kernel build or hardware result yet. The budget remains 74/120.</p>
+      </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-11-29 → 12-05</p>
+        <h3>Wi-Fi actually connects: from MSI to DHCP</h3>
+        <p>Boots 77–83 brought up MSI → SMMU → MHI → firmware load → Mission Mode; 84–87 made <code>en0</code> and <code>IO80211</code> appear and the kernel-side scan found real APs. 95/96 took an open network to DHCP and two-way ARP. Then the userspace daemon moved into the root volume: launchd does not read <code>LaunchDaemons</code>, so the early boot loader is replaced instead (signed with its identity), and the supervisor is started with <code>posix_spawn</code> because forking first loses the launchd port. Boot 106 connects both an open network and WPA2-PSK on hardware, <code>result=0</code> plus DHCP. The cap was raised from 120 to 150 along the way.</p>
       </li>
     </ol>
   </div>
@@ -254,7 +260,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
   <div class="two-col">
     <div>
       <p><strong>Sound.</strong> Audio is paused at 73/120. The data plane, HAL stream and amplifier fixes passed; the latest valid negative is that the amplifier has no TDM clock. 0298 fixes the PRM reply binding offline, with no new kernel, image or boot.</p>
-      <p><strong>Wi-Fi.</strong>Boot 74 passed the read-only handoff and confirmed QCA6490/PCIe0 stays powered down after ABL/TWRP handoff; endpoint identification is not verified. 0302/0303 integrate 109 wireless-stack objects, firmware and the DMA/SMMU core, but have not entered XNU's real boot path.</p>
+      <p><strong>Wi-Fi.</strong>It connects, with three things left: the Settings checkmark is still unreliable (<code>kCurrentNetwork</code> returns ENOENT once the BSS ages out), 6 GHz and PMF/SAE are unverified, and Bluetooth has not been touched at all.</p>
       <p><strong>Graphics.</strong>Every pixel is still computed by the CPU. FoXLinne's upstream iOS 18 GPU implementation is a reference, but the iOS 16 port has not started; the old XNU 8796 line remains frozen.</p>
     </div>
     <div>
