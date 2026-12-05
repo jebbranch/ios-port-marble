@@ -15,9 +15,23 @@ Planned total attempt **106**, budget before attempt **105/150**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #339` run (commit
-`1a3cb1a`) plus a local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8
-scripts/mkimage.sh`; hashes appended before the boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47522824901` titled
+`xnu #339 (workflow_dispatch)`, commit `1a3cb1a`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 66,056,192 bytes, SHA-256
+  `41be06fd4bfa0083aa65c6721d6ded07d733f4ec54b6adc08275f9f033bd89ea`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `c1e8e200b68b904aaa7b15fd5c8f362728ab104db3ac3c15e860b59bb7be81fd`
+  (`CNTP_CTL_EL0` once at `0x59e348`; 0 in kernel and image).
+- Identity `sweettime=1796476880`; `cpus=8`, KEEPALIVE.
+- Payloads: daemon 0xbe120 = 778,528 B (rebuilt with the interface fix);
+  shim 0x10f90 = 69,520 B, `Identifier=com.apple.launchd_cache_loader`.
+- Grep: `sheng: unsupported interface`, `sheng: INFO reply carries no MAC`,
+  `SWEET SHIM: config %s written` — each once; `en0` present.
+- Pre-ring `logs/raw/ring-wifi-join-boot106-pre-20261205.bin` holds
+  `sweettime=1796475020` (attempt 105). HFSX preflight read-only: `HX`, `ver=5`,
+  `blk=4096`, `free=0xa8d96`.
 
 Change versus attempt 105:
 - the supervisor starts the daemon with `-i en0`;
