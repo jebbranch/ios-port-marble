@@ -267,6 +267,20 @@ static void lost_reply_is_retried(void) {
   assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
 }
 
+static void stale_reply_is_resent(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x5b};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(8000) == 1);
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
+  feed_reply(NW_CONTROL_AUTHENTICATE, NW_CONTROL_STALE, 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);   /* not a failure */
+  assert(self_join_poll(8010) == 1);                 /* resent immediately */
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);
+  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+}
+
 static void silent_driver_times_out(void) {
   static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x58};
   uint64_t at = 5000;
@@ -347,12 +361,13 @@ int main(void) {
   keyed_refused();
   stale_sequence_ignored();
   lost_reply_is_retried();
+  stale_reply_is_resent();
   silent_driver_times_out();
   ui_scan_aborts_join();
   assoc_rejected();
   no_bss_without_scan();
   bss_filled_from_scan();
-  printf("{\"passed\":true,\"scenarios\":9}\n");
+  printf("{\"passed\":true,\"scenarios\":10}\n");
   return 0;
 }
 '''
@@ -387,6 +402,7 @@ def main():
         "a lost auth reply is retried before the join is abandoned",
         "a silent driver ends in a TIMED_OUT report after the retries",
         "a UI scan request aborts the join so the list is not left blank",
+        "a STALE reply is resent instead of failing the join",
         "an assoc rejection is reported as a driver failure",
         "a join without a known BSS is refused, and one BSS is taken from the scan list",
     ]

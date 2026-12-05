@@ -149,7 +149,6 @@ static int self_join_state;
 static int self_join_status;
 static uint32_t self_join_seq;
 static uint64_t self_join_deadline;
-static uint64_t self_join_gen;
 static unsigned self_join_tries;
 /* Diagnostics written by the worker, read when a join stage times out. */
 static int self_join_replies;
@@ -866,7 +865,6 @@ self_join_clear(void)
 	self_join_status = 0;
 	self_join_seq = 0;
 	self_join_deadline = 0;
-	__atomic_store_n(&self_join_gen, 0, __ATOMIC_RELEASE);
 	self_join_tries = 0;
 	__atomic_store_n(&self_join_replies, 0, __ATOMIC_RELEASE);
 	__atomic_store_n(&self_join_state, SWEET_JOIN_IDLE, __ATOMIC_RELEASE);
@@ -961,7 +959,7 @@ self_join_build(uint16_t op, uint8_t *msg, size_t capacity, size_t *length)
 	ctl_w32(msg + 12, self_join_seq);
 	ctl_w32(msg + 16, (uint32_t)at);
 	ctl_w64(msg + 24, self_scan_sess);
-	ctl_w64(msg + 32, __atomic_load_n(&self_join_gen, __ATOMIC_ACQUIRE));
+	ctl_w64(msg + 32, __atomic_load_n(&self_scan_gen, __ATOMIC_ACQUIRE));
 	*length = at;
 	return 0;
 }
@@ -1019,7 +1017,7 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 		}
 		if (freq && freq_len == 4u) into->frequency = ctl_r32(freq);
 		if (pass && pass_len) into->password_len = (uint32_t)pass_len;
-		__atomic_store_n(&self_join_gen, gen, __ATOMIC_RELEASE);
+		__atomic_store_n(&self_scan_gen, gen, __ATOMIC_RELEASE);
 		self_join_status = 0;
 		__atomic_store_n(&self_join_stage_index, slot, __ATOMIC_RELEASE);
 		__atomic_store_n(&self_join_consumed, 0, __ATOMIC_RELEASE);
@@ -1048,6 +1046,12 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 	/* The driver echoes our sequence number, so a reply from an earlier
 	 * request cannot move this one even when the generation changed. */
 	if (seq != self_join_seq) return;
+	if (status == NW_CONTROL_STALE || status == NW_CONTROL_NOT_READY) {
+		/* The generation moved under the request. The retry path resends
+		 * it with whatever generation the session last reported. */
+		self_join_deadline = 0;
+		return;
+	}
 	if (status) { self_join_fail(status); return; }
 	if (op == NW_CONTROL_AUTHENTICATE && state == SWEET_JOIN_AUTH_WAIT) {
 		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_SEND,
