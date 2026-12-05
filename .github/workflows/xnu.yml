@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '321' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || '322' }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -270,7 +270,8 @@ jobs:
           xcrun nm -gU "$K" > /tmp/sweet-kernel-symbols.txt
           if LC_ALL=C grep -Eq '[[:space:]]_sweet_wifi_runtime_start$' /tmp/sweet-kernel-symbols.txt; then
             for s in 'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' 'self-scan-retry' \
-                     'self-join-auth' 'self-join-up' 'self-join-keyed'; do
+                     'self-join-auth' 'self-join-up' 'self-join-keyed' \
+                     'self-join-retry' 'self-join-last' 'self-join-abort'; do
               if ! LC_ALL=C grep -aFq "$s" "$K"; then
                 echo "::error::missing embedded kernel marker: $s"
                 exit 1

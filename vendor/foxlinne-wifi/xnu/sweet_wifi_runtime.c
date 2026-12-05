@@ -124,6 +124,11 @@ static unsigned self_scan_retries;
 #define SWEET_JOIN_PORT_WAIT 6
 #define SWEET_JOIN_REPORT 7
 #define SWEET_JOIN_DONE 8
+/* One reply wait, and how many times one request is resent before giving up.
+ * boot92 showed a single accepted AUTHENTICATE that never produced a reply, so
+ * a lost request must not consume the whole join deadline. */
+#define SWEET_JOIN_REPLY_MS 1500u
+#define SWEET_JOIN_TRIES 3u
 #define SWEET_JOIN_TIMEOUT_MS 12000u
 
 struct self_join_target {
@@ -145,6 +150,13 @@ static int self_join_status;
 static uint32_t self_join_seq;
 static uint64_t self_join_deadline;
 static uint64_t self_join_gen;
+static unsigned self_join_tries;
+/* Diagnostics written by the worker, read when a join stage times out. */
+static int self_join_replies;
+static int self_join_last_kind;
+static int self_join_last_op;
+static int self_join_last_status;
+static int self_join_last_seq;
 static char last_drv_err[144];
 
 static void
@@ -855,6 +867,8 @@ self_join_clear(void)
 	self_join_seq = 0;
 	self_join_deadline = 0;
 	__atomic_store_n(&self_join_gen, 0, __ATOMIC_RELEASE);
+	self_join_tries = 0;
+	__atomic_store_n(&self_join_replies, 0, __ATOMIC_RELEASE);
 	__atomic_store_n(&self_join_state, SWEET_JOIN_IDLE, __ATOMIC_RELEASE);
 }
 
@@ -967,8 +981,18 @@ self_join_send(uint16_t op)
 
 /* Runs on the wireless worker: record and hand the transition to the thread. */
 static void
-self_join_input(uint16_t kind, uint16_t op, int32_t status, const uint8_t *msg,
-    size_t length, uint64_t gen)
+self_join_note(uint16_t kind, uint16_t op, int32_t status, uint32_t seq)
+{
+	self_join_last_kind = kind;
+	self_join_last_op = op;
+	self_join_last_status = status;
+	self_join_last_seq = (int)seq;
+	__atomic_add_fetch(&self_join_replies, 1, __ATOMIC_RELAXED);
+}
+
+static void
+self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
+    const uint8_t *msg, size_t length, uint64_t gen)
 {
 	int state = __atomic_load_n(&self_join_state, __ATOMIC_ACQUIRE);
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_JOIN_REQUEST) {
@@ -1004,8 +1028,7 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, const uint8_t *msg,
 		return;
 	}
 	if (state == SWEET_JOIN_IDLE) return;
-	/* A reply from an earlier attempt must not move this attempt. */
-	if (gen != __atomic_load_n(&self_join_gen, __ATOMIC_ACQUIRE)) return;
+	self_join_note(kind, op, status, seq);
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_DISCONNECTED) {
 		self_join_fail(NW_CONTROL_TIMED_OUT);
 		return;
@@ -1022,6 +1045,9 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, const uint8_t *msg,
 		return;
 	}
 	if (kind != NW_CONTROL_REPLY) return;
+	/* The driver echoes our sequence number, so a reply from an earlier
+	 * request cannot move this one even when the generation changed. */
+	if (seq != self_join_seq) return;
 	if (status) { self_join_fail(status); return; }
 	if (op == NW_CONTROL_AUTHENTICATE && state == SWEET_JOIN_AUTH_WAIT) {
 		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_SEND,
@@ -1055,8 +1081,9 @@ self_join_poll(uint64_t now)
 			self_join_fail(NW_CONTROL_NOT_FOUND);
 			return 1;
 		}
+		self_join_tries = 1;
 		self_join_seq = 1;
-		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_WAIT,
 		    __ATOMIC_RELEASE);
 		rc = self_join_send(NW_CONTROL_AUTHENTICATE);
@@ -1064,8 +1091,9 @@ self_join_poll(uint64_t now)
 		if (rc) self_join_fail(rc);
 		return 1;
 	case SWEET_JOIN_ASSOC_SEND:
+		self_join_tries = 1;
 		self_join_seq++;
-		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_WAIT,
 		    __ATOMIC_RELEASE);
 		rc = self_join_send(NW_CONTROL_ASSOCIATE);
@@ -1073,8 +1101,9 @@ self_join_poll(uint64_t now)
 		if (rc) self_join_fail(rc);
 		return 1;
 	case SWEET_JOIN_PORT_SEND:
+		self_join_tries = 1;
 		self_join_seq++;
-		self_join_deadline = now + SWEET_JOIN_TIMEOUT_MS;
+		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
 		__atomic_store_n(&self_join_state, SWEET_JOIN_PORT_WAIT,
 		    __ATOMIC_RELEASE);
 		rc = self_join_send(NW_CONTROL_SET_PORT);
@@ -1084,8 +1113,36 @@ self_join_poll(uint64_t now)
 	case SWEET_JOIN_AUTH_WAIT:
 	case SWEET_JOIN_ASSOC_WAIT:
 	case SWEET_JOIN_PORT_WAIT:
+		/* Going back to the Settings list must win over a join that is not
+		 * producing anything: drop it and let the UI scan run. */
+		if (__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE)) {
+			mark("self-join-abort", (unsigned)state,
+			    (unsigned)__atomic_load_n(&self_join_replies,
+			    __ATOMIC_RELAXED));
+			self_join_fail(NW_CONTROL_TIMED_OUT);
+			return 1;
+		}
 		if (now < self_join_deadline) return 1;
-		mark("self-join-timeout", (unsigned)state, 0);
+		if (self_join_tries < SWEET_JOIN_TRIES) {
+			int op = state == SWEET_JOIN_AUTH_WAIT ?
+			    NW_CONTROL_AUTHENTICATE :
+			    state == SWEET_JOIN_ASSOC_WAIT ? NW_CONTROL_ASSOCIATE :
+			    NW_CONTROL_SET_PORT;
+			self_join_tries++;
+			self_join_seq++;
+			self_join_deadline = now + SWEET_JOIN_REPLY_MS;
+			rc = self_join_send((uint16_t)op);
+			mark("self-join-retry", (unsigned)state,
+			    (unsigned)self_join_tries);
+			if (rc) self_join_fail(rc);
+			return 1;
+		}
+		mark("self-join-timeout", (unsigned)state,
+		    (unsigned)__atomic_load_n(&self_join_replies, __ATOMIC_RELAXED));
+		mark("self-join-last", (unsigned)((self_join_last_kind << 8) |
+		    (self_join_last_op & 0xff)),
+		    (unsigned)((self_join_last_status << 8) |
+		    (self_join_last_seq & 0xff)));
 		self_join_fail(NW_CONTROL_TIMED_OUT);
 		return 1;
 	case SWEET_JOIN_REPORT:
@@ -1119,7 +1176,8 @@ ctl_transport_send(void *context, uint64_t session, const void *bytes, size_t le
 				__atomic_store_n(&self_scan_gen, gen,
 				    __ATOMIC_RELEASE);
 			}
-			self_join_input(kind, op, status, p, length, gen);
+			self_join_input(kind, op, status, ctl_r32(p + 12), p,
+			    length, gen);
 			if (kind == NW_CONTROL_REPLY && op == NW_CONTROL_INFO) {
 				self_scan_status = status;
 				if (__atomic_load_n(&self_scan_state,

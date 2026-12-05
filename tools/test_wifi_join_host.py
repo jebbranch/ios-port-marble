@@ -154,10 +154,10 @@ static void feed_join(const char *ssid, const uint8_t *bssid, uint32_t freq, con
   feed(&b);
 }
 
-static void feed_reply(uint16_t op, int32_t status, uint64_t generation) {
+static void feed_reply(uint16_t op, int32_t status, uint32_t sequence) {
   uint8_t bytes[64];
   struct nw_control_builder b;
-  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_REPLY, op, 1, 7, generation, status) == 0);
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_REPLY, op, sequence, 7, 42, status) == 0);
   feed(&b);
 }
 
@@ -201,7 +201,7 @@ static void open_success(void) {
   }
   assert(strstr(captured, "self-join-auth") != NULL);
 
-  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
   assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
   assert(self_join_poll(1010) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_ASSOCIATE);
@@ -218,7 +218,7 @@ static void open_success(void) {
   assert(u32_of(2, NW_CONTROL_ATTR_AUTHORIZED) == 1);
   assert(self_join_state == SWEET_JOIN_PORT_WAIT);
 
-  feed_reply(NW_CONTROL_SET_PORT, 0, 42);
+  feed_reply(NW_CONTROL_SET_PORT, 0, 3);
   assert(self_join_state == SWEET_JOIN_DONE);
   assert(self_join_poll(1030) == 1);
   assert(self_join_state == SWEET_JOIN_IDLE);
@@ -239,43 +239,79 @@ static void keyed_refused(void) {
   assert(self_join_state == SWEET_JOIN_IDLE);
 }
 
-static void stale_generation(void) {
+static void stale_sequence_ignored(void) {
   static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x56};
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(3000) == 1);
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
-  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 41);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 9);      /* reply to a request we never sent */
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
-  feed_assoc_result(0);
+  feed_assoc_result(0);                            /* not our stage yet */
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
-  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+}
+
+static void lost_reply_is_retried(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x57};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(4000) == 1);               /* seq 1 */
+  assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
+  assert(self_join_poll(4000 + SWEET_JOIN_REPLY_MS) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
+  assert(strstr(captured, "self-join-retry") != NULL);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);        /* the retry is answered */
   assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
 }
 
 static void silent_driver_times_out(void) {
-  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x57};
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x58};
+  uint64_t at = 5000;
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
-  assert(self_join_poll(4000) == 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
-  assert(self_join_poll(4000 + SWEET_JOIN_TIMEOUT_MS) == 1);
+  assert(self_join_poll(at) == 1);
+  for (unsigned i = 0; i < SWEET_JOIN_TRIES; i++) {
+    at += SWEET_JOIN_REPLY_MS;
+    assert(self_join_poll(at) == 1);
+  }
   assert(strstr(captured, "self-join-timeout") != NULL);
-  assert(self_join_poll(4000 + SWEET_JOIN_TIMEOUT_MS + 10) == 1);
+  assert(strstr(captured, "self-join-last") != NULL);
+  assert(self_join_poll(at + 1) == 1);             /* the failure report */
+  /* three AUTHENTICATE attempts plus the failure report */
+  assert(sent.count == SWEET_JOIN_TRIES + 1);
+  assert(sent.op[SWEET_JOIN_TRIES] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(SWEET_JOIN_TRIES, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
+}
+
+static void ui_scan_aborts_join(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x59};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(6000) == 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  __atomic_store_n(&self_scan_ui_req, 1, __ATOMIC_RELEASE);
+  assert(self_join_poll(6010) == 1);
+  assert(strstr(captured, "self-join-abort") != NULL);
+  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_poll(6020) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
+  assert(__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE) == 1);  /* left for the scan path */
 }
 
 static void assoc_rejected(void) {
-  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x58};
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x5a};
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
-  assert(self_join_poll(5000) == 1);
-  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 42);
-  assert(self_join_poll(5010) == 1);
+  assert(self_join_poll(7000) == 1);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_poll(7010) == 1);
   feed_assoc_result(17);
   assert(self_join_state == SWEET_JOIN_REPORT);
-  assert(self_join_poll(5020) == 1);
+  assert(self_join_poll(7020) == 1);
   assert(sent.count == 3 && sent.op[2] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(2, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_DRIVER_FAILED);
 }
@@ -309,12 +345,14 @@ static void bss_filled_from_scan(void) {
 int main(void) {
   open_success();
   keyed_refused();
-  stale_generation();
+  stale_sequence_ignored();
+  lost_reply_is_retried();
   silent_driver_times_out();
+  ui_scan_aborts_join();
   assoc_rejected();
   no_bss_without_scan();
   bss_filled_from_scan();
-  printf("{\"passed\":true,\"scenarios\":7}\n");
+  printf("{\"passed\":true,\"scenarios\":9}\n");
   return 0;
 }
 '''
@@ -345,8 +383,10 @@ def main():
         "open join sends AUTHENTICATE, ASSOCIATE and SET_PORT with the open-network attributes",
         "a single association reply drives the state machine to link up",
         "a keyed network is refused with UNSUPPORTED instead of waiting for a supplicant",
-        "a reply from an older generation cannot advance the attempt",
-        "a silent driver turns into a TIMED_OUT report instead of hanging",
+        "a reply to a request we never sent cannot advance the attempt",
+        "a lost auth reply is retried before the join is abandoned",
+        "a silent driver ends in a TIMED_OUT report after the retries",
+        "a UI scan request aborts the join so the list is not left blank",
         "an assoc rejection is reported as a driver failure",
         "a join without a known BSS is refused, and one BSS is taken from the scan list",
     ]
