@@ -8,6 +8,14 @@
 #include "nw_control_client.h"
 #include "nw_supplicant_frontend.h"
 
+#include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+
 struct sheng_driver {
   void *context;
   struct nw_control_client *client;
@@ -459,6 +467,132 @@ static void sheng_deinit(void *priv)
   eloop_cancel_timeout(sheng_drain, driver, NULL);
   sheng_release(driver);
 }
+/*
+ * Connectivity probe.  The Wi-Fi join path can be healthy while name
+ * resolution or the data path is not; the console is the only stream this
+ * machine records, so test the three layers in order and print the errno.
+ * Runs after the daemon has a working control port, retries while DHCP is
+ * still settling, and stops after a few rounds.
+ */
+#define SWEET_NETPROBE_ROUNDS 8
+#define SWEET_NETPROBE_POLL_MS 3000
+static unsigned sweet_netprobe_round;
+
+static int
+sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
+{
+	int fd, flags, result, error = 0;
+	socklen_t error_length = sizeof(error);
+	struct pollfd pollfd;
+
+	fd = socket(address->sa_family, SOCK_STREAM, 0);
+	if (fd < 0)
+		return -errno;
+	flags = fcntl(fd, F_GETFL, 0);
+	if (flags >= 0)
+		(void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+	result = connect(fd, address, length);
+	if (result < 0 && errno != EINPROGRESS) {
+		error = errno;
+		close(fd);
+		return -error;
+	}
+	if (result < 0) {
+		pollfd.fd = fd;
+		pollfd.events = POLLOUT;
+		pollfd.revents = 0;
+		result = poll(&pollfd, 1, SWEET_NETPROBE_POLL_MS);
+		if (result == 0) {
+			close(fd);
+			return -ETIMEDOUT;
+		}
+		if (result < 0) {
+			error = errno;
+			close(fd);
+			return -error;
+		}
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error,
+		    &error_length) < 0)
+			error = errno;
+	}
+	close(fd);
+	return error ? -error : 0;
+}
+
+static void
+sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
+{
+	static const struct {
+		const char *host;
+		const char *port;
+	} targets[] = {
+		{ "captive.apple.com", "80" },
+		{ "www.apple.com", "443" },
+	};
+	unsigned round = ++sweet_netprobe_round;
+	unsigned reachable = 0, resolved = 0;
+
+	(void)eloop_ctx;
+	(void)timeout_ctx;
+	for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
+		struct addrinfo hints, *results = NULL, *result;
+		int error;
+
+		os_memset(&hints, 0, sizeof(hints));
+		hints.ai_family = AF_INET;
+		hints.ai_socktype = SOCK_STREAM;
+		error = getaddrinfo(targets[i].host, targets[i].port, &hints,
+		    &results);
+		if (error) {
+			wpa_printf(MSG_INFO,
+			    "SWEET NETPROBE: dns %s round=%u rc=%d (%s)",
+			    targets[i].host, round, error, gai_strerror(error));
+			continue;
+		}
+		resolved++;
+		for (result = results; result; result = result->ai_next) {
+			char text[INET_ADDRSTRLEN] = "?";
+			const struct sockaddr_in *address =
+			    (const struct sockaddr_in *)result->ai_addr;
+			int tcp;
+
+			(void)inet_ntop(AF_INET, &address->sin_addr, text,
+			    sizeof(text));
+			tcp = sweet_netprobe_tcp(result->ai_addr,
+			    result->ai_addrlen);
+			wpa_printf(MSG_INFO,
+			    "SWEET NETPROBE: tcp %s:%s ip=%s round=%u rc=%d",
+			    targets[i].host, targets[i].port, text, round,
+			    tcp ? -tcp : 0);
+			if (tcp == 0)
+				reachable++;
+		}
+		freeaddrinfo(results);
+	}
+	/* Numeric control: is the data path there even when DNS is not? */
+	{
+		struct sockaddr_in address;
+		int tcp;
+
+		os_memset(&address, 0, sizeof(address));
+		address.sin_family = AF_INET;
+		address.sin_port = htons(443);
+		address.sin_addr.s_addr = htonl(0x01010101);   /* 1.1.1.1 */
+		tcp = sweet_netprobe_tcp((const struct sockaddr *)&address,
+		    sizeof(address));
+		wpa_printf(MSG_INFO,
+		    "SWEET NETPROBE: tcp 1.1.1.1:443 round=%u rc=%d", round,
+		    tcp ? -tcp : 0);
+		if (tcp == 0)
+			reachable++;
+	}
+	wpa_printf(MSG_INFO,
+	    "SWEET NETPROBE: summary round=%u resolved=%u reachable=%u",
+	    round, resolved, reachable);
+	if (round < SWEET_NETPROBE_ROUNDS && (!resolved || !reachable))
+		(void)eloop_register_timeout(15, 0, sweet_netprobe, NULL, NULL);
+}
+
 static void *sheng_init(void *context, const char *ifname)
 {
   /* The port's net device is en0; the control interface itself is name
@@ -519,6 +653,8 @@ static void *sheng_init(void *context, const char *ifname)
     wpa_printf(MSG_ERROR, "sheng: cannot watch the control socket");
     goto fail;
   }
+  /* Give DHCP a moment, then test DNS and TCP. */
+  (void)eloop_register_timeout(10, 0, sweet_netprobe, NULL, NULL);
   return driver;
 fail:
   eloop_cancel_timeout(sheng_drain, driver, NULL);

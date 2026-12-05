@@ -31,7 +31,7 @@ new file mode 100644
 index 0000000..72a9380
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetWifiNet.cpp
-@@ -0,0 +1,1495 @@
+@@ -0,0 +1,1506 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Built-in XNU 8796 Wi-Fi network adapter (en0 + IO80211 + kern_ctl)
 + * adapted from FoXLinne MarbleWifiNet.cpp / MarbleWifiControl.inc. */
@@ -576,13 +576,24 @@ index 0000000..72a9380
 +	k.dhcp++;
 +	const uint8_t *b = udp + 8;
 +	const size_t bl = n - static_cast<size_t>(b - e);
-+	unsigned msg = 0;
++	unsigned msg = 0, dns[4] = { 0, 0, 0, 0 }, dns_count = 0;
 +	for (size_t o = 240; bl >= 240 && o + 2 <= bl && b[o] != 255; o += b[o] ? 2 + b[o + 1] : 1) {
-+		if (b[o] == 53 && o + 2 < bl) { msg = b[o + 2]; break; }
++		if (b[o] == 53 && o + 2 < bl) msg = b[o + 2];
++		else if (b[o] == 6 && o + 2 < bl) {
++			const size_t n = b[o + 1];
++			if (n && o + 2 + n <= bl)
++				for (size_t i = 0; i + 3 < n && dns_count < 3; i += 4)
++					dns[dns_count++] = (uint32_t)b[o + 2 + i] << 24 |
++					    (uint32_t)b[o + 3 + i] << 16 |
++					    (uint32_t)b[o + 4 + i] << 8 | b[o + 5 + i];
++		}
 +	}
 +	static unsigned dhcp_shown[2];
 +	if (dhcp_shown[out]++ < 24 && bl >= 240) {
-+		log_net(6, "dhcp %s type %u yiaddr %u.%u.%u.%u", dir, msg, b[16], b[17], b[18], b[19]);
++		log_net(6, "dhcp %s type %u yiaddr %u.%u.%u.%u dns=%u.%u.%u.%u,%u.%u.%u.%u",
++		    dir, msg, b[16], b[17], b[18], b[19],
++		    dns[0] >> 24, (dns[0] >> 16) & 255, (dns[0] >> 8) & 255, dns[0] & 255,
++		    dns[1] >> 24, (dns[1] >> 16) & 255, (dns[1] >> 8) & 255, dns[1] & 255);
 +	}
 +}
 +
