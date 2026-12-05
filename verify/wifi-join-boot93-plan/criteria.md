@@ -40,6 +40,11 @@ Change versus attempt 92 (`sweet_wifi_runtime.c` only):
   `self-join-last a=<kind<<8|op> b=<status<<8|seq&0xff>`.
 - Each request is resent up to 3 times, 1500 ms apart (`self-join-retry`),
   before the join is abandoned.
+- Join requests now carry the **freshest generation** reported on the session
+  instead of the one captured at `JOIN_REQUEST` time, and a `STALE`/`NOT_READY`
+  reply re-enters the retry path instead of failing the join. `native_request`
+  rejects a request whose generation moved and stamps its reply with the current
+  generation, so the captured generation could never match again.
 - A UI scan request aborts a pending join immediately (`self-join-abort`) so
   Settings never sits on an empty list, and the scan request is left for the
   scan state machine.
@@ -56,7 +61,7 @@ abort, assoc rejection, missing BSS, scan-list BSS selection); `clang -mkernel
 | --- | --- |
 | Identity | `sweettime` matches this build; fresh ring window. |
 | Join observability | On a join attempt, `self-join-auth` **and** either `self-join-assoc` or `self-join-retry`/`self-join-timeout` with `b=` (reply count) and `self-join-last`. |
-| Diagnosis | `b=0` ⇒ the request is never dispatched or the reply never produced. `b>0` with `last` = `REPLY|AUTHENTICATE` ⇒ we dropped it. `b>0` with `last` = `EVENT|AUTH_FRAME` ⇒ auth frames flow but the reply does not. Record the exact values; do not guess. |
+| Diagnosis | `b=0` ⇒ the request is never dispatched or the reply never produced. `b>0` with `last` = `REPLY|AUTHENTICATE` ⇒ we dropped it. `b>0` with `last` = `EVENT|AUTH_FRAME` ⇒ auth frames flow but the reply does not. `REPLY|AUTHENTICATE` with status `10` (`STALE`) ⇒ generation churn, which this build now retries. Record the exact values; do not guess. |
 | UI behaviour | Re-entering Settings → Wi-Fi while a join is pending returns the hotspot list within ~1 s (`self-join-abort` present if it fired). |
 | Keyed network | `self-join-keyed` + `join finished: result=5`, no 30 s hang. |
 | Success (only if reached) | `self-join-auth` → `self-join-assoc` → `self-join-port` → `self-join-up`, `join finished: result=0`. |
