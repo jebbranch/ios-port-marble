@@ -19,9 +19,21 @@ Planned total attempt **108**, budget before attempt **107/150**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #341` run (commit
-`8c41349`) plus a local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8
-scripts/mkimage.sh`; hashes appended before the boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47528653677` titled
+`xnu #341 (workflow_dispatch)`, commit `8c41349`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 66,056,192 bytes, SHA-256
+  `05f3352d764307716106e238ecc3cb595f5cda0dd4d91b9446d043264d96ae10`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `96eddccad4c4874c4dc7b3fb5854dcb7329901dc465382a630f3838a801a4964`
+  (`CNTP_CTL_EL0` once at `0x59e348`; 0 in kernel and image).
+- Identity `sweettime=1796480416`; `cpus=8`, KEEPALIVE.
+- Grep: `SWEET BOOT: canary previous=%d next=%d write=%d` and
+  `(len %u val %d) by %s` — each once.
+- Pre-ring `logs/raw/ring-wifi-persist-boot108-pre-20261205.bin` holds
+  `sweettime=1796479158` (attempt 107). HFSX preflight read-only: `HX`,
+  `blk=4096`, `free=0xaa58a`.
 
 Instrumentation only, no behaviour change:
 - `0310` writes `/usr/libexec/.sweetboot` once per boot and reads it back on the
