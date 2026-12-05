@@ -49,12 +49,13 @@ static const char nw_wpa_job_text[] =
 
 /* The daemon refuses to start without a configuration file (it prints its
  * usage), and the control interface directory must exist for the same reason. */
+/* Only settings this build actually compiled in. The network itself is added
+ * by the control frontend, and "update_config" is absent because the daemon is
+ * built with CONFIG_NO_CONFIG_WRITE -- an unknown field is a parse error, which
+ * is what attempt 104 reported as "Line 5: unknown global field". */
 static const char nw_wpa_config_text[] =
-    "# The native control frontend drives this instance through its own\n"
-    "# interface, so no external control socket is required: an early-boot\n"
-    "# /var/run may not exist yet and a missing socket directory would end\n"
-    "# the process before the radio is even up.\n"
-    "update_config=0\n";
+    "# Network management is done by the control frontend.\n"
+    "ap_scan=1\n";
 
 /* Read by xnu/sweet_wifi_runtime.c: once the daemon is on disk the kernel-side
  * scan/join responder yields the control port to it, because the port accepts

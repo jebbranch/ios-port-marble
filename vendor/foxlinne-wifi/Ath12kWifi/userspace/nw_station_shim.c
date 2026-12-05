@@ -43,8 +43,11 @@
 
 extern char **environ;
 
-/* Only global settings: the frontend adds the network itself. */
-static const char config_text[] = "update_config=0\n";
+/* Only settings this build compiled in: the frontend adds the network itself,
+ * and update_config does not exist here (CONFIG_NO_CONFIG_WRITE). */
+static const char config_text[] =
+	"# Network management is done by the control frontend.\n"
+	"ap_scan=1\n";
 
 static int
 config_readable(const char *path)
@@ -91,15 +94,19 @@ config_write(const char *path)
 	    config_readable(path);
 }
 
-/* Returns the path the daemon should be given. */
+/* Returns the path the daemon should be given. The copy in this binary is
+ * written every time: the kernel writes one too, but the daemon rejects the
+ * whole file on a single unknown field, and only this side can be sure the
+ * contents match the build. */
 static const char *
 ensure_config(void)
 {
-	if (config_readable(CONFIG)) {
+	if (config_write(CONFIG)) {
+		printf("SWEET SHIM: config %s written\n", CONFIG);
 		return CONFIG;
 	}
-	if (config_write(CONFIG)) {
-		printf("SWEET SHIM: config repaired in place\n");
+	if (config_readable(CONFIG)) {
+		printf("SWEET SHIM: config %s kept\n", CONFIG);
 		return CONFIG;
 	}
 	/* /usr/libexec can be unwritable while the root is still settling. */
