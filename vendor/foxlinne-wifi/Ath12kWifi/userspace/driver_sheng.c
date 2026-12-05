@@ -482,8 +482,11 @@ static void sheng_deinit(void *priv)
 #define SWEET_NETPROBE_ROUNDS 8
 #define SWEET_NETPROBE_POLL_MS 3000
 #define SWEET_NETPROBE_FILE "/usr/libexec/.sweetnetprobe"
+#define SWEET_USERPROBE_FILE "/private/var/tmp/.sweetuserprobe"
+static const char *sweet_netprobe_path = SWEET_NETPROBE_FILE;
 static unsigned sweet_netprobe_round;
 static int sweet_netprobe_file_started;
+static int sweet_userprobe_started;
 
 extern kern_return_t bootstrap_look_up(mach_port_t, const char *,
     mach_port_t *);
@@ -505,7 +508,7 @@ sweet_netprobe_line(const char *format, ...)
 	fflush(stdout);
 	flags = O_WRONLY | O_CREAT |
 	    (sweet_netprobe_file_started ? O_APPEND : O_TRUNC);
-	fd = open(SWEET_NETPROBE_FILE, flags, 0644);
+	fd = open(sweet_netprobe_path, flags, 0644);
 	if (fd >= 0) {
 		(void)write(fd, line, strlen(line));
 		(void)write(fd, "\n", 1);
@@ -566,22 +569,39 @@ sweet_netprobe_interfaces(void)
 		return;
 	}
 	for (entry = list; entry; entry = entry->ifa_next) {
-		char address[INET_ADDRSTRLEN] = "?";
-		char mask[INET_ADDRSTRLEN] = "?";
-		const struct sockaddr_in *a, *m;
+		char address[INET6_ADDRSTRLEN] = "?";
+		char mask[INET6_ADDRSTRLEN] = "?";
+		int family;
 
-		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+		if (!entry->ifa_addr)
 			continue;
-		a = (const struct sockaddr_in *)entry->ifa_addr;
-		(void)inet_ntop(AF_INET, &a->sin_addr, address, sizeof(address));
-		if (entry->ifa_netmask) {
-			m = (const struct sockaddr_in *)entry->ifa_netmask;
-			(void)inet_ntop(AF_INET, &m->sin_addr, mask,
-			    sizeof(mask));
+		family = entry->ifa_addr->sa_family;
+		if (family != AF_INET && family != AF_INET6)
+			continue;
+		if (family == AF_INET) {
+			const struct sockaddr_in *a =
+			    (const struct sockaddr_in *)entry->ifa_addr;
+			const struct sockaddr_in *m =
+			    (const struct sockaddr_in *)entry->ifa_netmask;
+			(void)inet_ntop(AF_INET, &a->sin_addr, address,
+			    sizeof(address));
+			if (m)
+				(void)inet_ntop(AF_INET, &m->sin_addr, mask,
+				    sizeof(mask));
+		} else {
+			const struct sockaddr_in6 *a =
+			    (const struct sockaddr_in6 *)entry->ifa_addr;
+			const struct sockaddr_in6 *m =
+			    (const struct sockaddr_in6 *)entry->ifa_netmask;
+			(void)inet_ntop(AF_INET6, &a->sin6_addr, address,
+			    sizeof(address));
+			if (m)
+				(void)inet_ntop(AF_INET6, &m->sin6_addr, mask,
+				    sizeof(mask));
 		}
 		sweet_netprobe_line(
-		    "SWEET NETPROBE: if %s flags=0x%x addr=%s mask=%s",
-		    entry->ifa_name, entry->ifa_flags, address, mask);
+		    "SWEET NETPROBE: if %s family=%d flags=0x%x addr=%s mask=%s",
+		    entry->ifa_name, family, entry->ifa_flags, address, mask);
 	}
 	freeifaddrs(list);
 }
@@ -623,6 +643,27 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 	sweet_netprobe_interfaces();
 	sweet_netprobe_service("com.apple.wifi.manager");
 	sweet_netprobe_service("com.apple.wifi-xpc");
+	/* The daemon runs in the boot/system domain. Fork a child, drop to the
+	 * mobile uid, and repeat the same probes there: the user session may see
+	 * en0 and the user bootstrap services that this process cannot. */
+	if (!sweet_userprobe_started && round >= 3 && geteuid() == 0) {
+		pid_t pid;
+
+		sweet_userprobe_started = 1;
+		pid = fork();
+		if (pid == 0) {
+			sweet_netprobe_path = SWEET_USERPROBE_FILE;
+			(void)setgid(20);
+			(void)setuid(501);
+			sweet_netprobe_line(
+			    "SWEET USERPROBE: uid=%u euid=%u round=%u",
+			    getuid(), geteuid(), round);
+			sweet_netprobe_interfaces();
+			sweet_netprobe_service("com.apple.wifi.manager");
+			sweet_netprobe_service("com.apple.wifi-xpc");
+			_exit(0);
+		}
+	}
 	for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
 		struct addrinfo hints, *results = NULL, *result;
 		int error;
