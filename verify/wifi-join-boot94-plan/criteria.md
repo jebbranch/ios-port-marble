@@ -19,9 +19,22 @@ Planned total attempt **94**, budget before attempt **93/120**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring. No flash/erase, no HFS+ write, no GPU probe.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #324` run (commit
-`d5695fe`) plus a local `CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8
-scripts/mkimage.sh`; hashes, `sweettime` and marker grep appended before boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47491944406` titled
+`xnu #324 (workflow_dispatch)`, commit `d5695fe`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 65,204,224 bytes, SHA-256
+  `faa8297c185ef74b48644469549a9c2fcee30ac5b1570849709501e1c0ce4b42`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `5c818b8224d8b3dd0bc5bc122733af753419c1dbacabb2040a10961b52543296`
+  (`CNTP_CTL_EL0` once at `0x4d2348`; 0 in image).
+- Identity `sweettime=1796455098`, 502-byte cmdline, `cpus=8`, KEEPALIVE.
+- Image grep, each exactly once: `self-join-auth`, `self-join-assoc`,
+  `self-join-noauth`, `self-join-last`, `self-join-keyed`.
+- Pre-ring `logs/raw/ring-wifi-join-boot94-pre-20261205.bin`, decoded
+  `logs/ring-wifi-join-boot94-pre-20261205.txt`, holds `sweettime=1796453645`.
+- HFSX preflight (read-only): `HX`, `ver=5`, `blk=4096`, `total=4194304`,
+  `free=0x0003015f`.
 
 Change versus attempt 93 (`sweet_wifi_runtime.c` only):
 - `AUTHENTICATE` reply ⇒ `AUTH_RESULT_WAIT` (6 s, mac80211's own three tries),
