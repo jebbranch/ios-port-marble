@@ -509,3 +509,18 @@
 - **探针输出问题**：boot109 的 ring 没有 `SWEET NETPROBE`。长驻的第二个 `sweetwpa` stdout 是字符设备，libc 全缓冲，日志没有落地；第一个实例退出时反而刷出。`#343` 加 `setvbuf(stdout, ..., _IONBF)` 并把每条探针结果写 `/usr/libexec/.sweetnetprobe` + `fsync`；`#343` 已取消，`#344`（commit `a1ae30f`）进一步加 `getifaddrs()` 和 `bootstrap_look_up("com.apple.wifi.manager")`/`"com.apple.wifi-xpc"`，用来区分“内核没有地址”与“SystemConfiguration/wifid 服务缺失”。#344 CI run `47537125024` 已成功；镜像 `images/shim-iosroot-adsp-344.img`（66,056,192 B，SHA-256 `e37ebc4a48c2ae876fd3ac652dd0f9dbce4eee568cbd5afe8d83c176078b53ce`，`sweettime=1796486202`）已备好，下一次开机第 110 次。
 - **GPU 路线**：操作者选择 **m2v**（`AdrenoMetal` + `metal2vulkan` + Turnip），不采用上游新的 `NativeMetal`（它是 A740/sheng/macOS 27 的原生 Metal 驱动，A725/iOS 16 需要另一条移植线）。本地 `work/gpu-port/` 已把参考项目的 `MarbleGpu.cpp`、`MarbleGmu.cpp`、`ArmSmmu4K`、`AdrenoFirmware/AdrenoHfi/AdrenoHfiVotes` 用 **XNU 8796 头文件**编译并 `ld -r` 成 `out/gmu-partial.o`（约 104 KiB 代码/数据 + 57 KiB GMU 固件；只有整数宽度 warning）。下一步是把 GMU 层接进 `SweetGpu` + `files.arm64`，把 `gmu_gen70000.bin` 放进 SWEETFW1 RAMDisk，做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。**当前内核和镜像里没有 GPU 代码**，`sweetgpu=0`。
 - 设备状态：boot109 后已回 TWRP/recovery；`logs/ring-wifi-netprobe-boot109-20261205.txt` 已保存，`total=215702 seq=241`，`sweettime=1796484129`。
+
+
+## 40. 2026-12-06 · boot110：探针跑在错误的网络 namespace；IPv6 已配置，IPv4 仍未进 SC
+
+- 镜像 `images/shim-iosroot-adsp-344.img`（`#344`，`sweettime=1796486202`）单次 KEEPALIVE 启动，操作者连 CMCC-EDU 后回 TWRP。读 live HFS 的 `/usr/libexec/.sweetnetprobe`：
+  - 8 轮 `getifaddrs()` 只看到 `lo0`（127.0.0.1）和 `ue0`（192.168.7.2），**完全没有 en0**；
+  - `bootstrap_look_up("com.apple.wifi.manager")` 和 `"com.apple.wifi-xpc"` 都返回 `rc=268435459`（0x10000003，`BOOTSTRAP_NO_SUCH_SERVICE`）；
+  - `getaddrinfo` 两个域名都 `rc=8`（`EAI_NONAME`），`1.1.1.1:443` 返回 `rc=51`（`ENETUNREACH`）。
+- 但操作者的截图显示：设置 → Wi-Fi → CMCC-EDU → (i) 里 **IPv6 有 2 个地址、路由器 `fe80::2cbb:acff:feaf:cb07`**；IPv4、DNS、路由器仍空。说明 en0 在 **用户/501 的 namespace** 里存在且 IPv6 已配置，`sweetwpa` 探针所在的 system/boot namespace 看不到 en0；探针的“没有 IP”不能外推到 Settings/App。
+- 重新判断：链路、DHCPv4（boot109 ACK `192.168.179.247` + DNS `192.168.179.230` + ARP）都在；当前缺口是 **IPv4 DHCP lease 没有进入用户侧 SystemConfiguration**（IPv6 SLAAC 能显示，IPv4 显示为空），以及 configd 在用户域仍然查不到 `com.apple.wifi.manager`。`wifid` entitlement 允许 `mach-register` 该名字。
+- 下一步优先做 **用户域诊断**，不再用 system 域的 sweetwpa 探针：
+  1. 给 `nw_station_shim` 加 `--probe` 模式，或加一个独立 `sweetprobe`，用 `launchctl asuser 501`（若 iOS 有 launchctl）跑 `getifaddrs`/`bootstrap_look_up`/SC dynamic store 读取；
+  2. 或在 `in_control(SIOCAIFADDR)` 后打印 `in_ifinit` 返回值和接口地址表，确认 IPv4 到底有没有真的加到 en0；
+  3. 若 IPv4 地址在、只是 SC 没有发布，就在 join/DHCP 后重启 configd（或修 wifid 的 `com.apple.wifi.manager` 注册时序），让 SC 把 Wi-Fi 标成 Active。
+- 预算：**已用 110/300**，下一次是第 111 次。

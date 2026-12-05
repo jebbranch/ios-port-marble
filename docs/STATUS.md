@@ -9,7 +9,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
 **Wi-Fi 链路已通、SystemConfiguration 绑定未通**：第 109 次开机拿到 DHCP/DNS/默认路由、ARP 也通，
 但设置页 IPv4/DNS/路由器为空，launchd 显示 configd 查不到 `com.apple.wifi.manager`。
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **109/300**。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **110/300**。
 GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未接进内核/镜像。
 
 ## 子系统
@@ -27,7 +27,7 @@ GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi | 🟡 链路/DHCP 通，SC 绑定未通 | **第 109 次开机（`#342`，`sweettime=1796484129`）**：WPA2 join `result=0`，DHCP `192.168.179.247` + DNS `192.168.179.230`，`configd en0 add address`、默认路由、双向 ARP 均成功；但设置页 IPv4/DNS/路由器为空。boot109 launchd 日志：`configd`/`apsd`/`mDNSResponder`/`UserEventAgent` 全部 `failed lookup: com.apple.wifi.manager`；wifid entitlement 允许 `mach-register` 该名字，指向注册/发现时序。canary 已证明 HFS 写入跨开机持久化（boot108=1 → boot109=2）；keychain 仍为空（`genp=0`），密码保存挂起。`#344`（run `47537125024`）已成功，`getifaddrs` + `bootstrap_look_up` 探针在 #110 镜像里；镜像 `images/shim-iosroot-adsp-344.img` SHA-256 `e37ebc4a…`，下一会话直接启动。 |
+| Wi-Fi | 🟡 链路/DHCP 通，SC 绑定未通 | **第 109 次开机（`#342`，`sweettime=1796484129`）**：WPA2 join `result=0`，DHCP `192.168.179.247` + DNS `192.168.179.230`，`configd en0 add address`、默认路由、双向 ARP 均成功；但设置页 IPv4/DNS/路由器为空。boot109 launchd 日志：`configd`/`apsd`/`mDNSResponder`/`UserEventAgent` 全部 `failed lookup: com.apple.wifi.manager`；wifid entitlement 允许 `mach-register` 该名字，指向注册/发现时序。canary 已证明 HFS 写入跨开机持久化（boot108=1 → boot109=2）；keychain 仍为空（`genp=0`），密码保存挂起。boot110 已跑：`getifaddrs` 只看到 lo0/ue0，无 en0；`bootstrap_look_up` 两个 Wi-Fi 服务都返回 0x10000003。截图显示 **IPv6 已配置（2 地址 + 路由器）**、IPv4/DNS 仍空，说明探针在 system namespace，en0 在用户/501；当前缺口收窄为 **IPv4 DHCP lease 未进用户侧 SC**。下一步做用户域探针（`launchctl asuser 501` 或 shim `--probe`）或打印 `in_control(SIOCAIFADDR)` 返回值。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 m2v 路线 | 操作者已选 `AdrenoMetal` + `metal2vulkan` + Turnip，不采用上游 `NativeMetal`（A740/sheng/macOS 27，A725/iOS 16 需另移植）。本地 `work/gpu-port/` 已把 `MarbleGpu.cpp`/`MarbleGmu.cpp`/`ArmSmmu4K`/`AdrenoFirmware` 用 XNU 8796 头文件编译并 `ld -r` 成 `out/gmu-partial.o`；尚未接进内核或镜像，`sweetgpu=0`。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |

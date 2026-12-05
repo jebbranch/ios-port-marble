@@ -3,9 +3,9 @@
 > 目的：换一个会话也能从这一页继续。历史推理在 `verify/*/result.md` 与 git 提交里，
 > 这里只留**当前事实**、**已验证的结论**、**下一步**。
 
-## 2026-12-05 23:45 最新状态（先读这一段）
+## 2026-12-06 00:10 最新状态（先读这一段）
 
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **109/300**，下一次是 **#110**。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **110/300**，下一次是 **#111**。
 
 - **链路层已经通了**：boot109（`#342`，`sweettime=1796484129`）WPA2 `join result=0`，
   DHCP ACK `192.168.179.247` + `dns=192.168.179.230`，`configd en0 add address`、默认路由、
@@ -24,10 +24,14 @@
   #110 镜像 `images/shim-iosroot-adsp-344.img`（SHA-256 `e37ebc4a…`，
   `sweettime=1796486202`）已备好，下一次开机读 `/usr/libexec/.sweetnetprobe`，
   不再依赖 ring。
-- **下一步**：#110 镜像已备好 → `boot_interactive.sh images/shim-iosroot-adsp-344.img`
-  → 连 CMCC-EDU 等 30–60 秒 → 回 TWRP，用 `hfsread` 读 `/usr/libexec/.sweetnetprobe`。
-  若 `getifaddrs` 有地址但 wifi.manager 查不到，就在 join/DHCP 后重启 configd
-  （或修 wifid 服务注册时序），让 SC 把 Wi-Fi 标成 Active。
+- **boot110 结果**：`/usr/libexec/.sweetnetprobe` 里 8 轮 `getifaddrs` 只见 `lo0`/`ue0`，
+  **没有 en0**；`bootstrap_look_up` 对 `com.apple.wifi.manager` 与 `com.apple.wifi-xpc`
+  都返回 `0x10000003`。截图显示 **IPv6 有 2 地址 + 路由器 `fe80::2cbb…`**，
+  IPv4/DNS/路由器仍空 ⇒ 探针在 system namespace，en0 在用户/501；当前缺口是
+  **IPv4 DHCP lease 没进用户侧 SC**，不是链路/DHCP。
+- **下一步**：做用户域探针（`launchctl asuser 501` 跑 shim `--probe` / 独立 sweetprobe），
+  或在 `in_control(SIOCAIFADDR)` 后打印 `in_ifinit` 返回值与 en0 地址表；
+  确认地址在而 SC 没发布后，再重启 configd / 修 wifid 的 `com.apple.wifi.manager` 注册时序。
 
 ## 0. 红线（先读）
 
@@ -36,7 +40,7 @@
 
 ## 1. 账本
 
-- 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **109/300**，下一次是 **#110**。
+- 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **110/300**，下一次是 **#111**。
 - **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP；
   第 109 次（`#342`）确认 DHCP/DNS/默认路由/ARP 都在，卡在 SC 绑定。
 - 最近一次：`#342`（`sweettime=1796484129`）——DHCP `192.168.179.247`、DNS
