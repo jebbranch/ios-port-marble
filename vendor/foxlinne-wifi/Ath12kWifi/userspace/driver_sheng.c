@@ -9,6 +9,9 @@
 #include "nw_supplicant_frontend.h"
 
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <mach/mach.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -482,6 +485,9 @@ static void sheng_deinit(void *priv)
 static unsigned sweet_netprobe_round;
 static int sweet_netprobe_file_started;
 
+extern kern_return_t bootstrap_look_up(mach_port_t, const char *,
+    mach_port_t *);
+
 /* stdout is a character device, so libc buffers it; the daemon also has no
  * terminal to flush it. Write the probe result to a file as well, so the
  * answer survives a silent console and a reboot. */
@@ -551,6 +557,55 @@ sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
 }
 
 static void
+sweet_netprobe_interfaces(void)
+{
+	struct ifaddrs *list, *entry;
+
+	if (getifaddrs(&list) != 0) {
+		sweet_netprobe_line("SWEET NETPROBE: getifaddrs rc=%d", errno);
+		return;
+	}
+	for (entry = list; entry; entry = entry->ifa_next) {
+		char address[INET_ADDRSTRLEN] = "?";
+		char mask[INET_ADDRSTRLEN] = "?";
+		const struct sockaddr_in *a, *m;
+
+		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+			continue;
+		a = (const struct sockaddr_in *)entry->ifa_addr;
+		(void)inet_ntop(AF_INET, &a->sin_addr, address, sizeof(address));
+		if (entry->ifa_netmask) {
+			m = (const struct sockaddr_in *)entry->ifa_netmask;
+			(void)inet_ntop(AF_INET, &m->sin_addr, mask,
+			    sizeof(mask));
+		}
+		sweet_netprobe_line(
+		    "SWEET NETPROBE: if %s flags=0x%x addr=%s mask=%s",
+		    entry->ifa_name, entry->ifa_flags, address, mask);
+	}
+	freeifaddrs(list);
+}
+
+static void
+sweet_netprobe_service(const char *name)
+{
+	mach_port_t bootstrap = MACH_PORT_NULL, port = MACH_PORT_NULL;
+	kern_return_t status;
+
+	status = task_get_bootstrap_port(mach_task_self(), &bootstrap);
+	if (status != KERN_SUCCESS) {
+		sweet_netprobe_line(
+		    "SWEET NETPROBE: service %s bootstrap rc=%d", name, status);
+		return;
+	}
+	status = bootstrap_look_up(bootstrap, name, &port);
+	sweet_netprobe_line("SWEET NETPROBE: service %s rc=%d port=%u", name,
+	    status, port);
+	if (status == KERN_SUCCESS)
+		(void)mach_port_deallocate(mach_task_self(), port);
+}
+
+static void
 sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 {
 	static const struct {
@@ -565,6 +620,9 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 
 	(void)eloop_ctx;
 	(void)timeout_ctx;
+	sweet_netprobe_interfaces();
+	sweet_netprobe_service("com.apple.wifi.manager");
+	sweet_netprobe_service("com.apple.wifi-xpc");
 	for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
 		struct addrinfo hints, *results = NULL, *result;
 		int error;
