@@ -122,6 +122,7 @@ static unsigned self_scan_retries;
 #define SWEET_JOIN_ASSOC_WAIT 4
 #define SWEET_JOIN_PORT_SEND 5
 #define SWEET_JOIN_PORT_WAIT 6
+#define SWEET_JOIN_AUTH_RESULT_WAIT 9
 #define SWEET_JOIN_REPORT 7
 #define SWEET_JOIN_DONE 8
 /* One reply wait, and how many times one request is resent before giving up.
@@ -130,6 +131,10 @@ static unsigned self_scan_retries;
 #define SWEET_JOIN_REPLY_MS 1500u
 #define SWEET_JOIN_TRIES 3u
 #define SWEET_JOIN_TIMEOUT_MS 12000u
+/* mac80211 runs its own three auth tries before reporting a timeout. */
+#define SWEET_JOIN_AUTH_RESULT_MS 6000u
+/* Let a scan that was already running finish before starting auth. */
+#define SWEET_JOIN_SCAN_WAIT_MS 3000u
 
 struct self_join_target {
 	uint8_t ssid[32];
@@ -149,6 +154,7 @@ static int self_join_state;
 static int self_join_status;
 static uint32_t self_join_seq;
 static uint64_t self_join_deadline;
+static uint64_t self_join_wait_from;
 static unsigned self_join_tries;
 /* Diagnostics written by the worker, read when a join stage times out. */
 static int self_join_replies;
@@ -865,6 +871,7 @@ self_join_clear(void)
 	self_join_status = 0;
 	self_join_seq = 0;
 	self_join_deadline = 0;
+	self_join_wait_from = 0;
 	self_join_tries = 0;
 	__atomic_store_n(&self_join_replies, 0, __ATOMIC_RELEASE);
 	__atomic_store_n(&self_join_state, SWEET_JOIN_IDLE, __ATOMIC_RELEASE);
@@ -878,6 +885,7 @@ self_join_adopt(void)
 	if (__atomic_load_n(&self_join_consumed, __ATOMIC_ACQUIRE)) return;
 	slot = __atomic_load_n(&self_join_stage_index, __ATOMIC_ACQUIRE);
 	self_join_target = self_join_stage[slot];
+	self_join_wait_from = 0;
 	__atomic_store_n(&self_join_consumed, 1, __ATOMIC_RELEASE);
 }
 
@@ -1019,6 +1027,7 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 		if (pass && pass_len) into->password_len = (uint32_t)pass_len;
 		__atomic_store_n(&self_scan_gen, gen, __ATOMIC_RELEASE);
 		self_join_status = 0;
+		self_join_deadline = 0;
 		__atomic_store_n(&self_join_stage_index, slot, __ATOMIC_RELEASE);
 		__atomic_store_n(&self_join_consumed, 0, __ATOMIC_RELEASE);
 		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_SEND,
@@ -1029,6 +1038,31 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 	self_join_note(kind, op, status, seq);
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_DISCONNECTED) {
 		self_join_fail(NW_CONTROL_TIMED_OUT);
+		return;
+	}
+	/* The auth submission only means "started": the outcome is the auth
+	 * frame mac80211 reports back, exactly what wpa_supplicant waits for
+	 * before it asks to associate. */
+	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_AUTH_FRAME) {
+		size_t frame_len = 0;
+		const uint8_t *frame = join_attr_find(msg, length,
+		    NW_CONTROL_ATTR_FRAME, &frame_len);
+		if (state != SWEET_JOIN_AUTH_RESULT_WAIT) return;
+		if (!frame || frame_len < 30u) {
+			self_join_fail(NW_CONTROL_DRIVER_FAILED);
+			return;
+		}
+		if ((unsigned)frame[28] | ((unsigned)frame[29] << 8))
+			self_join_fail(NW_CONTROL_AUTH_FAILED);
+		else
+			__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_SEND,
+			    __ATOMIC_RELEASE);
+		return;
+	}
+	if (kind == NW_CONTROL_EVENT &&
+	    (op == NW_CONTROL_AUTH_TIMEOUT || op == NW_CONTROL_ASSOC_TIMEOUT)) {
+		self_join_fail(op == NW_CONTROL_AUTH_TIMEOUT ?
+		    NW_CONTROL_AUTH_FAILED : NW_CONTROL_TIMED_OUT);
 		return;
 	}
 	if (kind == NW_CONTROL_EVENT && op == NW_CONTROL_ASSOC_RESULT) {
@@ -1054,8 +1088,9 @@ self_join_input(uint16_t kind, uint16_t op, int32_t status, uint32_t seq,
 	}
 	if (status) { self_join_fail(status); return; }
 	if (op == NW_CONTROL_AUTHENTICATE && state == SWEET_JOIN_AUTH_WAIT) {
-		__atomic_store_n(&self_join_state, SWEET_JOIN_ASSOC_SEND,
+		__atomic_store_n(&self_join_state, SWEET_JOIN_AUTH_RESULT_WAIT,
 		    __ATOMIC_RELEASE);
+		self_join_deadline = 0;
 	} else if (op == NW_CONTROL_SET_PORT && state == SWEET_JOIN_PORT_WAIT) {
 		__atomic_store_n(&self_join_state, SWEET_JOIN_DONE,
 		    __ATOMIC_RELEASE);
@@ -1085,6 +1120,11 @@ self_join_poll(uint64_t now)
 			self_join_fail(NW_CONTROL_NOT_FOUND);
 			return 1;
 		}
+		/* A scan that was already running would otherwise turn the first
+		 * auth into an off-channel attempt, so wait for it (bounded). */
+		if (!self_join_wait_from) self_join_wait_from = now;
+		if (__atomic_load_n(&self_scan_state, __ATOMIC_ACQUIRE) == 4 &&
+		    now - self_join_wait_from < SWEET_JOIN_SCAN_WAIT_MS) return 1;
 		self_join_tries = 1;
 		self_join_seq = 1;
 		self_join_deadline = now + SWEET_JOIN_REPLY_MS;
@@ -1093,6 +1133,16 @@ self_join_poll(uint64_t now)
 		rc = self_join_send(NW_CONTROL_AUTHENTICATE);
 		mark("self-join-auth", self_join_target.frequency, (unsigned)rc);
 		if (rc) self_join_fail(rc);
+		return 1;
+	case SWEET_JOIN_AUTH_RESULT_WAIT:
+		if (!self_join_deadline) {
+			self_join_deadline = now + SWEET_JOIN_AUTH_RESULT_MS;
+			return 1;
+		}
+		if (now < self_join_deadline) return 1;
+		mark("self-join-noauth", (unsigned)state,
+		    (unsigned)__atomic_load_n(&self_join_replies, __ATOMIC_RELAXED));
+		self_join_fail(NW_CONTROL_AUTH_FAILED);
 		return 1;
 	case SWEET_JOIN_ASSOC_SEND:
 		self_join_tries = 1;

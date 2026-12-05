@@ -161,6 +161,25 @@ static void feed_reply(uint16_t op, int32_t status, uint32_t sequence) {
   feed(&b);
 }
 
+static void feed_auth_frame(uint16_t status_code) {
+  uint8_t frame[32];
+  uint8_t bytes[160];
+  struct nw_control_builder b;
+  memset(frame, 0, sizeof(frame));
+  frame[28] = (uint8_t)(status_code & 0xff);
+  frame[29] = (uint8_t)(status_code >> 8);
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_EVENT, NW_CONTROL_AUTH_FRAME, 0, 7, 42, 0) == 0);
+  assert(nw_control_put(&b, NW_CONTROL_ATTR_FRAME, frame, sizeof(frame)) == 0);
+  feed(&b);
+}
+
+static void feed_event(uint16_t op) {
+  uint8_t bytes[64];
+  struct nw_control_builder b;
+  assert(nw_control_begin(&b, bytes, sizeof(bytes), NW_CONTROL_EVENT, op, 0, 7, 42, 0) == 0);
+  feed(&b);
+}
+
 static void feed_assoc_result(uint32_t status_code) {
   uint8_t bytes[96];
   struct nw_control_builder b;
@@ -202,6 +221,9 @@ static void open_success(void) {
   assert(strstr(captured, "self-join-auth") != NULL);
 
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  assert(self_join_poll(1005) == 1);              /* arms the auth-result wait */
+  feed_auth_frame(0);
   assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
   assert(self_join_poll(1010) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_ASSOCIATE);
@@ -250,7 +272,7 @@ static void stale_sequence_ignored(void) {
   feed_assoc_result(0);                            /* not our stage yet */
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
-  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
 }
 
 static void lost_reply_is_retried(void) {
@@ -264,6 +286,8 @@ static void lost_reply_is_retried(void) {
   assert(strstr(captured, "self-join-retry") != NULL);
   assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);        /* the retry is answered */
+  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  feed_auth_frame(0);
   assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
 }
 
@@ -278,7 +302,7 @@ static void stale_reply_is_resent(void) {
   assert(self_join_poll(8010) == 1);                 /* resent immediately */
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);
-  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
 }
 
 static void silent_driver_times_out(void) {
@@ -298,6 +322,28 @@ static void silent_driver_times_out(void) {
   assert(sent.count == SWEET_JOIN_TRIES + 1);
   assert(sent.op[SWEET_JOIN_TRIES] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(SWEET_JOIN_TRIES, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
+}
+
+static void auth_failure_is_reported(void) {
+  static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x5c};
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(9000) == 1);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_poll(9005) == 1);
+  feed_auth_frame(17);                             /* AP refused the auth */
+  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_poll(9010) == 1);
+  assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_AUTH_FAILED);
+
+  reset_all();
+  feed_join("MyOpen", bssid, 2412, NULL);
+  assert(self_join_poll(9100) == 1);
+  feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_poll(9105) == 1);
+  feed_event(NW_CONTROL_AUTH_TIMEOUT);
+  assert(self_join_state == SWEET_JOIN_REPORT);
 }
 
 static void ui_scan_aborts_join(void) {
@@ -322,6 +368,8 @@ static void assoc_rejected(void) {
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(7000) == 1);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
+  assert(self_join_poll(7005) == 1);
+  feed_auth_frame(0);
   assert(self_join_poll(7010) == 1);
   feed_assoc_result(17);
   assert(self_join_state == SWEET_JOIN_REPORT);
@@ -363,11 +411,12 @@ int main(void) {
   lost_reply_is_retried();
   stale_reply_is_resent();
   silent_driver_times_out();
+  auth_failure_is_reported();
   ui_scan_aborts_join();
   assoc_rejected();
   no_bss_without_scan();
   bss_filled_from_scan();
-  printf("{\"passed\":true,\"scenarios\":10}\n");
+  printf("{\"passed\":true,\"scenarios\":11}\n");
   return 0;
 }
 '''
@@ -403,6 +452,7 @@ def main():
         "a silent driver ends in a TIMED_OUT report after the retries",
         "a UI scan request aborts the join so the list is not left blank",
         "a STALE reply is resent instead of failing the join",
+        "an auth rejection or auth timeout is reported as a failure",
         "an assoc rejection is reported as a driver failure",
         "a join without a known BSS is refused, and one BSS is taken from the scan list",
     ]
