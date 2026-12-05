@@ -17,9 +17,26 @@ Planned total attempt **99**, budget before attempt **98/120**. One RAM-only
 `fastboot boot` on `2aa26095`/`marble` after identity + HFSX preflight and a
 fresh pre-ring. No flash/erase, no GPU probe.
 
-Candidate: `images/shim-iosroot-adsp.img` from the `xnu #331` run plus a local
-`CNTP_CTL_EL0` patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`; hashes and
-marker grep appended here before the boot.
+Candidate: `images/shim-iosroot-adsp.img` from run `47508041862` titled
+`xnu #332 (workflow_dispatch)`, commit `e9511ef`, plus a local `CNTP_CTL_EL0`
+patch and `KEEPALIVE=1 CPUS=8 scripts/mkimage.sh`.
+
+- Android boot image: 66,056,192 bytes, SHA-256
+  `f0274395accf94ff18c612282a6e355b01e091da49f5de67ea254efdb39c8774`.
+- Patched `out/kernel.wifi.adsp`: SHA-256
+  `d608f88082a83580d4fc724adebb559d66ed88d36c1446a294bb2c1923d7885b`
+  (`CNTP_CTL_EL0` once at `0x59e348`; 0 in kernel and image).
+- Identity `sweettime=1796466504`; `cpus=8`, KEEPALIVE, `sweetwifi=3
+  sweetwifitouch=1 sweetwifinet=1 sweetwifireside=0 sweetwifimhi=30
+  sweetwifidrv=6`, `sweetadsp=0`, `sweetbatt=0`, `sweetglink=0`, `sweetgpu=0`.
+- Payloads: `_nw_supplicant_ios_image` 0xbe120 = **778,528 B** (the daemon),
+  `_nw_station_shim_ios_image` 0x10c00 = **68,608 B** (the boot shim).
+- Grep, each exactly once: `SWEET WPA: installer binary=%d job=%d bytes=%u
+  staged=%d`, `SWEET WPA: shim installed=%d bytes=%u path=%s`,
+  `SWEET WPA: shim backup=%d bytes=%u`, `SWEET WPA: restore=%d path=%s`,
+  `self-scan-yield`; `launchd_cache_loader` twice (both candidate spellings).
+- Pre-ring `logs/raw/ring-wifi-join-boot99-pre-20261205.bin` unfrozen at boot
+  time; HFSX preflight read-only.
 
 Change versus attempt 98:
 - the payload gains a second image, `nw_station_shim_ios.bin`: it detaches a
