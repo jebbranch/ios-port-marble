@@ -1,8 +1,15 @@
 # GPU：当前判决与证据索引
 
-> **当前状态（2026-11-28）**：旧 XNU 8796 GPU 线仍冻结；FoXLinne 的上游
-> iOS 18 / XNU 11417 实现已引入作为板级参考，但 **iOS 16 适配尚未开始**。
-> GPU 当前是第二优先，排在 Wi-Fi 之后。没有用户明确许可，不开任何 GPU 枪。
+> **当前状态（2026-12-05）**：操作者已选择 **m2v 路线**
+> （`AdrenoMetal` + `metal2vulkan` + Turnip），不采用上游 `NativeMetal`
+> （A740/sheng/macOS 27 的原生 Metal 驱动；A725/iOS 16 需要另一条移植线）。
+> 本地 `work/gpu-port/` 已把参考项目的 GMU 层（`MarbleGpu.cpp`、`MarbleGmu.cpp`、
+> `ArmSmmu4K`、`AdrenoFirmware/AdrenoHfi/AdrenoHfiVotes`）用 **XNU 8796 头文件**
+> 编译并 `ld -r` 成 `out/gmu-partial.o`（约 104 KiB + 57 KiB GMU 固件），
+> 只有整数宽度 warning。**GPU 代码尚未接进内核或镜像**，`sweetgpu=0`。
+> 下一步是 `SweetGpu` 启动钩子 + `files.arm64` + SWEETFW1 固件，
+> 做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。
+> 旧 XNU 8796 GPU 线的 CX 电源/SMMU 卡点记录仍保留，但以 GMU-first 新路径为准。
 
 ## 1. 目标与边界
 

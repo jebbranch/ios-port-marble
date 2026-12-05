@@ -3,6 +3,29 @@
 > 目的：换一个会话也能从这一页继续。历史推理在 `verify/*/result.md` 与 git 提交里，
 > 这里只留**当前事实**、**已验证的结论**、**下一步**。
 
+## 2026-12-05 23:45 最新状态（先读这一段）
+
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **109/300**，下一次是 **#110**。
+
+- **链路层已经通了**：boot109（`#342`，`sweettime=1796484129`）WPA2 `join result=0`，
+  DHCP ACK `192.168.179.247` + `dns=192.168.179.230`，`configd en0 add address`、默认路由、
+  双向 ARP 都成功。canary `previous=1 next=2` 证明 HFS 写入跨开机持久化。
+- **卡在 SystemConfiguration 绑定**：设置 → Wi-Fi → (i) 的 IPv4/DNS/路由器全空。
+  boot109 的 `launchd.log` 里 `configd[37]`、`apsd[101]`、`mDNSResponder[135]`、
+  `UserEventAgent[25]` 全部 `failed lookup: name = com.apple.wifi.manager, error = 3`。
+  wifid 的 entitlement 允许 `mach-register.global-name = com.apple.wifi.manager`，
+  所以优先怀疑 **wifid 注册/发现时序**，不是 DHCP/DNS。
+- **keychain 仍为空**：`/private/var/Keychains/keychain-2.db` checkpoint 后 `genp=0/inet=0`；
+  密码保存问题暂时挂起。
+- **探针输出已修**：boot109 ring 没有 `SWEET NETPROBE`，因为长驻 `sweetwpa` 的 stdout 全缓冲。
+  `#343` 已加 `setvbuf` + `/usr/libexec/.sweetnetprobe` 文件落盘；`#343` 已取消，
+  `#344`（`a1ae30f`，run `47537125024`）再加 `getifaddrs()` 与
+  `bootstrap_look_up("com.apple.wifi.manager"/"com.apple.wifi-xpc")`。
+  下一次开机读文件即可，不再依赖 ring。
+- **下一步**：等 #344 CI → 打 #110 镜像 → 连 CMCC-EDU 等 30 秒 → 回 TWRP，用
+  `hfsread` 读 `/usr/libexec/.sweetnetprobe`。若 `getifaddrs` 有地址但 wifi.manager 查不到，
+  就在 join/DHCP 后重启 configd（或修 wifid 服务注册时序），让 SC 把 Wi-Fi 标成 Active。
+
 ## 0. 红线（先读）
 
 `../AGENTS.md`：只允许 `fastboot boot`（纯 RAM 运行），不刷分区/不改 GPT，不开 GPU，

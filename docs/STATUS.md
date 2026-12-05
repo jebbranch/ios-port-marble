@@ -7,8 +7,10 @@
 
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
-**Wi-Fi 已打通**（2026-12-05，第 106 次开机，预算上限 150）：开放网络与 WPA2-PSK 都连上真实热点、
-拿到 DHCP 并挂到 `en0`。蓝牙未做；GPU 是下一站。
+**Wi-Fi 链路已通、SystemConfiguration 绑定未通**：第 109 次开机拿到 DHCP/DNS/默认路由、ARP 也通，
+但设置页 IPv4/DNS/路由器为空，launchd 显示 configd 查不到 `com.apple.wifi.manager`。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **109/300**。
+GPU 选 **m2v** 路线，GMU 层已用 XNU 8796 头文件编译通过，尚未接进内核/镜像。
 
 ## 子系统
 
@@ -25,9 +27,9 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 | RTC | 🟡 | 显示时间来自启动参数；PMK8350 RTC 归 ADSP，AP 写入被拒 |
 | ADSP：PAS / GLINK / GPR / APM | ✅ | 控制面与数据面已通；声音未证明 |
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
-| Wi-Fi | ✅ 已打通 | **第 106 次开机（`#339`，`sweettime=1796476880`）**：设置页列出 6 个真实 AP，两次 `wlan0: authenticate → associated`（`status=0`），`join finished: result=0`，DHCP 拿到 `10.212.125.48` 与 `192.168.179.48` 并 `configd en0 add address`；开放与 WPA2-PSK 均通过（四次握手由装进根卷的用户态守护进程完成，`self-join` 标记为 0，证明内核侧已让位）。残留：`kCurrentNetwork` 在 BSS 老化后仍返回 ENOENT（打勾可能滞后）、6 GHz / PMF-SAE 未验 |
+| Wi-Fi | 🟡 链路/DHCP 通，SC 绑定未通 | **第 109 次开机（`#342`，`sweettime=1796484129`）**：WPA2 join `result=0`，DHCP `192.168.179.247` + DNS `192.168.179.230`，`configd en0 add address`、默认路由、双向 ARP 均成功；但设置页 IPv4/DNS/路由器为空。boot109 launchd 日志：`configd`/`apsd`/`mDNSResponder`/`UserEventAgent` 全部 `failed lookup: com.apple.wifi.manager`；wifid entitlement 允许 `mach-register` 该名字，指向注册/发现时序。canary 已证明 HFS 写入跨开机持久化（boot108=1 → boot109=2）；keychain 仍为空（`genp=0`），密码保存挂起。`#344` 正在用 `getifaddrs` + `bootstrap_look_up` 分离“内核地址”与“SC/wifid 服务”。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
-| GPU | 🚧 第二优先 | 旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，iOS 16 适配未开始 |
+| GPU | 🚧 m2v 路线 | 操作者已选 `AdrenoMetal` + `metal2vulkan` + Turnip，不采用上游 `NativeMetal`（A740/sheng/macOS 27，A725/iOS 16 需另移植）。本地 `work/gpu-port/` 已把 `MarbleGpu.cpp`/`MarbleGmu.cpp`/`ArmSmmu4K`/`AdrenoFirmware` 用 XNU 8796 头文件编译并 `ld -r` 成 `out/gmu-partial.o`；尚未接进内核或镜像，`sweetgpu=0`。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
 ## 音频：停在哪儿
@@ -79,7 +81,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **106/150**（操作者把上限从 120 提到 150）；Wi-Fi 在**第 106 轮**达成：扫描 → 关联 → 四次握手 → DHCP；音频暂停在 73。
+- 总开机预算 **109/300**（操作者把上限从 150 提到 300，Wi-Fi + GPU 共用）；Wi-Fi 第 106 轮已达成扫描 → 关联 → 四次握手 → DHCP，第 109 轮确认 DHCP/DNS/默认路由/ARP 都在，当前卡在 SystemConfiguration 对 `com.apple.wifi.manager` 的绑定；音频暂停在 73。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
