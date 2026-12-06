@@ -2103,7 +2103,7 @@
 +}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/stub_adreno.cpp
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,27 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Symbols the Adreno stack references but this kernel image does not carry. */
 +#include <IOKit/IOService.h>
@@ -2124,9 +2124,13 @@
 +extern "C" void native_adreno_accelerator_static_init(void) {}
 +extern "C" IOService *native_adreno_accelerator_allocate(void) { return nullptr; }
 +
-+/* Set by the frontend's coherence probe and read by the memory/VM paths. */
-+extern "C" volatile uint32_t native_adreno_io_coherent = 0;
-+extern "C" volatile uint32_t native_adreno_cp_aperture[4] = {};
++/* GIC SPI attachment lives in the platform-interrupt kit, which this image
++ * does not carry; the CP milestone polls its fences instead of using IRQs. */
++extern "C" IOReturn armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *,
++    uint32_t *, uint64_t *)
++{
++	return kIOReturnUnsupported;
++}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/Adreno740/NativeAdrenoABI.h
 @@ -0,0 +1,183 @@
