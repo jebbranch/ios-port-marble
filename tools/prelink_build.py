@@ -215,6 +215,7 @@ def main():
 
     patches = []
     bad_value = bad_name = 0
+    region_shifted = outside_blob = 0
     for k in kexts:
         for s in k["segs"]:
             if s.vmsize == 0 or s.name in ("__TEXT_EXEC", "__LINKEDIT"):
@@ -228,7 +229,20 @@ def main():
                     continue
                 for i in range(size // 8):
                     val = struct.unpack_from("<Q", kc, sfoff + i * 8)[0]
+                    at = (addr + delta) - BLOB_BASE + i * 8
+                    # Apple's kernel __TEXT sits directly above the prelink region,
+                    # so the kernel test has to come first or every kernel
+                    # pointer would be "shifted" as if it were a kext pointer.
                     if not (kmin <= val < kmax):
+                        if lo <= val < hi:
+                            target = val + delta
+                            if not (BLOB_BASE <= target < BLOB_BASE + span):
+                                outside_blob += 1
+                                continue
+                            assert 0 <= at < len(blob) - 8, "region pointer outside blob"
+                            assert struct.unpack_from("<Q", blob, at)[0] == val
+                            region_shifted += 1
+                            patches.append((at, target))
                         continue
                     j = bisect.bisect_right(apple_addrs, val) - 1
                     if j < 0 or val != apple[j][0]:
@@ -244,9 +258,10 @@ def main():
                     assert struct.unpack_from("<Q", blob, at)[0] == val
                     patches.append((at, new))
 
-    print(f"patches {len(patches)} (uncatchable {bad_value}, no symbol in our kernel {bad_name})")
-    if bad_value or bad_name:
-        sys.exit("refusing: not every kernel pointer could be resolved")
+    print(f"patches {len(patches)} (uncatchable {bad_value}, no symbol in our kernel {bad_name}, "
+          f"in-region shifted {region_shifted}, target outside blob {outside_blob})")
+    if bad_value or bad_name or outside_blob:
+        sys.exit("refusing: not every pointer could be resolved")
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
