@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_prelink.c
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,143 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -110,7 +110,8 @@
 +			return -1;
 +		}
 +		pmap_enter(kernel_pmap, (vm_map_address_t)(hdr->base + i), pn,
-+		    VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, 0, TRUE);
++		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE,
++		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE, 0, TRUE);
 +	}
 +
 +	if (*(const uint32_t *)(uintptr_t)hdr->base != 0xfeedfacf) {
