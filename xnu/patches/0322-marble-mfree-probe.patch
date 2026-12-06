@@ -1,25 +1,36 @@
 --- a/osfmk/arm64/machine_routines.c
 +++ b/osfmk/arm64/machine_routines.c
-@@ -1659,6 +1659,11 @@
+@@ -1625,6 +1625,14 @@
+ }
+ 
+ extern tt_entry_t *arm_kva_to_tte(vm_offset_t va);
++
++static void __attribute__((noinline))
++marble_mfree_probe(vm_offset_t vaddr, vm_size_t size)
++{
++	printf("MARBLE MFREE: vaddr=%p size=%llu caller1=%p caller2=%p\n",
++	    (void *)vaddr, (unsigned long long)size,
++	    __builtin_return_address(1), __builtin_return_address(2));
++}
+ 
+ kern_return_t
+ ml_static_protect(
+@@ -1643,6 +1651,9 @@
  		return KERN_FAILURE;
  	}
  
 +	if ((vaddr & (PAGE_SIZE - 1)) != 0) {
-+		printf("MARBLE MFREE: unaligned vaddr=%p size=%llu caller=%p\n",
-+		    (void *)vaddr, (unsigned long long)size,
-+		    __builtin_return_address(0));
++		marble_mfree_probe(vaddr, size);
 +	}
  	assert((vaddr & (PAGE_SIZE - 1)) == 0); /* must be page aligned */
  
  	if ((new_prot & VM_PROT_WRITE) && (new_prot & VM_PROT_EXECUTE)) {
-@@ -1789,6 +1794,11 @@
+@@ -1773,6 +1784,9 @@
  		return;
  	}
  
 +	if ((vaddr & (PAGE_SIZE - 1)) != 0) {
-+		printf("MARBLE MFREE: unaligned vaddr=%p size=%llu caller=%p\n",
-+		    (void *)vaddr, (unsigned long long)size,
-+		    __builtin_return_address(0));
++		marble_mfree_probe(vaddr, size);
 +	}
  	assert((vaddr & (PAGE_SIZE - 1)) == 0); /* must be page aligned */
  

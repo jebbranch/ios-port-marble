@@ -10,13 +10,14 @@
  extern vm_offset_t vm_kernel_slide;
  
  /*
-@@ -140,3 +142,54 @@
+@@ -140,3 +142,71 @@
  	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
  	return 0;
  }
 +
 +/*
-+ * M1: make the kernel's own prelink reader see the blob we mapped.
++ * M1: make the kernel's own prelink reader see the blob we mapped, and keep
++ * that blob out of the VM's hands.
 + *
 + * KLDBootstrap asks getsectbynamefromheader() for __PRELINK_INFO,__info and
 + * branches on its size: zero means "not prelinked, read kexts from the booter".
@@ -36,9 +37,9 @@
 +	int on = 0;
 +	/*
 +	 * Both KLDBootstrap call sites go through this shim, so setup must happen
-+	 * exactly once.  Running it twice re-applied all 27,395 relocations and
++	 * exactly once.  Running it twice re-applied all the relocations and
 +	 * re-entered pmap_enter on pages the mapping already owned, which ended in
-+	 * machine_routines.c:1792 "Assertion failed: (vaddr & (PAGE_SIZE - 1)) == 0".
++	 * machine_routines.c "Assertion failed: (vaddr & (PAGE_SIZE - 1)) == 0".
 +	 */
 +	static int setup_state;         /* 0 = untouched, 1 = ok, -1 = failed */
 +
@@ -64,6 +65,22 @@
 +	printf("MARBLE PRELINK: plist %lu bytes at %p served for __PRELINK_INFO,__info\n",
 +	    (unsigned long)plist_size, (void *)plist);
 +	return &synthetic;
++}
++
++/*
++ * Does this address belong to the prelink blob?  OSKext marks every prelinked
++ * kext's executable with osdata_phys_free() (OSKext.cpp:2048, !VM_MAPPED_KEXTS),
++ * which hands the range back to the VM with ml_static_mfree().  Our blob is
++ * RAMDisk-backed and mapped by the provider: freeing it would either assert on
++ * the unaligned kext address (ApplePMGR sits at BLOB+0x2de80) or, worse, hand
++ * pages that are still in use back to the allocator.
++ */
++int
++marble_prelink_owns(const void *addr)
++{
++	uintptr_t a = (uintptr_t)addr;
++
++	return a >= 0xfffffe0004004000ULL && a < 0xfffffe0007004000ULL;
 +}
 --- a/libsa/bootstrap.cpp
 +++ b/libsa/bootstrap.cpp
@@ -116,15 +133,3 @@
  	parsedXML = OSUnserializeXML((const char *)infoPlistSection->addr, errorString);
  	if (parsedXML) {
  		infoDict = OSDynamicCast(OSDictionary, parsedXML.get());
-@@ -329,6 +357,11 @@
- 			return;
- 		}
- 
-+		#if defined(ARM64_BOARD_CONFIG_MARBLE)
-+		printf("MARBLE PRELINK: mfree text vmaddr=%p vmsize=%llu\n",
-+		    (void *)prelinkTextSegment->vmaddr,
-+		    (unsigned long long)prelinkTextSegment->vmsize);
-+		#endif
- 		ml_static_mfree((vm_offset_t)prelinkTextSegment->vmaddr, prelinkTextSegment->vmsize);
- 	}
- #endif /* CONFIG_KEXT_BASEMENT */

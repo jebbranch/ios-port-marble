@@ -1,0 +1,24 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -569,10 +569,21 @@
+ 	kmem_free(kernel_map, (vm_address_t)ptr, length);
+ 	return;
+ }
++
++extern "C" int marble_prelink_owns(const void *addr);
+ 
+ void
+ osdata_phys_free(void * ptr, unsigned int length)
+ {
++	/*
++	 * A prelinked kext that came from our RAMDisk blob is backed by the
++	 * firmware provider, not by static kernel memory.  Handing it to the VM
++	 * asserts on the unaligned address (the kexts are shifted by a delta) and
++	 * would return pages that are still mapped.
++	 */
++	if (marble_prelink_owns(ptr)) {
++		return;
++	}
+ 	ml_static_mfree((vm_offset_t)ptr, length);
+ 	return;
+ }
