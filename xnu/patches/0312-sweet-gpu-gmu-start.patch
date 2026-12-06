@@ -100,7 +100,7 @@
  	}
 --- a/iokit/conf/files.arm64
 +++ b/iokit/conf/files.arm64
-@@ -23,3 +23,41 @@
+@@ -23,3 +23,42 @@
  iokit/Kernel/arm/hid/IOHIDEvent.cpp                              optional iokitcpp
  iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp                  optional iokitcpp
  iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp             optional iokitcpp
@@ -108,6 +108,7 @@
 +# SWEET GPU: GMU-first Adreno 725 bring-up (opt-in with sweetgpu=2).
 +# The microcode is not linked here; it arrives in the SWEETFW1 RAMDisk.
 +iokit/Kernel/arm/SweetGpu/SweetGpu.cpp                           optional iokitcpp
++iokit/Kernel/arm/SweetGpu/ArmSpi.cpp                             optional iokitcpp
 +iokit/Kernel/arm/SweetGpu/MarbleGpu.cpp                          optional iokitcpp
 +iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp                          optional iokitcpp
 +iokit/Kernel/arm/SweetGpu/MarbleAdreno.cpp                       optional iokitcpp
@@ -144,7 +145,7 @@
 +iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
 --- a/iokit/conf/Makefile.arm64
 +++ b/iokit/conf/Makefile.arm64
-@@ -24,6 +24,89 @@
+@@ -24,6 +24,90 @@
  IOHibernateRestoreKernel.o_INCFLAGS += -I$(SRCROOT)/osfmk
  SweetWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
  
@@ -154,6 +155,7 @@
 +MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/SweetGpu/ArmSmmu4K
 +MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/SweetGpu/AdrenoFirmware
 +SweetGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++ArmSpi.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +MarbleGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +MarbleGmu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +stub_adreno.cpo_CXXWARNFLAGS_ADD += -Wno-everything
@@ -234,6 +236,186 @@
  ######################################################################
  #END    Machine dependent Makefile fragment for arm
  ######################################################################
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetGpu/ArmSpi.cpp
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// Minimal GICv3 SPI attachment for the built-in GPU driver.
++//
++// The sweet exception path (osfmk/arm64/sleh.c, SWEET) already decodes
++// ICC_IAR1_EL1 and hands every non-timer, non-IPI interrupt to the per-CPU
++// interrupt_handler.  This file programs one shared peripheral interrupt in
++// the GIC distributor, routes it to the attaching CPU and installs a small
++// slot router there, which is the contract the Adreno driver expects.
++#include <IOKit/IOLib.h>
++#include <IOKit/IODeviceMemory.h>
++#include <IOKit/IOLocks.h>
++#include <IOKit/IOInterrupts.h>
++#include <machine/machine_routines.h>
++#include <kern/cpu_data.h>
++#include <stdint.h>
++
++namespace {
++
++constexpr uint64_t kGicdBase = 0x17100000;   // marble live DT: gicd@17100000
++constexpr unsigned kSlotCount = 16;
++
++struct SpiSlot {
++	uint32_t id;
++	void (*handler)(void *);
++	void *context;
++};
++
++SpiSlot slots[kSlotCount];
++volatile uint32_t slotCount;
++volatile uint32_t routes[1024];
++IOLock *registrationLock;
++volatile uint8_t *distributor;
++
++bool
++mapDistributor(void)
++{
++	if (distributor) {
++		return true;
++	}
++	auto *memory = IODeviceMemory::withRange(kGicdBase, 0x10000);
++	auto *mapping = memory ? memory->map(kIOMapAnywhere | kIOMapInhibitCache) : nullptr;
++	OSSafeReleaseNULL(memory);
++	if (!mapping) {
++		return false;
++	}
++	distributor = reinterpret_cast<volatile uint8_t *>(mapping->getVirtualAddress());
++	return true;
++}
++
++uint32_t
++rd(unsigned offset)
++{
++	return *reinterpret_cast<volatile uint32_t *>(distributor + offset);
++}
++
++void
++wr(unsigned offset, uint32_t value)
++{
++	*reinterpret_cast<volatile uint32_t *>(distributor + offset) = value;
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++bool
++waitRwp(void)
++{
++	for (unsigned i = 0; i < 1000; ++i) {
++		if (!(rd(0) & (1U << 31))) {
++			return true;
++		}
++		IODelay(1);
++	}
++	return false;
++}
++
++uint64_t
++mpidr(void)
++{
++	uint64_t value;
++	__asm__ volatile("mrs %0, mpidr_el1" : "=r"(value));
++	/* GICD_IROUTER uses Aff3.Aff2.Aff1.Aff0 in the low 32 bits. */
++	return value & UINT64_C(0xff00ffffff);
++}
++
++/* Primary IRQ context: no locks, no allocation. */
++void
++router(void *, void *, void *, int source)
++{
++	if (source < 32 || source >= 1024) {
++		return;
++	}
++	uint32_t pending = __atomic_load_n(&routes[source], __ATOMIC_ACQUIRE);
++	while (pending) {
++		const unsigned slot = __builtin_ctz(pending);
++		pending &= pending - 1;
++		if (slot >= __atomic_load_n(&slotCount, __ATOMIC_ACQUIRE)) {
++			continue;
++		}
++		const SpiSlot &entry = slots[slot];
++		if (entry.id == static_cast<uint32_t>(source) && entry.handler) {
++			entry.handler(entry.context);
++		}
++	}
++}
++
++}  // namespace
++
++extern "C" IOReturn
++armcpu_spi_attach(uint32_t intid, bool edge, void (*handler)(void *),
++    void *context, uint32_t *readback, uint64_t *routerAffinity)
++{
++	if (intid < 32 || intid >= 1020 || !handler) {
++		return kIOReturnBadArgument;
++	}
++	if (!registrationLock) {
++		registrationLock = IOLockAlloc();
++		if (!registrationLock) {
++			return kIOReturnNoResources;
++		}
++	}
++	IOLockLock(registrationLock);
++	IOReturn status = kIOReturnSuccess;
++	unsigned used = __atomic_load_n(&slotCount, __ATOMIC_ACQUIRE);
++	uint32_t existing = __atomic_load_n(&routes[intid], __ATOMIC_ACQUIRE);
++	for (unsigned slot = 0; slot < used && existing; ++slot) {
++		if ((existing & (1U << slot)) && slots[slot].id == intid) {
++			status = kIOReturnBusy;
++			break;
++		}
++	}
++	if (status == kIOReturnSuccess && used >= kSlotCount) {
++		status = kIOReturnNoResources;
++	}
++	if (status == kIOReturnSuccess && !mapDistributor()) {
++		status = kIOReturnNoResources;
++	}
++	if (status == kIOReturnSuccess && !waitRwp()) {
++		status = kIOReturnTimeout;
++	}
++	if (status == kIOReturnSuccess) {
++		/* Program and enable the SPI, then publish the route before the
++		 * handler can observe it. */
++		const unsigned word = intid / 32;
++		const uint32_t bit = 1U << (intid % 32);
++		wr(0x80 + word * 4, rd(0x80 + word * 4) | bit);   /* Group 1 */
++		distributor[0x400 + intid] = 0xa0;                /* priority */
++		const unsigned config = 0xc00 + (intid / 16) * 4;
++		const unsigned shift = (intid % 16) * 2 + 1;
++		wr(config, (rd(config) & ~(1U << shift)) |
++		    ((edge ? 1U : 0U) << shift));                 /* trigger */
++		*reinterpret_cast<volatile uint64_t *>(distributor + 0x6000 + 8ULL * intid) = mpidr();
++		slots[used].id = intid;
++		slots[used].handler = handler;
++		slots[used].context = context;
++		__atomic_fetch_or(&routes[intid], 1U << used, __ATOMIC_RELEASE);
++		__atomic_store_n(&slotCount, used + 1, __ATOMIC_RELEASE);
++		wr(0x100 + word * 4, bit);                        /* enable */
++		/* The SPI is routed to this CPU, so its router goes here.  Keep the
++		 * thread from migrating between the MPIDR read and the install. */
++		disable_preemption();
++		ml_install_interrupt_handler(nullptr, static_cast<int>(intid),
++		    nullptr, router, nullptr);
++		enable_preemption();
++		IOLog("MarbleGPU: SPI %u attached edge=%u slot=%u\n", intid,
++		    edge ? 1U : 0U, used);
++		if (readback) {
++			*readback = ((rd(0x80 + word * 4) & bit) ? 1U : 0U) |
++			    ((rd(0x100 + word * 4) & bit) ? 2U : 0U) |
++			    (((rd(config) >> shift) & 1U) << 2) |
++			    (static_cast<uint32_t>(distributor[0x400 + intid]) << 8);
++		}
++		if (routerAffinity) {
++			*routerAffinity = mpidr();
++		}
++	}
++	IOLockUnlock(registrationLock);
++	return status;
++}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleAdreno.cpp
 @@ -0,0 +1,679 @@
@@ -2118,7 +2300,7 @@
 +}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/stub_adreno.cpp
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,44 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Symbols the Adreno stack references but this kernel image does not carry. */
 +#include <IOKit/IOService.h>
@@ -2135,14 +2317,6 @@
 + * which this kernel does not link; the CP milestone stops before it. */
 +extern "C" void native_adreno_accelerator_static_init(void) {}
 +extern "C" IOService *native_adreno_accelerator_allocate(void) { return nullptr; }
-+
-+/* GIC SPI attachment lives in the platform-interrupt kit, which this image
-+ * does not carry; the CP milestone polls its fences instead of using IRQs. */
-+extern "C" IOReturn armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *,
-+    uint32_t *, uint64_t *)
-+{
-+	return kIOReturnUnsupported;
-+}
 +
 +/* The framebuffer handoff user client belongs to the GOP display component.
 + * This kernel keeps the boot framebuffer path; the GPU user client's
