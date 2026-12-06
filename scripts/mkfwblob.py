@@ -69,6 +69,7 @@ def main():
     ap.add_argument('--prefix', default='adsp2')
     ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
     ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
+    ap.add_argument('--prelink', help='directory with prelink.bin/prelink.rel (route A)')
     ap.add_argument('--gpu-extra', action='append', default=[],
                     help='additional GPU microcode (a730_sqe.fw, a730_zap.mbn)')
     a = ap.parse_args()
@@ -76,6 +77,12 @@ def main():
     paths = collect(a.srcdir, a.prefix)
     if a.wifi_fw:
         paths.extend(collect_wifi(a.wifi_fw))
+    if a.prelink:
+        for n in ('prelink.bin', 'prelink.rel'):
+            f = os.path.join(a.prelink, n)
+            if not os.path.isfile(f):
+                sys.exit('error: prelink entry missing: %s' % f)
+            paths.append(f)
     if a.gpu_fw:
         if not os.path.isfile(a.gpu_fw):
             sys.exit('error: GMU firmware not found: %s' % a.gpu_fw)

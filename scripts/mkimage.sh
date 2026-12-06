@@ -137,8 +137,16 @@ if printf '%s' "$CMDLINE" | grep -q 'sweetgpu=2'; then
     [ -f "$GPU_FW_DIR/$extra" ] && GPU_ARGS+=(--gpu-extra "$GPU_FW_DIR/$extra")
   done
 fi
+# Route A: the prelink blob and its rebind table ride along only when the boot
+# asks for them, so a normal image stays byte-identical.
+PRE_ARGS=()
+if printf '%s' "$CMDLINE" | grep -q 'sweetprelink=1'; then
+  [ -f "$OUT/prelink/prelink.bin" ] || {
+    echo "missing $OUT/prelink/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
+  PRE_ARGS=(--prelink "$OUT/prelink")
+fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
-  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"}
+  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"}
 python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
   "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
   --ramdisk "$OUT/adsp2.fwblob" | tail -2
