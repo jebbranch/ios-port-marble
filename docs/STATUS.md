@@ -23,7 +23,11 @@ launchd → backboardd → SpringBoard 全部起来，130 KB ring 日志无一�
 IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核一致。
 沿途按顺序修掉五类 macOS-only 假设（0314 jetsam 编译门、0315 符号集、0316 MAC 策略注册早于
 `machine_lockdown`、0317 `MACH_VM_MAX_ADDRESS` 用错平台宏、0318 共享缓存属主 uid 99）。
-下一步：把 13 个 kext 的 prelink 做进内核（按符号重绑定，不需要反汇编），再验 `MTLCreateSystemDefaultDevice`。
+下一步：prelink 分两段推进——第 1 段（`0320`）已实机通过：48 MB kext 镜像映射进
+`__PRELINK_TEXT`/`__TEXT` 之间的洞，18,599 条指向内核的指针按离线表重绑，slide=0，无 panic；
+第 2 段（`0321`）把 `prelink.plist` 作为合成 `__PRELINK_INFO,__info` 递给 `getsectbynamefromheader`，
+让 `OSKext` 真的看到这 13 个 kext。`#389` CI 已绿（`20beb42`），待一次开机验证
+`can't perform kext scan` 是否消失、`OSKextLoadKextWithIdentifier` 是否不再返回 `0xdc008011`。
 
 ## 子系统
 

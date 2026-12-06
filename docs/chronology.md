@@ -738,3 +738,24 @@
 这条路走通意味着：**不需要重新链接内核、不需要改页面大小**，kext 镜像可以跟
 ADSP 固件一样从 RAMDisk 进来。剩下的问题是让 OSKext 认这份数据（`__PRELINK_INFO`
 目前是 size 0 的占位段）。
+
+### 让 OSKext 认这份数据：链接层的两个坑（#389，22:56 CI 绿）
+
+0321 加了两处"把 plist 递给 `getsectbynamefromheader`"的调用，但 `#387`/`#388` 都死在链接：
+
+```
+Undefined symbols for architecture arm64:
+  "marble_prelink_section(void const*)", referenced from:
+      KLDBootstrap::readStartupExtensions() / readPrelinkedExtensions()
+   (found _marble_prelink_section in marble_prelink.o, declaration possibly missing extern "C")
+```
+
+`libsa/bootstrap.cpp` 是 C++，块内 `extern const void *marble_prelink_section(...)` 拿到的是
+C++ 链接，实现是 C（`_marble_prelink_section`）。补 `extern "C"` 又踩了第二个坑：
+**链接说明只能出现在命名空间作用域**，写进函数体会被 clang 判 `expected unqualified-id`
+——`#388` 只跑到链接，所以这一层是靠本地完整构建才暴露的。
+
+定稿写法（`20beb42`）：声明放在文件顶 `#pragma mark Bootstrap Declarations` 之后，
+两个调用点只留调用。本地用与 CI 同款的 dxb + 同一套补丁 + `xnu_target=ios` 完整构建，
+`kernel.development.marble` 17,508,264 B，`_marble_prelink_section` 在、无 `__Z22…` 影子、
+plist marker 恰好 1 次；`#389` CI 绿，`kernel-ios` 更新的产物 17,490,216 B。
