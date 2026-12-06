@@ -69,6 +69,8 @@ def main():
     ap.add_argument('--prefix', default='adsp2')
     ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
     ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
+    ap.add_argument('--gpu-extra', action='append', default=[],
+                    help='additional GPU microcode (a730_sqe.fw, a730_zap.mbn)')
     a = ap.parse_args()
 
     paths = collect(a.srcdir, a.prefix)
@@ -78,6 +80,10 @@ def main():
         if not os.path.isfile(a.gpu_fw):
             sys.exit('error: GMU firmware not found: %s' % a.gpu_fw)
         paths.append(a.gpu_fw)
+    for extra in a.gpu_extra:
+        if not os.path.isfile(extra):
+            sys.exit('error: GPU firmware not found: %s' % extra)
+        paths.append(extra)
     if len(paths) > 64:
         sys.exit('error: SWEETFW1 supports at most 64 entries, got %d' % len(paths))
     entries_off = HDR.size

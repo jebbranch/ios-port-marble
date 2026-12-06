@@ -125,11 +125,17 @@ fi
 # Only an opt-in sweetgpu=2 image carries it; the default boot stays untouched.
 GPU_ARGS=()
 GPU_FW="${GPU_FW:-$HOME/Desktop/marble-ios/work/gpu-fw/gmu_gen70000.bin}"
+GPU_FW_DIR="$(dirname "$GPU_FW")"
 if printf '%s' "$CMDLINE" | grep -q 'sweetgpu=2'; then
   [ -f "$GPU_FW" ] || {
     echo "missing GMU firmware: $GPU_FW (set GPU_FW=/path/to/gmu_gen70000.bin)" >&2
     exit 1; }
   GPU_ARGS=(--gpu-fw "$GPU_FW")
+  # CP microcode travels in the same RAMDisk blob; both are vendor data and
+  # stay outside the repository.
+  for extra in a730_sqe.fw a730_zap.mbn; do
+    [ -f "$GPU_FW_DIR/$extra" ] && GPU_ARGS+=(--gpu-extra "$GPU_FW_DIR/$extra")
+  done
 fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
   ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"}
