@@ -775,3 +775,33 @@ plist marker 恰好 1 次；`#389` CI 绿，`kernel-ios` 更新的产物 17,490,
 （`marbletime=1796562227`，没有 plist 行），早 panic 只能靠 console 照片取证。
 
 下一轮：裁 plist 到真正 rehydrate 的条目，并先解决"早 panic 如何留 ring 证据"。
+
+### prelink 第 2 段打通：OSKext 会读我们的索引了（#150，00:48）
+
+```
+MARBLE PRELINK: blob 0xfffffe0004004000..0xfffffe0006dec039, 27395 pointers rewritten (slide 0)
+MARBLE PRELINK: plist 2107269 bytes at 0xfffffe39ef210000 served for __PRELINK_INFO,__info
+...
+Darwin Ignition Sequence ... program: launchd
+|backboardd| objc[59]: ...
+```
+
+不 panic、ring 有本轮身份、`can't perform kext scan` 全文件 0 次、系统起到 backboardd。
+三次失败的真正原因各不相同，记下来免得重走：
+
+1. `isInFileset()` 读 `kmod_info->address`：kext 字节里还是 Apple 地址。
+   `kmod_info_t` 是 `pack(4)`，`address` 在偏移 **156**，8 字节对齐扫描看不到 → 改 4 字节对齐全 blob 扫描（27,395 条）。
+   Apple 内核 `__TEXT` 紧贴区间的上界，所以**必须先判内核区间再判区间内部**，
+   否则 18,599 条内核指针会被当成区域指针，rel 表里一条内核重绑都不剩。
+2. `ml_static_mfree` 的页对齐断言不是 bootstrap 里的释放——那段在
+   `CONFIG_KEXT_BASEMENT` 下根本没编进去。真凶是 `OSKext.cpp:2048`：
+   非 Fileset 的 prelink kext 会被设 `deallocFunction = osdata_phys_free`，
+   释放时对 ApplePMGR 的区间（`BLOB+0x2de80`、size 99496）调 `ml_static_mfree`。
+   地址非页对齐，而且 blob 是 RAMDisk 映射，本就不该交还给 VM。
+   `0323` 用 `marble_prelink_owns()` 把这段挡住。
+3. `marble_prelink_setup()` 会被调两次（`0320` 在 bsd_init 一次、shim 一次），
+   目前幂等，ring 里 `54790` 就是它；待把闩锁移进 setup 本体。
+
+下一步：补 7 个 `com.apple.kpi.*` 伪 kext 的条目——13 个真 kext 里
+corecrypto / CoreAnalyticsFamily / IOSurface 都停在 `0xdc00800e`（缺 `com.apple.kpi.mach`），
+IOGPUFamily 同理。这是打开 GPU 的最后一道。
