@@ -53,9 +53,24 @@
 +	    (unsigned long)plist_size, (void *)plist);
 +	return &synthetic;
 +}
---- a/libsa/bootstrap.cpp	2026-12-06 21:16:11
-+++ b/libsa/bootstrap.cpp	2026-12-06 21:16:21
-@@ -202,6 +202,17 @@
+--- a/libsa/bootstrap.cpp
++++ b/libsa/bootstrap.cpp
+@@ -50,6 +50,14 @@
+ #if PRAGMA_MARK
+ #pragma mark Bootstrap Declarations
+ #endif
++
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++/* M1: the prelink section shim lives in bsd/dev/marble_prelink.c.  The
++ * declaration sits at namespace scope because a linkage specification
++ * inside a function body is ill-formed; without "C" linkage here the
++ * call would be mangled and the link step could not find the definition. */
++extern "C" const void *marble_prelink_section(const void *);
++#endif
+ /*********************************************************************
+ * Bootstrap Declarations
+ *
+@@ -202,6 +210,16 @@
  	 * has handed us.
  	 */
  	prelinkInfoSect = getsectbynamefromheader(mh, kPrelinkInfoSegment, kPrelinkInfoSection);
@@ -63,7 +78,6 @@
 +	/* M1: hand the reader the plist mapped at boot; bsd/dev/marble_prelink.c.
 +	 * Returns `orig` unless marbleprelink=1. */
 +	{
-+		extern const void *marble_prelink_section(const void *);
 +		const void *sect = marble_prelink_section(prelinkInfoSect);
 +		if (sect != (const void *)prelinkInfoSect) {
 +			prelinkInfoSect = (kernel_section_t *)sect;
@@ -73,7 +87,7 @@
  	if (prelinkInfoSect->size) {
  		readPrelinkedExtensions(mh, KCKindPrimary);
  	} else {
-@@ -246,6 +257,17 @@
+@@ -246,6 +264,16 @@
  	 * then iterate over each kext.
  	 */
  	infoPlistSection = getsectbynamefromheader(mh, kPrelinkInfoSegment, kPrelinkInfoSection);
@@ -81,7 +95,6 @@
 +	/* M1: hand the reader the plist mapped at boot; bsd/dev/marble_prelink.c.
 +	 * Returns `orig` unless marbleprelink=1. */
 +	{
-+		extern const void *marble_prelink_section(const void *);
 +		const void *sect = marble_prelink_section(infoPlistSection);
 +		if (sect != (const void *)infoPlistSection) {
 +			infoPlistSection = (kernel_section_t *)sect;
