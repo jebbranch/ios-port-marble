@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_prelink.c
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,155 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -139,6 +139,8 @@
 +	 * relocations first, then protect the pages read+execute: pmap_protect()
 +	 * carries no such check, and no page is left writable and executable.
 +	 */
++	/* declared here: this translation unit does not pull the prototype in */
++	extern void pmap_protect(pmap_t, vm_map_offset_t, vm_map_offset_t, vm_prot_t);
 +	pmap_protect(kernel_pmap, (vm_map_address_t)hdr->base,
 +	    (vm_map_address_t)(hdr->base + hdr->span),
 +	    VM_PROT_READ | VM_PROT_EXECUTE);
