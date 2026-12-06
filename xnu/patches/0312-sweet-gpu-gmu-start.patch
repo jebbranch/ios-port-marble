@@ -939,15 +939,30 @@
 +extern "C" bool native_marble_gmu_ready(void);
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/SweetGpu.cpp
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,51 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// Boot hook for the GMU-first Adreno bring-up.  Opt-in only: the default
 +// image keeps the GPU untouched, because a bad power sequence must not be
 +// able to take down Wi-Fi or the display.
 +#include <IOKit/IOLib.h>
++#include <kern/thread.h>
 +#include <pexpert/pexpert.h>
 +
 +extern "C" void native_marble_gpu_start(void);
++
++static void
++sweet_gpu_delayed(void *, wait_result_t)
++{
++	unsigned delay = 0;
++
++	(void)PE_parse_boot_argn("sweetgpudelay", &delay, sizeof(delay));
++	if (delay) {
++		IOSleep(delay);
++	}
++	IOLog("SWEET GPU: delayed start after %u ms\n", delay);
++	native_marble_gpu_start();
++	thread_terminate(current_thread());
++}
 +
 +extern "C" void
 +sweet_gpu_boot_hook(void)
@@ -961,7 +976,19 @@
 +		IOLog("SWEET GPU: sweetgpu=%u, hardware left alone\n", mode);
 +		return;
 +	}
-+	IOLog("SWEET GPU: hook sweetgpu=%u\n", mode);
++	unsigned delay = 0;
++
++	(void)PE_parse_boot_argn("sweetgpudelay", &delay, sizeof(delay));
++	IOLog("SWEET GPU: hook sweetgpu=%u delay=%u ms\n", mode, delay);
++	if (delay) {
++		thread_t thread;
++		kern_return_t kr = kernel_thread_start(sweet_gpu_delayed, nullptr, &thread);
++		if (kr == KERN_SUCCESS) {
++			thread_deallocate(thread);
++			return;
++		}
++		IOLog("SWEET GPU: delay thread failed=%d\n", kr);
++	}
 +	native_marble_gpu_start();
 +}
 --- /dev/null
