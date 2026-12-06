@@ -10,7 +10,7 @@
 + * Post-boot diagnostics.
 + *
 + * The kernel console goes quiet once the early daemons have started, so
-+ * nothing printed after that reaches the MARBLELOG ring through _cnputs.
++ * nothing printed after that reaches the SWEETLOG ring through _cnputs.
 + * marble_log_append() feeds the same 1 s flusher directly, which keeps
 + * user-client and session events visible in the ring no matter when they
 + * happen.

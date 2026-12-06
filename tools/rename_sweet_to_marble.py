@@ -29,6 +29,10 @@ SKIP_DIRS = {".git", "out", "logs", "images", "__pycache__", ".workbuddy",
 PROTECT = [
     ("org.sweet.sweetwpa", "\x00WPAJOB\x00"),
     ("sweetwpa", "\x00WPABIN\x00"),
+    # Persisted on-disk format id in the SWEETLOG ring header.  The writer
+    # spells it as a char array, so a later rename cannot change it by accident
+    # and the decoder must keep accepting it.
+    ("SWEETLOG", "\x00RINGID\x00"),
 ]
 
 

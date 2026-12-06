@@ -145,7 +145,7 @@ index 533403a..41a9405 100644
 +	(void)PE_parse_boot_argn("marblereboot", &rb, sizeof(rb));
 +	if (rb) {
 +		int reset_sec = 15;
-+		/* Give launchd time to flush boot-args/marbletime into MARBLELOG
++		/* Give launchd time to flush boot-args/marbletime into SWEETLOG
 +		 * before resetting the SoC when ADSP/GLINK/GPU probes are off. */
 +		(void)PE_parse_boot_argn("marblewifireset", &reset_sec,
 +		    sizeof(reset_sec));

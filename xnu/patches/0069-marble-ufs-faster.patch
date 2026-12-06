@@ -143,7 +143,7 @@
 - * start). Device block 0 of that area is a header:
 + * the partition every ufslogsecs seconds (default 10), far behind the HFS
 + * image at its start. Device block 0 of that area is a header:
-  *   "MARBLELOG" | u32 version 1 | u32 ring size | u64 total bytes written
+  *   "SWEETLOG" | u32 version 1 | u32 ring size | u64 total bytes written
   *   | u64 flush sequence
   * ring offset of byte n = n % ring size. Read it from a recovery with
 @@ -622,10 +676,12 @@

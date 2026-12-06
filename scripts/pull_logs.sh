@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pull the MARBLELOG ring that the kernel keeps in the last 4 MiB+4 KiB of the
+# Pull the SWEETLOG ring that the kernel keeps in the last 4 MiB+4 KiB of the
 # userdata partition.  Works in TWRP/recovery (adbd is root there) and in
 # Android (uses su).
 #
@@ -59,8 +59,10 @@ magic = hdr[:8]
 ver, size = struct.unpack_from('<II', hdr, 8)
 total, seq = struct.unpack_from('<QQ', hdr, 16)
 print(f"magic={magic} ver={ver} total={total} seq={seq}")
-if magic != b'MARBLELOG':
-    sys.exit("not a MARBLELOG ring (wrong partition offset?)")
+if magic not in (b'SWEETLOG', b'MARBLELOG'):
+    sys.exit("not a SWEETLOG ring (wrong partition offset?)")
+if magic == b'SWEETLOG':
+    print("ring magic is SWEETLOG (written as a char array, so the rename did not touch it)")
 ring = d[4096:4096 + size]
 start = max(0, total - size)
 buf = bytes(ring[n % size] for n in range(start, total))

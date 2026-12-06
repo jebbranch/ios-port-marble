@@ -260,7 +260,7 @@
 + *   0xa2e10000 firmware   0xa2e20000 gmu cache   0xa2e30000 hfi queues
 + *   0xa2e40000 page tables
 + * Doing the boot here instead of in the shim means XNU is already running
-+ * when the CM3 starts, so every step lands in the MARBLELOG ring.
++ * when the CM3 starts, so every step lands in the SWEETLOG ring.
 + */
 +#define GMU_FW_PA	0xa2e10000ull
 +#define GMU_CACHE_PA	0xa2e20000ull
