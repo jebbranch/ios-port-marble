@@ -13,6 +13,9 @@ on:
       macos_version:
         description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
         default: "13.5"
+      xnu_target:
+        description: "osx = current macOS-target kernel; ios = same tree, -DXNU_TARGET_OS_IOS"
+        default: "osx"
       kernel_config:
         description: RELEASE / DEVELOPMENT / DEBUG
         default: DEVELOPMENT
@@ -45,6 +48,10 @@ env:
   MACOS_VERSION: ${{ inputs.macos_version || '13.5' }}
   KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
   MACHINE_CONFIG: ${{ inputs.machine_config || 'SWEET' }}
+  # osx keeps the historical kernels; ios is the GPU-line experiment and must
+  # never overwrite the kernel the Wi-Fi boots consume.
+  XNU_TARGET: ${{ inputs.xnu_target || 'osx' }}
+  KERNEL_RELEASE: ${{ (inputs.xnu_target || 'osx') == 'ios' && 'kernel-ios' || 'kernel-latest' }}
   # ccache: xnu is ~2000 compiles; a patch usually changes a few of them
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
@@ -81,6 +88,35 @@ jobs:
           grep -c 'export CC="$CCACHE_WRAP/clang"' dxb/build.sh
           ls dxb/patches
 
+          # iOS-target variant: keep the tree, SDK, link address and memory
+          # layout identical and change exactly one thing - the IOKit platform
+          # macro.  Upstream's MacOSX branch of MakeInc.def defines
+          # -DXNU_TARGET_OS_OSX; the prelinked 20H392 kexts were compiled
+          # against -DXNU_TARGET_OS_IOS, and that macro is what selects the
+          # iOS IOKit class layout (vtable padding / container alignment).
+          # Swapping it in place makes the boot test isolate the ABI variable
+          # instead of bundling an SDK change with it.
+          if [ "${XNU_TARGET}" = "ios" ]; then
+            python3 - dxb/build.sh <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          anchor = "    # specify location of mig (bootstrap_cmds)\n"
+          assert s.count(anchor) == 1, "build.sh anchor moved; update the workflow"
+          inject = (
+              "    # iOS target: swap the platform macro only (workflow input xnu_target)\n"
+              "    if [ \"${SWEET_XNU_IOS_TARGET:-0}\" = \"1\" ]; then\n"
+              "        sed -i '' 's|-DXNU_TARGET_OS_OSX|-DXNU_TARGET_OS_IOS|g' \"${WORK_DIR}/xnu/makedefs/MakeInc.def\"\n"
+              "    fi\n"
+          )
+          p.write_text(s.replace(anchor, inject + anchor, 1))
+          print("injected ios-target hook into dxb/build.sh")
+          PY
+            grep -c 'SWEET_XNU_IOS_TARGET' dxb/build.sh
+          fi
+
       - name: Deps
         run: |
           brew install jq gum bash cmake ninja ccache
@@ -105,15 +141,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.ccache
-          key: ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ hashFiles('xnu/patches/**', '.github/workflows/xnu.yml') }}
+          key: ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ env.XNU_TARGET }}-${{ hashFiles('xnu/patches/**', '.github/workflows/xnu.yml') }}
           restore-keys: |
-            ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-
+            ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ env.XNU_TARGET }}-
 
       - name: Build
         working-directory: dxb
         env:
           # keep going after errors so one run reports every compile failure
           MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
+          SWEET_XNU_IOS_TARGET: ${{ env.XNU_TARGET == 'ios' && '1' || '0' }}
         run: |
           ccache -z
           set -o pipefail
@@ -127,6 +164,20 @@ jobs:
       # ships a kernel that silently lacks the change being tested.
       - name: Verify our patches applied
         run: |
+          # With xnu_target=ios the only intended difference is the platform
+          # macro; if the swap silently did not happen the run would produce a
+          # normal macOS-target kernel and the boot test would prove nothing.
+          if [ "${XNU_TARGET}" = "ios" ]; then
+            grep -q 'DXNU_TARGET_OS_IOS' dxb/xnu/makedefs/MakeInc.def \
+              || { echo "::error::ios-target define missing from MakeInc.def"; exit 1; }
+            if grep -q 'DEPLOYMENT_TARGET_FLAGS = -mmacosx-version-min=$(SDKVERSION) -DXNU_TARGET_OS_OSX' \
+                 dxb/xnu/makedefs/MakeInc.def; then
+              echo "::error::MacOSX branch still defines XNU_TARGET_OS_OSX"
+              exit 1
+            fi
+            echo "ios-target define in place"
+          fi
+
           # dxb copies xnu/patches into dxb/patches and applies from there,
           # so the skip line names the COPY, not xnu/patches.  Match by
           # basename against our series instead.  0172 is an obsolete
@@ -380,16 +431,20 @@ jobs:
             echo "no kernel was built; nothing to publish"
             exit 0
           fi
-          gh release view kernel-latest >/dev/null 2>&1 || \
-            gh release create kernel-latest --prerelease \
-              --title "kernel-latest" \
+          gh release view "$KERNEL_RELEASE" >/dev/null 2>&1 || \
+            gh release create "$KERNEL_RELEASE" --prerelease \
+              --title "$KERNEL_RELEASE" \
               --notes "Rolling XNU build for marble (RAM-only fastboot tests)"
-          gh release upload kernel-latest out/kernel.development.sweet --clobber
+          # iOS-target kernels land in their own release: the Wi-Fi boot flow
+          # still pulls kernel.development.sweet from kernel-latest.
+          gh release upload "$KERNEL_RELEASE" out/kernel.development.sweet --clobber
           shasum -a 256 out/kernel.development.sweet
 
   wifi:
     needs: build
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'SWEET') == 'SWEET' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' }}
+    # The embedded Wi-Fi kernel is only meaningful for the macOS-target tree;
+    # an ios-target run exists to test the GPU kext ABI and nothing else.
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'SWEET') == 'SWEET' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' && (inputs.xnu_target || 'osx') != 'ios' }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
