@@ -12,7 +12,7 @@
 + * the build depend on a path that only exists inside a CI checkout. */
 +#include <stdint.h>
 +#include <sys/sweet_kernel_firmware.h>
-+#include <errno.h>
++#include <sys/errno.h>
 +#include <string.h>
 +
 +extern int SecureDTLookupEntry(const void *, const char *, void **);
