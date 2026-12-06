@@ -671,6 +671,9 @@
 时间线。这一节是给接手的人看的"什么时候做了什么、哪一次成的"，
 不写进 README，也不上网页。
 
+**所有时刻均为 UTC+8。** GitHub Actions 的 API 给的是 UTC，比本地早 8 小时；
+本节已换算过，抄日志时别把 `created_at` 原文当本地时间。
+
 | 时间 | 事件 |
 |---|---|
 | 15:50 | 提交 `959ebc9`：给 xnu workflow 加 `xnu_target` 变体，**只换 `-DXNU_TARGET_OS_OSX` → `-DXNU_TARGET_OS_IOS`**，SDK、链接地址、内存布局一律不动。这一步的目标不是开机，是量一个数：IOKit 的 vtable 会不会因此对齐 Apple 的 iOS kext ABI |
@@ -682,7 +685,8 @@
 | ~17:19 | **`#373` 成功**：iOS 目标内核**第一次编出来**。当日测度结果——`_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 20H392 原版一致；`_mountroot_post_hook` 等 macOS-only 符号消失。**编译器层面的 ABI 问题到此结束** |
 | 17:30 | 第一次用该内核开机（`#134`）：panic 于 `mac_policy_register`，写 `mac_policy_list.staticmax` —— 该变量在 `!XNU_TARGET_OS_OSX` 下是 `SECURITY_READ_ONLY_LATE`，注册晚于 `machine_lockdown` |
 | 17:35 | 提交 `143b205`（`0316`）：注册提前到 `mac_policy_initmach()` 之后 |
-| 17:44 | `#375` 编号之前是 `#374`（`0316`）成功 |
+| 17:39 | `#374` 起跑（`0316`），17:47 成功 |
+| 17:53 | 第二次开机（应用 0316 内核）：验证 MAC 策略注册已提前；仍有一条旧 ring 造成误判，教训是不看 `sweettime` 不能认领日志 |
 | 17:54 | 第二次开机：panic 于 `vm_map_store_rb` hole 列表，`MACH_VM_MAX_ADDRESS` 用的是 `XNU_PLATFORM_MacOSX` 门（macOS SDK 恒定义）→ 128 TB vs iOS 67.6 GB 不一致 |
 | 18:00 | 提交 `cced8fd`（`0317`）：把 `XNU_TARGET_OS_IOS` 从 macOS 分支排除 |
 | 18:15 | 第三次开机：`initproc failed to start`，`/sbin/launchd` 找不到 `libSystem`。真因是 `shared_region` 拒绝映射共享缓存：**文件属主 uid 99 ≠ 0** |
