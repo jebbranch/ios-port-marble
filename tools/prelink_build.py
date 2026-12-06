@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Build the prelink blob and its rebind table from a 20H392 kernelcache.
+
+Route A: rather than relinking the kernel to grow its zero-sized __PRELINK_*
+segments, the kext images travel in the RAMDisk and the kernel maps them into
+the reserved gap at boot.  The gap already exists - __PRELINK_TEXT is declared
+at 0xfffffe0004004000, immediately below __TEXT at 0xfffffe0007004000 - so all
+kexts shift by one constant and every kext-to-kext pointer stays valid.
+
+Two outputs:
+
+  prelink.bin   the kext images, placed at (apple_address + delta)
+  prelink.rel   magic, blob base, span, then {offset, value} per pointer that
+                must be rewritten.  `value` is the address of the same symbol in
+                *our* kernel (link-time); the kernel adds its own slide.
+
+The tool refuses to write anything if a kext would land outside the gap, if a
+kernel pointer has no symbol in our kernel, or if any rewritten word does not
+currently hold the Apple address it claims to.
+"""
+import argparse
+import bisect
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prelink_info as pi
+import prelink_rehydrate as rh
+import prelink_rebind as rb
+
+BLOB_BASE = 0xFFFFFE0004004000      # address of the __PRELINK_TEXT placeholder
+KERNEL_TEXT = 0xFFFFFE0007004000    # our kernel's __TEXT, the gap's ceiling
+MAGIC = b"SWPKR1\0\0"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("kernelcache")
+    ap.add_argument("our_kernel")
+    ap.add_argument("--closure-of", default="com.apple.iokit.IOGPUFamily")
+    ap.add_argument("--out-dir", default="out/prelink")
+    args = ap.parse_args()
+
+    kc = Path(args.kernelcache).read_bytes()
+    macho = pi.find_macho(kc)
+    kc_base = kc.find(macho[:16])
+    _, kc_segs = rh.parse_segments(kc, kc_base)
+    live = {s.name: s for s in kc_segs if s.vmsize}
+
+    def locate(vmaddr):
+        for s in live.values():
+            if s.vmaddr <= vmaddr < s.vmaddr + s.vmsize:
+                return s, s.fileoff + (vmaddr - s.vmaddr)
+        return None, None
+
+    entries = pi.prelink_index(macho, "<")
+    ids = {e.get("CFBundleIdentifier"): e for e in entries}
+    names, _ = pi.closure(args.closure_of, ids)
+
+    kexts = []
+    for n in names:
+        e = ids.get(n)
+        if not e or "_PrelinkExecutableLoadAddr" not in e:
+            continue
+        hdr = locate(e["_PrelinkExecutableLoadAddr"])[1]
+        if hdr is None:
+            continue
+        _, segs = rh.parse_segments(kc, hdr)
+        ranges = [(s.vmaddr, s.vmaddr + s.vmsize) for s in segs if s.vmsize and s.vmaddr]
+        if not ranges:            # kpi pseudo-kext
+            continue
+        kexts.append({"name": n, "entry": e, "segs": segs,
+                      "lo": min(r[0] for r in ranges),
+                      "hi": max(r[1] for r in ranges)})
+
+    lo = min(k["lo"] for k in kexts)
+    hi = max(k["hi"] for k in kexts)
+    delta = BLOB_BASE - lo
+    span = hi - lo
+    print(f"{len(kexts)} kexts, apple range {lo:#x}..{hi:#x} ({span} bytes)")
+    print(f"delta {delta:+#x} -> blob {BLOB_BASE:#x}..{BLOB_BASE + span:#x}")
+    if BLOB_BASE + span > KERNEL_TEXT:
+        sys.exit(f"refusing: blob would run {BLOB_BASE + span - KERNEL_TEXT} bytes "
+                 f"into __TEXT at {KERNEL_TEXT:#x}")
+
+    blob = bytearray(span)
+    placed = 0
+    for k in kexts:
+        hdr = locate(k["entry"]["_PrelinkExecutableLoadAddr"])[1]
+        hlen = k["entry"]["_PrelinkExecutableSize"]
+        start = (k["entry"]["_PrelinkExecutableLoadAddr"] + delta) - BLOB_BASE
+        blob[start:start + hlen] = kc[hdr:hdr + hlen]
+        placed += hlen
+        for s in k["segs"]:
+            if not s.vmsize or not s.vmaddr:
+                continue
+            _, foff = locate(s.vmaddr)
+            if foff is None:
+                sys.exit(f"refusing: {k['name']} segment {s.name} unmapped")
+            at = (s.vmaddr + delta) - BLOB_BASE
+            if at + s.vmsize > len(blob):
+                sys.exit(f"refusing: {k['name']} {s.name} exceeds blob")
+            blob[at:at + s.vmsize] = kc[foff:foff + s.vmsize]
+    print(f"placed {placed} bytes of headers, {sum(1 for b in blob if b)} non-zero bytes total")
+
+    # 重写表：每条指针 → 我们内核里同名符号的地址
+    our = {name: addr for addr, name in rb.nm_symbols(args.our_kernel)}
+    apple = rb.nm_symbols(args.kernelcache)
+    apple_addrs = [a for a, _ in apple]
+    kernel_segs = [s for s in live.values()
+                   if not s.name.startswith(("__PRELINK", "__PLK"))]
+    kmin = min(s.vmaddr for s in kernel_segs)
+    kmax = max(s.vmaddr + s.vmsize for s in kernel_segs)
+
+    patches = []
+    bad_value = bad_name = 0
+    for k in kexts:
+        for s in k["segs"]:
+            if s.vmsize == 0 or s.name in ("__TEXT_EXEC", "__LINKEDIT"):
+                continue
+            _, seg_off = locate(s.vmaddr)
+            for sectname, addr, size, _ in s.sections:
+                if size < 8 or size % 8 or sectname in rb.__dict__.get("SKIP", ()):
+                    continue
+                sfoff = locate(addr)[1]
+                if sfoff is None:
+                    continue
+                for i in range(size // 8):
+                    val = struct.unpack_from("<Q", kc, sfoff + i * 8)[0]
+                    if not (kmin <= val < kmax):
+                        continue
+                    j = bisect.bisect_right(apple_addrs, val) - 1
+                    if j < 0 or val != apple[j][0]:
+                        bad_value += 1
+                        continue
+                    name = apple[j][1]
+                    new = our.get(name)
+                    if new is None:
+                        bad_name += 1
+                        continue
+                    at = (addr + delta) - BLOB_BASE + i * 8
+                    assert 0 <= at < len(blob) - 8
+                    assert struct.unpack_from("<Q", blob, at)[0] == val
+                    patches.append((at, new))
+
+    print(f"patches {len(patches)} (uncatchable {bad_value}, no symbol in our kernel {bad_name})")
+    if bad_value or bad_name:
+        sys.exit("refusing: not every kernel pointer could be resolved")
+
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "prelink.bin").write_bytes(blob)
+    head = struct.pack("<8sQQQ", MAGIC, BLOB_BASE, span, len(patches))
+    rel = bytearray(head)
+    for at, value in patches:
+        rel += struct.pack("<QQ", at, value)
+    (out / "prelink.rel").write_bytes(rel)
+    print(f"wrote {out/'prelink.bin'} ({len(blob)} B) and {out/'prelink.rel'} "
+          f"({len(rel)} B, {len(patches)} entries)")
+
+
+if __name__ == "__main__":
+    main()
