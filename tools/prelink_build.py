@@ -74,6 +74,29 @@ def inline_objects(text):
     return text
 
 
+CODELESS_LOAD_ADDR = 0x7fffffffffffffff   # kOSKextCodelessKextLoadAddr
+
+
+def _as_codeless(entry):
+    """Rewrite a pseudo-kext entry so OSKext registers it without an image.
+
+    Apple ships com.apple.kpi.* as pseudo kexts: identifiers, versions and
+    OSBundleLibraries, but their "executable" lives in the kernel image, not in
+    the region we map.  XNU has a sentinel for exactly this case - a load
+    address of kOSKextCodelessKextLoadAddr makes OSKext skip the OSData wrapper
+    entirely (OSKext.cpp:1973), which is what we need: the library resolves, and
+    nothing tries to read or free memory that does not exist.
+    """
+    import re
+    for key, value in (("_PrelinkExecutableLoadAddr", "0x%x" % CODELESS_LOAD_ADDR),
+                       ("_PrelinkExecutableSourceAddr", "0x%x" % CODELESS_LOAD_ADDR),
+                       ("_PrelinkExecutableSize", "0x0"),
+                       ("_PrelinkKmodInfo", "0x0")):
+        pat = r"(<key>%s</key><integer>)[^<]*(</integer>)" % key
+        entry = re.sub(pat, lambda m: m.group(1) + value + m.group(2), entry, count=1)
+    return entry
+
+
 def keep_entries(text, keep):
     """Keep only the dicts in _PrelinkInfoDictionary whose identifier is kept."""
     import re
@@ -118,18 +141,24 @@ def keep_entries(text, keep):
     if depth != 0:
         raise SystemExit("refusing: unbalanced <dict> in the entry array")
 
-    kept, dropped = [], []
+    kept, dropped, codeless = [], [], 0
     for e in entries:
         ident = re.search(r"<key>CFBundleIdentifier</key><string>([^<]*)</string>", e)
-        if ident and ident.group(1) in keep:
+        name = ident.group(1) if ident else "?"
+        if name in keep:
             kept.append(e)
+        elif name.startswith("com.apple.kpi."):
+            # dependency provider, no image in our blob
+            kept.append(_as_codeless(e))
+            codeless += 1
         else:
-            dropped.append(ident.group(1) if ident else "?")
+            dropped.append(name)
     if not kept:
         raise SystemExit("refusing: pruning removed every entry")
     if len(kept) + len(dropped) != len(entries):
         raise SystemExit("refusing: entry accounting did not add up")
-    print(f"plist: {len(entries)} entries -> kept {len(kept)}, dropped {len(dropped)} "
+    print(f"plist: {len(entries)} entries -> kept {len(kept)} "
+          f"({codeless} codeless kpi), dropped {len(dropped)} "
           f"(first dropped: {dropped[0] if dropped else '-'})")
     return text[:start] + "".join(kept) + text[arr_end:]
 
