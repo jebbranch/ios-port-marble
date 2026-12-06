@@ -156,7 +156,7 @@
  ######################################################################
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,488 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
@@ -489,12 +489,25 @@
 +            IOLog("MarbleGPU: GMU firmware gmu_gen70000.bin unavailable\n");
 +            return -2;
 +        }
++        uint32_t fw0 = 0, fw1 = 0;
++        memcpy(&fw0, firmware, 4);
++        memcpy(&fw1, firmware + 4, 4);
++        IOLog("MarbleGPU: fw bytes=%lu b0=%08x b1=%08x\n",
++            (unsigned long)firmwareSize, fw0, fw1);
 +        const AdrenoFirmwareRegion regions[] = {{0, 0x4000, 1}, {0x4000, 0xffc000, 2}, {0x10004000, 0x4000, 3}};
 +        AdrenoFirmwareBlock blocks[32];
 +        size_t count = 0;
 +        auto plan = AdrenoFirmwarePlanGmu(firmware, firmwareSize,
 +            regions, 3, blocks, 32, &count);
-+        if (plan) return -22;
++        if (plan) {
++            IOLog("MarbleGPU: fw plan failed=%d\n", plan);
++            return -22;
++        }
++        for (size_t i = 0; i < count && i < 12; ++i)
++            IOLog("MarbleGPU: fw block %lu region=%u addr=%x bytes=%u off=%u\n",
++                (unsigned long)i, blocks[i].region_identifier, blocks[i].address,
++                blocks[i].bytes, blocks[i].payload_offset);
++        IOLog("MarbleGPU: fw blocks=%lu\n", (unsigned long)count);
 +        for (size_t i = 0; i < count; ++i) {
 +            const auto &block = blocks[i];
 +            for (unsigned at = 0; at < block.bytes; at += 4) {
@@ -516,7 +529,11 @@
 +                    *reinterpret_cast<volatile uint32_t *>(cache.cpu + block.address - 0x4000 + at) :
 +                    read((block.region_identifier == 1 ? 0x1b400 : 0x1c400) +
 +                        ((block.address - (block.region_identifier == 1 ? 0 : 0x10004000)) + at) / 4);
-+                if (observed != expected) return -5;
++                if (observed != expected) {
++                    IOLog("MarbleGPU: fw mismatch block=%lu region=%u addr=%x at=%u expected=%08x observed=%08x\n",
++                        (unsigned long)i, block.region_identifier, block.address, at, expected, observed);
++                    return -5;
++                }
 +            }
 +        }
 +        IOLog("MarbleGPU: GMU firmware blocks=%lu bytes=%lu version=%x readback=passed\n",
