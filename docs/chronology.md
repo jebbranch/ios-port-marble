@@ -698,7 +698,7 @@
 （`XNU_PLATFORM_*` 还是 `XNU_TARGET_OS_*`），或者那段代码只在 macOS 下成立。
 五跳（0314–0318）把这五类扫完了；`docs/GPU-AUDIT-2026-12-06.md` 有静态审查的结论。
 
-## 2026-12-06 19:5x 命名空间统一：SWEET → MARBLE
+## 2026-12-06 19:57 命名空间统一：SWEET → MARBLE
 
 这台机器是 **marble**（Redmi Note 12 Turbo / SM7475），而 `SWEET` 与小米自家机型代号
 `sweet`（Redmi Note 10 Pro，SM7150）撞名。按操作者要求，把项目内的命名空间整体改为
