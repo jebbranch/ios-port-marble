@@ -370,7 +370,9 @@ jobs:
             # errors grep excludes ("Skipping patch"), so a skipped patch was
             # invisible in this file - run 387 lost its whole hunk-failure text
             # to that and the only way to see it was a 44 MB job log.
-            grep -aE 'Skipping patch|Applying patch: .*sweet' /tmp/build.log | head -40 || true
+            # tail, not head: the series has 300+ entries and the one that
+            # failed is always among the newest.
+            grep -aE 'Skipping patch|Applying patch: .*sweet' /tmp/build.log | tail -40 || true
             echo
             echo "=== linker context ==="
             grep -n -A4 'Undefined symbols\|duplicate symbol' /tmp/build.log | head -60 || true

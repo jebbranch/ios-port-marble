@@ -133,8 +133,8 @@
 +	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
 +	return 0;
 +}
---- a/bsd/kern/bsd_init.c	2026-12-06 19:27:29
-+++ b/bsd/kern/bsd_init.c	2026-12-06 19:27:29
+--- a/bsd/kern/bsd_init.c	2026-12-06 19:37:57
++++ b/bsd/kern/bsd_init.c	2026-12-06 19:37:57
 @@ -486,6 +486,13 @@
  	boolean_t       netboot = FALSE;
  #endif
@@ -149,10 +149,10 @@
  #if (DEVELOPMENT || DEBUG)
  	platform_stall_panic_or_spin(PLATFORM_STALL_XNU_LOCATION_BSD_INIT);
  #endif
---- a/bsd/conf/files.arm64	2026-12-06 19:27:29
-+++ b/bsd/conf/files.arm64	2026-12-06 19:27:29
-@@ -23,3 +23,4 @@
- bsd/dev/arm64/sdt_arm.c		optional config_dtrace
+--- a/bsd/conf/files.arm64	2026-12-06 19:37:57
++++ b/bsd/conf/files.arm64	2026-12-06 19:37:57
+@@ -24,3 +24,4 @@
  
  bsd/kern/bsd_stubs.c		standard
+ bsd/dev/sweet_kernel_firmware.c	standard
 +bsd/dev/sweet_prelink.c	standard
