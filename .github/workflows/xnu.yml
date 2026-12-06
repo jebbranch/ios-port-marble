@@ -386,9 +386,13 @@ jobs:
           # printing anything the filters recognise, this is the only evidence
           # that survives (the job log itself needs admin rights to download).
           tail -400 /tmp/build.log > build-tail.txt 2>/dev/null || true
-          gh release upload kernel-latest build-error.txt build-tail.txt --clobber \
+          # Patch application is the first thing that can go wrong and its
+          # messages scroll away long before the tail.  Keep that window too:
+          # it names the patch that failed and why.
+          sed -n '1,900p' /tmp/build.log > build-patch.txt 2>/dev/null || true
+          gh release upload kernel-latest build-error.txt build-tail.txt build-patch.txt --clobber \
             --repo "${{ github.repository }}" \
-            || gh release create kernel-latest build-error.txt build-tail.txt \
+            || gh release create kernel-latest build-error.txt build-tail.txt build-patch.txt \
                  --title "kernel" --notes "build diagnostics" \
                  --repo "${{ github.repository }}" || true
 

@@ -107,7 +107,7 @@
 +
 +# MARBLE GPU: GMU-first Adreno 725 bring-up (opt-in with marblegpu=2).
 +# The microcode is not linked here; it arrives in the MARBLEFW1 RAMDisk.
-+iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp                           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleGpuBringup.cpp                           optional iokitcpp
 +iokit/Kernel/arm/MarbleGpu/ArmSpi.cpp                             optional iokitcpp
 +iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp                          optional iokitcpp
 +iokit/Kernel/arm/MarbleGpu/MarbleGmu.cpp                          optional iokitcpp
@@ -154,7 +154,7 @@
 +# build failures before it has ever run on the device.
 +MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
 +MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoFirmware
-+MarbleGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleGpuBringup.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +ArmSpi.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +MarbleGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
 +MarbleGmu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
@@ -1849,7 +1849,7 @@
 +    return status;
 +}
 --- /dev/null
-+++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpuBringup.cpp
 @@ -0,0 +1,222 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// marble DT, MiCode gcc-waipio.c and gpucc-waipio.c.
