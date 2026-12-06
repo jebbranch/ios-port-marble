@@ -10,7 +10,7 @@
  extern vm_offset_t vm_kernel_slide;
  
  /*
-@@ -140,3 +142,51 @@
+@@ -140,3 +142,54 @@
  	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
  	return 0;
  }
@@ -34,12 +34,22 @@
 +	const uint8_t *plist = NULL;
 +	size_t plist_size = 0;
 +	int on = 0;
++	/*
++	 * Both KLDBootstrap call sites go through this shim, so setup must happen
++	 * exactly once.  Running it twice re-applied all 27,395 relocations and
++	 * re-entered pmap_enter on pages the mapping already owned, which ended in
++	 * machine_routines.c:1792 "Assertion failed: (vaddr & (PAGE_SIZE - 1)) == 0".
++	 */
++	static int setup_state;         /* 0 = untouched, 1 = ok, -1 = failed */
 +
 +	PE_parse_boot_argn("marbleprelink", &on, sizeof(on));
 +	if (on != 1) {
 +		return orig;
 +	}
-+	if (marble_prelink_setup() != 0) {
++	if (setup_state == 0) {
++		setup_state = (marble_prelink_setup() == 0) ? 1 : -1;
++	}
++	if (setup_state != 1) {
 +		return orig;
 +	}
 +	if (marble_kernel_firmware_get("prelink.plist", &plist, &plist_size) || !plist || !plist_size) {
@@ -53,13 +63,6 @@
 +	synthetic.size = (uint64_t)plist_size;
 +	printf("MARBLE PRELINK: plist %lu bytes at %p served for __PRELINK_INFO,__info\n",
 +	    (unsigned long)plist_size, (void *)plist);
-+	/*
-+	 * OSKext walks the entries the moment this returns.  A bad entry takes a
-+	 * translation fault in the bootstrap path, and the console ring is only
-+	 * pushed to disk by the periodic flush, so boot142 left no ring evidence
-+	 * at all.  Push what we printed now, while we still can.
-+	 */
-+	marble_log_sync();
 +	return &synthetic;
 +}
 --- a/libsa/bootstrap.cpp
