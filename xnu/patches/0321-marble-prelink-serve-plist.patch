@@ -1,5 +1,5 @@
 --- a/bsd/dev/marble_prelink.c	2026-12-06 21:16:11
-+++ b/bsd/dev/marble_prelink.c	2026-12-06 21:16:47
++++ b/bsd/dev/marble_prelink.c	2026-12-06 21:25:46
 @@ -22,6 +22,7 @@
  #include <mach/vm_prot.h>
  #include <vm/pmap.h>
@@ -8,7 +8,7 @@
  #include <pexpert/pexpert.h>
  
  extern int marble_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
-@@ -140,3 +141,45 @@
+@@ -140,3 +141,44 @@
  	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
  	return 0;
  }
@@ -45,11 +45,10 @@
 +		return orig;
 +	}
 +	memset(&synthetic, 0, sizeof(synthetic));
-+	strlcpy(synthetic.segname, "__PRELINK_INFO", sizeof(synthetic.segname));
-+	strlcpy(synthetic.sectname, "__info", sizeof(synthetic.sectname));
++	memcpy(synthetic.segname, "__PRELINK_INFO", 15);   /* fields are zeroed */
++	memcpy(synthetic.sectname, "__info", 7);
 +	synthetic.addr = (uint64_t)(uintptr_t)plist;
 +	synthetic.size = (uint64_t)plist_size;
-+	*addr = plist;
 +	printf("MARBLE PRELINK: plist %lu bytes at %p served for __PRELINK_INFO,__info\n",
 +	    (unsigned long)plist_size, (void *)plist);
 +	return &synthetic;
