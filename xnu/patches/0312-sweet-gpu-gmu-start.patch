@@ -100,14 +100,7 @@
  	}
 --- a/iokit/conf/files.arm64
 +++ b/iokit/conf/files.arm64
-@@ -16,8 +16,47 @@
- iokit/Kernel/arm/SweetSurface.cpp                                optional iokitcpp
- iokit/Kernel/arm/SweetFramebuffer.cpp                            optional iokitcpp
- iokit/Kernel/arm/SweetBattery.cpp                                optional iokitcpp
-+iokit/Kernel/arm/SweetWifiNet.cpp                                optional iokitcpp
- iokit/Kernel/arm/hid/SweetHID.cpp                                optional iokitcpp
- iokit/Kernel/arm/hid/SweetHaptics.cpp                            optional iokitcpp
-+iokit/Kernel/arm/hid/SweetAudioProbe.cpp                                       optional iokitcpp
+@@ -23,3 +23,40 @@
  iokit/Kernel/arm/hid/IOHIDEvent.cpp                              optional iokitcpp
  iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp                  optional iokitcpp
  iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp             optional iokitcpp
@@ -150,11 +143,9 @@
 +iokit/Kernel/arm/SweetGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
 --- a/iokit/conf/Makefile.arm64
 +++ b/iokit/conf/Makefile.arm64
-@@ -22,7 +22,86 @@
- 
- IOHibernateIO.cpo_INCFLAGS += -I$(SRCROOT)/osfmk
+@@ -24,6 +24,84 @@
  IOHibernateRestoreKernel.o_INCFLAGS += -I$(SRCROOT)/osfmk
-+SweetWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
+ SweetWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
  
 +# SWEET GPU: reference driver code is kept warning-clean by the host gate;
 +# do not let the kernel's -Weverything -Werror policy turn its style into
