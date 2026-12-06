@@ -759,3 +759,19 @@ C++ 链接，实现是 C（`_marble_prelink_section`）。补 `extern "C"` 又�
 两个调用点只留调用。本地用与 CI 同款的 dxb + 同一套补丁 + `xnu_target=ios` 完整构建，
 `kernel.development.marble` 17,508,264 B，`_marble_prelink_section` 在、无 `__Z22…` 影子、
 plist marker 恰好 1 次；`#389` CI 绿，`kernel-ios` 更新的产物 17,490,216 B。
+
+### prelink 第 2 段：plist 被 OSKext 拿了，但条目比实体多（#142，23:05）
+
+`MARBLE PRELINK: plist 3309568 bytes at 0xfffffe38db628000 served for __PRELINK_INFO,__info`
+——0321 的 shim 生效，喂进去的正是 `out/prelink/prelink.plist` 的 3,309,568 B。
+紧接着 `Kernel data abort`，`far=0xfffffe0004001158`。
+
+定位：plist 是"整份照抄 Apple 的 `__PRELINK_INFO` + 正则平移所有地址"，于是 **239 条**全在，
+而 blob 只装了 13 个真 kext。`mDNSOffloadUserClient` 那条的 load addr 是
+`0xfffffe0004001140`（blob 基址 `0xfffffe0004004000` 之前 0x2ec0），
+`+0x18` 正好等于 `far`——读它的 mach header 时踩空。7 条 `com.apple.kpi.*` 伪 kext 同样在基址前。
+
+附带教训：**panic 轮次的 ring 不会落盘**。本轮 `pull_logs.sh` 拿回来的仍是 #141 的内容
+（`marbletime=1796562227`，没有 plist 行），早 panic 只能靠 console 照片取证。
+
+下一轮：裁 plist 到真正 rehydrate 的条目，并先解决"早 panic 如何留 ring 证据"。
