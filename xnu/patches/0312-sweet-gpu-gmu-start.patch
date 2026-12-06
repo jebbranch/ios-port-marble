@@ -156,7 +156,7 @@
  ######################################################################
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,488 @@
+@@ -0,0 +1,501 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
@@ -545,6 +545,8 @@
 +            !pdc.map(0xb290000, 0x10000) || !gpu.map(0x3d00000, 0x40000)) return -12;
 +        write(0x1f800, 1);
 +        IODelay(100);
++        IOLog("MarbleGPU: CM3 assert reset=%x busy=%x init=%x intr=%x\n",
++            read(0x1f800), read(0x1f81a), read(0x1f81c), read(0x1f992));
 +        // CORE_FW_START requires GX off, including after a runtime kernel return.
 +        if (!clocks.map(0x3d90000, 0xa000)) return -12;
 +        uint32_t gxControl = clocks.read(0x905c);
@@ -597,12 +599,23 @@
 +        IOLog("MarbleGPU: HFI interrupt lifecycle v1 AO=%x CM3=%x\n",
 +            read(0x23b05), read(0x1f992));
 +        native_marble_gpu_checkpoint(MarbleGpuGmuBoot);
++        IOLog("MarbleGPU: CM3 pre-release reset=%x busy=%x init=%x intr=%x\n",
++            read(0x1f800), read(0x1f81a), read(0x1f81c), read(0x1f992));
 +        write(0x1f800, 0);
++        IOLog("MarbleGPU: CM3 released reset=%x busy=%x init=%x intr=%x\n",
++            read(0x1f800), read(0x1f81a), read(0x1f81c), read(0x1f992));
 +        unsigned elapsed = 0;
-+        for (; elapsed < 100 && (read(0x1f81c) & 0x1ff) != 0x100; ++elapsed) IOSleep(1);
-+        IOLog("MarbleGPU: GMU init=%x elapsed=%u AO=%x CM3=%x FSR=%x\n", read(0x1f81c),
-+            elapsed, read(0x23b05), read(0x1f992), smmu.read(programmed.context_offset + 0x58));
-+        if (elapsed == 100) { write(0x1f800, 1); return -110; }
++        for (; elapsed < 500 && (read(0x1f81c) & 0x1ff) != 0x100; ++elapsed) {
++            if (elapsed == 0 || elapsed == 1 || elapsed == 10 || elapsed == 100) {
++                IOLog("MarbleGPU: CM3 wait %u reset=%x busy=%x init=%x intr=%x\n",
++                    elapsed, read(0x1f800), read(0x1f81a), read(0x1f81c), read(0x1f992));
++            }
++            IOSleep(1);
++        }
++        IOLog("MarbleGPU: GMU init=%x elapsed=%u AO=%x CM3=%x busy=%x reset=%x FSR=%x\n",
++            read(0x1f81c), elapsed, read(0x23b05), read(0x1f992), read(0x1f81a),
++            read(0x1f800), smmu.read(programmed.context_offset + 0x58));
++        if (elapsed == 500) { write(0x1f800, 1); return -110; }
 +        native_marble_gpu_checkpoint(MarbleGpuHfi);
 +        write(0x1f986, 1);
 +        for (elapsed = 0; elapsed < 100 && !(read(0x1f980) & 1); ++elapsed) IOSleep(1);
