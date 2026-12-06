@@ -7,7 +7,7 @@
 +}
 +
 +/* The bit-bang pass leaves both pads as GPIO outputs; GENI only reaches the
-+ * bus once they carry the QUP function (mux 1, as in marble_touch) and the
++ * bus once they carry the QUP function (mux 1, as in marble_touch_i2c) and the
 + * DT-requested internal pull-up. */
 +static void
 +se15_pins(void)

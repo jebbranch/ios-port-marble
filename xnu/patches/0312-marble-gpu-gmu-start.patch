@@ -1849,7 +1849,7 @@
 +    return status;
 +}
 --- /dev/null
-+++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpuBringup.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp
 @@ -0,0 +1,222 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// marble DT, MiCode gcc-waipio.c and gpucc-waipio.c.
@@ -2219,7 +2219,7 @@
 +    return scm(5, 1, 0, 0);
 +}
 --- /dev/null
-+++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleGpuBringup.cpp
 @@ -0,0 +1,57 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// Boot hook for the GMU-first Adreno bring-up.  Opt-in only: the default

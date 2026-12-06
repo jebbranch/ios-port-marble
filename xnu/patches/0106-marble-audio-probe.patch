@@ -12,7 +12,7 @@
 +++ b/bsd/dev/marble_ufs.c
 @@ -54,6 +54,7 @@
  extern void marble_keys_init(void);
- extern void marble_touch_init(void);
+ extern void marble_touch_i2c_init(void);
  extern void marble_touch_init(void);
  extern void marble_usb_probe(void);
 +extern void marble_audio_probe(void);
@@ -21,7 +21,7 @@
 --- a/bsd/dev/marble_ufs.c
 +++ b/bsd/dev/marble_ufs.c
 @@ -704,5 +704,6 @@
- 	marble_touch_init();
+ 	marble_touch_i2c_init();
  	marble_touch_init();
  	marble_usb_probe();
 +	marble_audio_probe();

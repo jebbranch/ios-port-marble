@@ -123,7 +123,7 @@
 @@ -52,6 +52,7 @@
  extern void marble_sample_start(void);
  extern void marble_keys_init(void);
- extern void marble_touch_init(void);
+ extern void marble_touch_i2c_init(void);
 +extern void marble_touch_init(void);
  extern void marble_usb_probe(void);
  
@@ -131,7 +131,7 @@
 @@ -702,6 +703,7 @@
  	/* Input drivers (HID services in iokit/Kernel/arm/hid/MarbleHID.cpp). */
  	marble_keys_init();
- 	marble_touch_init();
+ 	marble_touch_i2c_init();
 +	marble_touch_init();
  	marble_usb_probe();
  	return 0;
