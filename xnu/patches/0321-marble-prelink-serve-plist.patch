@@ -10,7 +10,7 @@
  extern vm_offset_t vm_kernel_slide;
  
  /*
-@@ -141,3 +143,71 @@
+@@ -151,3 +153,71 @@
  	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
  	return 0;
  }

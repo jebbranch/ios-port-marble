@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_prelink.c
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,153 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -110,8 +110,7 @@
 +			return -1;
 +		}
 +		pmap_enter(kernel_pmap, (vm_map_address_t)(hdr->base + i), pn,
-+		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE,
-+		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE, 0, TRUE);
++		    VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, 0, TRUE);
 +	}
 +
 +	if (*(const uint32_t *)(uintptr_t)hdr->base != 0xfeedfacf) {
@@ -132,6 +131,17 @@
 +		*(uint64_t *)(uintptr_t)(hdr->base + at) = reloc[i].value + vm_kernel_slide;
 +		marble_prelink_applied++;
 +	}
++
++	/*
++	 * Kext code lives here, so the range has to be executable - but
++	 * pmap_enter() refuses VM_PROT_EXECUTE on kernel_pmap outright
++	 * (osfmk/arm/pmap/pmap.c:5884, the kernel's W^X policy).  Write the
++	 * relocations first, then protect the pages read+execute: pmap_protect()
++	 * carries no such check, and no page is left writable and executable.
++	 */
++	pmap_protect(kernel_pmap, (vm_map_address_t)hdr->base,
++	    (vm_map_address_t)(hdr->base + hdr->span),
++	    VM_PROT_READ | VM_PROT_EXECUTE);
 +
 +	printf("MARBLE PRELINK: blob %#llx..%#llx, %llu pointers rewritten (slide %#lx)\n",
 +	    (unsigned long long)hdr->base,
