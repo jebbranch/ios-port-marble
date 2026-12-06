@@ -300,6 +300,72 @@ def main():
     if bad_value or bad_name or outside_blob:
         sys.exit("refusing: not every pointer could be resolved")
 
+    # ---- kmod_info for kexts whose metadata lives in Apple's kernel ----
+    # Some entries point _PrelinkKmodInfo at Apple's own __DATA rather than at
+    # the kext image (IOReportFamily: 0xfffffff007a093c0).  Those bytes are not
+    # in the region we map, so the uniform +delta shift lands them on unrelated
+    # data; OSKext then reads a kmod_info naming a different kext and refuses
+    # with "module start pointer is outside of kext range" (boot155 reported
+    # IOReportFamily starting at 0x4006c40, which is IOStorage's address).
+    # Copy each such struct into the blob's spare space and point the entry there.
+    KMOD_SIZE = 0xC4                      # kmod_info_t is #pragma pack(4)
+    # Every kext gets a copy, not just the ones that look "outside": Apple packs
+    # several kexts' __DATA into shared pages, so the original struct can sit
+    # inside a neighbouring kext's segment and be overwritten by the time we
+    # copy segments.  A private copy removes the question.
+
+    # Apple fills the region edge to edge, so the copies go into the first hole
+    # between placed segments rather than after the last one.
+    ranges = sorted((sg.vmaddr, sg.vmaddr + sg.vmsize) for k in kexts
+                    for sg in k["segs"] if sg.vmsize and sg.vmaddr)
+    merged = []
+    for a, b in ranges:
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    need = len(kexts) * 0xD0 + 0x10
+    cursor = None
+    prev = lo
+    for a, b in merged:
+        if a - prev >= need:
+            cursor = (prev + 0xF) & ~0xF
+            break
+        prev = max(prev, b)
+    if cursor is None and (hi - prev) >= need:
+        cursor = (prev + 0xF) & ~0xF
+    if cursor is None:
+        sys.exit("refusing: no hole in the blob for the kmod_info copies")
+    # gaps are in Apple address space; blob offset = addr - lo (delta maps lo to BLOB_BASE)
+    cursor -= lo
+    kmod_override = {}
+    synthesized = []
+    for k in kexts:
+        addr = k["entry"].get("_PrelinkKmodInfo")
+        if not addr:
+            continue
+        _, off = locate(addr)
+        if off is None:
+            sys.exit(f"refusing: {k['name']} kmod_info is unmapped")
+        raw = bytearray(kc[off:off + KMOD_SIZE])
+        for field in (0, 156, 180, 188):  # next, address, start, stop
+            v = struct.unpack_from("<Q", raw, field)[0]
+            if lo <= v < hi:
+                struct.pack_into("<Q", raw, field, v + delta)
+            elif kmin <= v < kmax:
+                j = bisect.bisect_right(apple_addrs, v) - 1
+                if j >= 0 and v == apple[j][0] and apple[j][1] in our:
+                    struct.pack_into("<Q", raw, field, our[apple[j][1]])
+        if cursor + KMOD_SIZE > span:
+            sys.exit("refusing: no room in the blob for a kmod_info copy")
+        blob[cursor:cursor + KMOD_SIZE] = raw
+        kmod_override[addr] = BLOB_BASE + cursor
+        synthesized.append(k["name"])
+        cursor += (KMOD_SIZE + 0xF) & ~0xF
+    if synthesized:
+        print(f"kmod_info copies synthesized ({len(synthesized)}): "
+              f"{', '.join(n.split('.')[-1] for n in synthesized)}")
+
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     # ---- prelink.plist: Apple's __PRELINK_INFO, pruned and moved ----
@@ -331,6 +397,9 @@ def main():
 
     def remap(match):
         value = int(match.group(1).decode(), 16)
+        # a synthesized kmod_info inside the blob wins over everything else
+        if value in kmod_override:
+            return b"0x%x" % kmod_override[value]
         # 先看是不是内核符号：两个内核把同样的代码放在不同地址，只能按名字查。
         j = bisect.bisect_right(apple_addrs, value) - 1
         if j >= 0 and value == apple[j][0] and apple[j][1] in our:
