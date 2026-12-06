@@ -1,6 +1,6 @@
 M2 candidate: subgraph 0xb0000023's per-module cal table, verbatim from the ACDB that is
 live on marble (work/phone-acdb/MTP_ukee_acdb_cal.acdb, 1,465,878 B; a byte-identical copy
-is in work/sweet-audio/vendor-ukee/).  Reproduce with:
+is in work/marble-audio/vendor-ukee/).  Reproduce with:
   python3 tools/acdb_param_census.py --file MTP_ukee --iid 0x40bd,0x40be,0x40bf,0x40c0
 
 Record chain offset in file: 0x54e2a.  10 records, every one param 0x08001015 size 8, so the

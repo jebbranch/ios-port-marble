@@ -1,4 +1,4 @@
-file : ../chain-tree/bsd/dev/sweet_glink.c
+file : ../chain-tree/bsd/dev/marble_glink.c
 blob : g_graph_vendor4, 2724 bytes (declaration matches)
 outer: declares size=2724 (real 2724), subgraph_count=4
 scan : 19 blocks whose id is one of sheng's five and whose declared length fits the blob

@@ -35,8 +35,8 @@ request/release正文、token、顺序、时钟参数、图、PCM、功放状态
 新增v2 marker：
 
 ```text
-SWEET MARK: listen tdmclk v2 request rc=%d
-SWEET MARK: listen tdmclk v2 release rc=%d
+MARBLE MARK: listen tdmclk v2 request rc=%d
+MARBLE MARK: listen tdmclk v2 release rc=%d
 ```
 
 ## 离线结果

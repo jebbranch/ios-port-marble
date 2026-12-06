@@ -151,7 +151,7 @@ ArmSmmu4K / QcomGeniSpi 四个仓里没有 audio 字样"就准备写"UniXNU 没�
 
 新格是"我们图里没有 DEC/CNV"，最便宜的判法是**先把厂商那 2724 个字节用能用的传输发一次**：
 
-**K13 = `sweetvgraph=5`：`g_graph_vendor4` 正文原样、带内、`off=0 len=2724`，走 0275 的
+**K13 = `marblevgraph=5`：`g_graph_vendor4` 正文原样、带内、`off=0 len=2724`，走 0275 的
 `g_apm_cmd_big`（4 KB inline）**。理由（全部实测过）：`logs/*.txt` 里 `graph_open/vendor4`
 出现过 **7 次，全是 SHM 形式**（`shm handle=0xb0d7f408 len=2712`：1×`status=0x2`、2×`no response`），
 而两次带内形式（`vginl v1 vg=4`）发的是**我们自己的 2944**，不是厂商的 2724。
@@ -168,7 +168,7 @@ ArmSmmu4K / QcomGeniSpi 四个仓里没有 audio 字样"就准备写"UniXNU 没�
 
 ---
 
-## 8. 第 52 枪 K13 判决（`logs/ring-k13-vendor4-inband.txt`，`sweettime=1793982907`）
+## 8. 第 52 枪 K13 判决（`logs/ring-k13-vendor4-inband.txt`，`marbletime=1793982907`）
 ## **落在表里第三格，并且顺手打掉了一条我自己写错的既有断言**
 
 窗口/身份：`vginl v1 vg=3 off=12 len=2712 form=inband`（证人自己算的 off/len）、
@@ -196,7 +196,7 @@ p5=16781312 (=0x01001000 GRAPH_OPEN)  p6=0  p7=0  p8=2966982840 (=0xb0d7f408)  p
 
 ### 同时排掉的一个我自己提的便宜假设
 我本来准备写"三次 SHM 形式之所以没响应，是因为 `g_apm_graph_open_shm` 发的是**捕获里那个陈旧的厂商 handle**"。
-回源 `bsd/dev/sweet_glink.c:5457`：那个位置传的是 **`g_shm_handle`——我们自己 SHM_MAP 拿到的句柄**，
+回源 `bsd/dev/marble_glink.c:5457`：那个位置传的是 **`g_shm_handle`——我们自己 SHM_MAP 拿到的句柄**，
 旧 ring 打印的 `0xb0d7f408` 只是数值长得像。**该假设作废**，没有这个 bug。
 
 ## 9. 问答：我们的图构造和厂商一致吗？（台账，实测，不推测）
@@ -252,7 +252,7 @@ p5=16781312 (=0x01001000 GRAPH_OPEN)  p6=0  p7=0  p8=2966982840 (=0xb0d7f408)  p
 而我们用 `0xb0000025` 的理由只是"ACDB 普查里找不到 `0xb0000081`"。
 
 ⇒ **下一枪（0279，最小改动）**：发**我们这份自洽的 2960**，但把 entry[1] 的 key 在运行期
-替换成 `0xb0000081`（新增 `sweetsgkey1=<hex>`，只在发送前改写那一个 u32，别的一个字节都不动）。
+替换成 `0xb0000081`（新增 `marblesgkey1=<hex>`，只在发送前改写那一个 u32，别的一个字节都不动）。
 单变量、可回退、能一次判定"这一格到底值不值得过门"。判据先写：
 `status=0` ⇒ key 就是那道门，随后再处理 240 B 的表；`0x2`/无响应 ⇒ key 这一格被排除，
 剩下的只有"厂商运行时合成的那 144 B"，那时才轮到三图构造（C）与 cal 资产线。
@@ -323,7 +323,7 @@ cd ../../xnu-gh && python3 -u tools/decode_graph_blob.py > /tmp/decode.txt 2>&1;
 **登记目标**：3 枪内判定"无声"是否在图正文/图代次上（预算 52→55/120），止损=3 枪无分辨力即转资产线。
 
 ### 已判定 1：`images/e1-vgraph2724.img` **不许再开**（省下一枪）
-它跑的是 `sweetvgraph=1 sweetvgoff=0 sweetvglen=2724`（判据表早已 commit：`audio-closeout.md:1963` W0 门）。
+它跑的是 `marblevgraph=1 marblevgoff=0 marblevglen=2724`（判据表早已 commit：`audio-closeout.md:1963` W0 门）。
 但本轮走链实测：外层 `size=2724` 与数组等长，**而 entry[3]（`0xb0000023`）自己声明 968 B，
 从 `0x6d8` 起算要到 `0xaa8`=2728 ⇒ 比数组末多 4 字节**。
 ⇒ 无论用 2712 还是 2724 的 framing，我们发出去的都是**最后一块短 4 字节的畸形描述符**。
@@ -352,23 +352,23 @@ cd ../../xnu-gh && python3 -u tools/decode_graph_blob.py > /tmp/decode.txt 2>&1;
 
 ## 12. G1（第 53 枪）0279 已落，判据开机前写死
 
-补丁 `xnu/patches/0279-sweet-register-module-events.patch`（1 hunk，+44 行）；
+补丁 `xnu/patches/0279-marble-register-module-events.patch`（1 hunk，+44 行）；
 `tools/ci_replay.sh`：**applied=220**（0278 时是 219）且
-`OK: CI post-image == chain-tree HEAD for bsd/dev/sweet_glink.c` ⇒ 重放等价测试通过。
+`OK: CI post-image == chain-tree HEAD for bsd/dev/marble_glink.c` ⇒ 重放等价测试通过。
 代码做一件事：在**已经拿 status=0** 的 vp-wr 路径、`g_audio_tone()` 之前，
 带内发 `APM_CMD_REGISTER_MODULE_EVENTS (0x0100100e) → dst=0x40bd`，
 正文 24 B、前 12 字节照抄厂商带内观测 `{0x40bd, 0x0800103f, 1}`（其余置零）。
-门控 `sweetregevt=<0|1>`（0 = 对照，什么都不发）；witness
-`SWEET MARK: regevt v1 on=%d dst=%#x param=%#x bytes=%u` 打印它**实际用的**状态。
+门控 `marbleregevt=<0|1>`（0 = 对照，什么都不发）；witness
+`MARBLE MARK: regevt v1 on=%d dst=%#x param=%#x bytes=%u` 打印它**实际用的**状态。
 
 | 门 | 期望 | 不成立的含义 |
 |---|---|---|
-| W0 身份 | 产物内 `regevt v1 `×1、`amptone v1 `×1、`dblat v2 `×1、`mfcget v4 `×5；ring 内 `sweettime=<本轮>`；窗口 total==解码字节 | 少任何一条 ⇒ 仪器未生效，**不许**判命令 |
+| W0 身份 | 产物内 `regevt v1 `×1、`amptone v1 `×1、`dblat v2 `×1、`mfcget v4 `×5；ring 内 `marbletime=<本轮>`；窗口 total==解码字节 | 少任何一条 ⇒ 仪器未生效，**不许**判命令 |
 | W1 证人 | `regevt v1 on=1 dst=0x40bd param=0x800103f bytes=24` 恰 1 行 | 缺 ⇒ 分支没跑，本轮作废 |
 | W2 发送 | `APM reg_events/wr src=0x2010 dst=0x40bd (40 bytes)` 一类的发送行在应答之上 | 缺 ⇒ 没发出去，不算负结果 |
 | **W3 主判据** | `reg_events/wr rsp op=0x02001005 status=0` | `0x3` ⇒ 这颗 SPF 不支持，**永久划掉该命令族**；`0x1/0x2` ⇒ 正文/目标形状不对，**只允许再改一个字段**重发；无响应 ⇒ 同镜像重放一次再判（M1r 规矩） |
 | W4 回归 | `graph_open/vp-wr status=0`、`graph_start … status=0`、`pcm tone done (120 buffers)`、`dblat v2 tone … timeout=0`、`no rsp` 增量 ≤ 1（就是这条新命令）、panic 0 | 老四行变了 ⇒ 新命令扰了既有路径，记为仪器读数 |
-| W5 耳朵 | `sweetvol=16`、120×6 ms（用户已给的额度） | 次要；W3 才是这一枪买的东西 |
+| W5 耳朵 | `marblevol=16`、120×6 ms（用户已给的额度） | 次要；W3 才是这一枪买的东西 |
 
 预算 53/120。这一枪**不直接买声音**，买的是"缺失命令族"这条假设的真/伪，且三支都有归宿。
 
@@ -430,7 +430,7 @@ G3 = 若 G2 被拒 ⇒ 内容轴只剩"重建 entry 正文"，那需要先把 AC
 ## 15. G2 在零成本阶段被判为**重复**（省下一枪）
 
 我上一条把"同一份当代容器、只把 src 端口换成 `0x2011`"排成 G2。回源后**取消**：
-- 代码里早有开关：`:7771 sweetsgraphport`（`graph port override %#x`，`:7779 g_stream_port = port`）。
+- 代码里早有开关：`:7771 marblesgraphport`（`graph port override %#x`，`:7779 g_stream_port = port`）。
 - **已经开过两次**：`logs/ring-g1-graph-2011.txt`、`logs/ring-j2-port-2011.txt`，
   两枚 witness 都在（`graph port override 0x2011` + `APM graph_open/vp-wr src=0x2011 dst=0x1 (800 bytes)`），
   应答都是 **`status=0`**，`graph_start` 也 `status=0`。
@@ -485,21 +485,21 @@ G3 = 若 G2 被拒 ⇒ 内容轴只剩"重建 entry 正文"，那需要先把 AC
 **`off=0 / len=2960`**，跳过前 16 字节等于把第一个 entry 的头削掉 —— 那是一份**必然**畸形的正文。
 ⇒ 所以历史上那 5 个 `0x2` **不能算对"内容假设"的判决**，与 2724 那三次同理。
 
-**这一发不需要新代码**：`sweetvgoff` / `sweetvglen` 是现成的 boot-arg
+**这一发不需要新代码**：`marblevgoff` / `marblevglen` 是现成的 boot-arg
 （`:7838` 之后被 `PE_parse_boot_argn` 覆盖；守卫 `vgoff>64 || vgoff+vglen>body_sz`
 在 `0+2960>2960` 为假 ⇒ 放行），内核就用已在手的 0278。
-cmdline = K13 那行把 `sweetvgraph=3` 换成 `=2`（等长）再加 ` sweetvgoff=0 sweetvglen=2960`
+cmdline = K13 那行把 `marblevgraph=3` 换成 `=2`（等长）再加 ` marblevgoff=0 marblevglen=2960`
 ⇒ **预计 582 B < 590**（打包时实测，不许继承）。
 
 判据（开机前写死）：
 | 门 | 期望 | 不成立的含义 |
 |---|---|---|
-| W0 身份 | ring 内 `sweettime=<本轮>`；`ring_window` total==解码字节；产物内 `vginl v1 `×1、`dbb v1 `×1、`amptone v1 `×1 | 少一条 ⇒ 本轮不作数 |
-| W1 证人 | `SWEET MARK: vginl v1 vg=2 off=0 len=2960 form=shm` **恰 1 行**（证人自己算 off/len） | 缺/值不同 ⇒ framing 没生效，**不许**判内容 |
+| W0 身份 | ring 内 `marbletime=<本轮>`；`ring_window` total==解码字节；产物内 `vginl v1 `×1、`dbb v1 `×1、`amptone v1 `×1 | 少一条 ⇒ 本轮不作数 |
+| W1 证人 | `MARBLE MARK: vginl v1 vg=2 off=0 len=2960 form=shm` **恰 1 行**（证人自己算 off/len） | 缺/值不同 ⇒ framing 没生效，**不许**判内容 |
 | W2 发送 | `APM graph_open/ukee2960 src=0x2010 (shm handle=<非0> len=2960)` 恰 1 行，且 `len` 是 **2960** | 缺 ⇒ 没发出去 |
 | **W3 主判据** | `graph_open/ukee2960 rsp op=0x1001000 status=0` | `0x2` ⇒ **当代正文本身被拒**，内容假设获得第一次干净否定 ⇒ 按目标止损条款转资产线；无响应 ⇒ 同镜像重放一次再判 |
 | W4 连带 | 若 W3=0：`graph_start … status=` 与 `not consumed` 计数、`pcm tone done` | 图开成后能不能 start / 数据面是否照旧，这一格顺带白拿 |
-| W5 耳朵 | `sweetvol=16`、120×6 ms | 次要；W3 才是这一枪买的东西 |
+| W5 耳朵 | `marblevol=16`、120×6 ms | 次要；W3 才是这一枪买的东西 |
 
 ## 18. 我自己 §16 的表用错了对照对象 —— 更正，并且缺口因此变具体
 
@@ -530,10 +530,10 @@ cmdline = K13 那行把 `sweetvgraph=3` 换成 `=2`（等长）再加 ` sweetvgo
 它判的是"这份缺硬件段的容器能不能被接受"，而答案若为 `0x2`，
 说明连**结构自洽但内容不完整**的当代容器也被拒 ⇒ 那就必须先把 entry[0] 拼对再谈出声。
 
-## 19. 第 53 枪判决（`logs/ring-g1p-2960-off0.txt`，`sweettime=1794031385`）
+## 19. 第 53 枪判决（`logs/ring-g1p-2960-off0.txt`，`marbletime=1794031385`）
 | 门 | 实测 | 判读 |
 |---|---|---|
-| W0 身份 | cmdline 回显含 `sweetvgraph=2 sweetvgoff=0 sweetvglen=2960`；ring 88379 B | 过 |
+| W0 身份 | cmdline 回显含 `marblevgraph=2 marblevgoff=0 marblevglen=2960`；ring 88379 B | 过 |
 | W1 证人 | `vginl v1 vg=2 off=0 len=2960 form=shm` ✓ **framing 这次真的生效了** | 过 |
 | W2 发送 | `APM graph_open/ukee2960 src=0x2010 (shm handle=0xb0d7f408 len=2960)` ✓（不是历史的 2944） | 过 |
 | **W3** | **`graph_open/ukee2960: no response`** | 落在"重放一次"那一格，**不判内容** |
@@ -549,10 +549,10 @@ e1（2724 那份）**"run115 挂死形态，不是被拒"** —— 同一族现�
 **先发一条已知-good 的小命令探活**（`get_spf_state`），把"APM 是否还活着"与"正文是否被拒"分开。
 没有这个探活，`no response` 永远有两种读法。
 
-## 20. G1 判决（第 54 枪，`logs/ring-g1-regevt.txt`，`sweettime=1794032001`）—— 目标止损格到达
+## 20. G1 判决（第 54 枪，`logs/ring-g1-regevt.txt`，`marbletime=1794032001`）—— 目标止损格到达
 | 门 | 实测 |
 |---|---|
-| W0 身份 | `sweettime=1794032001` 在 ring 内 ✓；ring 85646 B |
+| W0 身份 | `marbletime=1794032001` 在 ring 内 ✓；ring 85646 B |
 | W1 证人 | `regevt v1 on=1 dst=0x40bd param=0x800103f bytes=24` ✓ |
 | W2 发送 | `APM reg_events/wr src=0x2010 dst=0x40bd (64 bytes)` ✓ |
 | **W3 主判据** | **`reg_events/wr rsp op=0x100100e status=0`** ⇒ **这颗 APM 接受这条命令**，我们此前从未发过它 |
@@ -564,50 +564,50 @@ e1（2724 那份）**"run115 挂死形态，不是被拒"** —— 同一族现�
 按登记时的条款 —— 停止 AP 侧一切实验，转资产/内容线。
 
 ## 21. A2（第 55 枪）判决：`no response` 是**通道被打死**，不是内容判决
-`logs/ring-a2-2960-livechk.txt`，`sweettime=1794032879`，args 与第 53 枪逐字符相同（唯一变化 = 带探活的 0280）：
+`logs/ring-a2-2960-livechk.txt`，`marbletime=1794032879`，args 与第 53 枪逐字符相同（唯一变化 = 带探活的 0280）：
 ```
 vginl v1 vg=2 off=0 len=2960 form=shm
 APM graph_open/ukee2960 src=0x2010 (shm handle=0xb0d7f408 len=2960)
 graph_open/ukee2960: no response
-SWEET MARK: livechk v1 rc=-1
-SWEET GLINK: spf_state post-vgraph: no rsp        <-- 探活：APM 已经不回答任何东西
+MARBLE MARK: livechk v1 rc=-1
+MARBLE GLINK: spf_state post-vgraph: no rsp        <-- 探活：APM 已经不回答任何东西
 APM graph_open/vp-wr … : no response              <-- 我们的控制 open 同样死
 ```
 ⇒ **两次逐条复现**（53、55），不需要 M1r 式"重放确认"。
 ⇒ 探活这一件仪器把两格彻底分开了：**我们此前所有对大正文的 `no response` 读数都不能算内容判决**。
 ⇒ 已知：760 B 走同一个 `g_apm_graph_open_shm`（同函数、同 handle、同区内偏移 0）每次 `status=0`；
-2960 B 每次都打死 ⇒ **界限在 760 与 2960 之间**，而 `sweetvglen` 是现成旋钮 ⇒ 可以二分。
+2960 B 每次都打死 ⇒ **界限在 760 与 2960 之间**，而 `marblevglen` 是现成旋钮 ⇒ 可以二分。
 
 ## 22. G-a（第 56 枪）判据 —— 零新代码，开机前写死
-`sweetvgraph=2 sweetvgoff=0 sweetvglen=1536`（正文在此截断 ⇒ **形状故意不完整**；
+`marblevgraph=2 marblevgoff=0 marblevglen=1536`（正文在此截断 ⇒ **形状故意不完整**；
 这一发的读数**只是 `spf_state post-vgraph` 有没有应答**，不是内容）。
 | 观察 | 判读 |
 |---|---|
 | `spf_state post-vgraph` **有应答**（`len=` 那种行） | 1536 B 打不死 ⇒ 上限 >1536 ⇒ 下一刀切 2048/2560 |
 | `spf_state post-vgraph: no rsp` | ≤1536 就死 ⇒ 上限在 760–1536 之间 ⇒ 下一刀切 1024，并把结论改指向**映射布局**（区 0x5000、与 PCM 共用 offset 0） |
 | `graph_open/ukee2960 rsp … status=…`（任意非 0） | **额外收获**：这一格才第一次真正判到正文（能被回答就说明通道活着） |
-身份门：`livechk v1 rc=` 必须在 ring 内；`sweettime=1794033…` 对得上；窗口 total==解码字节。
+身份门：`livechk v1 rc=` 必须在 ring 内；`marbletime=1794033…` 对得上；窗口 total==解码字节。
 
 ## 23. G-a（第 56 枪）判决：1536 也打死 ⇒ 界限在 (760, 1536]
-`logs/ring-ga-2960-len1536.txt`（117051 B），`sweettime=1794033200` 身份 ✓：
+`logs/ring-ga-2960-len1536.txt`（117051 B），`marbletime=1794033200` 身份 ✓：
 ```
 vginl v1 vg=2 off=0 len=1536 form=shm
 APM graph_open/ukee2960 src=0x2010 (shm handle=0xb0d7f408 len=1536)
 graph_open/ukee2960: no response
-SWEET MARK: livechk v1 rc=-1
+MARBLE MARK: livechk v1 rc=-1
 spf_state post-vgraph: no rsp
 ```
 **必须同时记下一条混淆，G-b 就是为它设计的**：
 - `len=2960` 是**完整、自洽**的容器（slack 0）；`len=1536` 是从同一份容器**中间截断**（切在 entry[1] 里）；
   两者都打死，而 760（另一份**完整**容器）能答。
 - ⇒ 现在不能区分"**尺寸**超过某个上限"与"**这份容器的内容**本身有问题"。
-- ⇒ **G-b = `sweetvglen=1024`（同一份容器、同一个前缀，只是更短）**：
+- ⇒ **G-b = `marblevglen=1024`（同一份容器、同一个前缀，只是更短）**：
   若 1024 **有应答** ⇒ 打死通道的是**尺寸**（阈值落在 (1024,1536]），
   因为 1024 与 1536 唯一的差别是同一个前缀的长度；
   若 1024 **仍无应答** ⇒ 尺寸解释被削弱，转 G-c：**映射布局**（区 0x5000、描述符与 PCM 缓冲共用 offset 0）。
 
 ## 24. G-b（第 57 枪）判决：1024 也打死 ⇒ **止损格触发，这条路停**
-`logs/ring-gb-2960-len1024.txt`，`sweettime=1794033495` ✓：
+`logs/ring-gb-2960-len1024.txt`，`marbletime=1794033495` ✓：
 ```
 vginl v1 vg=2 off=0 len=1024 form=shm
 graph_open/ukee2960: no response
@@ -623,19 +623,19 @@ livechk v1 rc=-1   +   spf_state post-vgraph: no rsp
 ⇒ 转 **B 线**：ACDB 重建 per-entry 正文（会话合成：2872 vs 2904）、18504 cal 对象、从未开的第三张图 `0x2012`。
 
 ## 25. G-c（第 58 枪）判据 —— 用户点头后加的这一发，开机前写死
-`sweetvgraph=2 sweetvgoff=0 sweetvglen=760`：**同一份 `ukee_current` 字节、同一个前缀**，
+`marblevgraph=2 marblevgoff=0 marblevglen=760`：**同一份 `ukee_current` 字节、同一个前缀**，
 长度降到"另一份容器每次都活得下来"的量级（760）。它把 G-b 留下的那条混淆切成两半：
 | 观察 | 判读 |
 |---|---|
 | `graph_open/ukee2960 rsp … status=<任意>`（**有应答**） | **是尺寸**：阈值落在 (760,1024]；并且这同时是**第一次真正判到正文**（通道活着，DSP 回答了这份字节） |
 | `no response` **且** `spf_state post-vgraph: no rsp` | **不是尺寸，是这份字节**：`ukee_current` 开头 760 字节里就有让 APM 停摆的东西 ⇒ "大正文"这条通道判死，转 B 线 |
 | `no response` 但 `spf_state post-vgraph` **有应答** | 第三种读法：**单条命令**被吞、APM 本身没事 ⇒ 与"打死通道"不同因，下一枪改查命令本身 |
-身份门：`vginl v1 vg=2 off=0 len=760 form=shm`、`livechk v1 rc=`、`sweettime=<本轮>`、窗口 total==解码字节；
+身份门：`vginl v1 vg=2 off=0 len=760 form=shm`、`livechk v1 rc=`、`marbletime=<本轮>`、窗口 total==解码字节；
 回归门：本轮后面的 `graph_open/vp-wr` 是否恢复 `status=0`（53/55/57 三发里它都被连带打死）。
 预算 58/120（用户点头的第 1 项，goal 已在其止损格收口，不占旧 goal）。
 
 ## 26. G-c（第 58 枪）判决：**落在第二格 —— 是字节，不是尺寸**
-`logs/ring-gc-2960-len760.txt`，`sweettime=1794033872` ✓：
+`logs/ring-gc-2960-len760.txt`，`marbletime=1794033872` ✓：
 ```
 vginl v1 vg=2 off=0 len=760 form=shm
 graph_open/ukee2960 (shm handle=0xb0d7f408 len=760): no response
@@ -680,16 +680,16 @@ livechk v1 rc=-1  +  spf_state post-vgraph: no rsp
 再谈打包。
 
 ## 29. H1（第 59 枪）判据 —— 开机前写死（0281，ci_replay applied=222，post-image==链树 HEAD）
-`sweetvgraph6=1`：A 形式、784 B、当代内容，走 `g_apm_graph_open_shm`（区内偏移 0、我们自己的句柄）——
+`marblevgraph6=1`：A 形式、784 B、当代内容，走 `g_apm_graph_open_shm`（区内偏移 0、我们自己的句柄）——
 **与"每次都 status=0"的 760 B 控制相比，只换正文。**
 | 门 | 期望 | 不成立的含义 |
 |---|---|---|
-| W0 身份 | ring 内 `sweettime=<本轮>`；窗口 total==解码字节；产物内 `aform v1 `×1、`livechk v1 `×1、`regevt v1 `×1 | 少一条 ⇒ 不开机/不作数 |
-| W1 证人 | `SWEET MARK: aform v1 on=1 bytes=784` 恰 1 行 | 缺 ⇒ 分支没跑，**不许**判正文 |
+| W0 身份 | ring 内 `marbletime=<本轮>`；窗口 total==解码字节；产物内 `aform v1 `×1、`livechk v1 `×1、`regevt v1 `×1 | 少一条 ⇒ 不开机/不作数 |
+| W1 证人 | `MARBLE MARK: aform v1 on=1 bytes=784` 恰 1 行 | 缺 ⇒ 分支没跑，**不许**判正文 |
 | W2 发送 | `APM graph_open/aform-cur src=0x2010 (shm handle=<非0> len=784)` | 缺 ⇒ 没发出去（`aform open refused`/`no shared memory` 另记） |
 | **W3 主判据** | **任何应答**：`graph_open/aform-cur rsp op=0x1001000 status=0` 或 `status=0x2/0x1/0x3` | 有应答 ⇒ 通道活着 ⇒ **这是本项目第一次真正判到 GRAPH_OPEN 正文**；`no response` ⇒ A 形式承载当代内容也打死 ⇒ 按止损判死"正文"这一族，转"描述符专用区 / 0x2012 / 18504 cal" |
 | W4 连带 | 若 W3=0：`graph_start status=`、`not consumed`、`dblat v2 tone … timeout=0`、`pcm tone done (120 buffers)`；`spf_state` 若被后续路径调用应仍有应答 | 图开成但 start/数据面异常 ⇒ 内容仍有缺口，H2 按块 diff（MODULE_LIST→CONN→CONTAINER） |
-| W5 耳朵 | **仅当 W3=status=0** 才请用户听（`sweetvol=16`、120×6 ms ≈0.7 s） | 其他情况这条不算读数 |
+| W5 耳朵 | **仅当 W3=status=0** 才请用户听（`marblevol=16`、120×6 ms ≈0.7 s） | 其他情况这条不算读数 |
 预算 59/120。cmdline 长度打包实测，不许继承。
 
 ## 30. **H1 暂缓**：H0 那份 784 B 不能就这么开机（自己抓到自己一个错）
@@ -745,18 +745,18 @@ total: 760 -> 856 B (+96)
 `SG_CONFIG`、`CONTAINER_CONFIG` 由脚本断言逐字节相同，任何越界改动都会让脚本**拒绝输出**。
 ⇒ 856 B 走 A 形式：尺寸上比 760 大 96 B，而我们已证明 760 的 B 形式才会打死通道，
 所以这个尺寸不构成新变量（A 形式 2960 B 都没试过，但那条已由"形式"解释）。
-⇒ **0281 不动**（已推的补丁不回头改），H1 改用 **0282**：新增这张数组 + `sweetvgraph7=1` 走
+⇒ **0281 不动**（已推的补丁不回头改），H1 改用 **0282**：新增这张数组 + `marblevgraph7=1` 走
 同一个 `g_apm_graph_open_shm`（区内偏移 0、我们自己的句柄、同 token）。
 判据沿用 §29：**主判据 = 有没有任何应答**；`status=0` 才请耳朵。
 
 ## 33. H1 改为 0282（判据沿用 §29，开机前写死）
-`sweetvgraph7=1` 发 `g_graph_vp_wr_dec_cnv`（**856 B**，由 `tools/patch_aform_body.py` 在
+`marblevgraph7=1` 发 `g_graph_vp_wr_dec_cnv`（**856 B**，由 `tools/patch_aform_body.py` 在
 `g_graph_vp_wr` 的字节上就地改出：`SG_CONFIG`/`CONTAINER_CONFIG` 断言逐字节不变）。
-证人 `SWEET MARK: dcnv v1 on=%d bytes=%u`；发送行 `APM graph_open/dec-cnv … len=856`。
+证人 `MARBLE MARK: dcnv v1 on=%d bytes=%u`；发送行 `APM graph_open/dec-cnv … len=856`。
 **主判据 = 有没有任何应答**：`status=0/1/2/3` 都算通道活着（第一次真正判到正文）；
 `no response` ⇒ 按目标止损判死正文族，转三件资产工作。
 附带读：`dec-cnv started` / `graph_start status=` / `not consumed` / `dblat v2 tone` / `pcm tone done (120 buffers)`；
-**耳朵只在 `status=0` 时请**（`sweetvol=16`、120×6 ms ≈0.7 s）。
+**耳朵只在 `status=0` 时请**（`marblevol=16`、120×6 ms ≈0.7 s）。
 
 ## 34. H1（第 59 枪）判决：正文被接受，start 失败是**我们的工具缺陷**
 ```
@@ -769,7 +769,7 @@ ring 内 no rsp = 0（通道活着，不是 53/55/57/58 那种打死）
 此前所有拒绝属于 **ACF 索引形式**发不出去，不是内容不对。
 ⇒ 下一枪（第 60 枪，0283）= `g_apm_graph_start(port, 0xb0000002u)`（正文自己声明的那个 key），
 证人 `dcnv v2 on=%d bytes=%u start=%#x`。判据：start `status=0` ⇒ 进 not consumed/dblat/
-`pcm tone done (120 buffers)` 并**请耳朵**（sweetvol=16）；仍拒 ⇒ 合并子图到顶，转厂商多图/描述符专用区。
+`pcm tone done (120 buffers)` 并**请耳朵**（marblevol=16）；仍拒 ⇒ 合并子图到顶，转厂商多图/描述符专用区。
 
 ## 35. 外部评审（GPT）回读 + 我们当场复核的两条
 **复核 1（成立，而且是对着我们的字节算的）**：把 B 形式开头 16 字节当 APM 参数头读，得到
@@ -788,7 +788,7 @@ ring 内 no rsp = 0（通道活着，不是 53/55/57/58 那种打死）
 ⇒ 记为**疑点而非结论**；若第 60 枪 start 仍拒，它升为第一嫌疑。
 
 ## 36. 第 61 枪（0284）判据 —— EOS_RENDERED，开机前写死
-`sweeteos=1`：tone 跑完后向 `dst=0x40BD` 发 `0x04001002`，正文 `{policy=1}`（LAST）。
+`marbleeos=1`：tone 跑完后向 `dst=0x40BD` 发 `0x04001002`，正文 `{policy=1}`（LAST）。
 | 观察 | 判读 |
 |---|---|
 | 收到 `0x05001001`，两字 = `{0x40bd, render_status}` | **第一次拿到样本之后的完成点**：render_status 若为 rendered ⇒ 数据走完播放路径 ⇒ 无声的原因移到 TDM/功放/供电侧；若 dropped ⇒ 数据在图里被丢 ⇒ 回到图内容 |
@@ -797,7 +797,7 @@ ring 内 no rsp = 0（通道活着，不是 53/55/57/58 那种打死）
 | 回归 | `graph_open/graph_start status=0`、`pcm tone done (120 buffers)`、`no rsp` 增量 ≤1、panic 0 |
 **打分注意**：`g_apm_cmd` 把正文前两个字打印成 `op=/status=`，对本事件它们其实是
 **`module_instance_id` 与 `render_status`** —— 别按 op/status 读。
-耳朵：本枪沿用 `sweetvol=16`、120×6 ms；**EOS 与听感同轮取**，若 rendered 且仍无声，那就是最干净的一次定位。
+耳朵：本枪沿用 `marblevol=16`、120×6 ms；**EOS 与听感同轮取**，若 rendered 且仍无声，那就是最干净的一次定位。
 
 ## 37. 第 60 枪判决（0283）：**带转换级的图第一次完整跑通**
 ```
@@ -811,37 +811,37 @@ dblat v2 tone n=120 min=5 avg=8 max=10 ms timeout=0 step=5
 ⇒ 第 59 枪的 `did not start` 确认是**我们 start 名单的 bug**（4 个 key vs 正文 1 个），不是内容问题。
 ⇒ **含 `PCM_DEC 0x40bf` + `PCM_CNV 0x40c0` 的图现在 OPEN=0、START=0、120 帧全部推完、无 timeout。**
 ⇒ 耳朵这一格**现在有效**（ring 证明流真的跑完了）—— 已向用户取读数，未回前不写结论。
-⇒ 下一枪 = 第 61 枪 `h3-eos.img`（`sweeteos=1`）：EOS_RENDERED 把观察点推到"样本之后"。
+⇒ 下一枪 = 第 61 枪 `h3-eos.img`（`marbleeos=1`）：EOS_RENDERED 把观察点推到"样本之后"。
 
 ## 38. 第 60/61 枪判决
 **第 60 枪（0283）**：`dcnv v2 on=1 bytes=856 start=0xb0000002` → `graph_open status=0` →
 `graph_start status=0` → `dec-cnv started` → `pcm tone done (120 buffers)` → `dblat timeout=0`。
 **用户听感：没听到** ⇒ 这是**有效负读数**（ring 证明流跑完）⇒
 **含 PCM_DEC/PCM_CNV 的图完整跑通 120 帧仍无声**，成为事实。
-**第 61 枪（0284）：作废，不是负结果。** ring 里有 tone、有 `sweeteos=1` 的回显，
+**第 61 枪（0284）：作废，不是负结果。** ring 里有 tone、有 `marbleeos=1` 的回显，
 但**没有 `eos v1` 证人、没有 `wr_eos` 发送行** ⇒ 探针被放在默认 vp-wr 路径，
-而 `sweetvgraph7=1` 从自己分支 return，**根本没走到**。按 W1 门记分支未跑。
+而 `marblevgraph7=1` 从自己分支 return，**根本没走到**。按 W1 门记分支未跑。
 ⇒ **0285** 把同一条 EOS 放进 dec-cnv 分支，新字面量 `eos v2`；第 62 枪重取。
 
 ## 39. 第 62 枪判决（0285）：探针这次真的跑了，但**等待窗太短，不判渲染**
 ```
-sweettime=1794043917 ✓
+marbletime=1794043917 ✓
 dec-cnv started / pcm tone done (120 buffers) / dblat n=120 timeout=0
-SWEET MARK: eos v2 on=1 dst=0x40bd policy=1        <- W1 过（0284 那次是分支未跑）
+MARBLE MARK: eos v2 on=1 dst=0x40bd policy=1        <- W1 过（0284 那次是分支未跑）
 APM wr_eos/last src=0x2010 dst=0x40bd (44 bytes)   <- W2 过
 wr_eos/last: no response                          <- W3
 ```
 按开机前表，`no response` **不判渲染**。而且原因几乎可以确定在我这边：
-`g_apm_cmd` 的等待窗是 `sweetrspwait`（默认 **100 ms**），而 120 帧 × 6 ms = **720 ms** 的音频，
+`g_apm_cmd` 的等待窗是 `marblerspwait`（默认 **100 ms**），而 120 帧 × 6 ms = **720 ms** 的音频，
 EOS_RENDERED 本来就该在最后一帧之后约 0.7 s 才到 ⇒ **100 ms 窗必然看不到**。
-⇒ 下一枪（第 63 枪）**零代码**：同一镜像加 `sweetrspwait=2000`，把窗开到 2 s。
+⇒ 下一枪（第 63 枪）**零代码**：同一镜像加 `marblerspwait=2000`，把窗开到 2 s。
 风险先写：若通用接收路径按 token/opcode 过滤，加长窗也可能收不到 `0x05001001` 事件 ⇒
 那时才需要专门的异步监听补丁，而不是继续加长窗。
 
 ## 40. **第 63 枪按住不发**：§39 那条"100 ms 窗"的解释我自己没核实，而它很可能是错的
-打包完 `h5-eos-wait2s.img`（`sweetrspwait=2000`，前置门 PASS）之后回源核对，发现：
-`sweetrspwait` 在 `bsd/dev/sweet_glink.c:6598-6612` 的注释与代码里写得很清楚 ——
-*"TDM comes up, the DONE reply can be late - sweetrspwait=<ms> widens the window for
+打包完 `h5-eos-wait2s.img`（`marblerspwait=2000`，前置门 PASS）之后回源核对，发现：
+`marblerspwait` 在 `bsd/dev/marble_glink.c:6598-6612` 的注释与代码里写得很清楚 ——
+*"TDM comes up, the DONE reply can be late - marblerspwait=<ms> widens the window for
 **the single-buffer probe**"*，`static int rspwait` 是那个函数内的局部静态，范围 100–5000。
 ⇒ **它管的是数据面单缓冲探针的等待窗，不是 `g_apm_cmd` 的窗。**
 ⇒ 所以"EOS 无应答是因为 100 ms 窗太短"这条解释**未经证实**，拿它去开第 63 枪就是按错误前提花枪。
@@ -852,7 +852,7 @@ EOS_RENDERED 本来就该在最后一帧之后约 0.7 s 才到 ⇒ **100 ms 窗�
 不能因为它名字里有 rspwait 就认定它管所有应答。
 
 ## 41. E0 判完（零开机）：**窗是 5 秒，不是 100 ms —— §39 的解释作废**
-`g_apm_cmd()` 把收发委托给 **`g_apm_xfer()`（`bsd/dev/sweet_glink.c:2788-2802`）**：
+`g_apm_cmd()` 把收发委托给 **`g_apm_xfer()`（`bsd/dev/marble_glink.c:2788-2802`）**：
 ```c
 g_rsp_ready = 0; g_rsp_len = 0;
 g_send_gpr(pkt, pkt_size);
@@ -861,10 +861,10 @@ for (unsigned i = 0; i < 5000; i += 5) {   /* 5000 ms = 5 秒 */
         if (g_rsp_ready) break;
         g_wait(5);
 }
-if (!g_rsp_ready) printf("SWEET GLINK: %s: no response\n", what);
+if (!g_rsp_ready) printf("MARBLE GLINK: %s: no response\n", what);
 ```
 ⇒ **第 62 枪那条 `wr_eos/last: no response` 是等满 5 秒之后打的**，而音频只有 720 ms。
-⇒ **§39 里"100 ms 窗太短"的解释错了**（`sweetrspwait` 只管数据面单缓冲探针，:6598-6612），
+⇒ **§39 里"100 ms 窗太短"的解释错了**（`marblerspwait` 只管数据面单缓冲探针，:6598-6612），
    幸而第 63 枪按住了没发 —— 否则就是花一次开机去加长一个本来就有 5 秒的窗。
 收包路径（`:798-818`）按**本地通道 id `liid`** 重组，完成即 `g_rsp_ready = 1`，
 **没有按 opcode/token 过滤** ⇒ 事件不是被"过滤"掉的。
@@ -875,14 +875,14 @@ if (!g_rsp_ready) printf("SWEET GLINK: %s: no response\n", what);
 两者都要先零开机把 `g_drain()` 与通道注册读清楚，再决定，**不盲目开枪**。
 
 ## 42. E0b：找到一条**会吞包的收包分支** ⇒ E1 改为给它装观测（0286）
-`bsd/dev/sweet_glink.c:769-796`：命中 `g_dyn_liids[]` 的包被填进缓冲、发 `RX_DONE`、然后 **break，
+`bsd/dev/marble_glink.c:769-796`：命中 `g_dyn_liids[]` 的包被填进缓冲、发 `RX_DONE`、然后 **break，
 全程不设 `g_rsp_ready`** ⇒ 落在动态通道上的任何东西对所有等待者都是**不可见**的。
 结合 E0（窗是 5 秒、无 opcode 过滤），第 62 枪 `no response` 的最可能解释就是
 **EOS_RENDERED 到了，但被这条分支吞了**。
-⇒ **0286**：在 `left == 0` 处、`sweetdynlog=1` 门控下打印
-`SWEET MARK: dynrx v1 liid=%u op=%#x w0=%#x w1=%#x`（op 取 GPR 头 offset 20，w0/w1 取 payload 前两个字；
+⇒ **0286**：在 `left == 0` 处、`marbledynlog=1` 门控下打印
+`MARBLE MARK: dynrx v1 liid=%u op=%#x w0=%#x w1=%#x`（op 取 GPR 头 offset 20，w0/w1 取 payload 前两个字；
 对 `0x05001001` 就是 `{iid, render_status}`）。字为内联拼装，因为 `g_le32` 的前置声明在 :1008（晚于此处）。
-**第 63 枪判据（开机前写死）**：args 沿用第 62 枪 + `sweetdynlog=1`。
+**第 63 枪判据（开机前写死）**：args 沿用第 62 枪 + `marbledynlog=1`。
 | 观察 | 判读 |
 |---|---|
 | `dynrx v1 … op=0x5001001 w0=0x40bd w1=<status>` | **拿到了渲染侧读数**：w1=rendered ⇒ 无声在 TDM/功放/供电侧；w1=dropped ⇒ 数据在图里被丢 |
@@ -898,7 +898,7 @@ if (!g_rsp_ready) printf("SWEET GLINK: %s: no response\n", what);
 （这条要在开机前核，否则拿到 `op=0x…` 也不知道该不该信。）
 
 ## 43. 第 63 枪判决（0286）：**第三格 —— 动态通道压根没收到包，吞包假设被否证**
-`logs/ring-e1-dynrx.txt`，`sweettime=1794045805` ✓，前置门 PASS：
+`logs/ring-e1-dynrx.txt`，`marbletime=1794045805` ✓，前置门 PASS：
 ```
 dec-cnv started / pcm tone done (120 buffers)
 eos v2 on=1 dst=0x40bd policy=1
@@ -917,7 +917,7 @@ dynrx v1 行数 = 0
 比继续猜 EOS 策略更有分辨力，且仍是观测而非行为改动。
 
 ## 44. 第 64 枪判据（0287，全量收包观测）—— 开机前写死
-args = 第 63 枪 + `sweetrxlog=1`（唯一变化 = 观测面）。
+args = 第 63 枪 + `marblerxlog=1`（唯一变化 = 观测面）。
 | 观察 | 判读 |
 |---|---|
 | EOS 之后出现 `rxall v1 op=0x5001001 … w0=0x40bd w1=<status>` | **拿到渲染侧读数** ⇒ 按 w1 定性（rendered ⇒ 硬件侧；dropped ⇒ 图里被丢） |
@@ -927,7 +927,7 @@ args = 第 63 枪 + `sweetrxlog=1`（唯一变化 = 观测面）。
 **注意**：`rxall` 会打印所有完成的包（含 120 个 DONE），ring 会变大；判读只看 **EOS 发送行之后**的那些行。
 
 ## 45. 第 64 枪判决（0287）：仪器**证明可用**，而 `EOS_RENDERED` 确实从未到达
-`logs/ring-e2-rxall.txt`，`sweettime=1794047000` ✓，cmdline 578 B（592 被守卫拦下后去掉已否证的 `sweetdynlog=1`）。
+`logs/ring-e2-rxall.txt`，`marbletime=1794047000` ✓，cmdline 578 B（592 被守卫拦下后去掉已否证的 `marbledynlog=1`）。
 全轮 **137 条 `rxall v1`**，opcode 分布：
 ```
 121 × 0x05001004  DATA_BUFFER_DONE_V2   （120 帧 + 1 探针）
@@ -955,7 +955,7 @@ DSP 回 121 个 DONE，但扬声器不响**；`EOS_RENDERED` 在仪器被证明�
   以及 `0x10013D01`(AFE id) 是否该出现在 APM MODULE_LIST 的单变量摘除实验。
 
 ## 47. B1（第 65 枪，0288）判据 —— 开机前写死
-`sweetvgraph8=1`：发 **808 B** A 形式正文 = 856 B 那份**摘掉 `0x10013d01`/`0x42d3`**
+`marblevgraph8=1`：发 **808 B** A 形式正文 = 856 B 那份**摘掉 `0x10013d01`/`0x42d3`**
 （MODULE_LIST 10→9、MODULE_PROP 10→9、MODULE_CONN 17→16，`MFC:1→SPLITTER:2` 绕过被摘节点）。
 硬门已过：`SG_CONFIG`/`CONTAINER_CONFIG` 与被接受正文**逐字节相同**、走链 slack=0。
 **冲突证据（判据的一部分，不许事后挑一边）**：评审认为 AFE id 不该进 APM MODULE_LIST；
@@ -966,7 +966,7 @@ DSP 回 121 个 DONE，但扬声器不响**；`EOS_RENDERED` 在仪器被证明�
 | `graph_open` 或 `start` 由 0 变**非 0** | 该 id **确实被这颗固件当合法 APM 模块** ⇒ **反证评审**，疑点关闭 |
 | 任一处 `no response` | 先按四因排除（分支未跑/窗/收包丢弃/对端不发），**不得直接归因** |
 | 回归 | `pcm tone done (120 buffers)`、`rxall` 若开则看 DONE 计数、panic 0 |
-耳朵：沿用 `sweetvol=16`、120×6 ms；**若这一枪响了立刻报**。
+耳朵：沿用 `marblevol=16`、120×6 ms；**若这一枪响了立刻报**。
 
 ## 48. 会话切换冻结点（2026-11-07 晚）：B1 的内核**已经取回并过门**
 
@@ -974,23 +974,23 @@ DSP 回 121 个 DONE，但扬声器不响**；`EOS_RENDERED` 在仪器被证明�
 
 **零开机已完成的部分（本会话实测，不是计划）：**
 
-- CI 已经出 0288 的内核；`EXPECT_MARKER="SWEET MARK: noaw v1 "` **命中 1 次**，
+- CI 已经出 0288 的内核；`EXPECT_MARKER="MARBLE MARK: noaw v1 "` **命中 1 次**，
   release 资产摘要 `4a52f435…c9c6d5ed` 一致，`CNTP_CTL` 命中唯一 1 处 `@0x4aa348` 并改成 NOP。
 - 本地 `out/kernel.adsp`（打补丁后）sha256 = `80c8e9b171fa5f7ee190449bc2e0a5e15c94a09ba7e8763c8ef3fc85e8ac9b45`，
   17,548,216 B。同一份里 `dcnv v2 `（第 60 枪那条路径）也命中 1 次 ⇒ 对照路径仍在，**没有被 0288 挪走**。
-- 链树 `work/chain-tree/bsd/dev/sweet_glink.c` 里 v8 块 = **:8099-8137**，
+- 链树 `work/chain-tree/bsd/dev/marble_glink.c` 里 v8 块 = **:8099-8137**，
   v7 块从 **:8140** 开始，`eos v2` 在 **:8196**（v7 分支内部）。
 
 **由此得出两条必须带进第 65 枪的读码事实（写早一点，免得变成第 61 枪那种 VOID）：**
 
 1. **v8 只在 open 成功时 `return`**；open 被拒或 `g_pcm_prepare` 失败会继续往下走进 v7。
-   ⇒ **绝不同时给 `sweetvgraph7=1`**，否则"808 被拒 → 又发 856"= 一枪两个变量。
-2. **`sweeteos=1` 在 v8 路径上是惰性的**（EOS 探针物理上写在 v7 分支里）。
+   ⇒ **绝不同时给 `marblevgraph7=1`**，否则"808 被拒 → 又发 856"= 一枪两个变量。
+2. **`marbleeos=1` 在 v8 路径上是惰性的**（EOS 探针物理上写在 v7 分支里）。
    ⇒ 这一枪 ring 里没有 `eos v2` 行**不是**负面读数，是分支不可达。反正 EOS 路线在 §45/§46 已关闭，
    这一格不影响 §47 的判据。
 
-**打包参数 = 第 64 枪逐字符相同，只把 `sweetvgraph7=1` 换成 `sweetvgraph8=1`**（同宽 ⇒ cmdline 仍是
-**578 B**，590 守卫无风险；`sweetrxlog=1` 保留，DONE 计数仍是回归证人）。
+**打包参数 = 第 64 枪逐字符相同，只把 `marblevgraph7=1` 换成 `marblevgraph8=1`**（同宽 ⇒ cmdline 仍是
+**578 B**，590 守卫无风险；`marblerxlog=1` 保留，DONE 计数仍是回归证人）。
 完整命令、判据表、B2/B3 顺序、以及其他九条线的当前位置，全部固化在
 **[`STATUS.md`](STATUS.md)**（新会话的第一入口）。
 
@@ -1003,16 +1003,16 @@ DSP 回 121 个 DONE，但扬声器不响**；`EOS_RENDERED` 在仪器被证明�
 
 - 从真实函数抽取的 host 测试复现：先填 PCM、再把 856/808 B 描述符拷到 offset 0，填充标志阻止恢复；**121 次提交中 61 次携带描述符前缀**。offset 0x4000 对照为 0/121。不能据此认定全部无声根因，但“正确 PCM 已完整发送”不再成立。
 - 去 AW 的 B1 后续仍发送两条 SET_CFG 到已移除的 0x42d3；open 被拒时默认图仍会回落，不只是在 v7=1 时才有第二张图。因此 B1 先暂停，不能按旧表直接定性。
-- 新增的 DEC/CNV 在当前参数下各收到 **0 条配置**；旧 sweetvcfg2=1 会附带向不存在的 0x40c8/0x4165 发包，不是干净替代。
+- 新增的 DEC/CNV 在当前参数下各收到 **0 条配置**；旧 marblevcfg2=1 会附带向不存在的 0x40c8/0x4165 发包，不是干净替代。
 - EOS 的真实 44 B 包正文为 `{0,0,0,4,1}`；本地 Qualcomm GSL 参考用 28 B，而 Linux 参考用 44 B。保留冲突，尚未证明本机接受哪种；“没有事件”仍是观测，不能扩大成“请求格式一定正确”。本轮不重开 EOS 设备实验。
-- 0289 只在 sweetdescsep=1 下把描述符复制地址和 wire offset 同改到 0x4000，拒绝 nowait/非默认 buffer；默认关闭。**12 项回归、-Werror 编译、ASan/UBSan、单补丁与全链对照通过**。原链 applied=229 / skip=49，新链 applied=230 / 相同 skip=49，零新增 skip，post-image 与工作源码相等。
+- 0289 只在 marbledescsep=1 下把描述符复制地址和 wire offset 同改到 0x4000，拒绝 nowait/非默认 buffer；默认关闭。**12 项回归、-Werror 编译、ASan/UBSan、单补丁与全链对照通过**。原链 applied=229 / skip=49，新链 applied=230 / 相同 skip=49，零新增 skip，post-image 与工作源码相等。
 - 补丁/workflow/本页及证据仍未提交或推送；完整 XNU 未构建，out/kernel.adsp 仍为 0288。不能给这颗旧内核加新 flag 冒充修复后实验。
 
 ## 50. 2026-11-08：0289 两枪实测通过，EOS 厂商封装由本机库确认
 
 用户明确要求推送构建并继续测试后，0289 提交 **6f72bdc** 已推送并取回，raw ce969727… / CNTP 修后 bdb90910…；新 marker 命中一次。事前表先提交，配对镜像记录先提交 **c80d8ea**，再开第 65/66 枪。
 
-两镜像真实 cmdline 均 582 B，整包除 descsep/sweettime 所在 cmdline 字段之外逐字节相同（独立打包 ADT random-seed 差异在开机前排除）。
+两镜像真实 cmdline 均 582 B，整包除 descsep/marbletime 所在 cmdline 字段之外逐字节相同（独立打包 ADT random-seed 差异在开机前排除）。
 两轮 open/start=0、120 tone/121 DONE、dblat 5/8/10 ms timeout=0、137 rxall 分布相同、无回落/无 EOS/无 panic、正常 done+PSCI_RESET；隔离组 **恰 1 行 on=1 off=0x4000 len=856**。
 因此：隔离在本机执行且新 OOB offset 被接受，控制/提交没有回归；AP 描述符覆盖写路径已隔离，**声音尚未取得用户听感，未知，不记无声**。
 预算 **66/120**，本轮两枪止损已到，没有擅自加第三枪。

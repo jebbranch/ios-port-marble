@@ -6,7 +6,7 @@
 
 | # | 需要的东西 | 来源 | 仓库为何不包含 | 获取方式 |
 |---|---|---|---|---|
-| 1 | **XNU 内核** `kernel.development.sweet` | Apple 开源的 **xnu-8796.141.3**（APSL 2.0），经 `blacktop/darwin-xnu-build` 构建 | 源码本身是公开的，但仓库不重复存源码；内核由 GitHub Actions 现场编译 | 见下文 1 |
+| 1 | **XNU 内核** `kernel.development.marble` | Apple 开源的 **xnu-8796.141.3**（APSL 2.0），经 `blacktop/darwin-xnu-build` 构建 | 源码本身是公开的，但仓库不重复存源码；内核由 GitHub Actions 现场编译 | 见下文 1 |
 | 2 | **D22AP 设备树** `d22ap.adt` | 你自己的 **iPhone X（D22AP）iOS 16.7.16 IPSW** 里的 `DeviceTree.d22ap.im4p` | Apple 版权内容，不可再分发 | 见下文 2 |
 | 3 | **ADSP 固件** `adsp2.mdt` + `adsp2.bNN` | 你手机的 `/vendor/firmware/`（Qualcomm / 小米专有） | 专有固件，禁止再分发 | 见下文 3 |
 | 4 | **HFS+ iOS 用户态镜像** | 你自己的 iPhone X iOS 16 IPSW / 设备上的系统分区 | Apple 版权内容；且写入 userdata 是独立的高风险步骤 | 见下文 4 |

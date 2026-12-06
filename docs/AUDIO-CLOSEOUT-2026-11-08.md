@@ -15,8 +15,8 @@
 
 ## 最后一轮实机证据
 
-- 标签：`p2-ampwrite-0291`，sweettime=1794114102。
-- 真正cmdline：582 B、唯一sweettime，参数与P1/R1一致，固定同一ADT seed；只变内核修复和日志身份。
+- 标签：`p2-ampwrite-0291`，marbletime=1794114102。
+- 真正cmdline：582 B、唯一marbletime，参数与P1/R1一致，固定同一ADT seed；只变内核修复和日志身份。
 - raw total/解码：101520/101520，独立身份/窗口门通过。
 - 新写法证人：0x34/0x35各一条bytes=3，b0=0、b1=0x55、b2=0xaa；两个soft-reset请求的实际缓冲布局被记录。
 - ampguard：early pass1 skip1 init0；late pass2 skip1 init1 profiles2 RESET=1/1；位操作扫描0次。
@@ -45,7 +45,7 @@
 仍未验证/仍有代码缺口：
 
 - 扬声器实际出声、播放期间BCLK/LRCLK和PLL/I2S状态，没有正向证据。
-- DEC/CNV虽然加入图，当前参数仍未发双方的0x08001008输出配置；厂商接口要求该组合配置两端。不要直接打开旧sweetvcfg2四包混入不存在的iid。
+- DEC/CNV虽然加入图，当前参数仍未发双方的0x08001008输出配置；厂商接口要求该组合配置两端。不要直接打开旧marblevcfg2四包混入不存在的iid。
 - 必经MUX通道映射、MFC输出/校准和厂商多图流程尚未完整复现；那块18504 B数据的内容/必要性未证实，不能按长度猜。
 - EOS仍有已确认的封装差异：厂商28 B、旧XNU44 B；本轮没改/没发EOS，旧零事件不能排除AP请求错误。
 - TDM24bit开关存在后续32bit重复写覆盖；未在本轮修改。回包关联/延迟计数也不够严格，不把等待计数当精确播放节拍。
@@ -59,7 +59,7 @@ WR接口把DONE定义为缓冲已被消费并可归还客户端，边界不是�
 - kernel raw SHA256：ddb10413f3ac306e7692110049edfc8a120098cae71a7f27dedeaabfcd8d77e9。
 - CNTP修补后：03727a386741a6cbc7a0aeaac6189d1ee03e84ea54f025a2d2677719e4864c4d。
 - 最终镜像：`images/p2-ampwrite-0291.img`，SHA256 b1a9630235c35acc9b07397aeb35e3919b0281a87ba0d2df17837deda88f57d7。
-- 代码：`xnu/patches/0290-sweet-preserve-amp-state.patch`、`0291-sweet-aw-write-single-message.patch`；I2C链HEAD=06b4875，已落patch基线9056256。
+- 代码：`xnu/patches/0290-marble-preserve-amp-state.patch`、`0291-marble-aw-write-single-message.patch`；I2C链HEAD=06b4875，已落patch基线9056256。
 - 证据：`logs/ring-p1-ampguard-0290.txt`、`logs/ring-p2-ampwrite-0291.txt`、`verify/ampguard-0290/`、`verify/ampwrite-0291/`；raw在本地logs/raw，文本按-text保留原字节。
 - 本地检查：功放11路径回归、写/读/表/失败事务模型、strict syntax、ASan/UBSan、纯基线apply、I2C与GLINK全链post-image匹配；最后打分器所有运行门通过。
 - 详细流水：`audio-closeout.md`、`audio-ampguard-2026-11-08.md`、`audio-descsep-live-2026-11-08.md`。

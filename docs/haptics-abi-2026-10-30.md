@@ -55,7 +55,7 @@ AHSFunctionBase 0x38 + 6 个子类
 ```text
 0207 provider=IOPlatformDevice（原 hunk 计数错误一直被跳过）
 0208 AppleHapticsSupport 父类 + 诊断
-0209 触感日志直写 SWEETLOG ring
+0209 触感日志直写 MARBLELOG ring
 0210 AOP 资产数默认 18 + ahsassets=N
 0211 UC 共享缓冲 1 s 变化监听
 ```

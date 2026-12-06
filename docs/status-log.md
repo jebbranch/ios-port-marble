@@ -37,7 +37,7 @@ RAM-only `fastboot boot` 引导 XNU，让 Redmi Note 12 Turbo（marble，序列�
    - `GRAPH_PREPARE` → **status 0**
    - SET_CFG 被接受：SAL `0x08001016`/`0x0800101e`、CDMA `0x08001017`
      (48 kHz/16 bit/2ch/**data_format=1**)、`0x08001018`、`0x08001176`
-4. **自动复位**：`sweetreboot=1` 的 PSCI SYSTEM_RESET 有效，探测跑完自动回 Android。
+4. **自动复位**：`marblereboot=1` 的 PSCI SYSTEM_RESET 有效，探测跑完自动回 Android。
 5. **kprobe 抓包**：24 字探针 + “系统音效触发播放”能完整抓到厂商报文。
 
 ## 二、当前唯一阻塞（DSP 侧）
@@ -76,7 +76,7 @@ RAM-only `fastboot boot` 引导 XNU，让 Redmi Note 12 Turbo（marble，序列�
 
 ## 五、目录
 ```
-src/       当前工作源码（sweet_glink.c, sweet_i2c.c）
+src/       当前工作源码（marble_glink.c, marble_i2c.c）
 patches/   0113..0121（与 git 仓库同步的副本）
 traces/    真机 kprobe 抓包（trace_ui.txt 含 0x0800101B 完整 28 B）
 logs/      ring-run11..15、CI/镜像构建日志、AGM 库清单
@@ -97,7 +97,7 @@ STATUS.md  本文件
 ## 七、复现命令
 - 编译：`git push` → GitHub Actions `xnu` → release `kernel-latest`
 - 取内核建镜像：`bash work/xnu/marble/fetch_and_build_adsp.sh`
-  → `cd work/xnu/marble && bash mkimage.sh sweetreboot=1`
+  → `cd work/xnu/marble && bash mkimage.sh marblereboot=1`
 - 引导：`adb reboot bootloader; fastboot boot /tmp/shim-iosroot-adsp.img`
 - 拉 ring：`tools/pull_ring_after_boot.sh <编号>`（Android 起来后自动 dd userdata 尾部）
 
@@ -138,7 +138,7 @@ STATUS.md  本文件
   HW_EP_MF 96k/32/3、frame=1、power=0、clk 12.288 MHz、
   AW param 0x10013D2A = {0, 0x10013D1B, 1, 0, 0, 0, 0x632B}
 - 顺序：厂商图优先，失败再落回 WR 简单图、CDMA
-- 源码/补丁已归档：`src/`、`patches/0126-sweet-vendor-playback-graph.patch`
+- 源码/补丁已归档：`src/`、`patches/0126-marble-vendor-playback-graph.patch`
 
 ## 0126 结果（ring-run20，2026-10-24 13:24）
 - 厂商图 `0xb0000002` 走 **shm** 发 GRAPH_OPEN：**status=1 EFAILED**（payload 712 B 已按
@@ -162,7 +162,7 @@ STATUS.md  本文件
 
 ## 0128（f8e3f75，CI 构建中）
 1. `g_audio_tone()` 开头先 `g_apm_shm_map(src_port)`，失败则跳过（不再空写）
-2. 每条 APM 响应后 `sweet_log_sync()`，START 的 status 一定落盘
+2. 每条 APM 响应后 `marble_log_sync()`，START 的 status 一定落盘
 3. START 成功打印 `vendor graph started` 并同步
 
 ## 功放 I2C 无 ACK 的根因（2026-10-24 14:00 发现，0129 修复）
@@ -170,7 +170,7 @@ STATUS.md  本文件
   spksw 52；@35 复位 GPIO120、IRQ 63；驱动 2.89 s 读到 chipid **2032**
 - 播放 3 s 1 kHz 时 regulator_summary **无任何功放电源轨变化** → 功放供电硬连/常开，
   XNU 不缺电（排除了 PMIC 假设）
-- **真正 bug**：`sweet_i2c.c` 的复位序列用了 `delay(2)`/`delay(5)`。XNU 的
+- **真正 bug**：`marble_i2c.c` 的复位序列用了 `delay(2)`/`delay(5)`。XNU 的
   `delay()` 单位是**微秒**，厂商是 msleep(1~2 ms) → 复位释放后 5 µs 就开始扫描，
   芯片 I2C 模块根本没起来
 - 0129：低电平 2 ms、释放后等 10 ms
@@ -257,7 +257,7 @@ STATUS.md  本文件
 - GitHub `jebbranch/ios-port-marble` 已补充：
   `shim/`（shim 源码）、`scripts/`（fetch_kernel / mkimage / boot_ram /
   pull_logs / extract_adsp_fw）、`docs/`（audio-status / sound-plan /
-  vendor-graph / sweetlog），README 重写为“克隆→构建→部署”全流程
+  vendor-graph / marblelog），README 重写为“克隆→构建→部署”全流程
 - recovery（TWRP）adbd 为 root，XNU 结束后可直接 dd userdata 尾部，
   不必等 Android 启动
 
@@ -293,8 +293,8 @@ STATUS.md  本文件
   bootloader 配置（若未配置，需要 XNU 侧最小 SMMU 身份映射）
 
 ## 2026-10-24 19:50 —— ring33：SPMI 基址是错的（关键发现）
-- `SWEET BATTERY: unsupported SPMI arb=0x8000100 APIDs=0`
-  → `sweet_spmi.c` 仍用 0093 之前的旧基址（core 0x0c440000 / obs 0x0e600000 /
+- `MARBLE BATTERY: unsupported SPMI arb=0x8000100 APIDs=0`
+  → `marble_spmi.c` 仍用 0093 之前的旧基址（core 0x0c440000 / obs 0x0e600000 /
   cfg 0x0c40a000），读到的是 observer 命令寄存器，不是 arbiter 版本
 - 因此 ring31/32 的电池一直是 `static fallback`，0140 的 RTC/触觉 dump 全部
   `not ready`；**RTC/触觉从未被真正访问过**
@@ -318,7 +318,7 @@ STATUS.md  本文件
   （ctrl 0x6146 / write 0x6140 / alarm 0x6240）
 
 ## 0141（5e05480，构建中）
-- 修正 `sweet_spmi.c` 的全部基址；增加 chnls 写通道
+- 修正 `marble_spmi.c` 的全部基址；增加 chnls 写通道
   （0x0c500000，APID 步长 0x1000/0x10000 现场探测，写前用 observer 值校验）
 - 只允许写 SID3 0xF0/0xF2（触觉）和 SID0 0x61（RTC）
 - 读 0x6148 并 `clock_set_calendar_microtime()`（值不在 2020–2050 就不动时钟）
@@ -330,7 +330,7 @@ STATUS.md  本文件
 
 ## 2026-10-24 20:00 —— run34 panic：io_submap 被 4 MiB 映射撑爆
 - 现场：`panic kmem_alloc e108ce9048,4194304,0x100021 failed with 3`
-- 4194304 = 0x400000 = `sweet_spmi_init()` 给 chnls 窗口一次性映射的大小
+- 4194304 = 0x400000 = `marble_spmi_init()` 给 chnls 窗口一次性映射的大小
 - XNU 的 `io_submap` 只有 **8 MiB**（启动日志可见），此前各驱动已用掉不少；
   4 MiB 连续 VA 分配失败 → KERN_NO_SPACE(3)。**与 PMIC 无关**
 - ring34 同时证实日志停在 GLINK banner 之前：panic 就在 SPMI 初始化里
@@ -361,7 +361,7 @@ STATUS.md  本文件
   `hap-rev=0`、`RTC 0x6148 read failed`、全部 `(no access)`；
   同一轮 keys 仍能读 PON/GPIO（假象）
 - 对照 5.10 `drivers/spmi/spmi-pmic-arb.c`：
-  | | v5（keys/sweet_spmi 用的） | **v7（本机实际）** |
+  | | v5（keys/marble_spmi 用的） | **v7（本机实际）** |
   |---|---|---|
   | APID map | core+0x900+4n | **core+0x2000+4n** |
   | owner 表 | cnfg+0x700+4n | **cnfg+4n** |
@@ -371,7 +371,7 @@ STATUS.md  本文件
 - **keys 驱动也用了 v5 偏移**：它读到的 “pon-apid=536 / gpio6=434” 和
   “pon=0x10 gpio=0x1” 是错误槽位里的巧合值——不是真的在读 PON/GPIO
 - 这解释了电池一直 `static fallback`、RTC/触觉全失败
-- 0149：sweet_spmi 全面切到 v7 布局；observer 固定 0x20
+- 0149：marble_spmi 全面切到 v7 布局；observer 固定 0x20
 - 0150：core 映射从 0x2000 扩到 0x4000（v7 map 在 core+0x2000..0x2bfc，
   原来会在第一次 map 读时越界 fault）
 - DT 确认：`qcom,ee=0`、bus0 `bus-id=0`；APPS=EE0，observer 无 EE 偏移
@@ -414,19 +414,19 @@ STATUS.md  本文件
   RTC 块读失败不再影响触觉
 
 ## 2026-10-24 21:30 —— run41（0157）：时钟通了，触觉寄存器全部落地
-- `SWEET RTC: clock set from sweettime=1792848487` —— 主机时间注入生效
+- `MARBLE RTC: clock set from marbletime=1792848487` —— 主机时间注入生效
 - **触觉写全部 rc=0**（0156 的 3 次重试起作用）：
   vmax / wave / tlra / direct amplitude / autores off / vreg ready /
   fault clear(0x07) / enable(0x80) / play(0x81) / stop / disable
 - `fault` 从 0x1(HPRW_RDY) 变为 **0x2**（SC 类），play 期间的故障下一版再读
 - **hBoost 触发失败 rc=-1**：原因是 SDAM `9d00` 属于 **PMK8350（SID 0）**，
-  不是 PM8350B（SID 3）。0157 用 `sweet_spmi_write(3, 0x9d42)` 查不到
+  不是 PM8350B（SID 3）。0157 用 `marble_spmi_write(3, 0x9d42)` 查不到
   PPID 0x39d → 返回 -1。diag 里 `ppid 0x9d apid=428 owner=0` 证明
   **APPS 拥有 SDAM，可以写**
-- 0159：改用 `sweet_spmi_write(0, 0x9d42/0x9de5)`，白名单改为 SID0 0x9d；
+- 0159：改用 `marble_spmi_write(0, 0x9d42/0x9de5)`，白名单改为 SID0 0x9d；
   并在 play 300 ms 期间读一次 fault
 - RTC：`pmic=63447993`，与 run40 的 63447065 相差 928 s，**计数器在走**，
-  但 epoch 约 2024-10，不是 Unix 时间 → 继续用 sweettime
+  但 epoch 约 2024-10，不是 Unix 时间 → 继续用 marbletime
 - 0158（音频）：`kmem_alloc_contig` 的低地址没有生效（限 12 GB 仍给 33 GB），
   改为把 PCM 缓冲区放在 DSP 保留区尾部 `0xa2d00000`（adsp_region，
   0x9fd00000 + 49 MiB），用 `ml_io_map` 直接映射，原分配器只作回退
@@ -443,7 +443,7 @@ STATUS.md  本文件
   （`fw=0x303 proto=3 status=0 tx=0x201029e4 rx=0x20104800`），
   但 0165 在早期 amp 探测里就跑 GENI，**早于 UFS 挂载**，run47 与 run46
   日志完全相同（新内核在写 ring 前就崩了）
-- 0166 改成第二次探测才碰 GENI、每步 `sweet_log_sync()`：
+- 0166 改成第二次探测才碰 GENI、每步 `marble_log_sync()`：
   **run48 精确停在 `se15 cfg step 2`**，后面第一个写是 `SE_DMA`
 - 根因：**wrapper2 的 GCC 叶子是冷的**。fastboot boot 不经过 Android
   的 clock 驱动。DT 的 `clocks = <&gcc 120>, <&gcc 138>, <&gcc 139>`
@@ -453,7 +453,7 @@ STATUS.md  本文件
   → 这个 SoC 的 QUP 时钟实际由 waipio 驱动提供
 - 0167：碰 GENI 前先投 **GCC+0x62010 = 0x1f**
   （bit0 core / bit1 S-AHB / bit2 M-AHB / bit3 core2x / bit4 SE0），
-  RCG `0x2e014` 走 XO/1（19.2 MHz，照抄 sweet_touch 的无 PLL 策略），
+  RCG `0x2e014` 走 XO/1（19.2 MHz，照抄 marble_touch 的无 PLL 策略），
   并打印 vote / rcg / halt 三个寄存器
 
 ## 2026-10-24 23:15 —— run49（0167）：GENI 活了，卡在引脚功能
@@ -467,7 +467,7 @@ STATUS.md  本文件
   （div7/high10/low11/cycle26），我们的值逐项一致 → 协议层没问题
 - 剩下的差异：**GPIO56/57 还停在 GPIO 功能**（bit-bang 留下的输出态），
   GENI 的信号到不了焊盘。DT 的 `qupv3_se15_i2c_active` 要求
-  function `qup15`、pins gpio56/57、内部上拉；sweet_touch 已验证
+  function `qup15`、pins gpio56/57、内部上拉；marble_touch 已验证
   这颗 SoC 的 QUP 引脚 **mux 值 = 1**
 - 0168：GENI 前把 56/57 设成 mux1 + 上拉 + 6 mA 输入，打印 cfg/电平；
   并给 se15_msg 的 busy / err / timeout 三条路径加状态打印
@@ -534,7 +534,7 @@ STATUS.md  本文件
     mem_map_handle, payload_size}，**payload 从 pkt+40 开始**
   - 手写 SHM_MAP 把 payload 直接放在 **pkt+24**，DSP 把 mem_pool_id
     当 payload_size 读 → 必然 AR_EBADPARAM
-- 顺带发现 `src/sweet_glink.c` 落后于 CI 实际代码（缺 0158 的固定 PA
+- 顺带发现 `src/marble_glink.c` 落后于 CI 实际代码（缺 0158 的固定 PA
   逻辑），已同步，避免后续 patch 基线错位
 - 0173：SHM_MAP 改走 `g_apm_cmd`（20 字节 payload 从 pkt+40 起），
   响应 handle 从 w32 取
@@ -609,9 +609,9 @@ Android 实机 `/proc/iomem`（2026-10-25 读取）：
 
 ## 2026-10-25 09:40 —— CI 源码树复现（以后改补丁必须先做这一步）
 - 0181 第一次推送后 CI 报 success 但**补丁被静默跳过**（release 里没有 marker）
-- 根因：工作副本 `src/sweet_glink.c` 和 CI 实际源码漂移：
+- 根因：工作副本 `src/marble_glink.c` 和 CI 实际源码漂移：
   - CI 里 **0172 也是被跳过的**（b5974fb 的树里没有它的内容）
-  - CI 的 sweet_glink.c 比工作副本**新很多**（有 `g_prm_vote_clock_ex`、
+  - CI 的 marble_glink.c 比工作副本**新很多**（有 `g_prm_vote_clock_ex`、
     `g_apm_state_query_sync`、新的 map_probe 五连等，工作副本都没有）
 - **复现方法（可复用）**：
   1. macOS 13.5 → `distribution-macOS/macos-135/release.json` → xnu tag **xnu-8796.141.3**
@@ -620,7 +620,7 @@ Android 实机 `/proc/iomem`（2026-10-25 读取）：
      （与 dxb 的 build.sh 完全一致）
   4. 树在 `work/ci-src/xnu-xnu-8796.141.3`；改代码后 `git apply --check` 验证再推
 - 本次本地复现的跳过项：0031/0041（依赖 3 个 .sh 暂存的 HFS 源码，CI 先跑 .sh 所以 CI 会应用，
-  与 sweet_glink.c 无关）、0172（CI 同样跳过）、旧 0181（已重写）
+  与 marble_glink.c 无关）、0172（CI 同样跳过）、旧 0181（已重写）
 - 重写后的 0181 已在复现树上 `git apply --check` 通过（commit 0a8fcc1）
 
 ## 2026-10-25 09:5x —— vendor 抓包 + FDT 把数据面彻底讲清楚了
@@ -659,13 +659,13 @@ p6=0x00010003 (pool=3,count=1) p7=4(offset模式) p8=0x1FFE8000 p9=1 p10=0x5000
 
 ## 2026-10-25 10:0x —— run64 突破：低区 PA 被 APM 接受！
 ```
-SWEET SMMU: idr0=0 idr1=0 scr0=0x200406      (旧探测，偏移错)
-SWEET PHYS: va=0xfffffe448ce8c000 pa=0x8ea6d4000
-SWEET PHYS: mirror=0xffffffff MISMATCH
-SWEET GLINK: shm_map pool=3 pa=0xa2e00000 flag=4 play=1
-SWEET GLINK: shm_map rsp op=0x100100c status=0 hop=0x2001001 len=28
-SWEET GLINK: shm handle=0xb0e15558 len=28
-SWEET GLINK: shm mapped pa=0xa2e00000 mode=offset
+MARBLE SMMU: idr0=0 idr1=0 scr0=0x200406      (旧探测，偏移错)
+MARBLE PHYS: va=0xfffffe448ce8c000 pa=0x8ea6d4000
+MARBLE PHYS: mirror=0xffffffff MISMATCH
+MARBLE GLINK: shm_map pool=3 pa=0xa2e00000 flag=4 play=1
+MARBLE GLINK: shm_map rsp op=0x100100c status=0 hop=0x2001001 len=28
+MARBLE GLINK: shm handle=0xb0e15558 len=28
+MARBLE GLINK: shm mapped pa=0xa2e00000 mode=offset
 → panic phystokv_range: Illegal PA 0xa2e00000（之后才发生）
 ```
 ### 结论
@@ -674,7 +674,7 @@ SWEET GLINK: shm mapped pa=0xa2e00000 mode=offset
 3. panic 不是 ml_io_map —— **ml_io_map(0xa2e00000) 成功了**；
    是紧接着的 `flush_dcache64(pa)` 调 `phystokv_range()` 才 panic
    → 低区 PA 可以用 io 映射访问，**只是不能做 dcache 刷写**
-4. `SWEET PHYS mirror MISMATCH` 是**缓存假象**：写入走可缓存内核映射，
+4. `MARBLE PHYS mirror MISMATCH` 是**缓存假象**：写入走可缓存内核映射，
    `dsb sy` 不清 D-cache，随后用 uncached io 映射读 DRAM 当然读不到；
    不代表地址被虚拟化（之前 run63 的 MATCH 推断作废）
 5. run64 的 SMMU 探测仍是旧偏移代码（idr0 读 0x40），v5 已修
@@ -760,8 +760,8 @@ SWEET GLINK: shm mapped pa=0xa2e00000 mode=offset
 ## v10（c396beb，CI 构建中）
 - 放弃 masked SMR，改为 **16 条精确匹配 bypass SMR：SID 0x1800–0x180f**（槽 6–21）
   每条都写 `{S2CR=0x10000(BYPASS), SMR=VALID|SID}`，只使用已知安全的写模式
-- 顺带打包 `0182`：无真实采样时 SweetBattery 不再谎报 AC（拔线不再显示充电图标）
-- 判据：`SWEET SMMU: exact bypass smr6..21 sid 0x1800-0x180f` → 之后
+- 顺带打包 `0182`：无真实采样时 MarbleBattery 不再谎报 AC（拔线不再显示充电图标）
+- 判据：`MARBLE SMMU: exact bypass smr6..21 sid 0x1800-0x180f` → 之后
   `tone filled before start` → `buffer probe dst=0x40bd`
 
 ## 2026-10-25 11:03 —— run70（v10）：不是 MASK 的问题，是 SID 0x1800 本身
@@ -805,7 +805,7 @@ SWEET GLINK: shm mapped pa=0xa2e00000 mode=offset
 ## 收尾 handoff 要点（给后来者）
 1. 音频控制面已通；数据面只差 SMMU stage-2 翻译这一块，bypass 被硬件拒绝
 2. 电源走 pmic_glink（ADSP/PMIC 固件），不是 SPMI 寄存器；需 battmgr/ucsi 客户端
-3. 震动硬件可用（`sysctl kern.sweetvibe=1`），缺 iOS 侧 HID haptic 事件接线
+3. 震动硬件可用（`sysctl kern.marblevibe=1`），缺 iOS 侧 HID haptic 事件接线
 4. 稳定性：默认路径已无 panic；SMMU 探测是唯一危险区，改动时务必先读回验证
 
 ## 2026-10-25 11:3x —— Android 侧 kprobe 取证（音频 SMMU + pmic_glink）
@@ -845,7 +845,7 @@ owner=0x800A (= BATTMGR)  type=1  op=0x30/0x32/0x50  len=0x18
   `{owner=0x800A, type=1, op=0x30/0x32/0x50, prop_id, value, 0}`
   - 例：op=0x30, prop=0..4/7, value=1/4 …
 - ★ XNU 侧实现路径：用现有 GLINK 传输打开 **PMIC_RTR_ADSP_APPS** 通道，
-  发 24 B GET_PROP 请求，解析回调里的 prop_id/value，喂给 SweetBattery
+  发 24 B GET_PROP 请求，解析回调里的 prop_id/value，喂给 MarbleBattery
 - 待办：prop_id 与 power_supply 属性的精确对应（需要 vendor 驱动源码或逐项对照）
 
 ## 2026-10-25 11:37 —— run73（v13）：厂商顺序 + 高槽位也没能让 BYPASS 生效
@@ -854,7 +854,7 @@ owner=0x800A (= BATTMGR)  type=1  op=0x30/0x32/0x50  len=0x18
   - S2CR 仍是 **TYPE=2 FAULT**：NS 世界不能写 BYPASS，与槽位/顺序无关
 - ring 停在 `vendor graph + WR input started`，无 `buffer probe`：DSP 第一次取 buffer 再次挂死
 - ★ 定论：这台 SMMU 的 bypass 对 NS 关闭；音频数据面只能走 **stage-2 翻译**
-- v14（3d04784）：写 `S2CR=0x6`（TYPE=0 翻译 / CB6）并回读，**不带 sweetpcm**，
+- v14（3d04784）：写 `S2CR=0x6`（TYPE=0 翻译 / CB6）并回读，**不带 marblepcm**，
   只验证“翻译型 S2CR 是否可写”，不碰数据面
 
 ## 2026-10-25 12:0x —— 从厂商源码核实 SMMU 布局（CB6 的关键修正）
@@ -879,13 +879,13 @@ owner=0x800A (= BATTMGR)  type=1  op=0x30/0x32/0x50  len=0x18
 
 XNU v17 实现：低区空闲内存 0xa3000000/0xa3001000 放两级表，恒等映射
 IPA 0xa2e00000 的 2 MiB；CB6 配 S2 翻译；SMR[0x4d]=0x80001801、
-S2CR[0x4d]=0x6。**只在 `sweetpcm=1` 时编程**，默认启动不再碰 SMMU。
+S2CR[0x4d]=0x6。**只在 `marblepcm=1` 时编程**，默认启动不再碰 SMMU。
 
 ## 2026-10-25 12:2x —— run76 panic：io_submap 耗尽（不是 SMMU 本身）
 panic: `kmem_alloc(..., 1048576, ...): failed with 3 @vm_kern.c:178`
 - `ml_io_map(0x15000000, 0x100000)` 想映射 1 MiB
 - `osfmk/arm/io_map.c`: `IO_MAP_SIZE = 8 MiB`，所有 ml_io_map 共用一个
-  `io_submap`；`sweet_spmi.c` 的 chnls 映射就占了 4 MiB，余量不足 1 MiB
+  `io_submap`；`marble_spmi.c` 的 chnls 映射就占了 4 MiB，余量不足 1 MiB
   ⇒ KERN_NO_SPACE(3)
 - 修正：GR0/GR1 用 `ml_io_map(0x15000000, 0x2000)`，
   CB6 页单独 `ml_io_map(0x15086000, 0x1000)`；寄存器访问改走 cb 基址
@@ -898,12 +898,12 @@ panic: `kmem_alloc(..., 1048576, ...): failed with 3 @vm_kern.c:178`
   - GR0/GR1：0x15000000 + 0x2000
   - CB6 页：0x15086000 + 0x1000
   不再消耗 8 MiB io_submap
-- 同时加入 `sweetbatt=1` 的 pmic_glink 客户端（默认关闭）：
+- 同时加入 `marblebatt=1` 的 pmic_glink 客户端（默认关闭）：
   - 打开 `PMIC_RTR_ADSP_APPS`（ADSP 侧每轮启动都会发 OPEN，rcid=6）
   - 回 OPEN_ACK、advertise 一个 128B intent（id 0x100）
   - 用 24B GET_PROP 读：batt-status(0x30/0)、capacity(0x30/4)、
     vbat(0x30/7)、ibat(0x30/9)、temp(0x30/13)、usb-online(0x32/0)
-  - 采样交给 SweetBattery（0184）；没有 sweetbatt 时行为不变
+  - 采样交给 MarbleBattery（0184）；没有 marblebatt 时行为不变
 - 已从 Android 移除 `/data/adb/post-fs-data.d/99_kprobe_early.sh`
   （备份在 `/sdcard/99_kprobe_early.sh.bak`），开机不再挂 kprobe
 
@@ -943,9 +943,9 @@ run77 panic（有 ring 为证）：
 | 目标 | 状态 | 卡在哪 |
 |---|---|---|
 | 声音 | **控制面全通，数据面卡 SMMU** | CBAR 写不进去（sACR 锁，待 run80 验证） |
-| 电源 | **协议与通道已打通，待真机验证** | `sweetbatt=1` 还没跑过 |
+| 电源 | **协议与通道已打通，待真机验证** | `marblebatt=1` 还没跑过 |
 | 震动 | **硬件通 + 已接电源键** | 按键触发待真机确认 |
-| 稳定性 | **默认启动已无已知 panic** | 危险路径全部 `sweetpcm` 开关隔离 |
+| 稳定性 | **默认启动已无已知 panic** | 危险路径全部 `marblepcm` 开关隔离 |
 
 ## 2. 声音失败的完整归因链（可复用）
 
@@ -983,10 +983,10 @@ apps-smmu 上没有覆盖该 PA 的 SID 0x1801 映射
 ## 5. 现在唯一的判据（run80）
 
 ```
-SWEET SMMU: sACR 0x........ -> 0x........
-  bit26 掉 → SWEET SMMU: S2 CB52 smr=... s2cr=0x34 cbar=0x35 cba2r=0x1
+MARBLE SMMU: sACR 0x........ -> 0x........
+  bit26 掉 → MARBLE SMMU: S2 CB52 smr=... s2cr=0x34 cbar=0x35 cba2r=0x1
              → 再看 buffer probe dst=0x40bd -> 0
-  bit26 没掉 → SWEET SMMU: CACHE_LOCK denied, CBAR untouched
+  bit26 没掉 → MARBLE SMMU: CACHE_LOCK denied, CBAR untouched
              → NS 无法配置 CB，此路终止，改复用安卓已建上下文
 ```
 
@@ -994,10 +994,10 @@ SWEET SMMU: sACR 0x........ -> 0x........
 
 | 补丁 | 内容 |
 |---|---|
-| 0181 | SMMU 探测 + stage-2（CB52、VTCR、两级表）+ SHM 低区 + **只在 sweetpcm=1 时写** |
+| 0181 | SMMU 探测 + stage-2（CB52、VTCR、两级表）+ SHM 低区 + **只在 marblepcm=1 时写** |
 | 0182 | 无真实采样时不再谎报 AC |
-| 0183 | 电源键按下触发 PM8350B 震动（`sweet_haptics_kick`） |
-| 0184 | SweetBattery 优先用 pmic_glink 采样（`sweet_batt_get`） |
+| 0183 | 电源键按下触发 PM8350B 震动（`marble_haptics_kick`） |
+| 0184 | MarbleBattery 优先用 pmic_glink 采样（`marble_batt_get`） |
 
 ## 7. 设备状态与清理
 
@@ -1009,8 +1009,8 @@ SWEET SMMU: sACR 0x........ -> 0x........
 ## 2026-10-25 13:0x —— run80：sACR 假设被证伪，但顺带解决了 CBAR
 ring80 输出：
 ```
-SWEET SMMU: sACR 0x1c -> 0x1c
-SWEET SMMU: CB52 pre cbar=0 cba2r=0 sctlr=0x3010631a vtcr=0x20201280 ttbr0=0x1000b0d101041d0
+MARBLE SMMU: sACR 0x1c -> 0x1c
+MARBLE SMMU: CB52 pre cbar=0 cba2r=0 sctlr=0x3010631a vtcr=0x20201280 ttbr0=0x1000b0d101041d0
 → panic (data abort, ESR 0x96000010)
 ```
 反汇编 run80 的 kernel（PC 0xfffffe00074fdc9c）：
@@ -1032,9 +1032,9 @@ SWEET SMMU: CB52 pre cbar=0 cba2r=0 sctlr=0x3010631a vtcr=0x20201280 ttbr0=0x100
 ## 2026-10-25 13:1x —— run81：SMMU 配好了（重大进展），但数据面仍无回应
 ring81（无 panic，CBAR 写删除后一切正常）：
 ```
-SWEET SMMU: CB52 pre cbar=0 cba2r=0 sctlr=0x3010231a vtcr=0x20001380 ttbr0=0xf0d121041d0
-SWEET SMMU: S2 l1[2]=0xa3001003 l2[279]=0xa2e004fd
-SWEET SMMU: S2 CB52 smr=0x80001801 s2cr=0x34 cbar=0 cba2r=0x1
+MARBLE SMMU: CB52 pre cbar=0 cba2r=0 sctlr=0x3010231a vtcr=0x20001380 ttbr0=0xf0d121041d0
+MARBLE SMMU: S2 l1[2]=0xa3001003 l2[279]=0xa2e004fd
+MARBLE SMMU: S2 CB52 smr=0x80001801 s2cr=0x34 cbar=0 cba2r=0x1
             sctlr=0xa5f0027 ttbr0=0a3000000 vtcr=0x80003560
 ```
 - **四个寄存器回读 == 写入值**：CB 窗口（VTCR/VTTBR/SCTLR）和 CBA2R 都可写
@@ -1073,30 +1073,30 @@ SWEET SMMU: S2 CB52 smr=0x80001801 s2cr=0x34 cbar=0 cba2r=0x1
 `panic: kmem_alloc(…, 16384, 0x100021): failed with 3`
 - `0x100021 = KMA_NOFAIL|KMA_PAGEABLE|KMA_PERMANENT`，正是 `io_map()` 的
   内部标志 ⇒ **共享的 8 MiB io_submap 已用光**
-- 大头：`sweet_spmi.c` 的 chnls 窗口 `0x400000`（4 MiB）；
+- 大头：`marble_spmi.c` 的 chnls 窗口 `0x400000`（4 MiB）；
   其余 keys/touch/i2c/usb/ufs 各占几十~几百 KiB；16 KiB 是 4 KiB 映射按
   16 KiB 页向上取整的结果
-- v24：把 `sweet_glink.c` 里**所有** `ml_io_map` 换成 `g_map_win()`
+- v24：把 `marble_glink.c` 里**所有** `ml_io_map` 换成 `g_map_win()`
   （inner `kmem_alloc(kernel_map)` + `pmap_map`）：mmio dump、stage-2 表、
   SHM 候选、固定 SHM 页
 - ★ 结论写死：**这个移植里任何新代码都不该再用 `ml_io_map`**；
   它是一次性、不可回收、全系统共享的 8 MiB
 
 ### 顺带：GUI/震动验证需要不重启的镜像
-`mkimage.sh` 的默认 cmdline 带 `sweetreboot=1`（拿完日志自动重启），
+`mkimage.sh` 的默认 cmdline 带 `marblereboot=1`（拿完日志自动重启），
 所以人还没看到 GUI 就重启了。v24 给 mkimage.sh 加了
-`KEEPALIVE=1`：构建时把 `sweetreboot=1` 去掉。用法：
+`KEEPALIVE=1`：构建时把 `marblereboot=1` 去掉。用法：
 
 ```bash
 cd xnu-gh && KEEPALIVE=1 D22AP_ADT=…/d22ap.adt ADSP_FW_DIR=…/adsp-fw \
-  bash scripts/mkimage.sh sweetpcm=1
+  bash scripts/mkimage.sh marblepcm=1
 SERIAL=2aa26095 bash scripts/boot_ram.sh images/shim-iosroot-adsp.img
 ```
 
 ## 2026-10-25 13:5x —— run84（v24）：震动真机确认；CB 页假设被推翻；电池字段错位
 - ★ **震动实测有效**：用户按电源键振了一下 ⇒ 0183 的
-  `sweet_hid_key(0,1) → sweet_haptics_kick()` 在真机成立
-- `SWEET AUDIO: build v24 (kernel_map windows)` 出现 ⇒ io_submap 修复生效，
+  `marble_hid_key(0,1) → marble_haptics_kick()` 在真机成立
+- `MARBLE AUDIO: build v24 (kernel_map windows)` 出现 ⇒ io_submap 修复生效，
   本轮不再 panic
 - **CB 页假设被推翻**（关键）：
   ```
@@ -1119,7 +1119,7 @@ SERIAL=2aa26095 bash scripts/boot_ram.sh images/shim-iosroot-adsp.img
 
 ## 2026-10-25 14:0x —— 多核是已知未修 bug（`cpus=8` 必 panic）
 ```
-SWEET CPU: cpu=1 CPSR CPU_ON rc=0
+MARBLE CPU: cpu=1 CPSR CPU_ON rc=0
 panic(cpu 1): Kernel data abort at pc 0xfffffe0007a8c598
   ESR 0x96000010  far 0xfffffe000d514008
 ```
@@ -1130,11 +1130,11 @@ panic(cpu 1): Kernel data abort at pc 0xfffffe0007a8c598
   `cpus=1`。等以后单独修（方向：次核 FIQ 相关 VA 的 pmap 映射，或
   `pe_init_fiq` 依赖的 per-CPU 区只给 CPU0 建了）
 - `mkimage.sh` 现在支持 `CPUS=n`（替换 `cpus=1`）、`KEEPALIVE=1`（去掉
-  `sweetreboot=1`），交互版镜像：`KEEPALIVE=1` + 不带 `sweetpcm`
+  `marblereboot=1`），交互版镜像：`KEEPALIVE=1` + 不带 `marblepcm`
 
 ## 2026-10-25 14:1x —— 再次进到 GUI（Siri 欢迎页），随后又是 io_submap
 - 首次进 GUI 是 2026-10-23：01:05 Apple logo + 进度条，10:21 进 Setup，15:11 进桌面；本轮是回归之后再进入
-- 交互版镜像（单核、无 sweetpcm）**成功显示 iOS 界面**：屏幕上是
+- 交互版镜像（单核、无 marblepcm）**成功显示 iOS 界面**：屏幕上是
   「只要按住侧边按钮，或随时说"嘿 Siri"」的 Siri 欢迎页
   ⇒ 图形栈、触摸、SpringBoard 都起来了
 - 紧接着 panic：`kmem_alloc(…, 16384, 0x100021): failed with 3`
@@ -1172,7 +1172,7 @@ cbm7 cbar=0(type=0) sctlr=0x2c34a700 ...
 - ⇒ 只要把音频流引到 CB0..5 之一，DSP 的物理地址就**原样透传**，
   完全不需要我们建页表 ← 比"自己造 CB"简单得多
 - 另外确认 0x15004000 读就中止（寄存器块有洞），不能再盲目扫
-- v28 加 `sweetcb=N`：只写 `SMR[slot]=SID 0x1801` + `S2CR[slot]=N`，
+- v28 加 `marblecb=N`：只写 `SMR[slot]=SID 0x1801` + `S2CR[slot]=N`，
   一个字都不碰 CB 寄存器
 - 安卓侧验证：kprobe 的 `@0x15000934:u32` 读回全 0 —— kprobe 用线性映射
   读不到 ioremap 的设备内存，这条路不能用来 dump SMMU
@@ -1188,21 +1188,21 @@ cbm7 cbar=0(type=0) sctlr=0x2c34a700 ...
 2. **DT 的 sid-mask=0xf 在本机无法表达**（MASK 写不进去）——这是
    "为什么只能精确匹配 0x1801"的正式结论
 3. **CBAR(0..5)=0x1f000 → Type=1（S1+stage-2 BYPASS）**，
-   这是 v28 `sweetcb=N` 的依据
+   这是 v28 `marblecb=N` 的依据
 4. **寄存器块有洞**（0x15004000 读即中止）→ 禁止逐页扫描
 5. **kprobe `@地址` 读不到 ioremap 设备内存**（全 0）→ 安卓侧 dump SMMU 这条路作废
 6. 环境规则：`io_map` 已扩到 64 MiB（0185）；`KEEPALIVE=1`/`CPUS=n`；
    build tag 必须改；多核必 panic（`pe_init_fiq`）
-7. 待办顺序更新：run88(sweetcb) → 电池字段 → `tdm_mf=0x3` → 功放静音
+7. 待办顺序更新：run88(marblecb) → 电池字段 → `tdm_mf=0x3` → 功放静音
    → 用户态 bug（用户要求暂缓）→ 多核
 
 ## 2026-10-25 14:4x —— run88：把音频流引到 bypass 的 CB0，仍然同一处挂死
 ```
-SWEET SMMU: audio -> cb0 cbar=0x1f000 smr=0x80001801 s2cr=0
+MARBLE SMMU: audio -> cb0 cbar=0x1f000 smr=0x80001801 s2cr=0
 ...
-SWEET GLINK: vendor graph + WR input started   ← 之后零输出
+MARBLE GLINK: vendor graph + WR input started   ← 之后零输出
 ```
-- `sweetcb=0` 只写 SMR+S2CR，路由确认生效（回读一致），但 DSP 第一次取
+- `marblecb=0` 只写 SMR+S2CR，路由确认生效（回读一致），但 DSP 第一次取
   buffer 依旧卡死
 - **重要推论**：S2CR 指向 fault（run68/71/73）、bootloader 的 CB3（run75）、
   我们自建的 CB52 翻译（run81）、以及 bypass 的 CB0（run88）—— **四种完全
@@ -1211,22 +1211,22 @@ SWEET GLINK: vendor graph + WR input started   ← 之后零输出
     要么「卡点根本不在 SMMU」
 - 另外注意 `cbm6 sctlr` 每轮都在变（0x201d2716 / 0x201d2516，
   `cbm7 vtcr` 0x1d00 / 0x1c00）⇒ 那一段确实是易变数据，不是稳定寄存器
-- v29：加 `sweetpa=ADDR`，把 SHM buffer 放进 **ADSP carve-out**
+- v29：加 `marblepa=ADDR`，把 SHM buffer 放进 **ADSP carve-out**
   （DT: `adsp_region@9fd00000`，49 MiB）。DSP 用自己那条流访问这块内存
   是必然通的——如果这样还卡，就说明问题不在"能不能读 host 内存"，
   而在 WR 数据通路本身
 
 ## 2026-10-25 14:5x —— run89/run90：carve-out 也不行（但 run89 是我搞错的一轮）
-- run89 只传了 `sweetpa`，**没传 `sweetcb`** ⇒ 代码走"跳过 SMMU 编程"分支，
+- run89 只传了 `marblepa`，**没传 `marblecb`** ⇒ 代码走"跳过 SMMU 编程"分支，
   SMR 根本没写，音频 SID 无匹配项，`USFCFG=1` 必然 fault
   ⇒ **这一轮无效，不能作为判据**（教训：跑实验前先确认参数真的生效，
   日志里要能看到对应的那一行）
-- run90 同时传 `sweetcb=0` + `sweetpa=0xd0c00000`（流走 bypass 的 CB0，
+- run90 同时传 `marblecb=0` + `marblepa=0xd0c00000`（流走 bypass 的 CB0，
   buffer 放在 DSP 自己的 carve-out `0x9fd00000`+49MiB 内）：
   ```
-  SWEET SMMU: audio -> cb0 cbar=0x1f000 smr=0x80001801 s2cr=0
-  SWEET GLINK: shm pa override 0xd0c00000 / shm handle=0xb0e145f8
-  SWEET GLINK: vendor graph + WR input started      ← 之后零输出，整机冻结
+  MARBLE SMMU: audio -> cb0 cbar=0x1f000 smr=0x80001801 s2cr=0
+  MARBLE GLINK: shm pa override 0xd0c00000 / shm handle=0xb0e145f8
+  MARBLE GLINK: vendor graph + WR input started      ← 之后零输出，整机冻结
   ```
   awk 确认 ring 在该行之后**一个字都没有** ⇒ 确实是硬冻结，不是我们线程阻塞
 - 结论：换成 DSP 自己必然可访问的内存，症状不变
@@ -1238,15 +1238,15 @@ SWEET GLINK: vendor graph + WR input started   ← 之后零输出
 4. 日志里必须能验证参数真的生效，否则这轮作废（run89 的教训）
 
 ### v30 的两个二元实验（同一次编译，两个开关）
-- `sweetcbar=1`：写 `CBAR(0)=0` 并回读
+- `marblecbar=1`：写 `CBAR(0)=0` 并回读
   - 成功 ⇒ CB0..5 属于我们，可以把它改成 S2 上下文（真出路）
   - 中止 ⇒ **CBAR 对当前执行环境整体不可写**，自己配 SMMU 这条路封死
-- `sweetnodata=1`：只 START、不发 DATA_BUFFER
+- `marblenodata=1`：只 START、不发 DATA_BUFFER
   - 存活 ⇒ 冻结 100% 由 buffer 访问引起
   - 仍冻结 ⇒ 问题在 START/图本身，与内存无关
 
 ## 2026-10-25 15:0x —— ★ 决定性结果：CBAR(0) 也写不进去
-run91（`sweetcbar=1`）panic：
+run91（`marblecbar=1`）panic：
 ```
 pc  = ...74fd86c        写 CBAR(0)=0 的 store
 far = x20 + 0x1000      CBAR(0) 的地址
@@ -1268,13 +1268,13 @@ x8  = 0x1f000           写前读到的原值（Type=1）
    不在 XNU 能触及的范围内。
 
 ## 2026-10-25 15:1x —— run92：只 START 不发 buffer ⇒ 系统完全正常
-同一版内核，只换参数 `sweetnodata=1`：
+同一版内核，只换参数 `marblenodata=1`：
 ```
-SWEET AUDIO: build v30 (cbar/nodata)
-SWEET GLINK: sweetnodata: START only, no DATA_BUFFER
+MARBLE AUDIO: build v30 (cbar/nodata)
+MARBLE GLINK: marblenodata: START only, no DATA_BUFFER
 ...
-SWEET GLINK: ===== done =====
-SWEET GLINK: PSCI SYSTEM_RESET
+MARBLE GLINK: ===== done =====
+MARBLE GLINK: PSCI SYSTEM_RESET
 ```
 - 图 START 成功、后续引导正常走完、正常复位
 - ⇒ **冻结 100% 由 `DATA_BUFFER`（DSP 去取 buffer）引起**，不是 START/图本身
@@ -1282,13 +1282,13 @@ SWEET GLINK: PSCI SYSTEM_RESET
   以后要验证其它环节可以用这个模式
 
 ## 2026-10-25 15:2x —— ★★ run93：根因是 DATA_BUFFER 的地址语义，不是 SMMU
-`MKARGS="sweetpcm=1 sweetpamode=1"`（地址字段发**绝对地址** `0xa2e00000`）：
+`MKARGS="marblepcm=1 marblepamode=1"`（地址字段发**绝对地址** `0xa2e00000`）：
 ```
-SWEET GLINK: data_buffer addr=0xa2e00000 (pamode)
-SWEET SMMU: pre  GFSR=0 FSYNR0/1/2=0
-SWEET SMMU: post GFSR=0 FSYNR0/1/2=0
-SWEET GLINK: data_buffer: dst=0x40bd done status=0x2 w28=0 w32=0xb0e145f8
-SWEET GLINK: buffer probe dst=0x40bd -> -1
+MARBLE GLINK: data_buffer addr=0xa2e00000 (pamode)
+MARBLE SMMU: pre  GFSR=0 FSYNR0/1/2=0
+MARBLE SMMU: post GFSR=0 FSYNR0/1/2=0
+MARBLE GLINK: data_buffer: dst=0x40bd done status=0x2 w28=0 w32=0xb0e145f8
+MARBLE GLINK: buffer probe dst=0x40bd -> -1
 → 之后 I2C/TDM 全部初始化、boot 正常走完、PSCI SYSTEM_RESET
 ```
 **两件事同时发生：**
@@ -1358,7 +1358,7 @@ handle = 0xb0d890e8   size = 0x480   flags = 0
 `property_flag=0` + **物理地址** + DATA_BUFFER 里填**绝对地址**。
 
 ### v34 实验（run96）
-`sweetpcm=1 sweetpamode=1 sweetshmflag=0` —— 选上游那套约定，
+`marblepcm=1 marblepamode=1 marbleshmflag=0` —— 选上游那套约定，
 其余不变（地址 0xa2e00000、size 0x480、token 已有上游格式）。
 判据：`buffer probe -> 0` 且随后 `pcm tone start`。
 
@@ -1385,7 +1385,7 @@ handle = 0xb0d890e8   size = 0x480   flags = 0
 ⇒ 唯一有效形态是 **stage-1 翻译 + S2 旁路**，即 `CBAR.Type=1`
    —— 而 CB0..5 本来就是 Type=1，CBAR 不可写也就不重要了。
 
-v35（`sweets1=1`）：
+v35（`marbles1=1`）：
 - 取 **CB5**（Type=1，绑的 SID 是 0x584，影响最小）
 - S1 两级表：L1[2] → L2[0x117] = `0xa2e00000 | 0x703`
   （S1 block：AttrIndx=0、SH=3、AF、valid|block）
@@ -1393,18 +1393,18 @@ v35（`sweets1=1`）：
   `MAIR0=0xff`、`SCTLR=0x00c01027`
   （M|TRE|AFE|S1_ASIDPNE|CFRE|SHCFG=NSH；**CFCFG=0 = terminate 不 stall**）
 - `SMR[slot]=0x80001801`、`S2CR[slot]=5`，TLBI
-- token 默认改回**厂商的裸 0/1**（`sweettok=1` 才用上游复合格式）
+- token 默认改回**厂商的裸 0/1**（`marbletok=1` 才用上游复合格式）
 
 风险记录：CB5 原本被 bootloader 的 SID 0x584 使用，我们改它可能影响
 那个设备；CFCFG=0 至少不会把总线 stall 死。
 
 ## 2026-10-25 16:2x —— run97：S1 路径生效了，但偏移地址仍冻结
 ```
-SWEET SMMU: s1 tables l1[2]=0xa3001003 l2[279]=0xa2e00703
-SWEET SMMU: s1 cb5 cbar=0x1f000 sctlr=0xc00027 ttbr0=0xa3000000
+MARBLE SMMU: s1 tables l1[2]=0xa3001003 l2[279]=0xa2e00703
+MARBLE SMMU: s1 cb5 cbar=0x1f000 sctlr=0xc00027 ttbr0=0xa3000000
             tcr=0x3560 mair=0xff smr=0x80001801 s2cr=0x5
 ...
-SWEET GLINK: TX_DATA iid=110 len=68        ← 数据帧
+MARBLE GLINK: TX_DATA iid=110 len=68        ← 数据帧
 （之后无输出 → 冻结）
 ```
 - **S1 配置本身是生效的**：`SCTLR=0xc00027`（M=1、TRE、AFE、CFRE，
@@ -1415,7 +1415,7 @@ SWEET GLINK: TX_DATA iid=110 len=68        ← 数据帧
 - 我的 bug：S1 分支提前 return，没装 `g_gr_win`，所以快照打印
   `pre/post no gr window`，又一次白丢诊断窗口
 
-v36：把窗口安装提到函数入口；本次实验用 **S1 + 绝对地址**（`sweetpamode=1`）。
+v36：把窗口安装提到函数入口；本次实验用 **S1 + 绝对地址**（`marblepamode=1`）。
 这是最后一个逻辑上成立的组合：之前绝对地址那次（run93）是**没有任何翻译**
 的裸状态回了 BADPARAM；现在有真正的 S1 恒等映射。
 
@@ -1483,7 +1483,7 @@ pre 快照 6 行
 ### run101（v39，TDM 用厂商参数）——**成功**
 
 ```
-SWEET AUDIO: build v39 (tdm params)
+MARBLE AUDIO: build v39 (tdm params)
 vp/wr_mf   rsp status=0
 vp/tdm_rate rsp status=0      ← 新增，原来的 tdm_mf=0x3 消失
 vp/tdm_cfg  rsp status=0      ← 新增
@@ -1521,7 +1521,7 @@ smr5 sid=0x584  mask=0x11  s2cr=0x5   → CB5
 ### ★★ 新工具：SHM_MAP 是无风险的地址探针
 
 `APM_CMD_SHARED_MEM_MAP_REGIONS` 只做登记、不搬数据 ⇒ 用「返回 status」
-就能安全地探出 DSP 认可的内存窗口。run102 实测（v39，`sweetpa=0xa2d00000`）：
+就能安全地探出 DSP 认可的内存窗口。run102 实测（v39，`marblepa=0xa2d00000`）：
 
 | 地址 | flag=4 | flag=0 | 说明 |
 |---|---|---|---|
@@ -1550,7 +1550,7 @@ graph_open/vp-wr  status=0
 shm mapped pa=0xa2e00000 mode=offset      ← 同一块区域、同一个 flag=4
 graph_prepare     status=0
 graph_start       status=0
-sweetnodata: START only, no DATA_BUFFER
+marblenodata: START only, no DATA_BUFFER
 ===== done =====  PSCI SYSTEM_RESET
 ```
 
@@ -1575,14 +1575,14 @@ sweetnodata: START only, no DATA_BUFFER
 `mkimage.sh` 的额外 boot 参数是**位置参数**，不是 `MKARGS` 环境变量
 （`MKARGS` 是看门狗里 `bash mkimage.sh ${MKARGS}` 展开成参数用的）。
 我第一次用 `MKARGS=... bash mkimage.sh` → cmdline 里什么都没有，白打一次包。
-正确：`bash scripts/mkimage.sh sweetpcm=1 sweets1=1 sweetpa=0x...`
+正确：`bash scripts/mkimage.sh marblepcm=1 marbles1=1 marblepa=0x...`
 另外 `D22AP_ADT` 必须显式给，否则直接退出。
 
 ---
 
 ## run103（v40）—— panic，**我的错，踩了自己文档里的死路**
 
-boot-args `sweetpcm=1 sweets1=1`，日志在 `SMR` 表打印后中断。
+boot-args `marblepcm=1 marbles1=1`，日志在 `SMR` 表打印后中断。
 panic 解码（`IMG_0081`）：
 
 ```
@@ -1609,7 +1609,7 @@ x23 = 0xa3000000 (TTBR0) x25 = 0x3560  (TCR)
 
 两处改动：
 1. SID 范围改为 **0x1801..0x180f（15 个，绝不包含 0x1800）**
-2. 新增 `sweets1empty=1`：装一张**故意全空**的 S1 页表。
+2. 新增 `marbles1empty=1`：装一张**故意全空**的 S1 页表。
 
 第 2 点的诊断价值：现在 identity map / S2 bypass / FAULT / 自建 CB 四种配置
 在合法 DATA_BUFFER 下**挂死表现完全一致**。如果换成空页表后 DSP 的访问被
@@ -1618,7 +1618,7 @@ SMMU 干净地 terminate（CFCFG=0）而**整机不再挂死**，就证明
 反之若仍然瞬间死，就说明**挂死根本不在 apps-smmu 这条路上**，
 四种配置表现一致也就有了统一解释。
 
-提交：`27c1d32 sweet: v41 empty S1 table + SID 0x1801..0x180f (never 0x1800)`
+提交：`27c1d32 marble: v41 empty S1 table + SID 0x1801..0x180f (never 0x1800)`
 
 ### 网络事故
 17:23 还能 push，18:5x 起 `git push` 失败：
@@ -1788,10 +1788,10 @@ DRAM 区段（`0xa2e00000` 是 System RAM 起点，紧邻 ADSP carve-out 的末�
 ⇒ 这大幅提高「DSP 对 `0xa2e00000` 没有访问权限、被 XPU/防火墙挡住并 stall 住互连」
 这一解释的可信度，也解释了为什么五种 SMMU 配置表现完全一致（根本走不到 CB）。
 
-**下一步实验（零代码改动，只需 boot arg）**：`sweetpa=0xfbc00000`，
+**下一步实验（零代码改动，只需 boot arg）**：`marblepa=0xfbc00000`，
 保持 flag=4 + 合法偏移，其余与 run110 完全一致——只改地址这一个变量。
 
-### run111（v47 + `sweetpa=0xfbc00000`）—— 与 run110 行为完全一致
+### run111（v47 + `marblepa=0xfbc00000`）—— 与 run110 行为完全一致
 
 ```
 shm pa override 0xfbc00000
@@ -1861,7 +1861,7 @@ GitHub release 页面报的 digest（`c5b7fc58…`）与实际下发的字节
 
 ## run113（v48，**完全不配 SMMU**）—— 与 run112 完全相同
 
-boot-args 只有 `sweetpcm=1`（**没有 `sweets1`**，所以一条 SMR 都不写）：
+boot-args 只有 `marblepcm=1`（**没有 `marbles1`**，所以一条 SMR 都不写）：
 
 ```
 shm_map rsp status=0
@@ -1901,21 +1901,21 @@ bit0 M=0（翻译未启用）  bit5 CFRE=1  bit6 CFIE=1  bit7 CFCFG=1（stall！
 if (FIELD_GET(ARM_SMMU_S2CR_TYPE, reg) != S2CR_TYPE_BYPASS) { ...bypass_quirk... }
 ```
 
-## v49（`sweetnostall=1`）
+## v49（`marblenostall=1`）
 
 对 CB0..5 逐一把 `SCTLR` 的 **bit7（CFCFG）清 0**，其余位保持不动，
 打印前后值。只改 fault 处理模型，不改 M、不动已启用的 bank。
 
 ---
 
-## run117（v51，`sweetskipgfsr=1`）—— ★ 冻结范围缩小到整个 LPASS
+## run117（v51，`marbleskipgfsr=1`）—— ★ 冻结范围缩小到整个 LPASS
 
 改动：发完合法 DATA_BUFFER 后**完全不访问 SMMU 寄存器**，改为轮询 GLINK FIFO，
 每 40 次（约 200 ms）打一行 `alive N`。
 
 ```
-SWEET GLINK: data_buffer send
-SWEET GLINK: data_buffer sent; gfsr=0 fsynr1=0     ← 落盘 ⇒ 之前那次 sync 成功
+MARBLE GLINK: data_buffer send
+MARBLE GLINK: data_buffer sent; gfsr=0 fsynr1=0     ← 落盘 ⇒ 之前那次 sync 成功
 （然后死：连第一行 "alive 40" 都没等到）
 ```
 
@@ -1941,27 +1941,27 @@ SMMU 配成什么样都毫无区别（它根本不在这条路径的关键位置
 - IOVA `0x1_1FFE8000` 在 2 MB 块内偏移 `0x1E8000`，与我们的 PA 偏移不同，
   所以**不能用 2 MB 块，必须落到 4 KB 页**（L3 索引 0xE8）。
 
-计划用 `sweetiova=1` 开关实现，映射
+计划用 `marbleiova=1` 开关实现，映射
 `0x1_1FFE8000 → 0xa2e00000`（那个预填了音调的页）。
 
 ---
 
-## ★★★★ run118（v54，`sweetiova=1`）—— **整机不再挂死，且拿到了真实 fault**
+## ★★★★ run118（v54，`marbleiova=1`）—— **整机不再挂死，且拿到了真实 fault**
 
 这是本项目第一次：发**合法** DATA_BUFFER 之后整机活下来并完整复位。
 
 ```
-SWEET AUDIO: build v54
-SWEET SMMU: s1 tables va=0x11ffe8000 l1[4]=0xa3001003 l2[255]=0xa3002003 l3[488]=0xa2e00703
-SWEET SMMU: s1 cb5 ... tcr=0x351f  mair=0xff
-SWEET GLINK: shm_flat pa=0x11ffe8000 (region addr, buffer PA differs) flag=4 size=20480
-SWEET GLINK: shm_map rsp status=0
-SWEET GLINK: shm mapped pa=0xa2e00000 mode=offset
-SWEET GLINK: data_buffer send
-SWEET GLINK: data_buffer sent; gfsr=0 fsynr1=0
-SWEET SMMU: poll GFSR=0 FSYNR1=0 reached=3          ← GFSR 读成功
+MARBLE AUDIO: build v54
+MARBLE SMMU: s1 tables va=0x11ffe8000 l1[4]=0xa3001003 l2[255]=0xa3002003 l3[488]=0xa2e00703
+MARBLE SMMU: s1 cb5 ... tcr=0x351f  mair=0xff
+MARBLE GLINK: shm_flat pa=0x11ffe8000 (region addr, buffer PA differs) flag=4 size=20480
+MARBLE GLINK: shm_map rsp status=0
+MARBLE GLINK: shm mapped pa=0xa2e00000 mode=offset
+MARBLE GLINK: data_buffer send
+MARBLE GLINK: data_buffer sent; gfsr=0 fsynr1=0
+MARBLE SMMU: poll GFSR=0 FSYNR1=0 reached=3          ← GFSR 读成功
 post cb5 FSR=0x402 FAR=0x1ffe8000 FSYNR0=0x40001   ← ★ 真实 context fault
-SWEET GLINK: data_buffer: no rsp (dst=0x40bd)
+MARBLE GLINK: data_buffer: no rsp (dst=0x40bd)
 ===== done =====
 PSCI SYSTEM_RESET                                   ← 正常复位
 ```
@@ -2007,7 +2007,7 @@ L2[255] = 0xa2e00701      （valid|block + AF + SH inner + AttrIndx0）
 
 ## run120 / run121 —— 翻译通了，但"成功反而挂死"（2026-10-25 23:50~00:10）
 
-### run120（v56，`sweets1tcr2=0x38000`，TCR2.SEP=7）
+### run120（v56，`marbles1tcr2=0x38000`，TCR2.SEP=7）
 
 外部评审指出 `FSYNR0=0x40001` 里 `PLVL[1:0]=1` ⇒ fault 在 **Level 1（根表）**，
 并怀疑 `TCR2.SEP=0`（按 bit31 符号扩展）与 33 位 IOVA 不匹配。单变量验证：
@@ -2019,7 +2019,7 @@ post cb5 FSR=0x402 FAR=0x1ffe8000 FSYNR0=0x140001
 
 **故障完全没变 ⇒ SEP 被干净排除。**
 
-### run121（v57，`sweets1va=0x1FFE8000`，32 位 IOVA）
+### run121（v57，`marbles1va=0x1FFE8000`，32 位 IOVA）
 
 `FAR` 只读到低 32 位 `0x1ffe8000`，怀疑 DSP 把厂商的 33 位地址**截断**了：
 若输入是 `0x1FFE8000`，则 `VA[32]=0`，在 `T0SZ=31` 下 L1 索引是 **0**，
@@ -2049,7 +2049,7 @@ data_buffer sent; gfsr=0 fsynr1=0
 剩下的挂死**发生在"读成功之后"**，也就是 DSP 拿到 buffer 之后做的事。
 
 下一步方向（按信息量排序）：
-1. 用 `sweetskipgfsr=1` 在 32 位 IOVA 配置下跑，看挂死是在 SMMU 读、
+1. 用 `marbleskipgfsr=1` 在 32 位 IOVA 配置下跑，看挂死是在 SMMU 读、
    GLINK 读，还是更早——确定"挂死发生在 DSP 侧还是 AP 侧"。
 2. 若 AP 侧正常，则问题在 DSP 消费数据之后（写回 / TDM / 功放），
    那时 TDM 链路（§2.8 已全部 status=0）就是下一个排查点。
@@ -2066,29 +2066,29 @@ ESR 0x96000010 far 0xfffffe000d514008
 pc = `pe_init_fiq + 0x14c`，读 GICR_TYPER。
 
 **根因**：marble 的 redistributor 间距是 **0x40000**（shim 里也是这个值），
-XNU 的 `SWEET.h` 还是 GICv3 默认的 **0x20000**。`cpus=1` 只用 offset 0，
+XNU 的 `MARBLE.h` 还是 GICv3 默认的 **0x20000**。`cpus=1` 只用 offset 0，
 所以一直没暴露；开第二个核时 `find_gicr_pe_base()` 用错 stride，读到第一帧
 中间的未实现页 → 外部中止（不是缺页）。
 
-**修法**（`0187-sweet-gicr-stride.patch`）：`pe_fiq.c` 把 stride 改成运行时变量，
+**修法**（`0187-marble-gicr-stride.patch`）：`pe_fiq.c` 把 stride 改成运行时变量，
 boot arg `gicrstride=<n>` 覆盖；`mkimage.sh` 默认传 `gicrstride=0x40000`。
 QEMU 不传，保持 0x20000。
 
-**验证**（v88，`KEEPALIVE=1 CPUS=4 sweetsmp=1 sweetglink=0`）：
+**验证**（v88，`KEEPALIVE=1 CPUS=4 marblesmp=1 marbleglink=0`）：
 
 ```
-SWEET SMP: sampler ncpu=4 n=20 ms=1000
-SWEET SMP: cpu0 busy=19/20 last_tid=3684
-SWEET SMP: cpu1 busy=11/20 last_tid=2564
-SWEET SMP: cpu2 busy=15/20 last_tid=457
-SWEET SMP: cpu3 busy=15/20 last_tid=2779
-SWEET SMP: done, resetting
+MARBLE SMP: sampler ncpu=4 n=20 ms=1000
+MARBLE SMP: cpu0 busy=19/20 last_tid=3684
+MARBLE SMP: cpu1 busy=11/20 last_tid=2564
+MARBLE SMP: cpu2 busy=15/20 last_tid=457
+MARBLE SMP: cpu3 busy=15/20 last_tid=2779
+MARBLE SMP: done, resetting
 ```
 
 四个核都起来了，调度器也在分配工作；20 秒后自己复位，无 panic。
 
-**配套**（`0188-sweet-cpu-busy-helper.patch`）：`osfmk/kern/processor.c` 导出
-`sweet_cpu_busy()` / `sweet_cpu_tid()`。`kern/processor.h` 把 `processor_array[]`
+**配套**（`0188-marble-cpu-busy-helper.patch`）：`osfmk/kern/processor.c` 导出
+`marble_cpu_busy()` / `marble_cpu_tid()`。`kern/processor.h` 把 `processor_array[]`
 和 `struct processor` 藏在 `MACH_KERNEL_PRIVATE` 后面，BSD 驱动直接读不到
 （v87 就是这样编译失败的）。
 
@@ -2098,22 +2098,22 @@ SWEET SMP: done, resetting
 ### 2026-10-27 17:2x —— 8 核全开（真机验证）
 
 ADT 加上 A710/X2（MPIDR 从 stock DTB 实测：`cpu@400`–`cpu@700`），
-保持 `cluster-type=0`（SWEET 的 `MAX_CPU_CLUSTERS` 是 1）。内核 v88 +
-`gicrstride=0x40000`，启动参数 `CPUS=8 sweetsmp=1 sweetglink=0`。
+保持 `cluster-type=0`（MARBLE 的 `MAX_CPU_CLUSTERS` 是 1）。内核 v88 +
+`gicrstride=0x40000`，启动参数 `CPUS=8 marblesmp=1 marbleglink=0`。
 
 ```
-SWEET CPU: cpu=7 CPU_ON target=0x700 rc=0
-SWEET CPU: cpu=7 mpidr=0x700 came alive; SGI1 OK
-SWEET CPU: 8/8 CPUs initialized, SGI1 verified
-SWEET SMP: ncpu=8 samples=20 interval=1000ms
-SWEET SMP: cpu0 busy=10/20 last_tid=201
-SWEET SMP: cpu1 busy=7/20  last_tid=199
-SWEET SMP: cpu2 busy=9/20  last_tid=2862
-SWEET SMP: cpu3 busy=6/20  last_tid=221
-SWEET SMP: cpu4 busy=4/20  last_tid=2862
-SWEET SMP: cpu5 busy=2/20  last_tid=3789
-SWEET SMP: cpu6 busy=1/20  last_tid=3538
-SWEET SMP: cpu7 busy=1/20  last_tid=221
+MARBLE CPU: cpu=7 CPU_ON target=0x700 rc=0
+MARBLE CPU: cpu=7 mpidr=0x700 came alive; SGI1 OK
+MARBLE CPU: 8/8 CPUs initialized, SGI1 verified
+MARBLE SMP: ncpu=8 samples=20 interval=1000ms
+MARBLE SMP: cpu0 busy=10/20 last_tid=201
+MARBLE SMP: cpu1 busy=7/20  last_tid=199
+MARBLE SMP: cpu2 busy=9/20  last_tid=2862
+MARBLE SMP: cpu3 busy=6/20  last_tid=221
+MARBLE SMP: cpu4 busy=4/20  last_tid=2862
+MARBLE SMP: cpu5 busy=2/20  last_tid=3789
+MARBLE SMP: cpu6 busy=1/20  last_tid=3538
+MARBLE SMP: cpu7 busy=1/20  last_tid=221
 ```
 
 - 8/8 核 PSCI CPU_ON 成功，逐个 `mpidr came alive; SGI1 OK`；
@@ -2128,7 +2128,7 @@ XNU 不知道 E/P 的区分，P 核占用低只是因为这些采样时系统很
 ### 2026-10-27 17:4x —— AMP / E-P 尝试：未进 XNU，已回退
 
 `MAX_CPU_CLUSTERS=2` + `-D__AMP__=1` + ADT 里 A510 标 `'E'`、A710/X2 标 `'P'`
-的 v89 **没有产生新日志**（ring 的 sweettime 仍是上一轮），说明在 XNU 日志
+的 v89 **没有产生新日志**（ring 的 marbletime 仍是上一轮），说明在 XNU 日志
 初始化前就死了。AMP 调度器需要 CLPC / Edge policy（sheng 用了专门的
 `zzyf-sheng-amp.patch`），不是开两个宏就能用。已 `git revert` 回 v88
 （8 核 SMP）继续使用。
@@ -2158,18 +2158,18 @@ opcode/property/result 后再采用（通道刚打开时的主动通知会被跳
 （EE4 = PMIC 固件），APPS(EE0) 的写会被 arbiter 拒绝，而且 Vendor DT 的
 `rtc@6100` 节点**没有 `allow-set-time`**，所以 Android/TWRP 也设不了
 （`hwclock -w` 直接 EPERM）。这不是 XNU 的问题，也不该去抢 APID 所有权
-（会碰 PMIC 固件负责的 PON/闹钟）。实际的时间来源是 `sweettime`
+（会碰 PMIC 固件负责的 PON/闹钟）。实际的时间来源是 `marbletime`
 （mkimage.sh 构建时写入 cmdline，精确到构建/启动之间的延迟），v91 起日志
 只打印 raw counter 并注明 EE4-owned，不再尝试注定失败的写入。
 
 ### 2026-10-27 19:2x —— v92：pmap_assert_free 根因 = SHM 自测页越界映射
 
-隔离结果：Test B（只加载 ADSP，`sweetglink=0`）**稳定**；Test C
-（`sweetglink=1`，不开 PCM）**panic**，断言与第一次完全相同。ring 最后：
+隔离结果：Test B（只加载 ADSP，`marbleglink=0`）**稳定**；Test C
+（`marbleglink=1`，不开 PCM）**panic**，断言与第一次完全相同。ring 最后：
 
 ```
-SWEET PHYS: va=0xfffffe549bde0000 pa=0x91de9c000
-SWEET PHYS: mirror=0x4d43493c MISMATCH
+MARBLE PHYS: va=0xfffffe549bde0000 pa=0x91de9c000
+MARBLE PHYS: mirror=0x4d43493c MISMATCH
 ...
 panic: pmap_assert_free ... 0x91dea0000 ... Kernel CPU mapping
 ```
@@ -2185,7 +2185,7 @@ panic 页正好是自测页 **+0x4000**，两次（0x92144c000 / 0x91dea0000）�
 
 v92：
 - 不再把 `g_self_pa` 放进 SHM 候选（低区 tone 0xa2e00000 才是厂商在用的）；
-- `g_phys_selftest()` 改为 **`sweetphys=1` 才运行**，正常启动不再对
+- `g_phys_selftest()` 改为 **`marblephys=1` 才运行**，正常启动不再对
   kernel-managed RAM 做 `pmap_map`。
 
 ### 2026-10-27 19:4x —— v93：电池跑通（容量单位修正）；触摸延迟定性
@@ -2202,7 +2202,7 @@ usb-online  prop=0 value=1
 ```
 
 - 值合理（满电、插着 USB）。**capacity 是 0.01% 单位**，v93 改为 `/100`；
-  否则 50% 会被读成 5000，SweetBattery 截断成 100%。
+  否则 50% 会被读成 5000，MarbleBattery 截断成 100%。
 - 真实电量要拔线后看百分比变化才能最终确认。
 
 触摸：marble_touch 仍是 **GPIO bit-bang SPI**（GENI SE4 fw=0x102、
@@ -2218,7 +2218,7 @@ daily-v93（8 核 + GLINK/电池，无 PCM、无 USB 日志）在 userland 使�
 CPU 被打满、界面冻结。ring 尾部几乎全是：
 
 ```
-SWEET USB: setup 02 01 0000 0082 len 0     (301 次)
+MARBLE USB: setup 02 01 0000 0082 len 0     (301 次)
 ```
 
 `02 01 0000 0082` = CLEAR_FEATURE(ENDPOINT_HALT)，wIndex 0x82 是
@@ -2233,7 +2233,7 @@ v94 修法：
 - setup 日志限流（CLEAR_FEATURE 前 8 条，其它前 64 条 + 每 256 条）。
 
 同时接 PSCI（用户要求）：
-- `SweetPlatformExpert::start` 设置 `PE_halt_restart`；
+- `MarblePlatformExpert::start` 设置 `PE_halt_restart`；
 - `kPEHaltCPU`/`kPEUPSDelayHaltCPU` → PSCI `SYSTEM_OFF` (0x84000008)；
 - `kPERestartCPU` → `SYSTEM_RESET` (0x84000009)；
 - panic 类型不接管，保持 panic 屏。
@@ -2242,20 +2242,20 @@ v94 修法：
 ### 2026-10-27 20:3x —— v95：触摸按下短震动（输入层接入）
 
 iOS 的 haptic 栈不在这个内核里（IOHIDFamily 的 haptic 驱动是 Apple
-私有 kext），所以先在输入层接入：`SweetHIDTouch::touch()` 在手指
-**首次按下**时调用 `sweet_haptics_tap()`，由专门的 `g_hap_thread`
+私有 kext），所以先在输入层接入：`MarbleHIDTouch::touch()` 在手指
+**首次按下**时调用 `marble_haptics_tap()`，由专门的 `g_hap_thread`
 播一个 **15 ms** 的 PM8350B 短脉冲。
 - 和物理按键的 300 ms kick 共用 `g_hap_busy`，不会并发碰 SPMI；
 - 触摸线程只置位 + `thread_wakeup`，不阻塞触摸轮询；
-- `sweetvibetouch=0` 可关；`sweetvibems` 留给后面调脉宽。
+- `marblevibetouch=0` 可关；`marblevibems` 留给后面调脉宽。
 后续如果要做真正的系统 haptics（开关/通知不同波形），需要找到
 iOS 的 haptic 服务协议（backboardd/hapticsd → 内核），再对接到 HAP520。
 
 ### 2026-10-27 21:1x —— v96：去掉触摸震动；关机改走 PMIC PON + SCM 释放 PS_HOLD
 
-用户实测：触摸震动“震感有但用不上” → 移除 `sweet_haptics_tap()`
-调用和 worker；开机那一下 300 ms 也改成 `sweethap=1` 才播，正常启动安静。
-（物理按键的 `sweet_haptics_kick()` 保留。）
+用户实测：触摸震动“震感有但用不上” → 移除 `marble_haptics_tap()`
+调用和 worker；开机那一下 300 ms 也改成 `marblehap=1` 才播，正常启动安静。
+（物理按键的 `marble_haptics_kick()` 保留。）
 
 关机：v95 的 PSCI SYSTEM_OFF 不生效，30 s 后
 `Halt/Restart watchdog barked`。对照 vendor `msm-poweroff.c`：
@@ -2272,13 +2272,13 @@ PSCI SYSTEM_RESET（已验证可用）。
 ### 2026-10-27 22:3x —— v97 实测复盘：0190 从未被应用；电量刷新没有 intent
 
 **关机（v97 现象：转圈、按键震动仍在）**：ring 里依次出现
-`CPU halted` → `SWEET: skip PM halt/restart notifications`，然后没有任何
-`SWEET: PON ...`，30 s 后看门狗 panic。根因不是 PON 写失败，而是
+`CPU halted` → `MARBLE: skip PM halt/restart notifications`，然后没有任何
+`MARBLE: PON ...`，30 s 后看门狗 panic。根因不是 PON 写失败，而是
 **0190 这个补丁在 CI 里从来没有被应用过**：
 - dxb 用 `git apply --check` 应用补丁，**整补丁原子**：任何一个 hunk
   失败就整个跳过；
 - 0190 的第一个 hunk（`ud_setup` 里 `printf` 前多一个空行）与 0189
-  之后的文件不匹配 → 整补丁被跳过，`sweet_platform_halt_restart`
+  之后的文件不匹配 → 整补丁被跳过，`marble_platform_halt_restart`
   和 `PE_halt_restart` 赋值都没编译进去；
 - 于是 `haltRestart()` 返回 -1，`halt_all_cpus` 的 `while(1);` 在开中断
   状态下空转：屏幕停在转圈、触摸/震动线程照常运行，30 s 后 panic。
@@ -2288,7 +2288,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 
 **电量（现象：拔掉充电器仍显示充电、百分比不更新）**：
 - v97 的 30 s worker **确实在跑**，但每次请求都打印
-  `SWEET BATT: status no intent`：`g_batt_req()` 把远端 intent
+  `MARBLE BATT: status no intent`：`g_batt_req()` 把远端 intent
   标记 `in_use=1` 后从不归还。GLINK 里对端用 `RX_DONE(_W_REUSE)`
   归还我们 TX 用掉的 intent，而代码只处理了自己本地 intent 的
   `filled`，没清 `g_riids[].in_use`；开机探测用掉 6+ 个后，
@@ -2416,11 +2416,11 @@ PSCI SYSTEM_RESET（已验证可用）。
 - 现象：run #387 红，`FAILED STEP 7: Verify our patches applied`；发布产物 sha `8860fe9a…` 里
   `oobcfg v8` ×5、`oobcfg v9` ×0 ⇒ 那个 kernel 仍是 K1 的。**没有可开机的镜像，一次开机都没花。**
 - 根因（作业日志原文，`tools/ci_joblog.py`）：
-  `Skipping patch …/0261-…patch: error: patch failed: bsd/dev/sweet_glink.c:5540`
+  `Skipping patch …/0261-…patch: error: patch failed: bsd/dev/marble_glink.c:5540`
   —— dxb 用 `git apply --check` + `git apply`（**无 fuzz**）。链树 `1a2266b` 的
   `body touched=` 观察块**只落了 commit、没落成补丁**，0261 的 hunk 2 却把它当既有上下文，
   CI 树里不存在 ⇒ 拒收。
-- 修法：0261 **就地重生成**为 `git diff 021bb1e(K1 落库态) 8f358b3 -- bsd/dev/sweet_glink.c`
+- 修法：0261 **就地重生成**为 `git diff 021bb1e(K1 落库态) 8f358b3 -- bsd/dev/marble_glink.c`
   （52+/64−，两 hunk）。用 CI 的同一条命令验：`git apply --check -p1` OK、`git apply` OK、
   结果与手写树 `diff -q` **逐字节相同**；`oobcfg v8`=0 / `v9`=6。
   ⇒ L1 这轮实际带上两件事：K1 的容器改带内（唯一发送变量）+ `body touched=` 观察（不发东西），
@@ -2429,7 +2429,7 @@ PSCI SYSTEM_RESET（已验证可用）。
   一发、`plen=288`、包 328 B、`form=inband`、四条 `iid/param/size` 正确；
   DSP 沉默 ⇒ `touched=0`，DSP 回写 `0x3` ⇒ `touched=4 first=12`，DSP 回写 `0` ⇒ `touched=0`
   ⇒ **`touched=0` 不能读成"没写回"**，L1-5/L1-6 已按这条改写（开机前）。
-- 门与工具加固：marker 列表加 `SWEET MARK: oobcfg v9 body touched=%u first=%u of `（补丁里唯一命中）；
+- 门与工具加固：marker 列表加 `MARBLE MARK: oobcfg v9 body touched=%u first=%u of `（补丁里唯一命中）；
   `build-error.txt` 新增 `=== skip detail ===` 段（以后不必再拖 44 MB 日志）；AGENTS.md §4 加"基线 rev = 最后一个已变成补丁的 rev"。
 - 开机记账：**仍 24/120**（本条为零开机轮）。
 
@@ -2439,7 +2439,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 - L1 = K1 的容器逐字节不动（4×72=288 B、iid 真实 `0x40bd/40be/40bf/40c0`、`param=0x08001004`、`size=52`），
   **只把带外换成带内**（`g_apm_cmd`，描述符三字段 0、正文内联，`src=0x2010 dst=0x1 (328 bytes)`）
   ⇒ `oob_batch rsp op=0x1001006 status=0x1`（与 K1 带外同码）。
-- 有效性门全绿：身份（镜像与 kernel 各 1 条 `oobcfg v9 try `、`v8/v7/v6`=0、cmdline 583 B、ring `sweettime` 命中）、
+- 有效性门全绿：身份（镜像与 kernel 各 1 条 `oobcfg v9 try `、`v8/v7/v6`=0、cmdline 583 B、ring `marbletime` 命中）、
   平面 31/4/0、`vp/` 9 应 9 发、`gate flag` 1、**内核 panic 0**、正常自复位。一发不多不少。
 - 新仪器 `body touched=0 first=0 of 288` 按预注册写法**不作证据**（预置 0 ⇒ 写回 0 与从不写回不可分辨）；
   带内的四条 `rec … err=0` 读的是区域副本，**不能**读成记录级接受（记录级第七轮仍盲）。
@@ -2457,7 +2457,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 - run **#389 success**（`058ab28`）⇒ 0262 真进产物：kernel `e5fdcb8b…` 里 `oobcfg v10 try`=1、
   `body touched=`=1、`form=inband`=1、`v9`=0、`v8`=0（这是 run 387 那条规则改掉之后第一次一把过）。
 - 镜像 `images/l2-inband-3recs.img` 身份核过：cmdline **583 B**（与 G–K1/L1 逐字同，只换代码）、
-  `sweetoobcfg=1` 与 `sweettime=1793877856` 都在打包产物里、`oobcfg v9/v8` 归零。
+  `marbleoobcfg=1` 与 `marbletime=1793877856` 都在打包产物里、`oobcfg v9/v8` 归零。
 - **未遂**：`boot_one.sh` 等不到 fastboot 节点后自行退出（`!! not in fastboot`），随后设备从 adb、
   fastboot、USB 系统日志三方同时消失 ⇒ 与本轮早些时候的网络中断应是同一事件（线/口/供电）。
   `fastboot boot` 从未执行 ⇒ **不记为已开机**，不产生 ring，镜像可原样重开。
@@ -2471,7 +2471,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 
 - L2 = L1 逐字不动、**只把发出的条数 4→3** ⇒ 正文 **216 B ≤256**（整包 256 B）带内 ⇒ `status=0x1`，
   与 L1（288 B 带内）、K1（288 B 带外）**同码**。
-- 有效性门全绿：身份（`v10` 在 kernel 与镜像各 1、`v9/v8`=0、cmdline 583 B、ring `sweettime` 命中）、
+- 有效性门全绿：身份（`v10` 在 kernel 与镜像各 1、`v9/v8`=0、cmdline 583 B、ring `marbletime` 命中）、
   一发不多不少、`rec` 恰 3 条、平面 31/4/0、`vp/` 9 应 9 发、`gate flag` 1、**panic 0**、正常自复位、设备已回 Android。
 - 仪器 `body touched=0 first=0 of 216` 按预注册写法**不作证据**；逐记录 `err=0` 第八轮 ⇒ 记录级仍盲。
 - **目标收束**：本目标要拆的三格里，**iid 是分界**（K1）、size/条数低信息量（未花开机淘汰）、
@@ -2484,7 +2484,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 
 ## 2026-11-05 离线重构（设备被拔，未开机；26/120 不变）
 
-**读法更正**：`g_graph_open_payload[344]`（链树 `bsd/dev/sweet_glink.c:1851`）用的是 **ACDB 链式编码
+**读法更正**：`g_graph_open_payload[344]`（链树 `bsd/dev/marble_glink.c:1851`）用的是 **ACDB 链式编码
 `{param_id, size}`（8 字节头，无 iid）**，不是 SET_CFG 的 `{iid,param,size,error_code}` 12/16 字节记录。
 五条记录实测（我自己按字节解出）：`0x08001001` size 48 @0x4、`0x08001000` size 100 @0x44、
 `0x08001002` size 32 @0xbc、`0x08001003` size 52 @0xec（体内两条 `0x08001015` PORT_INFO @0x104/0x11c）、
@@ -2502,7 +2502,7 @@ PSCI SYSTEM_RESET（已验证可用）。
        —— 这才是 C 已经证明 `SET_CFG` 能收的东西。
 3. **不改 M1**：它在"已接受基线 C"上换成 `0x08001004`，现在预测更明确（`0x1`），且它的反面读数（`0`）
    恰恰会否证上面第 1 条的解释力 —— 仍是值得开的第 27 枪。镜像已就绪
-   （`images/m1-cccfg-header-param.img`，`sweettime=1793880108`，582 B cmdline，`cccfg v2`×4/`v1`=0），
+   （`images/m1-cccfg-header-param.img`，`marbletime=1793880108`，582 B cmdline，`cccfg v2`×4/`v1`=0），
    **等设备插回来再开**，不提前记账。
 4. 下一步离线可做、且可能比 M1 更值：把 `GRAPH_OPEN` 正文**改成直接从 ACDB 的链逐字节构造**
    （多子图、57 条连线、带 10 条 cal 表），构造器已有（`tools/acdb_graph_rebuild.py`），
@@ -2511,7 +2511,7 @@ PSCI SYSTEM_RESET（已验证可用）。
 ## 2026-11-05 离线更正二（设备仍被拔，未开机；26/120 不变）
 
 **撤回**上一节 `docs/status-log.md:2466-2470` 的两处读法（那一节已 commit，按规矩只追加、不改正文）。
-本轮把数组逐字节解出（`python3` 从链树 `bsd/dev/sweet_glink.c:1851` 抽出 344 B 直接走记录链）：
+本轮把数组逐字节解出（`python3` 从链树 `bsd/dev/marble_glink.c:1851` 抽出 344 B 直接走记录链）：
 
 1. **不是** ACDB 链式 8 字节头。`g_graph_open_payload[344]` 是**标准 16 字节
    `apm_module_param_data_t {iid, param_id, param_size, error_code}` 多记录容器**，段间 **align8**。
@@ -2541,12 +2541,12 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 和 H/J（iid 不同）都不同 ⇒ **开机前判据一字不改**：`0` = 命令级接受；`0x1`/`0x3` = 仍是拒绝，不命名机制。
 
 **标签更正**：容器里的 heap 属性是**真实** `0x08001174 = APM_CONTAINER_PROP_ID_HEAP_ID`
-（`apm_container_api.h:204`）；我们**自创**的是 `0x08001176`（`sweet_glink.c:6563/6624/6826`，0248 已注明厂商从不发）。
+（`apm_container_api.h:204`）；我们**自创**的是 `0x08001176`（`marble_glink.c:6563/6624/6826`，0248 已注明厂商从不发）。
 两者差 2，之前口语里混用过。
 
 ## 2026-11-05 0264（N1）落库（设备仍被拔，零开机；26/120 不变）
 
-- 补丁 `xnu/patches/0264-sweet-oob-error-code-sentinel.patch`（基线 `ff2a016`＝已落库的 0263）：
+- 补丁 `xnu/patches/0264-marble-oob-error-code-sentinel.patch`（基线 `ff2a016`＝已落库的 0263）：
   K1 的带外发送**逐字恢复**，4 条记录、288 B、`addr=0x1000 bare`、同一 handle；
   **唯一新增**＝`error_code` 槽预置 `0xa5a5a5a5` ⇒ `touched=0` 从"没写回/写了 0"二义变成**正面证据**。
   marker `oobcfg v10`→`v11`（7 处 printf 全改，源里 `v10/v9/v8`＝0）。
@@ -2558,8 +2558,8 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 
 ## 2026-11-05 第 27 枪 M1（已开机；**27/120**）——主判据成立、设备安全门未满足 ⇒ **停手交回**
 
-- 身份门全绿：ring `sweettime=1793880108`×2、产物 `cccfg v2 `×4/`v1 `×0、cmdline 582 B（判据里的 583 是我的笔误，
-  已在开机前按产物实测更正）、`sweetbufs=30` 在位。
+- 身份门全绿：ring `marbletime=1793880108`×2、产物 `cccfg v2 `×4/`v1 `×0、cmdline 582 B（判据里的 583 是我的笔误，
+  已在开机前按产物实测更正）、`marblebufs=30` 在位。
 - **M1-2 = `status=0x3`**（`cc_batch rsp op=0x1001006 status=0x3 hop=0x2001005 len=32`）
   ⇒ 落在我开机前写的判决表**第 3 支**（新的可分辨读数，记入基线表，不命名机制）。
   M1-1 四行自证各 1、M1-3 平面 31/4/0 与 C 逐条等值、M1-5 无 `reject/bad size/walk` ⇒ 发的确实是那个容器。
@@ -2570,7 +2570,7 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
   **没有** `pcm tone done`、`===== done =====`、`PSCI SYSTEM_RESET`。三条排除"是我的过滤器丢的"：
   解码窗口 = 头部 `total` = 86,441 B 与 txt 逐字节相等；raw 里那两个"看起来像收尾"的偏移
   （`pcm tone done`@0x175e2、`PSCI SYSTEM_RESET`@0x17a71）与 **L2 的 raw 同偏移同内容 ⇒ 上一轮的陈旧字节**；
-  复位代码是 `printf` → **`sweet_log_sync()`** → `smc #0`（`sweet_glink.c:7906` 起）⇒ 走到收尾必落盘。
+  复位代码是 `printf` → **`marble_log_sync()`** → `smc #0`（`marble_glink.c:7906` 起）⇒ 走到收尾必落盘。
   前 12 轮（c2…l2）全部正常收尾，本轮第一个不收尾。手机**自己**回到 Android（我没按键），无内核 panic 行。
 - **不据此归因**（一次开机不足以命名机制），但按红线**不再擅自开第 28 枪 N1**：
   N1 是带外探针（E/F 那类能把数据面打死的方向），而本轮刚出现"音尾之前离开 XNU"的新形态。
@@ -2579,11 +2579,11 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 
 ## 2026-11-05 21:02 N1 镜像就绪（本地打包，未开机）+ 打分器补上"陈旧字节"自检
 
-- 用户授权"先重新打包，然后直接继续" ⇒ N1 不再等任何 CI：`fetch_kernel.sh EXPECT_MARKER="SWEET MARK: oobcfg v11 try "`
+- 用户授权"先重新打包，然后直接继续" ⇒ N1 不再等任何 CI：`fetch_kernel.sh EXPECT_MARKER="MARBLE MARK: oobcfg v11 try "`
   取到的 `out/kernel.adsp` 里 `oobcfg v11 try `×1、`v10`/`v9`=0、`cccfg v2`×4、build v97、CNTP 已 NOP。
   本地 `mkimage.sh` 产出 `images/n1-error-code-sentinel.img`：cmdline **583 B**（与 N1-0 预注册逐字相等）、
-  尾部 `sweetoobcfg=1 sweettime=1793883775` 连续、**不含** `sweetcccfg`、`sweetbufs=30` 在位。
-- 同一 kernel 也重打包了控制枪 `images/m1c-no-probe.img`（569 B、无 `sweetcccfg`/`sweetoobcfg`），第 28 枪。
+  尾部 `marbleoobcfg=1 marbletime=1793883775` 连续、**不含** `marblecccfg`、`marblebufs=30` 在位。
+- 同一 kernel 也重打包了控制枪 `images/m1c-no-probe.img`（569 B、无 `marblecccfg`/`marbleoobcfg`），第 28 枪。
 - **`tools/score_probe.py` 加了两条今天真救命的自检**：
   (1) 把 `pcm tone done` / `===== done =====` / `PSCI SYSTEM_RESET` 当成常规计数器打出来（M1-4 别再靠肉眼看尾巴）；
   (2) `window_check()`：读 raw 头部 `total`，与解码 txt 字节数**比相等**，并**明确警告**
@@ -2595,7 +2595,7 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 - **M1（27）**：`cc_batch rsp status=0x3`（判决表第 3 支）⇒ **只动 `param` 就能把 C 的 `0` 变成拒绝**；
   同时**推翻我自己那条"iid 是 `0x1`↔`0x3` 分界"**（真实 iid `0x428f` 拿到 `0x3`）。
   本轮 ring 在音尾之前截尾（无 `pcm tone done`/`done`/`PSCI SYSTEM_RESET`）⇒ 设备安全门未满足 ⇒ **当轮停手**。
-- **M1c（28，控制组，本地重打包、零 CI）**：同一 kernel、去掉 `sweetcccfg` ⇒ 探针 0 发、**收尾三行齐**、平面等值
+- **M1c（28，控制组，本地重打包、零 CI）**：同一 kernel、去掉 `marblecccfg` ⇒ 探针 0 发、**收尾三行齐**、平面等值
   ⇒ 早退与那一发"同现"（相关性，n=1）。
 - **M1r（29，重放）**：同一发容器再打一次 ⇒ **`status=0x3` 复现（n=2）**，且**正常收尾**
   ⇒ 早退是**一次性**，与探针无因果证据 ⇒ N1 放行（按开机前判决第 2 支）。
@@ -2618,15 +2618,15 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 - **基带 = 仓库干净零起点**（Explore 普查全文见 `docs/HANDOFF-2026-11-05.md` 第九节）。
   历史唯一 `modem` 字样是 0139 里 `g_apm_map_probe(0x8bbe0000,…,"spu_modem")` —— 拿 **ADSP 的 SMMU 探 SPU-modem 预留区**，
   且 0136–0139 整批探的地址本来就错（真厂商 PA `0x1_1FFE8000`，msw=1）。
-  两个词义陷阱：`sweetnobb` = **no bit-bang**（0241），与基带无关；`mkadt.py:161` "no SEP, no baseband here"
+  两个词义陷阱：`marblenobb` = **no bit-bang**（0241），与基带无关；`mkadt.py:161` "no SEP, no baseband here"
   说的是 iOS 侧无 BB 资产，**不等于** MSS 起不来。
 - **这条线的先决门是内存，不是协议，而且能零开机判死**：DT `remoteproc-mss` 的
   `memory-region` → **`mpss_region@8bc00000`，size `0x13200000` = 306 MB**；我们 ADSP 当年用
   `0x9fd00000 + 0x3100000`（49 MB）。⇒ 第一个问题：**我们自己的 XNU 启动时这块区还在不在、能不能持有并交给 TZ**。
   这一问没答之前，**基带一枪都不开**。
-- 可复用件（都不必新写机制）：`sweet_adsp.c` 的 `pas_init_image/pas_mem_setup/pas_auth_and_reset`
+- 可复用件（都不必新写机制）：`marble_adsp.c` 的 `pas_init_image/pas_mem_setup/pas_auth_and_reset`
   （只差 PAS ID 与区域）、0109 已证明 TZ 支持 `pas_auth_and_reset`/`pas_shutdown`、
-  `sweet_glink.c` 的 GLINK-over-SMEM 客户端（DT 的 mpss 边同形，通道 `IPCRTR`，intents `0x800×5/0x2000×3/0x4400×2`）、
+  `marble_glink.c` 的 GLINK-over-SMEM 客户端（DT 的 mpss 边同形，通道 `IPCRTR`，intents `0x800×5/0x2000×3/0x4400×2`）、
   `g_apm_shm_map_*`/`g_smmu_faults`/`g_prm_vote_clock_ex`/PSCI `smc #0`。
   **缺件**：`scripts/extract_adsp_fw.sh` 写死 `adsp2.*` 且 modem 固件在 `/vendor/firmware_mnt/image`（=`modem_a`，sde7），
   `mkfwblob.py` 前缀参数化 ⇒ 改得起。
@@ -2648,16 +2648,16 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 
 真实函数 host 测试确认 856/808 B 描述符留在 PCM A 开头，121 次提交中 61 次携带它；放到 0x4000 对照不覆盖 PCM。DEC/CNV 的默认配置计数为 0/0。EOS 44 B 封装与 Qualcomm GSL 的 28 B 参考不同，但 Linux 参考同为 44 B，保留为未决冲突而非已验证修复。
 
-新增 0289 默认关闭的 sweetdescsep 单变量隔离草案：1 hunk / +22 行，wire offset 与 memcpy 地址同步移到 0x4000；拒绝 nowait/大缓冲组合。12 项回归、严格 host 编译、ASan/UBSan、单补丁重放和全链对照通过；229→230 applied，49 个基线已有 skip 不变，零新增 skip，工作源码逐字节一致。
+新增 0289 默认关闭的 marbledescsep 单变量隔离草案：1 hunk / +22 行，wire offset 与 memcpy 地址同步移到 0x4000；拒绝 nowait/大缓冲组合。12 项回归、严格 host 编译、ASan/UBSan、单补丁重放和全链对照通过；229→230 applied，49 个基线已有 skip 不变，零新增 skip，工作源码逐字节一致。
 
 本轮没有设备启动/写操作，未提交/推送，未完成完整 XNU 构建。kernel-latest 未改变；开机仍需用户明确确认与提交后的事前 gate/新产物验证。
 
 ## 2026-11-08：0289 已构建，描述符隔离对照两枪通过（66/120）
 
 用户明确要求推送触发构建并继续测试。内核提交 6f72bdc 已推，release raw 摘要 ce969727… 与资产配对相等；修后 bdb90910…，CNTP 原始唯一位点 0x4aa348 已 NOP，新 marker 命中 1 次。
-两张镜像实际 cmdline 都为 582 B，整包仅 descsep/sweettime 对应字段不同（独立打包的 ADT 随机 seed 在开机前对齐）。事前判据先提交，镜像摘要先提交 c80d8ea，再开设备；该文档推送的 SSH 连接曾两次失败，内核构建提交及 gate 已在远端。
+两张镜像实际 cmdline 都为 582 B，整包仅 descsep/marbletime 对应字段不同（独立打包的 ADT 随机 seed 在开机前对齐）。事前判据先提交，镜像摘要先提交 c80d8ea，再开设备；该文档推送的 SSH 连接曾两次失败，内核构建提交及 gate 已在远端。
 
-第 65 枪 d0：sweettime=1794069367，raw total/解码 99545/99545。第 66 枪 d1：sweettime=1794069467，99202/99202，descsep witness 恰 1 次 on=1 off=0x4000 len=856。
+第 65 枪 d0：marbletime=1794069367，raw total/解码 99545/99545。第 66 枪 d1：marbletime=1794069467，99202/99202，descsep witness 恰 1 次 on=1 off=0x4000 len=856。
 两轮均 dec-cnv open/start=0、120 tone/121 DONE、dblat 5/8/10 ms timeout=0、137 rxall（分布相同）、无回落/无 EOS/无 panic，done+PSCI_RESET 正常。隔离被固件接受，控制/提交行为保持；**听感未取得，不判有声或无声**。两枪止损已到，未自动增加第三枪，设备回 Android、末次电量 98%。
 
 零额外开机的新证据：本地 libar-gsl.so 与设备原位 hash 同为 d4640221…，真实 EOS 为 4 B GPR payload、日志 28 B、直接 async_send，旧 XNU 的 44 B 多了 APM 头。旧“没有 EOS 事件所以 AP 原因全排除”解释撤回，原始零事件观测保留。本轮未改 EOS 代码/未开 EOS 枪。
@@ -2665,8 +2665,8 @@ M1 用 `iid=0x428f`（真实模块）+ `param=0x08001004` 走带内 `SET_CFG`，
 
 ## 2026-11-08 R1 免费听测：一次原配置重放，预算仍66/120
 
-用户说前轮未留意，要求再放一次且不计预算，再试push。只复制第66枪隔离镜像并更新sweettime，所有配置/图/固件/ADT/音幅/长度保持相同；先提交 R1 事前判据和镜像身份，再启动。
-R1 sweettime=1794104883，raw total/解码=100838/100838；唯一dec-cnv图，open/start=0，descsep witness on=1 off=0x4000 len=856，120tone/121DONE，dblat 5/8/10ms timeout=0，无回落/无EOS/无panic，done+PSCI_RESET正常，设备回Android、电量98%。
+用户说前轮未留意，要求再放一次且不计预算，再试push。只复制第66枪隔离镜像并更新marbletime，所有配置/图/固件/ADT/音幅/长度保持相同；先提交 R1 事前判据和镜像身份，再启动。
+R1 marbletime=1794104883，raw total/解码=100838/100838；唯一dec-cnv图，open/start=0，descsep witness on=1 off=0x4000 len=856，120tone/121DONE，dblat 5/8/10ms timeout=0，无回落/无EOS/无panic，done+PSCI_RESET正常，设备回Android、电量98%。
 只重放一次，记录真实R1流水但本次扣除=0，预算66/120不变。前轮未留意及本轮尚未反馈都记为听感未知，不由ACK认定无声。原始ring与独立评分已归档，接着重试推送。
 
 随后用户明确反馈 R1“没听到”：全部事前日志门成立，记为隔离生效后仍无声的有效负读数；仅证明单独隔离描述符不足以出声，不否认已修的覆盖缺陷、不推定DSP已渲染。前两轮未留意仍未知。人类观测独立入库，本次只更新反馈、不加开机，预算仍66/120。
@@ -2685,8 +2685,8 @@ R1 sweettime=1794104883，raw total/解码=100838/100838；唯一dec-cnv图，op
 
 因此0292只新增 `/dev/marble-audio`：AudioServerPlugIn写入的48k/S16/stereo PCM进入65536-frame ring并统计
 write/frame/non-silent/peak/overwritten，volume ioctl只记录并夹到0..720个1/8dB，不连接AudioReach、TDM、I2C、
-功放或听筒。默认关闭，只有`sweethalbridge=1`发布节点；marker为
-`SWEET MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only`。
+功放或听筒。默认关闭，只有`marblehalbridge=1`发布节点；marker为
+`MARBLE MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only`。
 
 用户态以ios-topaz/HakiOS的MIT AudioServerPlugIn为基线，发布Speaker/Hawking/Actuator/Codec，Speaker写
 `/dev/marble-audio`；增加bounded sink-open重试、NaN强制静音和短写判失败。Xcode15/iPhoneOS17 SDK按iOS16.0
@@ -2703,9 +2703,9 @@ HFS离线计划复用现有AppleAOPAudioPlugin的65块可执行文件allocation�
 77个累积marker和6个bridge链接符号通过，默认out/kernel.adsp未覆盖。
 
 镜像 `images/hal-capture-0292-20261112.img` 51286016B，SHA=13bb9272…，
-sweettime=1794493381，真实cmdline448B，8核KEEPALIVE、日志开。
-安全核查发现不带sweetpcm仍会从ADSP/GLINK调用功放probe，因此本轮实际关闭
-sweetadsp/sweetglink/sweeti2c/sweetamp/sweetgpu/sweetbatt；不进硬件音频。
+marbletime=1794493381，真实cmdline448B，8核KEEPALIVE、日志开。
+安全核查发现不带marblepcm仍会从ADSP/GLINK调用功放probe，因此本轮实际关闭
+marbleadsp/marbleglink/marblei2c/marbleamp/marblegpu/marblebatt；不进硬件音频。
 内嵌全部kernel segment、MPIDR、参数和boot包对照通过，verify-only再次通过。
 
 用户随后明确允许读取已连接设备的HFS卷头。研究机2aa26095在Android，使用su 0 sh
@@ -2731,7 +2731,7 @@ sweetadsp/sweetglink/sweeti2c/sweetamp/sweetgpu/sweetbatt；不进硬件音频�
 事前补充先提交，固定镜像一次fastboot boot成功，记第69枪。
 
 用户反馈铃声类别均闪退、关于页启动早期卡住，但音量条已拖动。当前ring的
-sweettime=1794493381、total=144841、seq=252，与旧第68枪基线区分。
+marbletime=1794493381、total=144841、seq=252，与旧第68枪基线区分。
 完整halbridge marker、ADSP disabled、open=1，5次record-only volume，10条PCM快照；
 最后writes512、frames524288、sound500234、peak32768、queued65536、overwritten458752。
 DSP/TDM/功放/GPU路径计数均0，无kernel panic。独立capture评分8门通过；
@@ -2767,10 +2767,10 @@ capture评分器9项正负对照通过。**模型尚未接入内核/GPR，无029
 ## 2026-11-13 0293产物开机前拒绝，0294恢复S1已验证基线（69/120）
 
 0293完整raw已发布，配对SHA=fb0644b5…，但在打包前逐项对照第68枪和START-HERE时
-发现新guard将`sweets1ap`错误列入“必须为1”。当前已付费验证的数据面基线为
-`sweets1ap=3`，leaf AP=11；所以0293未打包、未boot，不拿设备试参数漂移。
+发现新guard将`marbles1ap`错误列入“必须为1”。当前已付费验证的数据面基线为
+`marbles1ap=3`，leaf AP=11；所以0293未打包、未boot，不拿设备试参数漂移。
 
-0294只改sweet_glink guard：从通用ones移出sweets1ap，单独要求3，marker升级为
+0294只改marble_glink guard：从通用ones移出marbles1ap，单独要求3，marker升级为
 `halstream guard v2 pass=%d s1ap=%d`，workflow同步替换。实际adapter检查从33增至35，
 覆盖3通过、1/0拒绝，其余生产核心/stream/GPR/功放安全逻辑不变。
 设备当时已不在adb/fastboot，不影响离线修复；没有设备操作，预算保持69/120。
@@ -2779,8 +2779,8 @@ capture评分器9项正负对照通过。**模型尚未接入内核/GPR，无029
 
 0294新release raw配对SHA=53923310…；CNTP唯一0x4aa348 NOP后kernel=
 4899c24c…。专用脚本打包8核KEEPALIVE `images/halstream-0294-20261113.img`，
-51302400B，SHA=931181d6…，sweettime=1794581323，实际cmdline576B、无重复key。
-sweetshmflag省略但默认/guard均4，避免突破590B；sweets1ap明确3。
+51302400B，SHA=931181d6…，marbletime=1794581323，实际cmdline576B、无重复key。
+marbleshmflag省略但默认/guard均4，避免突破590B；marbles1ap明确3。
 
 84个累计marker、新7 marker、14个bridge/stream/period符号、全部内嵌kernel段、
 ADSP blob、8 MPIDR、boot v4结构、GPU probe level0通过。旧0293内核未上机。
@@ -2788,8 +2788,8 @@ ADSP blob、8 MPIDR、boot v4结构、GPU probe level0通过。旧0293内核未�
 
 ## 2026-11-13 第70枪HAL连续流通过，安全返回TWRP（70/120）
 
-设备回连后先拉旧ring作基线并提交：sweettime1794493381/seq252。只fastboot boot一次
-0294冻结镜像，用户完成操作后回TWRP。新ring sweettime1794581323、total142193、
+设备回连后先拉旧ring作基线并提交：marbletime1794493381/seq252。只fastboot boot一次
+0294冻结镜像，用户完成操作后回TWRP。新ring marbletime1794581323、total142193、
 seq167，raw/decoded窗口匹配。
 
 guard2 pass1/s1ap3，amp/awcfg绕过成立；旧tone/ampwrite/ampguard/GPU/GMU均0。
@@ -2804,7 +2804,7 @@ peak-in700/peak-out21。stop/close/unmap均status0，teardown全0，无panic。
 
 ## 2026-11-14 0295本机AW88266有界听测状态机离线完成（70/120）
 
-基于第70枪30/30连续流，新增显式sweetlisten模式。默认0294仍除32/峰1024且绕功放；
+基于第70枪30/30连续流，新增显式marblelisten模式。默认0294仍除32/峰1024且绕功放；
 listen模式才divisor1并硬夹16384，仍cap30。功放只用本机第68枪已读回的44项表：
 初始化阶段强制PWDN/AMPPD/HMUTE/ULS_HMUTE，0x05必须仍为05a9，ID必须2032。
 
@@ -2821,7 +2821,7 @@ workflow更新v2 stream marker及3个listen marker。尚未推送/完整编译/�
 
 0295 release raw SHA=b63b685e…；CNTP NOP后kernel=5b47165e…。最终8核KEEPALIVE
 `images/hallisten-0295-20261114.img` 51306496B，SHA=693ee73e…，
-sweettime1794588906，实际cmdline恰590B且无重复key。新增变量仅sweetlisten=1。
+marbletime1794588906，实际cmdline恰590B且无重复key。新增变量仅marblelisten=1。
 
 87个累计marker、三个listen marker各唯一、17个bridge/stream/period/listen符号、
 所有内嵌段/ADT MPIDR/boot v4/GPU probe0通过。verify-only重跑通过。
@@ -2832,13 +2832,13 @@ sweettime1794588906，实际cmdline恰590B且无重复key。新增变量仅sweet
 
 0296 raw SHA=99e47ec4…，patched kernel=5d659e98…。最终
 `images/hallisten-0296-20261114.img` 51306496B、SHA=9d7fcf7a…、
-sweettime1794624169，590B无重复key。88累计marker、17符号、8核和内嵌段通过。
+marbletime1794624169，590B无重复key。88累计marker、17符号、8核和内嵌段通过。
 与0295唯一逻辑差异为功放关闭状态等待HAL非静音从120秒延到300秒。
 冻结后尚未启动；启动记第72枪。
 
 ## 2026-11-14 第71枪免费R1：用户无声反馈，但触发晚于120s窗口（仍71/120）
 
-用户因首轮睡着明确授权免费重放。R1镜像只改sweettime=1794620381，原配置不变，
+用户因首轮睡着明确授权免费重放。R1镜像只改marbletime=1794620381，原配置不变，
 扣除0。用户反馈没声音并回TWRP。ring total140574/seq181/identity/窗口成立。
 
 图open/prepare/start成功，stream进入listen=1，但120秒内无非静音HAL帧，
@@ -2851,7 +2851,7 @@ stop/close/unmap全0。功放pre_play未调用，所以没有safe-profile/PLL/un
 
 ## 2026-11-14 第72枪：有效无声，AW88266未见TDM时钟（72/120）
 
-0296身份成立：sweettime1794624169、raw total145822/seq174，窗口与文本长度一致。
+0296身份成立：marbletime1794624169、raw total145822/seq174，窗口与文本长度一致。
 HAL在300秒内触发，第3次write已有3072帧、701个非静音帧、peak17372。GPIO52=0，
 两颗AW88266均为ID2032，安全profile读回ctrl=f543、vol=05a9。
 
@@ -2865,9 +2865,9 @@ attempted/sent/done=0/0/0。两颗均重新powerdown为f543，未解除静音。
 
 ## 2026-11-14 0297厂商TDM位时钟票离线完成（仍72/120）
 
-0297只在sweetlisten路径按厂商逐字段包型，在GRAPH_OPEN前请求
+0297只在marblelisten路径按厂商逐字段包型，在GRAPH_OPEN前请求
 `clock 0x204/rate12288000/attr4/root0`，STOP/CLOSE均确认后释放；默认HAL流不投票，
-legacy sweettdmclk仍由guard强制为0。PRM应答新增远端src、本地dst、完整token、原opcode
+legacy marbletdmclk仍由guard强制为0。PRM应答新增远端src、本地dst、完整token、原opcode
 和status严格匹配。
 
 失败生命周期固定：request拒绝不OPEN/不启功放；OPEN不确定只释放独立时钟票但不假
@@ -2883,7 +2883,7 @@ teardown图；STOP/CLOSE缺ACK时不撤时钟、不UNMAP；release拒绝不UNMAP
 
 release raw SHA=e06d4770…，CNTP修补后kernel=d8f29c6a…。最终8核KEEPALIVE
 `images/hallisten-0297-20261114.img` 51306496B、SHA=bf1f84c0…，
-sweettime1794627872，实际cmdline恰590B且无重复key。
+marbletime1794627872，实际cmdline恰590B且无重复key。
 
 90个累计marker、三条0297 marker各唯一且旧teardown v1为0，17个bridge/stream/period/
 listen符号、全部内嵌段、ADT MPIDR、boot v4和GPU probe0通过；verify-only重跑通过。
@@ -2892,7 +2892,7 @@ listen符号、全部内嵌段、ADT MPIDR、boot v4和GPU probe0通过；verify
 
 ## 2026-11-15 第73枪：确认无声，0297 PRM mailbox类型错误（73/120）
 
-用户确认没声音。ring身份sweettime1794627872、raw total131677/seq96、窗口匹配。
+用户确认没声音。ring身份marbletime1794627872、raw total131677/seq96、窗口匹配。
 HAL第3次write已有709个非静音帧、peak32767。精确0x204 request发出后，0297
 `tdmclk-request`等待5秒timeout，安全门不OPEN图、不碰功放、不发period，UNMAP status0。
 

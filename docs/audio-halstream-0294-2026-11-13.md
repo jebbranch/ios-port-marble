@@ -3,11 +3,11 @@
 0293已发布raw资产SHA为
 fb0644b585d29e7e2461730adb1091f36d9e6897f86f70e553ed515c2a1d5509。
 开机前对照第68枪已冻结镜像/设备结果及START-HERE发现：
-0293新guard把sweets1ap列入必须为1的参数；而已验证当前数据面配置是
-`sweets1ap=3`，S1 leaf AP=11。此前“1即可”的历史总结不能替代该实际配置。
+0293新guard把marbles1ap列入必须为1的参数；而已验证当前数据面配置是
+`marbles1ap=3`，S1 leaf AP=11。此前“1即可”的历史总结不能替代该实际配置。
 
-因此不引导0293。新0294只改guard，将sweets1ap单独要求3，
-marker升级为 `SWEET MARK: halstream guard v2 pass=%d s1ap=%d`，
+因此不引导0293。新0294只改guard，将marbles1ap单独要求3，
+marker升级为 `MARBLE MARK: halstream guard v2 pass=%d s1ap=%d`，
 workflow同步更新。不改SMMU配置实现、不新增权限实验、不改图/PCM/功放/增益。
 新35项实际adapter主机测试含1/0拒绝、3通过；已有核心全S16测试不变。
 
@@ -23,18 +23,18 @@ CNTP唯一`0x4aa348` NOP后kernel SHA：
 最终候选镜像：
 `images/halstream-0294-20261113.img`，51302400 B，
 SHA=`931181d6b3e0b327b2a190f4efad9b693e77fbafcce6bfdc98b89d5f774fe19f`，
-sweettime=`1794581323`。
+marbletime=`1794581323`。
 
-实际cmdline=576B、无重复key，8核KEEPALIVE。`sweetbatt=0`在基线位置，
-无sweetreboot。关键参数：
+实际cmdline=576B、无重复key，8核KEEPALIVE。`marblebatt=0`在基线位置，
+无marblereboot。关键参数：
 
 ```text
-sweethalbridge=1 sweethalstream=1 sweetpcm=1 sweetdescsep=1
-sweets1=1 sweets1ap=3 sweetiova=1 sweets1va=0x1FFE8000 sweetshmhi=1
-sweettdmvendor=7 sweeti2c=0 sweetamp=0 sweetgpu=0 sweetbatt=0
+marblehalbridge=1 marblehalstream=1 marblepcm=1 marbledescsep=1
+marbles1=1 marbles1ap=3 marbleiova=1 marbles1va=0x1FFE8000 marbleshmhi=1
+marbletdmvendor=7 marblei2c=0 marbleamp=0 marblegpu=0 marblebatt=0
 ```
 
-`sweetshmflag`故意省略，代码及guard默认均为4，以满足590B预算；不以重复key覆盖。
+`marbleshmflag`故意省略，代码及guard默认均为4，以满足590B预算；不以重复key覆盖。
 84个workflow累计marker、新7个stream marker、14个bridge/stream/period符号、
 所有kernel segment、ADSP blob、boot v4包体、8个MPIDR逐项通过。
 GPU shim probe level=0。默认旧kernel及capture镜像没有覆盖。
@@ -46,7 +46,7 @@ GPU shim probe level=0。默认旧kernel及capture镜像没有覆盖。
 设备当前离线，尚未启动，预算仍69/120。设备回来后只允许一次：
 
 1. 核serial=2aa26095、镜像SHA和verify-only；只能fastboot boot，禁flash。
-2. 有效ring唯一sweettime=1794581323，raw窗口/decoded长度成立。
+2. 有效ring唯一marbletime=1794581323，raw窗口/decoded长度成立。
 3. `halstream guard v2 pass=1 s1ap=3`，amp-bypass和awcfg-bypass各出现；
    禁旧tone、ampwrite/ampguard、GPU/GMU及fallback数据路径。
 4. open/prepare/start的v1控制reply均status0，graph bytes=856/off=0x4000。
@@ -61,8 +61,8 @@ GPU shim probe level=0。默认旧kernel及capture镜像没有覆盖。
 ## 第70枪判决：通过（70/120）
 
 用户完成操作并自行返回TWRP；只执行一次冻结镜像。当前ring：
-sweettime=1794581323、total=142193、seq=167，raw窗口与decoded逐字节匹配，
-与开机前旧ring（sweettime=1794493381、seq=252）明确不同。
+marbletime=1794581323、total=142193、seq=167，raw窗口与decoded逐字节匹配，
+与开机前旧ring（marbletime=1794493381、seq=252）明确不同。
 
 所有冻结门通过：
 

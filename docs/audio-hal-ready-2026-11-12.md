@@ -21,7 +21,7 @@
 | CNTP 唯一位点 | `0x4aa348`；仅该 4 B 从 `28e21bd5` 改为 `1f2003d5` |
 | HAL executable | `userland/audio/out/MarbleAudio.driver/MarbleAudio`，87264 B |
 | HAL SHA256 | `0afe36f9043c4fbcace57375e2582634ee0a1955ab45065a403ecfdd9982bda0` |
-| 本轮 identity | `sweettime=1794493381` |
+| 本轮 identity | `marbletime=1794493381` |
 
 `out/hal-capture-0292-20261112/manifest.json` 是本轮构建清单；
 `verify/halcapture-0292-20261112/` 保存可提交的摘要、主机验收和只读计划。
@@ -31,17 +31,17 @@
 ## 实际配置与硬件隔离
 
 镜像是 **8 核 KEEPALIVE 日志捕获配置**，不是无日志日用镜像。cmdline 448 B，
-没有重复 key，没有 `sweetreboot`、`sweetpcm`、图/EOS/功放/GPU 实验参数。
+没有重复 key，没有 `marblereboot`、`marblepcm`、图/EOS/功放/GPU 实验参数。
 
 关键值：
 
 ```text
-cpus=8 sweethalbridge=1 sweetlog=1 ufslogsecs=1
-sweetadsp=0 sweetglink=0 sweeti2c=0 sweetamp=0 sweetgpu=0 sweetbatt=0
+cpus=8 marblehalbridge=1 marblelog=1 ufslogsecs=1
+marbleadsp=0 marbleglink=0 marblei2c=0 marbleamp=0 marblegpu=0 marblebatt=0
 ```
 
-仅“不带 sweetpcm”不够：现有 ADSP 路径在图/PCM 测试之前会调用
-`sweet_i2c_probe_amps()`，GLINK 后段还会再次调用该函数。该函数的正常 GENI 分支
+仅“不带 marblepcm”不够：现有 ADSP 路径在图/PCM 测试之前会调用
+`marble_i2c_probe_amps()`，GLINK 后段还会再次调用该函数。该函数的正常 GENI 分支
 可以写 ACF 表。因此这轮直接关掉 ADSP，并额外关闭 GLINK/I2C/amp。
 新节点由 UFS 初始化独立发布，不依赖 ADSP。
 
@@ -50,9 +50,9 @@ HAL 的音量 ioctl 只记录衰减和静音状态，不接硬件；不操作 AC
 `/dev/marble-haptic`、`/dev/marble-mic` 没有本项目实现，不把四个 HAL UID 当成
 马达/麦克风已经接通。
 
-代价：本轮不刷新 ADSP 电池，不经过 GLINK 的 sweettime 设置路径，因此电池 UI 和
+代价：本轮不刷新 ADSP 电池，不经过 GLINK 的 marbletime 设置路径，因此电池 UI 和
 系统日历时间不能用于验收。HAL 时钟使用 mach_absolute_time，时间戳主机检查通过；
-是否在 iOS 上持续正确运行仍待实机。`ufsrw=1 rootrw=1` 和 SWEETLOG 是既有运行时写入，
+是否在 iOS 上持续正确运行仍待实机。`ufsrw=1 rootrw=1` 和 MARBLELOG 是既有运行时写入，
 与“不 flash 启动分区”要区分。
 
 ## 已执行的门
@@ -120,9 +120,9 @@ plist=479 B。现有 executable/info 原始块与 11 月 10 日保留的原始�
 1. recovery 状态、userdata 未挂载、serial 正确；当前几何/目标文件再次核实；
    原始块和安装 manifest 保存完成、写后逐字节相等，才可引导。
 2. 启动前再次验证固定镜像 SHA；只能 fastboot boot，一轮最多一次 XNU 引导。
-3. 日志必须先匹配 `sweettime=1794493381`；raw SWEETLOG 头和解码有效窗口相符。
+3. 日志必须先匹配 `marbletime=1794493381`；raw MARBLELOG 头和解码有效窗口相符。
    若被环形覆盖而失去身份，不从旧尾部补身份。
-4. 当前窗口中必须有完整 halbridge marker 和 `SWEET ADSP: disabled`。
+4. 当前窗口中必须有完整 halbridge marker 和 `MARBLE ADSP: disabled`。
    一旦出现 Q6 released、amp probe/guard/write、graph_open、data_buffer、
    pcm tone、GPU/GMU 实验路径，则硬件隔离门失败，不继续。
 5. 明确记录用户触发的一个系统/应用短音动作；捕获期间不应听到声音，这是设计结果。

@@ -51,7 +51,7 @@ SERIAL=2aa26095 ./scripts/pull_logs.sh run1
 
 ```bash
 # 停在 iOS 里等人操作
-KEEPALIVE=1 bash scripts/mkimage.sh sweethap=1
+KEEPALIVE=1 bash scripts/mkimage.sh marblehap=1
 SERIAL=2aa26095 bash scripts/boot_interactive.sh images/shim-iosroot-adsp.img
 
 # 自动复位并自动拉日志
@@ -70,7 +70,7 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
 | ADSP 控制面 / 数据面 | ✅ | `GRAPH_OPEN/PREPARE/START`、`DATA_BUFFER done status=0` |
-| Wi-Fi 只读 handoff + PCIe 端点识别 | ✅ | 第 74 轮；不代表联网 |
+| Wi-Fi 诊断 | 🚧 | 第 77 轮参数修正后用户态运行，新身份 ring 确认仍在 MSI capability guard 以 errno=45 退出；无 SMMU/DMA 证据 |
 | 音频出声 | ⏸ 未证 | 音频暂停在 73/120；0298 只完成离线验证 |
 
 ## 5. 音频数据面参考配置（当前暂停，不要自动重开）
@@ -80,52 +80,87 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 
 ```bash
 D22AP_ADT=$D22AP_ADT CPUS=8 GPU_PROBE_LEVEL=0 \
-  ./scripts/mkimage.sh sweetbufs=30 \
-  sweetpcm=1 sweets1=1 sweetiova=1 \
-  sweets1va=0x1FFE8000 sweetnolpass=1 sweetshmhi=1 sweetshmflag=4 \
-  sweets1ap=3 sweetampfirst=1
+  ./scripts/mkimage.sh marblebufs=30 \
+  marblepcm=1 marbles1=1 marbleiova=1 \
+  marbles1va=0x1FFE8000 marblenolpass=1 marbleshmhi=1 marbleshmflag=4 \
+  marbles1ap=3 marbleampfirst=1
 ```
 
 数据面成立必须同时看到：
 
 ```text
-SWEET MARK: s1ap leaf=0x7c1
-SWEET GLINK: graph_start rsp … status=0
-SWEET I2C: geni amp 0x34 r=0 id=0x2032 …
-SWEET GLINK: data_buffer: dst=0x40bd done status=0
+MARBLE MARK: s1ap leaf=0x7c1
+MARBLE GLINK: graph_start rsp … status=0
+MARBLE I2C: geni amp 0x34 r=0 id=0x2032 …
+MARBLE GLINK: data_buffer: dst=0x40bd done status=0
 ```
 
 注意：
 
-- `sweetshmhi=1` 把 SHM_MAP 地址高字当 **stream index** 发，不是地址位；
-- `sweetshmflag=4` 不是 offset 模式：`property_flag = 1 << (mem_pool_id-1)`，pool=3 得 4；
-- `sweetampfirst=1` 把 PA 配置挪到开图之前；
-- `sweetampverify=1` 的 GENI 读回有已知两层坏（pad mux 被 bit-bang 切走、芯片 NACK），不要重复踩。
+- `marbleshmhi=1` 把 SHM_MAP 地址高字当 **stream index** 发，不是地址位；
+- `marbleshmflag=4` 不是 offset 模式：`property_flag = 1 << (mem_pool_id-1)`，pool=3 得 4；
+- `marbleampfirst=1` 把 PA 配置挪到开图之前；
+- `marbleampverify=1` 的 GENI 读回有已知两层坏（pad mux 被 bit-bang 切走、芯片 NACK），不要重复踩。
 
 ## 6. Wi-Fi 当前入口
 
 ```bash
-# 只读 handoff survey（0299，已通过第 74 轮）
-bash scripts/mkimage.sh sweetwifi=1
-SERIAL=2aa26095 bash scripts/boot_one.sh images/wifi-handoff-0299-20261120.img wifi-survey
+# 1. 首次构建时预置 Wi-Fi 依赖与固件；已有锁定依赖则不重复拉取
+for s in linux freebsd supplicant prepare; do
+  python3 tools/prepare_wifi_dependencies.py "$s"
+done
+python3 tools/fetch_wifi_firmware.py
 
-# 0302/0303 的整机集成仍在进行，尚无新的可启动镜像
+# 2. 受控本地构建：普通内核 + 全新输出目录 → <new-output-dir>/kernel.wifi
+WIFI_CLANG=/abs/.../clang WIFI_LLVM_BIN=/abs/.../bin \
+  bash scripts/build_wifi_dxb.sh /abs/path/to/plain-kernel /abs/path/to/new-output-dir
 ```
 
-详细状态、门与失败关闭规则见 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+0299 已完成只读 handoff；0301 冻结镜像未启动，只作历史对照。第 75 轮曾启动旧 0303 镜像，
+确认 QCA6490/PCIe 端点且无 panic，但 MSI 预检以 `ENOTSUP` 在 SMMU/DMA 前退出。
+修正后的最新 raw kernel 已本地完成链接：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`。
+它是 31,352,280-byte arm64 Mach-O，**不是启动镜像**。基于副本重新定位 CNTP 并打包的本地候选为
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`
+（65,122,304 bytes；SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；
+`marbletime=1796182798`；boot-args 434 B）。第 76 轮已用该候选一次，panic 与镜像参数
+`unentitled_ios_simulator=1` 拼错相符；XNU tunable 是 `unentitled_ios_sim_launch=1`。该候选不可复用。
+已用 `tools/build_wifi_msi_image.py` 重新打包 boot77：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`
+（65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，
+`marbletime=1796193033`）。静态门核实正确 key 恰好一次、错拼不存在；10 个 kernel segments 和 Android/shim/payload 关系通过。
+boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；随后完成设备前置核验，并按用户授权仅启动一次。
+设备已回 recovery，新 ring 身份匹配、total=106288、seq=52；launchd 和 SpringBoard/backboardd 已运行，
+但 Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 SMMU/DMA witness。原始 BAR `0x60400004`
+与冻结字面值不同，掩码地址匹配；本轮按原判据记失败。预算 **77/120**；不复用该候选或自动重试。
+完整判决见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
+[`wifi-ci-handoff.md`](wifi-ci-handoff.md)，移植与诊断判据见
+[`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
+`kernel.wifi` 是原始 Mach-O。先对其副本做 CNTP 补丁，再显式以 `KERNEL` 指向该
+副本打包；不要走 §3 的普通 Release 内核下载步骤。本候选已通过 payload 重建、镜像 body、
+93 个累计 marker、Wi-Fi 符号、MSI/runtime 字串、109 对象 bundle、adapter 字节一致性及
+相关 host/replay 测试。真实 MSI vector 分配、SMMU/DMA 与固件传输仍未验证；开机前仍须为新一轮
+冻结并提交独立判据表，不能复用第 75 轮判据。
 **没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不能照抄参考机 bank/slot。**
+
+boot77 后的新本地诊断候选已完成完整链接与封装：
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`，
+SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，`marbletime=1796204471`。
+它仅增加 capability 拒绝日志，不放宽 64-bit/MSI、SMMU/DMA 门；尚未启动，预算仍 **77/120**。
+构建复现与验证见 [`local result`](../verify/wifi-caps-local-20261202/result.md)，下一轮见
+[`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)，须新一轮前置核验与明确启动授权。
 
 ## 7. 开机前验证
 
 ```bash
 # CNTP_CTL 必须恰好 NOP 1 处
 # boot-args ≤ 590 字节，超长 mkimage.sh 直接失败
-LC_ALL=C grep -ac "sweetbufs=30" images/<img>
+LC_ALL=C grep -ac "marblebufs=30" images/<img>
 LC_ALL=C grep -ac "<本补丁的 marker 字面量>" images/<img>
-LC_ALL=C grep -ac "sweettime=<本轮值>" images/<img>
+LC_ALL=C grep -ac "marbletime=<本轮值>" images/<img>
 
 # 拉完 ring 先对身份
-grep -m1 -o "sweettime=[0-9]*" logs/ring-<label>.txt
+grep -m1 -o "marbletime=[0-9]*" logs/ring-<label>.txt
 ```
 
 两类假信号：
@@ -146,5 +181,5 @@ grep -m1 -o "sweettime=[0-9]*" logs/ring-<label>.txt
 | [`gpu-status.md`](gpu-status.md) | GPU 当前判决 |
 | [`haptics-abi-2026-10-30.md`](haptics-abi-2026-10-30.md) | 触感 ABI 与 gate |
 | [`smmu-dead-ends.md`](smmu-dead-ends.md) | 已证伪的 SMMU 路线 |
-| [`sweetlog.md`](sweetlog.md) | ring 日志布局与提取 |
+| [`marblelog.md`](marblelog.md) | ring 日志布局与提取 |
 | [`required-assets.md`](required-assets.md) | 自备文件与许可 |

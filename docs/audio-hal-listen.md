@@ -7,7 +7,7 @@
 
 ## 当前判决
 
-- **0293**：第一次把 HAL 接到真实 GLINK；但守卫写了 `sweets1ap=1`，与已验证的 `sweets1ap=3` 基线不符，产物在开机前被拒绝，未上机。
+- **0293**：第一次把 HAL 接到真实 GLINK；但守卫写了 `marbles1ap=1`，与已验证的 `marbles1ap=3` 基线不符，产物在开机前被拒绝，未上机。
 - **0295 / R1**：120 秒等待内 HAL 全静音，流以 0/0/0 安全 teardown；功放 `pre_play` 从未调用。R1 身份成立，但**不是电声负读数**。
 - **0296 / 第 72 轮**：有效无声。两颗 AW88266 的 profile / ID / vol 正确，清 PWDN 后 `SYSST=0`、PLL 全 0，安全门在任何 period 提交前拒绝并双关断 ⇒ **功放没有 TDM 时钟**。
 - **0297 / 第 73 轮**：确认无声，但判为 **PRM 回包解析失配**：等待的是 `0x02001005`，历史实测应答是 `0x02001002` + `0x0800102c`。5 秒 timeout 后安全门不 OPEN、不碰功放、不发 PCM，UNMAP=0 ⇒ **不能判 PRM 接受/拒绝**。
@@ -30,9 +30,9 @@
 
 ### 实际代码路径
 
-`sweethalstream=1` 是默认关闭的新门：
+`marblehalstream=1` 是默认关闭的新门：
 
-- 新模块 `sweet_audio_periods.{c,h}`、`sweet_audio_stream.{c,h}`。
+- 新模块 `marble_audio_periods.{c,h}`、`marble_audio_stream.{c,h}`。
 - GLINK开始前检查互斥参数；失败立即返回，不启动新流。
 - 图描述符从0x4000开始，四个PCM页占0..0x3fff；均在现有0x5000区域内。
 - 对Device映射只使用对齐32位写，不使用`flush_dcache64()`或未对齐memcpy。
@@ -40,7 +40,7 @@
 - open/prepare/start/stop/close/unmap都匹配完整token、命令、域和端口。
 - DATA_BUFFER保持完整32位token；DONE再核地址/句柄/status才释放对应period。
 - TX检查FIFO可用空间、remote intent与正在等待的DMA deadline。
-- 同一个ADSP线程负责收发；sweetbatt=0防止电池线程成为第二个FIFO消费者。
+- 同一个ADSP线程负责收发；marblebatt=0防止电池线程成为第二个FIFO消费者。
 - 新入口在旧tone/默认图分支之前返回，不播放shim或kernel合成音，不回落到旧图。
 
 每次启动最多等待120s非静音HAL输入，然后最多提交30个4096 B period；
@@ -52,7 +52,7 @@
 
 ### 功放边界
 
-`sweet_i2c_probe_amps()` 在stream模式下，**先于任何MMIO**打印bypass并返回。
+`marble_i2c_probe_amps()` 在stream模式下，**先于任何MMIO**打印bypass并返回。
 新流亦跳过发往AW模块的两项旧cal记录。没有新ACF、寄存器、硬件增益或听筒调用。
 该绕过表示“不执行我们的功放初始化/读写”，不是已测得物理PWDN值；
 因此不把“amp=off”marker当真实功放掉电读回，也不依此宣称可以任意加大PCM。
@@ -62,13 +62,13 @@ stream阶段仍会启动ADSP/图并驱动TDM，和capture阶段不同；但不�
 
 ### 默认安全门
 
-必须为1：sweethalbridge、sweetpcm、sweetdescsep、sweets1、sweets1ap、
-sweetiova、sweetshmhi。sweettdmvendor=7，I2C/amp必须显式0。
-sweetshmflag允许缺省4但不接受其他值，region缺省0x5000或显式0x5000。
+必须为1：marblehalbridge、marblepcm、marbledescsep、marbles1、marbles1ap、
+marbleiova、marbleshmhi。marbletdmvendor=7，I2C/amp必须显式0。
+marbleshmflag允许缺省4但不接受其他值，region缺省0x5000或显式0x5000。
 
-sweetbatt、sweetampfirst、sweetampverify、sweetnowait、sweetdbb、sweetexp、
-sweetgpu、sweetgmuboot、sweethap、sweetsmp、sweetreboot、sweetmfc、sweetmfcget、
-sweetvcfg2、sweetep4308、sweettdmclk都不得非零。最终打包必须无重复key。
+marblebatt、marbleampfirst、marbleampverify、marblenowait、marbledbb、marbleexp、
+marblegpu、marblegmuboot、marblehap、marblesmp、marblereboot、marblemfc、marblemfcget、
+marblevcfg2、marbleep4308、marbletdmclk都不得非零。最终打包必须无重复key。
 
 部分旧模块配置仍沿用已验证序列；新marker只能证明新分支进入，不把参考板
 MI2S参数或未验证DEC/CNV输出格式说成已修复。
@@ -101,10 +101,10 @@ MI2S参数或未验证DEC/CNV输出格式说成已修复。
 
 ### 第70枪候选的事前规则（尚未执行）
 
-具体sweettime/镜像SHA须在完整构建打包后另存并提交。本页先固定不可变的逻辑门：
+具体marbletime/镜像SHA须在完整构建打包后另存并提交。本页先固定不可变的逻辑门：
 
 1. 配对摘要、CNTP唯一NOP、全部marker/符号和真实参数/内嵌段检查通过；预算记一次。
-2. 本轮当前ring匹配唯一sweettime；不从旧tail取身份/收尾。
+2. 本轮当前ring匹配唯一marbletime；不从旧tail取身份/收尾。
 3. guard=1、amp-bypass存在、awcfg-bypass存在；无旧tone、旧fallback、功放表写入、GPU路径。
 4. open/prepare/start匹配回包status0，新856B/off0x4000见证存在。
 5. HAL输入发生，原始witness足够解码；统计source>0且0<peak-out≤1024。
@@ -132,8 +132,8 @@ MI2S参数或未验证DEC/CNV输出格式说成已修复。
 沿用marble本机已在第68枪真实写入并读回的44项Music表与寄存器值：
 SYSCTRL表值0xb440、SYSCTRL2=0x05a9。不会把0x05改得更响。
 
-默认`sweetlisten=0`时0294行为不变：功放绕过、除32、峰值≤1024。
-只有显式`sweetlisten=1`进入听测，PCM divisor=1但硬夹绝对峰值16384（-6dBFS），
+默认`marblelisten=0`时0294行为不变：功放绕过、除32、峰值≤1024。
+只有显式`marblelisten=1`进入听测，PCM divisor=1但硬夹绝对峰值16384（-6dBFS），
 仍最多30×4096B，约0.64秒的数据量，不循环重开。
 
 ### 功放状态机
@@ -169,7 +169,7 @@ HAL stream仍在图START后等待非静音PCM，拿到PCM才调用功放start，
 
 ### 首轮听测候选（尚未登记镜像身份）
 
-第71枪候选仍需完整构建后冻结SHA/sweettime。不可变判据：
+第71枪候选仍需完整构建后冻结SHA/marbletime。不可变判据：
 
 - guard通过，listen awcfg-sent，safe-profile两颗ID/ctrl/vol正确；
 - speaker-switch=0；两颗PLL locked=1、healthy-muted、unmuted状态顺序完整；
@@ -191,10 +191,10 @@ CNTP唯一0x4aa348 NOP后kernel SHA：
 最终镜像：
 `images/hallisten-0295-20261114.img`，51306496 B，
 SHA=`693ee73e672f502cbba24b398227ad8a2f16ebbcb442f0d3d45361f4c077cbd9`，
-sweettime=`1794588906`。
+marbletime=`1794588906`。
 
-实际cmdline恰好590B、无重复key、8核KEEPALIVE、无sweetreboot。新增唯一变量
-`sweetlisten=1`；其余参数与第70枪一致。sweetshmflag仍省略，默认/guard均为4。
+实际cmdline恰好590B、无重复key、8核KEEPALIVE、无marblereboot。新增唯一变量
+`marblelisten=1`；其余参数与第70枪一致。marbleshmflag仍省略，默认/guard均为4。
 87个workflow marker、新listen markers、17个bridge/stream/period/listen符号、
 全部kernel segment、8 MPIDR、boot v4和GPU probe level0验证通过。
 
@@ -204,7 +204,7 @@ sweettime=`1794588906`。
 2. 设备serial必须2aa26095，只fastboot boot一次；
 3. 用户需留意约0.64秒极短、可能很轻的系统音，并反馈听到/没听到/不确定；
 4. 不调高音量、不重复触发、不追加第二枪。功放gate不通过时按设计不会出声；
-5. 用户返回TWRP后拉日志，以sweettime唯一身份和本页判据评分。
+5. 用户返回TWRP后拉日志，以marbletime唯一身份和本页判据评分。
 
 当前镜像尚未启动，预算仍70/120。
 
@@ -218,13 +218,13 @@ sweettime=`1794588906`。
 
 上一轮没有取得用户听感，也尚未在TWRP拉取ring，听感记为**未知**，
 不得改写为“没听到”。设备当前直接在目标机fastboot，不能在重放前取ring；
-R1完成后必须回TWRP拉取，以R1唯一sweettime判日志。
+R1完成后必须回TWRP拉取，以R1唯一marbletime判日志。
 
 固定策略：
 
 - 同一个0295冻结镜像、同一kernel/ADT/ADSP/功放状态机/PCM ceiling/cap；
-- 只原位替换唯一10位`sweettime`，不重建ADT，不重新编译；
-- 对比必须证明变化仅落在sweettime的十个数字范围；
+- 只原位替换唯一10位`marbletime`，不重建ADT，不重新编译；
+- 对比必须证明变化仅落在marbletime的十个数字范围；
 - 只fastboot boot一次，禁flash，扣除0；
 - 不调高音量、不连续触发；约0.64秒，用户明确反馈听到/没听到/不确定；
 - 回TWRP后拉ring并核功放/DSP/双关断门，不追加第二次免费重放。
@@ -232,11 +232,11 @@ R1完成后必须回TWRP拉取，以R1唯一sweettime判日志。
 R1身份：
 
 - source image SHA：`693ee73e672f502cbba24b398227ad8a2f16ebbcb442f0d3d45361f4c077cbd9`
-- sweettime：`1794620381`
+- marbletime：`1794620381`
 - R1 image SHA：`530b750fd457ebcfedbec9b214d09bea8bc84e4ce10e70cd3614d8ee77c0324c`；
 - 预算：71/120，本轮扣除0。
 
-原镜像与R1只有sweettime十位字段中的6个实际变化字节，偏移均位于
+原镜像与R1只有marbletime十位字段中的6个实际变化字节，偏移均位于
 `11637392..11637397`；总大小、590B cmdline和其他字节相同。
 当前尚未启动。
 
@@ -250,7 +250,7 @@ R1扣除0，预算仍71/120。
 
 当前ring身份成立：
 
-- sweettime=1794620381；
+- marbletime=1794620381；
 - total=140574、seq=181，raw/decoded窗口匹配；
 - guard/open/prepare/start成立，AW DSP cal两项status0；
 - 功放I2C bypass只出现在ADSP启动前的旧probe位置。
@@ -289,7 +289,7 @@ R1已证明旧0295在120秒内没有非静音HAL输入，功放未启动、perio
 - patched kernel SHA：`5d659e984f43da91f22b5230fea113dadef378823e51e95404eaa292ee524dec`
 - image：`images/hallisten-0296-20261114.img`
 - image SHA：`9d7fcf7ace11936386c7437259d26e0e9f2a5c9d1229505f01c5491d10ba6843`
-- sweettime：`1794624169`
+- marbletime：`1794624169`
 - cmdline：590B、无重复key、8核KEEPALIVE。
 
 88个workflow marker、17个bridge/stream/period/listen符号、CNTP唯一NOP、
@@ -304,7 +304,7 @@ wait-ms=120000→300000及循环12000→30000。
 
 用户明确反馈“没有”。本轮身份与窗口成立：
 
-- `sweettime=1794624169`
+- `marbletime=1794624169`
 - raw `total=145822`、`seq=174`
 - raw窗口与`logs/ring-hallisten-boot72.txt`逐字节长度一致
 - image SHA仍为`9d7fcf7ace11936386c7437259d26e0e9f2a5c9d1229505f01c5491d10ba6843`
@@ -338,7 +338,7 @@ STOP/CLOSE后成对释放；request失败时不得启功放或发PCM。禁止用
 ### 目标与单变量
 
 第72枪已经证明HAL非静音及时到达、两颗AW88266安全profile成功，但第一颗清PWDN后
-`SYSST=0`，PLLS/CLKS均0。0297只在既有`sweetlisten=1`路径补厂商真实播放使用的
+`SYSST=0`，PLLS/CLKS均0。0297只在既有`marblelisten=1`路径补厂商真实播放使用的
 PRM硬件时钟生命周期：
 
 ```text
@@ -364,7 +364,7 @@ param    0x0800102c size=8 num=1 clock=0x204
 → SHM_UNMAP
 ```
 
-不复用旧`sweettdmclk`开关；guard继续要求其为0。`sweetlisten=0`的默认HAL流不请求
+不复用旧`marbletdmclk`开关；guard继续要求其为0。`marblelisten=0`的默认HAL流不请求
 `0x204`。不改图正文、TDM endpoint配置、PCM格式、等待300秒、峰值16384、30 period、
 Music表、`0x05a9`、GPIO52 speaker=0或任何GPU路径。
 
@@ -390,9 +390,9 @@ PRM与APM控制应答共用同一严格mailbox，但每次同时匹配：
 新增唯一marker：
 
 ```text
-SWEET MARK: listen tdmclk v1 request rc=%d
-SWEET MARK: listen tdmclk v1 release rc=%d
-SWEET MARK: halstream teardown v2 open=%d stop=%d close=%d tdmrel=%d unmap=%d
+MARBLE MARK: listen tdmclk v1 request rc=%d
+MARBLE MARK: listen tdmclk v1 release rc=%d
+MARBLE MARK: halstream teardown v2 open=%d stop=%d close=%d tdmrel=%d unmap=%d
 ```
 
 ### 离线结果
@@ -414,17 +414,17 @@ SWEET MARK: halstream teardown v2 open=%d stop=%d close=%d tdmrel=%d unmap=%d
 
 开机前必须补齐：
 
-1. release raw按`kernel.development.sweet`资产名配对SHA，不能取陈旧`build-error.txt`。
+1. release raw按`kernel.development.marble`资产名配对SHA，不能取陈旧`build-error.txt`。
 2. CNTP模式恰一处并修为NOP；全部累计marker通过。
 3. 上述三条0297 marker在最终kernel和镜像各恰一处，旧teardown v1不得作为新身份。
-4. 链接符号、实际cmdline≤590B、唯一sweettime、8核、内嵌kernel段逐项核验。
-5. 最终image/raw/kernel SHA和sweettime另行写入本文并commit，之后才可boot。
+4. 链接符号、实际cmdline≤590B、唯一marbletime、8核、内嵌kernel段逐项核验。
+5. 最终image/raw/kernel SHA和marbletime另行写入本文并commit，之后才可boot。
 
 实机判据：
 
 | 门 | 必须观察 |
 |---|---|
-| 身份 | ring sweettime等于冻结镜像；raw total/seq与解码窗口一致 |
+| 身份 | ring marbletime等于冻结镜像；raw total/seq与解码窗口一致 |
 | 时钟请求 | REQUEST marker `rc=0`且严格control status=0，发生在GRAPH_OPEN之前 |
 | 图 | OPEN/PREPARE/START全status=0 |
 | HAL | 300秒内有非静音帧；否则功放不得启动，仍需安全收尾 |
@@ -454,7 +454,7 @@ SWEET MARK: halstream teardown v2 open=%d stop=%d close=%d tdmrel=%d unmap=%d
 - image：`images/hallisten-0297-20261114.img`
 - image SHA：
   `bf1f84c0f6bed68f104a4f4c9f75008a3e6d982ae42c78651e3dc6eba6c211e1`
-- sweettime：`1794627872`
+- marbletime：`1794627872`
 - cmdline：590B，无重复key，8核KEEPALIVE
 - workflow累计marker：90
 - bridge/period/stream/listen符号：17
@@ -477,7 +477,7 @@ fastboot boot images/hallisten-0297-20261114.img
 
 用户明确“确认没声音”。身份与窗口成立：
 
-- sweettime=`1794627872`
+- marbletime=`1794627872`
 - raw total=`131677`、seq=`96`
 - raw窗口与解码文本长度一致
 - image SHA=`bf1f84c0f6bed68f104a4f4c9f75008a3e6d982ae42c78651e3dc6eba6c211e1`

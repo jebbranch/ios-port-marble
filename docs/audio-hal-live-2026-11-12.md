@@ -17,7 +17,7 @@
 
 固定镜像和 PCM 判据沿用 `audio-hal-ready-2026-11-12.md`；
 SHA=13bb9272e9905f16ef58fc695432a324e2cb93228821ae799e35fa155515d533，
-sweettime=1794493381。进入 TWRP 和挂载处理不冒充新增 XNU 音频实验；
+marbletime=1794493381。进入 TWRP 和挂载处理不冒充新增 XNU 音频实验；
 当前新 XNU 引导仍未执行，预算 **68/120**。
 
 ## TWRP 安装前检查
@@ -73,14 +73,14 @@ blocks，free=748380（约 2.85 GiB），本次 additional allocation=0，空间
 不删除缓存、不改设置数据库、不额外重启。当前没有成功的铃声预览/PCM 读数，
 所以尚不能判 HAL capture 通过，更不能宣布已经可固化。
 
-USB en14（Sweet iOS）已出现、192.168.7.1/24 已由现有配置启用；现已在该既有
+USB en14（Marble iOS）已出现、192.168.7.1/24 已由现有配置启用；现已在该既有
 接口被动监听 UDP 5140。监听启动晚于开机，不把缺早期输出当作路径未执行。
-核心判据仍要从用户返回 TWRP 后的当前 SWEETLOG 有效窗口读取。
+核心判据仍要从用户返回 TWRP 后的当前 MARBLELOG 有效窗口读取。
 
 ### 当前 ring 已取得，旧规则下完成恢复
 
 用户反馈任意铃声类别预览都会闪退，拖动了音量条，随后自行返回 TWRP。
-取得当前 ring total=144841、seq=252，boot-args 的 sweettime=1794493381，
+取得当前 ring total=144841、seq=252，boot-args 的 marbletime=1794493381，
 不是 101520 B 的旧第 68 枪 ring。
 
 当前窗口有两次 halbridge marker、ADSP disabled、node open=1，

@@ -5,7 +5,7 @@
 >
 > **★ 2026-10-27 修正（先读这条）：下面「停止 apps-smmu 路线」的结论作废。**
 > 挂死的真正原因不是 hypervisor：厂商的 `SHM_MAP` 地址高 32 位是 **1**
-> （stream index），我们一直发 0。加上 `sweetshmhi=1` 之后，同一套 S1 配置
+> （stream index），我们一直发 0。加上 `marbleshmhi=1` 之后，同一套 S1 配置
 > **不再挂总线**，控制面全部 status 0。细节和剩余缺口见
 > [`audio-closeout.md`](audio-closeout.md)。本文档里的寄存器值和实验记录仍然有效，
 > 但不要再据此认为"AP 不可能让 DSP 读主存"。
@@ -68,7 +68,7 @@ fault : Android 全程 0 次
    低级位 = fault。返回 `0xa2fe8000` 且无 fault ⇒ 我们的 S1 表是对的。
    ⚠️ 早期版本探的是 `0xa2e00000` / `0x10000000`——两个都没映射，
    `par=0` 是正确结果，**不能**当成失败证据。
-2. **换 CB 0x34**（`sweets1cb=52`）：和原厂同一个 context bank，
+2. **换 CB 0x34**（`marbles1cb=52`）：和原厂同一个 context bank，
    排除"CB5 不属于我们"这个变量。
 3. **CBFRSYNRA(n)**（GR1+0x400+4n）：S2CR 里那个 `0x34` 还带着别的位，
    如果 SID 的 fault 落在这里，说明命中根本没走到我们配的 CB。
@@ -77,7 +77,7 @@ fault : Android 全程 0 次
 
 * **不要用 DATA_BUFFER 当探针。** 它会打死整机总线，把同一轮里其它线索
   一起带走。先用 ATS1PR / CBFRSYNRA 这类不惊动 DSP 的手段。
-* **日志的截断点 ≠ 崩溃点。** `printf` 之后没有 `sweet_log_sync()` 的行
+* **日志的截断点 ≠ 崩溃点。** `printf` 之后没有 `marble_log_sync()` 的行
   会留在缓冲里丢掉。判断位置要看最后一个**带 sync** 的输出。
 * **`base+0x2000` 可写** 不代表它是 GR1；**寄存器回读一致** 不代表
   这个 context bank 归你。

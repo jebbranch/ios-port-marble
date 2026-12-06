@@ -84,9 +84,9 @@
 ## 6. 如何恢复音频
 
 1. 用 0298 重新构建完整内核，确认 PRM 应答绑定与所有安全门；
-2. 冻结镜像身份（SHA / `sweettime` / cmdline / marker / 符号 / 8 核门）；
-3. 只在 `sweetlisten=1` 下按厂商顺序 request `0x204@12.288MHz attr4 root0`；
+2. 冻结镜像身份（SHA / `marbletime` / cmdline / marker / 符号 / 8 核门）；
+3. 只在 `marblelisten=1` 下按厂商顺序 request `0x204@12.288MHz attr4 root0`；
 4. request 失败不 OPEN、不启功放；STOP/CLOSE 或 release 缺 ACK 不假释放 DMA；
-5. 首次峰值不得高于历史 `sweetvol=16`（约 −6 dBFS），扬声器与听筒分开；
+5. 首次峰值不得高于历史 `marblevol=16`（约 −6 dBFS），扬声器与听筒分开；
 6. 判决必须同时有：HAL 非静音及时到达 + PRM status=0 + 双 AW PLL locked + period 实际提交；
 7. 没满足上述任一条，都不记「出声」。

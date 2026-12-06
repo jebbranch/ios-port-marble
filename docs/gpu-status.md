@@ -1,8 +1,18 @@
 # GPU：当前判决与证据索引
 
-> **当前状态（2026-11-28）**：旧 XNU 8796 GPU 线仍冻结；FoXLinne 的上游
-> iOS 18 / XNU 11417 实现已引入作为板级参考，但 **iOS 16 适配尚未开始**。
-> GPU 当前是第二优先，排在 Wi-Fi 之后。没有用户明确许可，不开任何 GPU 枪。
+> **当前状态（2026-12-06 01:35）**：GMU 层已接进内核，CI #349 全绿；
+> 镜像 `images/shim-iosroot-adsp-349-gpu.img` 已备好（`marblegpu=2 marble-adreno=0`），
+> 等第 112 次开机验证 GMU/HFI/GX。以下 m2v 决策与旧卡点记录保留。
+>
+> **2026-12-05 决策**：操作者已选择 **m2v 路线**
+> （`AdrenoMetal` + `metal2vulkan` + Turnip），不采用上游 `NativeMetal`
+> （A740/sheng/macOS 27 的原生 Metal 驱动；A725/iOS 16 需要另一条移植线）。
+> 本地 `work/gpu-port/` 已把参考项目的 GMU 层用 **XNU 8796 头文件**编译通过；
+> `0312` 现在把它作为 `iokit/Kernel/arm/MarbleGpu/` 接进内核，
+> GMU 固件由 MARBLEFW1 RAMDisk 提供（不链接进公开内核）。
+> `marblegpu=2` 才启动 GPU 线程；默认镜像 `marblegpu=0` 完全不碰 GPU。
+> 下一步：第 112 次开机只看 `MarbleGpuCx/Gmu/GmuMemory/GmuFirmware/GmuBoot/Hfi/Votes/Gx`。
+> 旧 XNU 8796 GPU 线的 CX 电源/SMMU 卡点记录仍保留，但以 GMU-first 新路径为准。
 
 ## 1. 目标与边界
 
