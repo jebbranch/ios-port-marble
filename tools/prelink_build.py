@@ -35,6 +35,105 @@ KERNEL_TEXT = 0xFFFFFE0007004000    # our kernel's __TEXT, the gap's ceiling
 MAGIC = b"SWPKR1\0\0"
 
 
+_ELEM = None
+
+
+def inline_objects(text):
+    """Turn Apple's ID/IDREF sharing into a self-contained plist.
+
+    Only scalars are shared this way (string/integer/data/...), and they never
+    contain child elements, so this works on scalars directly - matching whole
+    <dict> blocks would swallow the definitions nested inside them.  Every
+    IDREF is replaced by the value it pointed at, then all attributes are
+    dropped, which is what plistlib and OSUnserializeXML both accept.
+    """
+    import re
+    scalar = re.compile(r"<(?P<tag>string|integer|data|real|true|false)"
+                        r"(?P<attrs>[^>]*?)(?:/>|>(?P<body>.*?)</(?P=tag)>)", re.S)
+
+    objects = {}
+    for m in scalar.finditer(text):
+        ident = re.search(r'\bID="(\d+)"', m.group("attrs"))
+        if ident:
+            objects[ident.group(1)] = "" if m.group("body") is None else m.group("body")
+
+    def repl(m):
+        attrs = m.group("attrs")
+        ref = re.search(r'\bIDREF="(\d+)"', attrs)
+        tag = m.group("tag")
+        if ref:
+            if ref.group(1) not in objects:
+                raise SystemExit(f"refusing: dangling IDREF {ref.group(1)} in the plist")
+            return "<%s>%s</%s>" % (tag, objects[ref.group(1)], tag)
+        body = m.group("body")
+        return "<%s/>" % tag if body is None else "<%s>%s</%s>" % (tag, body, tag)
+
+    text = scalar.sub(repl, text)
+    if "IDREF" in text:
+        raise SystemExit("refusing: plist still has IDREF after inlining")
+    return text
+
+
+def keep_entries(text, keep):
+    """Keep only the dicts in _PrelinkInfoDictionary whose identifier is kept."""
+    import re
+    anchor = "<key>_PrelinkInfoDictionary</key><array>"
+    i = text.find(anchor)
+    if i < 0:
+        raise SystemExit("refusing: no _PrelinkInfoDictionary array in the plist")
+    start = i + len(anchor)
+    # the array's own </array>, not the first one in any nested array
+    depth_arr = 1
+    arr_end = None
+    for m in re.finditer(r"</?array\b[^>]*>", text[start:]):
+        tok = m.group(0)
+        if tok.startswith("</"):
+            depth_arr -= 1
+            if depth_arr == 0:
+                arr_end = start + m.start()
+                break
+        elif not tok.endswith("/>"):
+            depth_arr += 1
+    if arr_end is None:
+        raise SystemExit("refusing: unterminated entry array in the plist")
+    body = text[start:arr_end]
+
+    entries = []
+    depth = 0
+    entry_start = None
+    for m in re.finditer(r"</?dict\b[^>]*>", body):
+        tok = m.group(0)
+        if tok.startswith("</"):
+            depth -= 1
+            if depth == 0:
+                entries.append(body[entry_start:m.end()])
+        elif tok.endswith("/>"):
+            # <dict/> is a complete, empty entry - not a nested open
+            if depth == 0:
+                entries.append(tok)
+        else:
+            if depth == 0:
+                entry_start = m.start()
+            depth += 1
+    if depth != 0:
+        raise SystemExit("refusing: unbalanced <dict> in the entry array")
+
+    kept, dropped = [], []
+    for e in entries:
+        ident = re.search(r"<key>CFBundleIdentifier</key><string>([^<]*)</string>", e)
+        if ident and ident.group(1) in keep:
+            kept.append(e)
+        else:
+            dropped.append(ident.group(1) if ident else "?")
+    if not kept:
+        raise SystemExit("refusing: pruning removed every entry")
+    if len(kept) + len(dropped) != len(entries):
+        raise SystemExit("refusing: entry accounting did not add up")
+    print(f"plist: {len(entries)} entries -> kept {len(kept)}, dropped {len(dropped)} "
+          f"(first dropped: {dropped[0] if dropped else '-'})")
+    return text[:start] + "".join(kept) + text[arr_end:]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kernelcache")
@@ -151,15 +250,29 @@ def main():
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    # ---- prelink.plist: Apple's __PRELINK_INFO with the addresses moved ----
-    # Kext addresses shift by delta; anything that points into Apple's kernel
-    # is remapped through the symbol table instead, because the two kernels
-    # place the same code at different addresses.
+    # ---- prelink.plist: Apple's __PRELINK_INFO, pruned and moved ----
+    # Two problems with shipping Apple's index verbatim:
+    #   1. it lists all 239 kexts while prelink.bin only holds the ones we
+    #      rehydrated, so every other entry names an address with no data
+    #      behind it - OSKext walks them in order and takes a translation
+    #      fault on the first one (boot142: mDNSOffloadUserClient + 0x18);
+    #   2. the text is Apple's serialised form: values are shared through
+    #      ID="n" / IDREF="n", so deleting a dict can leave a dangling
+    #      reference and silently turn a version string into "".
+    # Resolve the references first, then prune, then shift what is left.
     plist_off, plist_size = pi.sections(macho, "<")[("__PRELINK_INFO", "__info")]
     plist = kc[plist_off:plist_off + plist_size].decode("utf-8", "replace")
     kext_ranges = [(k["lo"], k["hi"]) for k in kexts]
     kc_hi = hi
     our = {name: addr for addr, name in rb.nm_symbols(args.our_kernel)}
+
+    plist = inline_objects(plist)
+    plist = keep_entries(plist, {k["name"] for k in kexts})
+    # the section is padded to its size with NULs; OSUnserializeXML stops at the
+    # closing tag but a photo of the panic string is easier to read without them
+    plist = plist.rstrip("\x00")
+    if not plist.endswith("</dict>"):
+        raise SystemExit("refusing: pruned plist does not end at </dict>")
 
     # 软下限：伪 kext（com.apple.kpi.*）的 load addr 比 13 个真 kext 还低一点。
     region_lo = 0xfffffff003000000
