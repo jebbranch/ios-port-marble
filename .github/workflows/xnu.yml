@@ -347,9 +347,18 @@ jobs:
             echo "=== errors ==="
             # Patch-application noise lands early in the log and used to fill
             # the whole 80-line window, hiding the actual compile error.
-            grep -nE 'error:|fatal error|Undefined symbols|duplicate symbol|ld: ' /tmp/build.log \
+            grep -nE 'error:|fatal error|Undefined symbols|duplicate symbol|duplicate export|ld: ' /tmp/build.log \
               | grep -viE 'unifdef|--- ERROR ---|patch does not apply|already exists in working directory|Skipping patch|warning:' \
+              | grep -vE '^[0-9]+:wild: ' \
               | head -160 || true
+            echo
+            echo "=== make / tool failures ==="
+            # Not every failing sub-make prints "error:".  A tools step that
+            # exits non-zero leaves only "Target ... not remade" behind, and the
+            # two ios-target runs so far produced exactly that with no matching
+            # line in the section above.
+            grep -nE 'Target .* not remade|Error [0-9]+|No such file|command not found|Segmentation|Assertion|Abort trap|abort\(\)|cannot ' \
+              /tmp/build.log | grep -viE 'unifdef|--- ERROR ---|Skipping patch' | head -80 || true
             echo
             echo "=== skip detail ==="
             # dxb prints git apply's own complaint inside the same line that our
@@ -365,9 +374,14 @@ jobs:
             tail -60 /tmp/build.log || true
           } > build-error.txt
           wc -l build-error.txt
-          gh release upload kernel-latest build-error.txt --clobber \
+          # The filtered view above is only as good as its patterns.  Keep the
+          # raw end of the log next to it: when a sub-make fails without
+          # printing anything the filters recognise, this is the only evidence
+          # that survives (the job log itself needs admin rights to download).
+          tail -400 /tmp/build.log > build-tail.txt 2>/dev/null || true
+          gh release upload kernel-latest build-error.txt build-tail.txt --clobber \
             --repo "${{ github.repository }}" \
-            || gh release create kernel-latest build-error.txt \
+            || gh release create kernel-latest build-error.txt build-tail.txt \
                  --title "kernel" --notes "build diagnostics" \
                  --repo "${{ github.repository }}" || true
 
