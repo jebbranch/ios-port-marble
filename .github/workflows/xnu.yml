@@ -57,7 +57,7 @@ env:
   # never overwrite the kernel the Wi-Fi boots consume.  A push to ci-ios means
   # ios without needing the dispatch form.
   XNU_TARGET: ${{ inputs.xnu_target || (github.ref_name == 'ci-ios' && 'ios' || 'osx') }}
-  KERNEL_RELEASE: ${{ env.XNU_TARGET == 'ios' && 'kernel-ios' || 'kernel-latest' }}
+  KERNEL_RELEASE: ${{ (inputs.xnu_target || (github.ref_name == 'ci-ios' && 'ios' || 'osx')) == 'ios' && 'kernel-ios' || 'kernel-latest' }}
   # ccache: xnu is ~2000 compiles; a patch usually changes a few of them
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
@@ -469,7 +469,7 @@ jobs:
     needs: build
     # The embedded Wi-Fi kernel is only meaningful for the macOS-target tree;
     # an ios-target run exists to test the GPU kext ABI and nothing else.
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'SWEET') == 'SWEET' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' && env.XNU_TARGET != 'ios' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'SWEET') == 'SWEET' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' && (inputs.xnu_target || (github.ref_name == 'ci-ios' && 'ios' || 'osx')) != 'ios' }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
