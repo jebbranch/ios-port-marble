@@ -665,3 +665,31 @@
   这一步的意义不是"能开机"，而是 **IOKit 的 ABI 已经换成 iOS 那套**：`_RESERVED*` vtable
   占位槽 455 → 0，和 Apple 原版 20H392 内核一致。GPU kext 仍然加载不了——它不在内核里，
   与 ABI 无关；下一步是把 13 个 kext 的 prelink 做进这个内核。
+
+### iOS 目标：从"换宏"到"进系统"（2026-12-06，时间见下）
+
+时间线。这一节是给接手的人看的"什么时候做了什么、哪一次成的"，
+不写进 README，也不上网页。
+
+| 时间 | 事件 |
+|---|---|
+| 15:50 | 提交 `959ebc9`：给 xnu workflow 加 `xnu_target` 变体，**只换 `-DXNU_TARGET_OS_OSX` → `-DXNU_TARGET_OS_IOS`**，SDK、链接地址、内存布局一律不动。这一步的目标不是开机，是量一个数：IOKit 的 vtable 会不会因此对齐 Apple 的 iOS kext ABI |
+| 16:29 | `#370` 首次 ios 构建，16:38 失败于 `vm_compressor.c`（`memorystatus_swap_all_apps` 未声明——只在 iOS 分支编译的代码用了 jetsam-only 变量） |
+| 16:42 | 提交 `574efc5`（`0314`）：按 `CONFIG_JETSAM` 加门 |
+| 16:44 | `#371` 失败，但诊断被 `wild:` 噪声占满（`wild: ` 含 `ld: ` 子串，被错误过滤器当成链接错误）。这一步白跑 |
+| 16:54 | 提交 `9604eb6`：修错误提取器（排除 `wild:`、补 `Target not remade`、加"失败目标前 40 行"），并把日志尾 400 行传成 `build-tail.txt` |
+| 17:08 | 提交 `95dfa39`（`0315`）：`kextsymboltool` 加 `-allow-missing-imports`，只对 ios 变体生效 |
+| ~17:19 | **`#373` 成功**：iOS 目标内核**第一次编出来**。当日测度结果——`_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 20H392 原版一致；`_mountroot_post_hook` 等 macOS-only 符号消失。**编译器层面的 ABI 问题到此结束** |
+| 17:30 | 第一次用该内核开机（`#134`）：panic 于 `mac_policy_register`，写 `mac_policy_list.staticmax` —— 该变量在 `!XNU_TARGET_OS_OSX` 下是 `SECURITY_READ_ONLY_LATE`，注册晚于 `machine_lockdown` |
+| 17:35 | 提交 `143b205`（`0316`）：注册提前到 `mac_policy_initmach()` 之后 |
+| 17:44 | `#375` 编号之前是 `#374`（`0316`）成功 |
+| 17:54 | 第二次开机：panic 于 `vm_map_store_rb` hole 列表，`MACH_VM_MAX_ADDRESS` 用的是 `XNU_PLATFORM_MacOSX` 门（macOS SDK 恒定义）→ 128 TB vs iOS 67.6 GB 不一致 |
+| 18:00 | 提交 `cced8fd`（`0317`）：把 `XNU_TARGET_OS_IOS` 从 macOS 分支排除 |
+| 18:15 | 第三次开机：`initproc failed to start`，`/sbin/launchd` 找不到 `libSystem`。真因是 `shared_region` 拒绝映射共享缓存：**文件属主 uid 99 ≠ 0** |
+| 18:27 | 提交 `7b19af3`（`0318`）：SWEET 构建放行并打印；正解仍是构建期 `chown 0:0` |
+| 18:43 | `#376` 内核制镜 |
+| **18:45** | **`#136` 进系统**：`SWEET SR: … continuing` → `libignition: hello from launchd.1` → `backboardd` 起、SpringBoard 起；130 KB ring，**0 条 panic** |
+
+一句话总结这 3 小时：**在 macOS SDK 上实现 iOS 语义，凡是"按平台区分"的判断都可能用错依据**
+（`XNU_PLATFORM_*` 还是 `XNU_TARGET_OS_*`），或者那段代码只在 macOS 下成立。
+五跳（0314–0318）把这五类扫完了；`docs/GPU-AUDIT-2026-12-06.md` 有静态审查的结论。

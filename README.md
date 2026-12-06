@@ -11,8 +11,7 @@
 **Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
 
 **GPU 越过内核与硬件初始化（2026-12-06）：GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全部通过，
-SPI 332 中断接入；`-DXNU_TARGET_OS_IOS` 内核实机启动到 iOS 用户态（launchd / backboardd / SpringBoard 全部起来），
-IOKit vtable 占位槽 455 → 0，与 Apple 原版内核一致。**
+SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐，剩下的门槛是 GPU kext 本身。**
 
 蓝牙未做；音频暂停在 73/120。总开机 133/300（Wi-Fi + GPU 共用）。
 按时间的记录看 [`docs/chronology.md`](docs/chronology.md)，当前状态看
@@ -34,7 +33,7 @@ IOKit vtable 占位槽 455 → 0，与 Apple 原版内核一致。**
 | 音频（HAL / TDM / 功放） | ⏸ 暂停在 73/120；0298 离线修好 PRM 回包绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 扫描列出真实 AP，`authenticate → associate status=0`，DHCP 拿到地址（`10.212.125.48` / `192.168.179.48`），`configd` 挂到 `en0`。开放与 WPA2-PSK 均通过：四次握手由装进根卷的用户态守护进程完成 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
-| GPU（Adreno 725 / gen7 GMU） | 🚧 到 kext 加载边界 | `0312` 的 GMU-first 栈已实机跑通 GMU/GX/CP/ZAP/secure exit/CPU↔GPU 一致性，SPI 332 attach 成功。`OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回 `0xdc008011`，解码为 `kOSKextReturnDeferred`：内核里没有 kext 索引，把加载外包给了 iOS 上不存在的 kextd——它不是 ABI 拒绝。20H392 kernelcache 已取得（xnu-8796.142.1.703.8），IOGPUFamily prelink 闭包 13 个真 kext；`xnu_target=ios` 变体已编出内核，IOKit vtable 占位槽从 455 降到 0 |
+| GPU（Adreno 725 / gen7 GMU） | 🚧 到 kext 加载边界 | `0312` 的 GMU-first 栈已实机跑通 GMU/GX/CP/ZAP/secure exit/CPU↔GPU 一致性，SPI 332 attach 成功。`OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回 `0xdc008011`，解码为 `kOSKextReturnDeferred`：内核里没有 kext 索引，把加载外包给了 iOS 上不存在的 kextd——它不是 ABI 拒绝。20H392 kernelcache 已取得（xnu-8796.142.1.703.8），IOGPUFamily prelink 闭包 13 个真 kext；IOKit 的类布局已与 Apple 原版对齐（vtable 占位槽 455 → 0），下一步是把这些 kext 做进内核 |
 | 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
 
 Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/wifi-station-handoff.md`](docs/wifi-station-handoff.md)。
