@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run the sweetcccfg selector block on the host, for sel = 1..4.
+"""Compile and run the marblecccfg selector block on the host, for sel = 1..4.
 
 The code we are about to boot has never seen a compiler.  This lifts the block
 out of the tree verbatim, wraps it in the handful of stubs it needs, builds it
@@ -8,7 +8,7 @@ selector puts on the wire - so the packet geometry the gates quote (80 B body /
 120 B packet for C, 64 B / 104 B for the MFC pair) is measured rather than
 asserted.
 
-  STUB_SRC=/path/to/bsd/dev/sweet_glink.c python3 tools/stub_cccfg.py
+  STUB_SRC=/path/to/bsd/dev/marble_glink.c python3 tools/stub_cccfg.py
 """
 import os
 import pathlib
@@ -17,15 +17,15 @@ import subprocess
 import sys
 
 SRC = pathlib.Path(os.environ.get("STUB_SRC",
-    str(pathlib.Path(__file__).resolve().parents[2] / "chain-tree" / "bsd" / "dev" / "sweet_glink.c")))
+    str(pathlib.Path(__file__).resolve().parents[2] / "chain-tree" / "bsd" / "dev" / "marble_glink.c")))
 print(f"extracting from {SRC}")
 src = SRC.read_text()
 
-start = src.index("sweetcccfg=<n> only")
+start = src.index("marblecccfg=<n> only")
 start = src.rindex("/*", 0, start)
 end = src.index("\n\t}\n", start) + 4          # close of the selector block
 body = src[start:end]
-assert "PE_parse_boot_argn(\"sweetcccfg\"" in body and "g_apm_set_cfg_batch" in body, \
+assert "PE_parse_boot_argn(\"marblecccfg\"" in body and "g_apm_set_cfg_batch" in body, \
     "extraction window wrong"
 assert body.count("cccfg v3") >= 1, "marker not in the extracted block"
 print(f"extracted {len(body.splitlines())} lines, marker occurrences: "
@@ -36,7 +36,7 @@ C = r"""
 #include <stdint.h>
 #include <string.h>
 
-#define SWEET_CC_MAX    512u
+#define MARBLE_CC_MAX    512u
 #define G_VP_TDM_IID    0x428fu
 #define G_VP_AW_IID     0x42d3u
 #define ARM_START      static void arm(int);
@@ -49,7 +49,7 @@ g_put32(uint8_t *p, uint32_t v)
 	p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
 }
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 	fflush(stdout);
 }
@@ -106,12 +106,12 @@ int
 main(void)
 {
 	for (int s = 1; s <= 4; s++) {
-		printf("===== sweetcccfg=%d =====\n", s);
+		printf("===== marblecccfg=%d =====\n", s);
 		run(s);
 	}
-	printf("===== sweetcccfg=7 (unknown value must behave like 1) =====\n");
+	printf("===== marblecccfg=7 (unknown value must behave like 1) =====\n");
 	run(7);
-	printf("===== sweetcccfg=0 (nothing must run) =====\n");
+	printf("===== marblecccfg=0 (nothing must run) =====\n");
 	run(0);
 	return (0);
 }

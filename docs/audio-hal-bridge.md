@@ -33,11 +33,11 @@ iOS 的音频服务在我们这颗机器上**是活的**，它缺的是**下面�
 | F5′ | **订正（我原先把参照物当成了我们自己）**：`iphone-x-recon/artifacts/kernel.bin` 是 **Apple 的 iPhone X 内核缓存**，不是我们启动的那颗。我们真正启动的 `out/kernel.adsp` 里 `IOAudio2Device`=**0**、`IOAudio2DeviceUserClient`=**0**、`AppleAOPAudioController`=**0**、`AppleEmbeddedAudioDevice`=**0**，而 `AppleSPUHapticsAudioDriver`=3、`IOPMPowerSource`=3 只是因为那两个**是我们自己写的**（0196、0062）。⇒ 我们的内核里**没有**任何 Apple 音频类可继承。 || F6 | Apple 的 iOS 侧 HAL 插件认的是 AOP 控制器 | `/System/Library/Audio/Plug-Ins/HAL/AppleAOPAudioPlugin.driver/Info.plist`：`AudioServerPlugIn_LoadingConditions.IOProviderClass = AppleAOPAudioController`，`IOKitUserClients = {AppleAOPAudioUserClient, AppleAOPVoiceTriggerUserClient}`，`MinimumOSVersion 16.7` |
 | F7 | **我们启动的那份 ADT 要求的硬件 marble 没有** | `python3 scripts/adt.py dump …/d22ap.adt` 的行：`1434 audio-codec`、`1597 audio-speaker-top` 且 `1607 compatible = 'audio-control,cs35l26'`、`871 aop-mca { device_type = 'mca' }`、`864-868 spkamp-config_arc/_arc_p1/_btmspk`、`771 aop { role = 'AOP' }` + `790 firmware-name = 'iphone10baop'` |
 | F8 | marble 真实播放拓扑：PA 挂在 **TERTIARY** 那条 TDM 上 | `logs/android-proc-asound-pcm.txt`：`00-31 TDM-LPAIF-RX-TERTIARY multicodec-31 playback`；主后端 `00-00 CODEC_DMA-LPAIF_RXTX-RX-0`；组件名 `aw882xx_smartpa.2-0034` / `…0035` / `wcd938x-codec` / `pm8350b-swr-haptics.1f0170220` |
-| F9 | 我们已经有"发布一个 IOKit 服务 + user client 并把 client 的每一次调用打出来"的可用样板 | `work/ci-src/xnu-xnu-8796.141.3/iokit/Kernel/arm/hid/SweetHaptics.cpp:47 class SweetHapticsUCBase : public IOUserClient`、`:102 externalMethod(uint32_t selector, …)`、`:17` 注释写明"log IOServiceOpen, every externalMethod selector" |
-| F11 | **"发布一个 Apple 名字的驱动，iOS 用户态真会来 open"这件事在本移植上已经被证明过一次**——不是推测 | `grep -rh "SWEET HAPTICS" logs/ring-*.txt` 聚合计数：`AppleSPUHapticsAudioUC open by pid 57 type 0` ×99、`AppleAOPButtonHapticsServiceUserClient open by pid 57` ×90、`… sel=1` ×90、`… map type=0 options=0` ×88、`AppleSPUHapticsAudioDriver setProperties count=1` ×92、`SWEET HAPTICS: asset count 18` ×72，还有 `closed (pid 57)` / `died (pid 57)` |
+| F9 | 我们已经有"发布一个 IOKit 服务 + user client 并把 client 的每一次调用打出来"的可用样板 | `work/ci-src/xnu-xnu-8796.141.3/iokit/Kernel/arm/hid/MarbleHaptics.cpp:47 class MarbleHapticsUCBase : public IOUserClient`、`:102 externalMethod(uint32_t selector, …)`、`:17` 注释写明"log IOServiceOpen, every externalMethod selector" |
+| F11 | **"发布一个 Apple 名字的驱动，iOS 用户态真会来 open"这件事在本移植上已经被证明过一次**——不是推测 | `grep -rh "MARBLE HAPTICS" logs/ring-*.txt` 聚合计数：`AppleSPUHapticsAudioUC open by pid 57 type 0` ×99、`AppleAOPButtonHapticsServiceUserClient open by pid 57` ×90、`… sel=1` ×90、`… map type=0 options=0` ×88、`AppleSPUHapticsAudioDriver setProperties count=1` ×92、`MARBLE HAPTICS: asset count 18` ×72，还有 `closed (pid 57)` / `died (pid 57)` |
 | F12 | 那个 pid 57 是 **backboardd** | 同一批 ring 里 `CODE SIGNING: cs_invalid_page(…): p=57[backboardd] … allowing` |
-| F13 | **电池电流遥测已经在打印带符号的 mA，且会真的变**（一条现成的时变量） | `grep -rh "SWEET BATT: tick" logs/ring-*.txt`：159 行是 `ok=5/5`，例 `tick 7 ok=5/5 cap=99% 4396mV -367mA status=1 usb=1`、`tick 7 … -156mA`、`tick 25 … 0mA`；另有 887 行 `ok=0/5`（读失败的那批不能用作证据） |
-| F10 | 内核侧那条路本身已通到底层一步：DSP 真收我们的 PCM | `docs/START-HERE.md` §三 与 `docs/audio-closeout.md`：`sweets1ap=3` → `0x7c1` → `DATA_BUFFER done status=0`，1200 buffer 正常复位 |
+| F13 | **电池电流遥测已经在打印带符号的 mA，且会真的变**（一条现成的时变量） | `grep -rh "MARBLE BATT: tick" logs/ring-*.txt`：159 行是 `ok=5/5`，例 `tick 7 ok=5/5 cap=99% 4396mV -367mA status=1 usb=1`、`tick 7 … -156mA`、`tick 25 … 0mA`；另有 887 行 `ok=0/5`（读失败的那批不能用作证据） |
+| F10 | 内核侧那条路本身已通到底层一步：DSP 真收我们的 PCM | `docs/START-HERE.md` §三 与 `docs/audio-closeout.md`：`marbles1ap=3` → `0x7c1` → `DATA_BUFFER done status=0`，1200 buffer 正常复位 |
 
 ## 3. 两侧对照：为什么"补 DT 就行"不成立
 
@@ -62,7 +62,7 @@ iOS 的音频服务在我们这颗机器上**是活的**，它缺的是**下面�
    **七个名字全为 0，包括我们自己成功定义过的 `AppleSPUHapticsAudioDriver`** ⇒ 该检查看不到东西，
    不能拿它的 0 当结论，判据换成上面两条直接查源码/查我们自己的产物。
 2. **R1 的形状因此变了**：不是"给 Apple 的 IOAudio2 类补一个 provider"，而是**照 0196 的样子自己写一个
-   `IOService` + `IOUserClient`**（`SweetHaptics.cpp:47/:102` 已经证明这条路能用、能收 open/selector/map），
+   `IOService` + `IOUserClient`**（`MarbleHaptics.cpp:47/:102` 已经证明这条路能用、能收 open/selector/map），
    然后把注册名取成 mediaserverd 会去查的那些字符串。工作量的主体从"逆向 Apple 驱动内部"
    变成"实现它被查的那组 selector"，这两件事的成本完全不同。
 
@@ -139,7 +139,7 @@ iOS 的音频服务在我们这颗机器上**是活的**，它缺的是**下面�
   我的 `adt.py dump` 输出里 `audio-speaker-top`/`aop-mca` 节点存在（F7），
   但 `reg` 字段没有以它给的形式出现在我 grep 的窗口里。结论（route R4 判死）不依赖这些数，
   但在有人拿它们当依据之前要重新核一遍。
-- **内核侧"到底有没有真出声"仍未判**：I4（`sweetnobb=1 + sweetvcfg2=1`，PA 三时刻读数差）
+- **内核侧"到底有没有真出声"仍未判**：I4（`marblenobb=1 + marblevcfg2=1`，PA 三时刻读数差）
   正在跑（任务 `bashgmbkd`）。它落"全部相同"这一格，本文第 5 节就是下一步；落"有差值"，
   就拿到本目标要的那条独立证据，再谈桥的优先级。
 
@@ -163,9 +163,9 @@ iOS 的音频服务在我们这颗机器上**是活的**，它缺的是**下面�
 "配置过"与"在驱动"。按这个方向查现有日志，发现我们**早就在打一条时变量**（F13）：
 
 ```
-SWEET BATT: tick 7   ok=5/5 cap=99%  4396mV -367mA status=1 usb=1
-SWEET BATT: tick 7   ok=5/5 cap=100% 4412mV -156mA status=4 usb=1
-SWEET BATT: tick 25  ok=5/5 cap=100% 4413mV    0mA status=4 usb=1
+MARBLE BATT: tick 7   ok=5/5 cap=99%  4396mV -367mA status=1 usb=1
+MARBLE BATT: tick 7   ok=5/5 cap=100% 4412mV -156mA status=4 usb=1
+MARBLE BATT: tick 25  ok=5/5 cap=100% 4413mV    0mA status=4 usb=1
 ```
 
 为什么它比寄存器更值钱：**功放真的在推喇叭时，唯一无法伪造的就是能量**。
@@ -175,17 +175,17 @@ SWEET BATT: tick 25  ok=5/5 cap=100% 4413mV    0mA status=4 usb=1
 
 1. **`ok=0/5` 的那 887 行一律作废**。只有 `ok=5/5`（159 行）才是有效读数；
    写判据时要把"这一格有没有 ok=5/5 的行"当成前置有效性检查，就像 ② 的 I5/J5。
-2. **符号已核（读源码，不是猜）**：`iokit/Kernel/arm/SweetBattery.cpp:266-270` 转 mA 的那行
+2. **符号已核（读源码，不是猜）**：`iokit/Kernel/arm/MarbleBattery.cpp:266-270` 转 mA 的那行
    注释写着 `Linux: negative=charging; IOPMPowerSource: positive=charging`，代码是
    `ma = -(signedRaw * scale)/1e6` ⇒ **打印的正数=充电、负数=放电**，`-367mA` 就是放电 367 mA。
-   但更要紧的是**有两条不同的电流来源**，我先前指错了那条：ring 里的 `SWEET BATT: tick …`
-   出自 `sweet_glink.c` 的 **pmic_glink** 通道（`g_batt_req(0x30, 9, "ibat")`，ADSP 电量计缓存，
+   但更要紧的是**有两条不同的电流来源**，我先前指错了那条：ring 里的 `MARBLE BATT: tick …`
+   出自 `marble_glink.c` 的 **pmic_glink** 通道（`g_batt_req(0x30, 9, "ibat")`，ADSP 电量计缓存，
    **3 秒轮询、每 6 tick≈30 秒才印一行**，见 `xnu/patches/0181-…patch:3592-3606`）；
-   直接读 PMIC 的是 `SweetBattery.cpp`（SPMI `0x4805` subtype∈{3,4}、`0x48c2` 裸值、
+   直接读 PMIC 的是 `MarbleBattery.cpp`（SPMI `0x4805` subtype∈{3,4}、`0x48c2` 裸值、
    `0x8000`=无数据、scale 152588/305176）。30 秒的打印周期对上 180 ms 的音，
    命中概率约 0.6%，**这条统计上不可能测到**——#5 必须走 SPMI 直读的密集突发
    （规格在 `docs/audio-closeout.md` 的 0243 一节），不能拿现有 tick 行当仪器。
-3. **信噪比是最可能判死的地方**：现在这枚音是 1/16 幅度、`sweetbufs=30`（≈180 ms），
+3. **信噪比是最可能判死的地方**：现在这枚音是 1/16 幅度、`marblebufs=30`（≈180 ms），
    而 tick 周期看起来是秒级平均。所以判据必须写成"能不能测到"而不是假设测得到：
    - 前置：拔掉 USB（去掉充电电流的支配项），仍然要 `ok=5/5`；
    - 单变量对照：**同一张图、同一段流，只切 PA 使能/静音**（一路喇叭、一路不接喇叭/静音），
@@ -202,7 +202,7 @@ SWEET BATT: tick 25  ok=5/5 cap=100% 4413mV    0mA status=4 usb=1
 
 ### 9.1 上一次开机对桥没有给出任何结论
 
-`sweetaudioprobe=1` 在 cmdline 的**偏移 613**，而 boot-args 字段只有 **607 字节**
+`marbleaudioprobe=1` 在 cmdline 的**偏移 613**，而 boot-args 字段只有 **607 字节**
 （`scripts/mkpayload.py:36-38`：CMDLINE 0x48 + `BOOT_LINE_LENGTH` 608 → SEG_TABLE 0x2a8；`:186` 以前静默切片）。
 内核回显走 `bsd/kern/kern_sysctl.c:2167-2170` 的 `strlcpy(buf, PE_boot_args(), BOOT_LINE_LENGTH)`，
 所以 ring 里那行 `boot-args =` 就是内核真正拿到的东西 ⇒ **ab 那轮的"没有 open"是参数没到，作废**。
@@ -247,7 +247,7 @@ SWEET BATT: tick 25  ok=5/5 cap=100% 4413mV    0mA status=4 usb=1
 
 本节 §8 的前置写的是"拔掉 USB"。但本项目只 `fastboot boot` 纯 RAM，**设备必须插线**，
 所以拔 USB 这条前置在我们的运行模式里做不到。已核实的节拍：
-`xnu/patches/0181-sweet-shm-system-ram.patch:3604-3607` 是 `tick_n++; if (tick_n % 6 == 1) printf(...)`，
+`xnu/patches/0181-marble-shm-system-ram.patch:3604-3607` 是 `tick_n++; if (tick_n % 6 == 1) printf(...)`，
 注释自己写 "(30 s)" ⇒ **tick 5 s、打印 30 s**。0243 的密集突发（12 次 × 10 ms 直读 SPMI）
 正是绕开这条打印通路的，但充电电流这个支配项绕不开。
 因此 E 组判据加一条硬门：**同一 phase 里 `usb=1` ⇒ 该 phase 记未运行**（0243 自带 `usb=` 字段，
@@ -335,7 +335,7 @@ banner 我本地读到的是 `Darwin Kernel Version 22.3.0 … root:xnu-8792.82.
   P/Q 日志给出顺序。**探针对象存在的意义正是补上这一块。**
 * 已定位未解码：`AppleIPCAudioDeviceUserClient`、`AppleAOPAudioPCMAssetManagerUserClient` 的表。
 * 编译状态如实说：CI 新产物（`out/kernel.adsp`，本地重下）里
-  `SWEET AUDPROBE: gate flag=` 命中 1 ⇒ **这个 IOKit 文件确实能编过**；
+  `MARBLE AUDPROBE: gate flag=` 命中 1 ⇒ **这个 IOKit 文件确实能编过**；
   但 §10.3 那 ~100 行是 v6 才加的，**这个产物里没有**（`aop sel=`、`legacy trap[%u]` 均 0 命中），
   所以 v6 仍是"未过编译器"的状态，等下一次 CI。
 
@@ -345,8 +345,8 @@ banner 我本地读到的是 `Darwin Kernel Version 22.3.0 … root:xnu-8792.82.
 
 有效性先摆出来，后面每一条都以此为前提：cmdline 584 字节、内核回显也是 584 字节
 （**没被切，六个参数逐个 ARRIVED**）、`graph_start status=0` ×1、`done status=0` ×4、
-`pcm tone done (30 buffers)`（`sweetbufs` 这次真的生效）、ring 以
-`SWEET GLINK: PSCI SYSTEM_RESET` 结束（日志完整）。设备干净复位，全程只 `fastboot boot`。
+`pcm tone done (30 buffers)`（`marblebufs` 这次真的生效）、ring 以
+`MARBLE GLINK: PSCI SYSTEM_RESET` 结束（日志完整）。设备干净复位，全程只 `fastboot boot`。
 
 ### 11.1 头条：空壳被 open，selector 被调用，v6 的方法表是活的
 
@@ -394,14 +394,14 @@ iOS 的音频服务器就来 open，并按 §10.2 那张表发出 selector 0（`
 (b) 它要 NVRAM（`AppleEFINVRAM`/`IODTNVRAM`），我们两个都没有；
 (c) 它在等一个 driverkit 式的 user-client 类**，而那个类名正好被截断 ⇒ 0245 把 240 放到 600。
 
-`P7 legacy = 0 行`，而 `SWEET AUDPROBE: legacy ` 这条 marker 确实在镜像里（门禁 c=2）
+`P7 legacy = 0 行`，而 `MARBLE AUDPROBE: legacy ` 这条 marker 确实在镜像里（门禁 c=2）
 ⇒ 这个 0 是有意义的：客户端不走 legacy `IOConnectMethod*`/trap，全靠 selector。
 
 ### 11.4 E 组这次知道自己为什么不行，而且是我的仪器先违规
 
 三段全 `flag=1 exp=0x3`（送达自证）但 `invalid subtype=255 ok=0/12`。
-同一 ring 里 SPMI 本身是好的：`1725 SWEET SPMI: rtc sid=0 base=0x6100: …`、
-`1728 SWEET SPMI: hap sid=3 base=0xf000 … rc=0` ⇒ 错的是我选的 `sid=0 / 0x4805`。
+同一 ring 里 SPMI 本身是好的：`1725 MARBLE SPMI: rtc sid=0 base=0x6100: …`、
+`1728 MARBLE SPMI: hap sid=3 base=0xf000 … rc=0` ⇒ 错的是我选的 `sid=0 / 0x4805`。
 
 查实时 Android 设备树：SPMI 上声明的 PMIC 是 `pmk8350@0 / pm8350@1 / pm8350c@2 /
 pm8350b@3 / pmr735a@4 / pm8450@7 / pm8010-debug@8,9 / pm8008i@8,9 / pm8008j@c,d`
@@ -526,7 +526,7 @@ D22AP 树和我们打包出来的 `images/ep4.adt`，逐节点比键。
 ```
 真机 : aliases arm-io backlight baseband buttons chosen cpus defaults dock dock-0pin
        filesystems memory options osenvironments pram product sacm vram
-我们 : arm-io buttons chosen cpus defaults product sweet-fbcon sweet-ufs
+我们 : arm-io buttons chosen cpus defaults product marble-fbcon marble-ufs
 ```
 
 但 `IODTNVRAM` 缺的原因不在 `/options` —— 真机的 `/options` 只有
@@ -560,9 +560,9 @@ crypto-hash-method / system-firmware-version`），**这些一个都没有** ⇒
 
 ## 14. 2026-11-03 16:3x：**第一次证因成功**——控制器格式键就是 AOP 会话的闸门（ep7a/ep7b）
 
-同一版内核（`828664d`，v13）跑两次，唯一差别是 `sweetexp`：`7` 表示那 10 个键发布、`3` 表示不发布。
+同一版内核（`828664d`，v13）跑两次，唯一差别是 `marbleexp`：`7` 表示那 10 个键发布、`3` 表示不发布。
 
-| | ep7a `sweetexp=7` | ep7b `sweetexp=3` |
+| | ep7a `marbleexp=7` | ep7b `marbleexp=3` |
 |---|---|---|
 | 自检读回 | `bit2=1 cpf=2 isps=16000` **ok** | `bit2=0 cpf=0 isps=0` **MISSING** |
 | AOP open | 1 | 1 |
@@ -587,7 +587,7 @@ crypto-hash-method / system-firmware-version`），**这些一个都没有** ⇒
 
 ## 15. ep8：归属打通，4/5 节点被开，**Actuator 一个人在反复要映射**
 
-同一版内核复现 ep7a 的条件（`sweetexp=7`）：AOP `closed/died = 0/0`、`sel=0` ×1、
+同一版内核复现 ep7a 的条件（`marbleexp=7`）：AOP `closed/died = 0/0`、`sel=0` ×1、
 `sel=4` ×5 —— 键的效果**第二次独立复现**。归属（A2）通了：
 
 ```
@@ -606,7 +606,7 @@ notify port ref=0x25 ×4  uid=Actuator   ref=0x23 Hawking   0x27 Codec   0x29 Sp
    而且它落在**触觉促动器**节点上（真机里 `AppleActuatorSecondaryAudio` 也是 `IOAudio2Device` 派生）
    ⇒ B3 那条线第一次有了音频侧的可测信号。
 3. 复核了一个我自己差点误读的东西：ep8 汇总里 `setProperties=2` 与 ep7a 的 `0` 看似行为不一致，
-   查原文是** grep 口径不同**：那 2 条是 `SWEET HAPTICS: AppleSPUHapticsAudioDriver` 的
+   查原文是** grep 口径不同**：那 2 条是 `MARBLE HAPTICS: AppleSPUHapticsAudioDriver` 的
    `GlobalConfig` / `GlobalForceFeel=1`（顺带证明 backboardd 真的在配置我们的震动 stub），
    **音频侧 setProperties 两台都是 0**。聚合口径不一致时会先怀疑自己的 grep，而不是先宣布行为变了。
 
@@ -614,7 +614,7 @@ notify port ref=0x25 ×4  uid=Actuator   ref=0x23 Hawking   0x27 Codec   0x29 Sp
 
 ## 16. ep9：音后 PA 读回**第一次真正可达**，结论是"静态快照判不了出声"（I4 正式重做完成）
 
-配置 = `sweetexp=15 sweetbufs=30 sweetnobb=1 sweetampverify=1` + 数据面基线一字不动，
+配置 = `marbleexp=15 marblebufs=30 marblenobb=1 marbleampverify=1` + 数据面基线一字不动，
 cmdline 580 字节（预算 590 内），11 个 marker 全部在镜像里连续命中。开机前把 V0–V4 写死，
 事后未改一字。
 
@@ -637,7 +637,7 @@ cmdline 580 字节（预算 590 内），11 个 marker 全部在镜像里连续�
    内核侧没有替代见证（能量见证已关闭、寄存器见证本轮关闭、DONE 状态位只证明 DSP 消费了缓冲）。
 
 **顺带抓到的、对本轮真正有用的一条**：ep9 里有一次**真实的音量上键**按下——
-`SWEET KEYS: key=1 down=1` → `SWEET HID: key 0xe9 down (1 clients)`（`logs/ring-ep9.txt:1358-1359`），
+`MARBLE KEYS: key=1 down=1` → `MARBLE HID: key 0xe9 down (1 clients)`（`logs/ring-ep9.txt:1358-1359`），
 行位置在整段 AUDPROBE 会话（1005 行结束）**之后**。也就是说：按键确实进了 iOS 的 HID 栈、
 且有一个客户端在听，而音频域**一行新增都没有**。这不算 B1 的正式测量（单次、非设计、
 时机不可控），但它把 B1 的可行性验证掉了：**输入通道自带见证行，位置可用于归因**。
@@ -649,8 +649,8 @@ B1 就是拿同一版内核、同一份镜像，只把"人故意连按音量键 
 ## 17. B2/B4 交付：selector 语义表与促动器同场记录（**只记录，不发明**）
 
 分母先说清楚，不然这表会被读成"170 次开机里只出现 11 次"：
-盘上 `logs/ring-*.txt` 共 **170** 个，其中带 `SWEET AUDPROBE` 这件仪器的只有 **11** 个
-（`sweetexp` 的 bit1 才开它，0244 起才有）。下面所有计数都以这 11 个为分母。
+盘上 `logs/ring-*.txt` 共 **170** 个，其中带 `MARBLE AUDPROBE` 这件仪器的只有 **11** 个
+（`marbleexp` 的 bit1 才开它，0244 起才有）。下面所有计数都以这 11 个为分母。
 
 ### 一、音频控制器 user-client 的 selector 观测
 `AppleAOPAudioUserClient`（iOS 侧就是我们发布的 AOP 音频壳）：
@@ -667,14 +667,14 @@ B1 就是拿同一版内核、同一份镜像，只把"人故意连按音量键 
   我们的答复值历史上一直是 0 —— **不伪造** `is running`/`current state`，真机待机就是 No/off。
 - `sel=2/3/5`（StartHardware/StopHardware 等候选语义）**在全部 170 个 ring 里 0 次**。
   这一条在 B1 判据里已经用尽两次开机的额度，止损生效。
-- 剩下 5 个 `AUDPROBE` 开机里 `sel=4` 为 0 次：那几次 `sweetexp` 的 bit1 开但
+- 剩下 5 个 `AUDPROBE` 开机里 `sel=4` 为 0 次：那几次 `marbleexp` 的 bit1 开但
   mediaserverd 侧会话未走到（不是新信息，记在这里防止被当异常去追）。
 
 ### 二、促动器 / 震动同场记录（B4）
 同一版内核、同一次开机里，震动类是**另一条独立形状**：
 
 > **2026-11-03 深夜更正（我自己把行数当次数了）**：0209 起震动侧日志宏是
-> `SWEET_HAP_LOG = IOLog(...) + sweet_hap_ring_log(...)`（`xnu/patches/0209-sweet-haptics-ringlog.patch:38-42`），
+> `MARBLE_HAP_LOG = IOLog(...) + marble_hap_ring_log(...)`（`xnu/patches/0209-marble-haptics-ringlog.patch:38-42`），
 > **每条事件在 ring 里必然 2 行**。下表"每 boot 计数"一列原来填的是**行数**，真实**事件数是 1**。
 > 判据口径：数行数之前必须先问这条日志是单写还是双写（单写时代见 `ring-aop-haptic-bridge.txt`，各 1 行）。
 
@@ -692,8 +692,8 @@ B1 就是拿同一版内核、同一份镜像，只把"人故意连按音量键 
 1. 震动类 `sel=1` 是**基线**（每 boot 1 个事件 = 2 行），b1/b2 没有新增；我一度把它的**行数**
    当新增，按类拆开才看清。
 2. ep8 的"Actuator 重复索要 map 4 次"与本表 `map type=0` 的 1 次/boot 是**不同类、不同缓冲、
-   不同写入口径**：前者是 `IOAudio2DeviceUserClient`（`SweetAudioProbe.cpp:244`，0244 引入，**单写**），
-   后者是 `AppleAOPButtonHapticsServiceUserClient`（`SweetHaptics.cpp` 的 `clientMemoryForType`，0209，**双写**）。
+   不同写入口径**：前者是 `IOAudio2DeviceUserClient`（`MarbleAudioProbe.cpp:244`，0244 引入，**单写**），
+   后者是 `AppleAOPButtonHapticsServiceUserClient`（`MarbleHaptics.cpp` 的 `clientMemoryForType`，0209，**双写**）。
    引用时永远分开写。
 3. **B4 的止点（176 个 ring 全一致）**：AOP 侧到 `sel=1`（含 asset count 18 与 64 B 头全零 dump）就停；
    SPU 侧到 `setProperties{GlobalForceFeel=1}` 就停；`IOAudio2DeviceUserClient` 0 个 selector；

@@ -6,7 +6,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-wifi"
 BASE = "3b16c7a"
-FILES = ("bsd/dev/sweet_wifi.c", "bsd/dev/sweet_wifi_phy.h")
+FILES = ("bsd/dev/marble_wifi.c", "bsd/dev/marble_wifi_phy.h")
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
     if data.count(b"diff --git ") != 2:
         raise ValueError("0300 must touch exactly two Wi-Fi files")
     required = (
-        b"SWEET MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x "
+        b"MARBLE MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x "
         b"bar=%#x bytes=%#x soc=%#x sub=%#x",
         b"smpe2", b"smpb11", b"ldoc10", b"cx.lvl", b"SN7",
         b"0x1103u", b"0x17cbu", b"sw_wifi_rpmh_poisoned",
@@ -23,7 +23,7 @@ def main():
     )
     if not all(item in data for item in required):
         raise ValueError("0300 identity, resource list, safety or attribution missing")
-    output = ROOT / "xnu/patches/0300-sweet-wifi-pcie-identify.patch"
+    output = ROOT / "xnu/patches/0300-marble-wifi-pcie-identify.patch"
     output.write_bytes(data)
     print(f"{output}: {len(data)} bytes, two files")
 

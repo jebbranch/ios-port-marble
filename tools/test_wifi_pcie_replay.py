@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-wifi"
 BASE = "3b16c7a"
 POST = "6ded5c7b05918ba014082316c3bbe6a2e13165f9"
-FILES = ("bsd/dev/sweet_wifi.c", "bsd/dev/sweet_wifi_phy.h")
-PATCH = ROOT / "xnu/patches/0300-sweet-wifi-pcie-identify.patch"
+FILES = ("bsd/dev/marble_wifi.c", "bsd/dev/marble_wifi_phy.h")
+PATCH = ROOT / "xnu/patches/0300-marble-wifi-pcie-identify.patch"
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
             if before.returncode == 0:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(before.stdout)
-            elif file != "bsd/dev/sweet_wifi_phy.h":
+            elif file != "bsd/dev/marble_wifi_phy.h":
                 raise ValueError("missing baseline " + file)
             expected[file] = subprocess.check_output([
                 "git", "-C", str(CHAIN), "show", f"{POST}:{file}"])

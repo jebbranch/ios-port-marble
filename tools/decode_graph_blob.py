@@ -26,7 +26,7 @@ import re
 import struct
 import sys
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "../chain-tree/bsd/dev/sweet_glink.c"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "../chain-tree/bsd/dev/marble_glink.c"
 NAME = sys.argv[2] if len(sys.argv) > 2 else "g_graph_vendor4"
 
 PARAM = {0x08001000: "CONTAINER_CONFIG", 0x08001001: "SG_CONFIG",

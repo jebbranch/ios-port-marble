@@ -41,7 +41,7 @@
 
 - B1 仍调用 `g_audio_graph_cfg_vp()`；该函数无条件向 **0x42d3** 发 `vp/aw_cfg` 与 `vp/aw_cfg2` 两条 SET_CFG，且丢弃返回值。
 - 主机记录器验证：B1 open 成功的模拟路径确实产生 **2 条指向已移除 iid 的配置**，之后仍进入 start/tone。模拟拒绝不是 DSP 的实测错误码。
-- B1 open 被拒时只退出内层 if，**整个 bringup 会继续回落**；即使不设置 `sweetvgraph7=1`，仍有默认 760 B `graph_open/vp-wr` 路径。host 的 fallthrough 哨兵实测为 1，生产代码也有默认 open。
+- B1 open 被拒时只退出内层 if，**整个 bringup 会继续回落**；即使不设置 `marblevgraph7=1`，仍有默认 760 B `graph_open/vp-wr` 路径。host 的 fallthrough 哨兵实测为 1，生产代码也有默认 open。
 - 所以 start 失败不能被单独解释成“该模块是合法/必要模块”，听到声音也必须先确认到底来自 no-aw 图还是回落图。
 
 **处理：第 65 枪未开，旧 §47 表保留作为历史预登记，本页在开机前暂停该候选。**
@@ -49,13 +49,13 @@
 
 ## 4. 新增 DEC/CNV 不等于配置过它们
 
-第 60/62/64 枪的参数没有 `sweetvcfg2=1`。
+第 60/62/64 枪的参数没有 `marblevcfg2=1`。
 直接执行真实 `g_audio_graph_cfg_vp()` 并记录发送对象得到：
 
 | 开关 | PCM_DEC 0x40bf 配置数 | PCM_CNV 0x40c0 配置数 | 另外向图中不存在的 iid 发配置 |
 |---|---:|---:|---:|
-| 默认 `sweetvcfg2=0` | **0** | **0** | 0 |
-| 旧 `sweetvcfg2=1` | 1 | 1 | **0x40c8 与 0x4165，各 1** |
+| 默认 `marblevcfg2=0` | **0** | **0** | 0 |
+| 旧 `marblevcfg2=1` | 1 | 1 | **0x40c8 与 0x4165，各 1** |
 
 这只是确认配置未发送，**不证明 0x08001008 必须显式设置或一定能修复无声**。
 旧四包开关不能不加筛选地当作新 DEC/CNV 图的配置测试。下一项格式实验应只针对图中存在的两个模块，独立于本轮描述符隔离。
@@ -77,13 +77,13 @@
 
 ## 6. 0289：只隔离图描述符，默认关闭
 
-补丁：`xnu/patches/0289-sweet-separate-graph-descriptor.patch`，从最后已落补丁的链树基线 **`ccb174f075f3cc328473136ee69f31bcb9a40df4`（0288）** 生成。
+补丁：`xnu/patches/0289-marble-separate-graph-descriptor.patch`，从最后已落补丁的链树基线 **`ccb174f075f3cc328473136ee69f31bcb9a40df4`（0288）** 生成。
 
 - 只改 `g_apm_graph_open_shm()` 一处，**1 hunk / +22 行**。
-- `sweetdescsep=1` 把描述符的复制地址与 wire address_lsw **同时**改到 region offset **`0x4000`**。
+- `marbledescsep=1` 把描述符的复制地址与 wire address_lsw **同时**改到 region offset **`0x4000`**。
 - 默认没有该开关时行为保持不变。图正文、句柄、src 端口、模块表、配置、缓冲数量与幅度均不修改。
-- 新 witness：`SWEET MARK: descsep v1 on=%d off=%#x len=%u\n`；已加入 workflow marker 列表。
-- 只允许默认双缓冲：`sweetnowait != 0` 或显式 `sweetdbb` 不是 0/1152 时，在写描述符前拒绝；原有 region 边界守卫仍生效。
+- 新 witness：`MARBLE MARK: descsep v1 on=%d off=%#x len=%u\n`；已加入 workflow marker 列表。
+- 只允许默认双缓冲：`marblenowait != 0` 或显式 `marbledbb` 不是 0/1152 时，在写描述符前拒绝；原有 region 边界守卫仍生效。
 - 对照测试证明：开关开启后实际发出的 address_lsw = **16384**，PCM A 保持完整；nowait、大缓冲、4097 B 描述符越界三类输入都在复制/发送前返回 -1。
 
 ### 本地验证结果
@@ -105,10 +105,10 @@
 ## 7. 下一次设备实验的候选门（尚未开，不冒充旧 §47）
 
 先构建含 0289 marker 的内核，再考虑 **856 B DEC/CNV 图 + 描述符隔离**；不要同时去 AW、加格式配置或更改 EOS。
-对照参数沿用第 64 枪，把 `sweeteos=1` 改为 `sweeteos=0`（不发存在封装争议的命令），额外 `sweetdescsep=1`；总长离线复算 **593 B**，超 590，不能直接使用。
-若后续获准安排这个单变量实验，应先用不发送 EOS 的同配置作控制，或删除 EOS token 后分别做隔离开/关的两张镜像；删除 token 后长度为 **582 B / 567 B**（包含脚本自动生成的唯一 sweettime）。
+对照参数沿用第 64 枪，把 `marbleeos=1` 改为 `marbleeos=0`（不发存在封装争议的命令），额外 `marbledescsep=1`；总长离线复算 **593 B**，超 590，不能直接使用。
+若后续获准安排这个单变量实验，应先用不发送 EOS 的同配置作控制，或删除 EOS token 后分别做隔离开/关的两张镜像；删除 token 后长度为 **582 B / 567 B**（包含脚本自动生成的唯一 marbletime）。
 是否接受对照成本、是否调整原 B 线三枪止损，**仍需用户决定，不能借本轮“继续处理”擅自加开机**。
 
-候选的有效性门：产物 descsep marker；cmdline 唯一 sweettime、≤590；witness `on=1 off=0x4000 len=856`；OPEN/START=0；主路径无 fallback；120 次 tone + 121 次 DONE；正常收尾、ring 身份/窗口核验。
+候选的有效性门：产物 descsep marker；cmdline 唯一 marbletime、≤590；witness `on=1 off=0x4000 len=856`；OPEN/START=0；主路径无 fallback；120 次 tone + 121 次 DONE；正常收尾、ring 身份/窗口核验。
 听到/仍没听到只在这些门全部成立后记录。无声不能再次被写成“PCM 一定正确、已到功放”。
 判据在完整构建与参数实测后、开机前单独 commit；本页不是已提交的开机许可。

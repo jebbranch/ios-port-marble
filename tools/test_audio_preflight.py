@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location('audio_preflight', HERE / 'audio_preflight.py')
 audit = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(audit)
-SOURCE = HERE.parent.parent / 'chain-tree/bsd/dev/sweet_glink.c'
+SOURCE = HERE.parent.parent / 'chain-tree/bsd/dev/marble_glink.c'
 
 
 class ParsingTests(unittest.TestCase):

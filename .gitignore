@@ -16,3 +16,8 @@ logs/arm-*.txt
 logs/boot-*.txt
 verify/*/trees/
 userland/audio/out/
+
+# Boot logs are working data, not source. Files already tracked stay tracked;
+# new ones must be added with -f if they are meant to be committed.
+logs/*.txt
+logs/raw/

@@ -18,25 +18,25 @@ EXPECTED_KERNEL_SHA256 = (
 )
 WRONG_TUNABLE = "unentitled_ios_simulator"
 RIGHT_TUNABLE = "unentitled_ios_sim_launch"
-CAPABILITY_MARKER = "SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d"
+CAPABILITY_MARKER = "MARBLE WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d"
 BASE_ARGS = (
     "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
     "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
-    "ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 "
-    "sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
-    "sweettouch=0 marble_touch=0 sweetfb_noconsole=1 sweetiolog=- "
-    "sweetadsp=0 gicrstride=0x40000 sweetbatt=0 sweetglink=0 "
-    "sweetgpu=0 sweetlog=1 sweetwifi=3 sweetreboot=1"
+    "ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 "
+    "marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
+    "marbletouch=0 marble_touch=0 marblefb_noconsole=1 marbleiolog=- "
+    "marbleadsp=0 gicrstride=0x40000 marblebatt=0 marbleglink=0 "
+    "marblegpu=0 marblelog=1 marblewifi=3 marblereboot=1"
 )
 REQUIRED_MARKERS = (
-    "SWEET MARK: wifi runtime v1 embedded=%d admitted=%d",
-    "SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x",
-    "SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x",
+    "MARBLE MARK: wifi runtime v1 embedded=%d admitted=%d",
+    "MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x",
+    "MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x",
     "msi-cap",
 )
 REQUIRED_SYMBOLS = (
-    "_sweet_wifi_runtime_start", "_nw_wifi_start",
-    "_sweet_wifi_smmu_commit", "_sweet_wifi_init",
+    "_marble_wifi_runtime_start", "_nw_wifi_start",
+    "_marble_wifi_smmu_commit", "_marble_wifi_init",
 )
 
 
@@ -70,20 +70,20 @@ def parse_args(command):
     if WRONG_TUNABLE in flags:
         raise ValueError(f"rejected misspelled boot argument: {WRONG_TUNABLE}")
     expected = {
-        "cpus": "8", "sweetwifi": "3", "sweetadsp": "0",
-        "sweetglink": "0", "sweetgpu": "0", "sweetlog": "1",
-        "sweetreboot": "1", "sweettouch": "0", "marble_touch": "0",
-        "sweetiolog": "-",
+        "cpus": "8", "marblewifi": "3", "marbleadsp": "0",
+        "marbleglink": "0", "marblegpu": "0", "marblelog": "1",
+        "marblereboot": "1", "marbletouch": "0", "marble_touch": "0",
+        "marbleiolog": "-",
     }
     for name, value in expected.items():
         if flags.get(name) != value:
             raise ValueError(f"unexpected {name}: {flags.get(name)!r}")
-    if not re.fullmatch(r"\d{10}", flags.get("sweettime", "")):
-        raise ValueError("sweettime must be a ten-digit identity")
+    if not re.fullmatch(r"\d{10}", flags.get("marbletime", "")):
+        raise ValueError("marbletime must be a ten-digit identity")
     if any("=" not in word and word != "-noprogress" for word in words):
         raise ValueError("unexpected bare boot argument")
     allowed = {word.split("=", 1)[0] for word in BASE_ARGS.split() if "=" in word}
-    if set(flags) != allowed | {"sweettime"}:
+    if set(flags) != allowed | {"marbletime"}:
         raise ValueError("boot-argument set differs from the reviewed Wi-Fi profile")
     return flags
 
@@ -102,8 +102,8 @@ def verify_bundle_kernel(kernel, expected_sha=EXPECTED_KERNEL_SHA256, patch_cntp
     if any(marker.encode() not in data for marker in REQUIRED_MARKERS):
         raise ValueError("kernel is missing a required Wi-Fi/MSI marker")
     nm = subprocess.check_output(["xcrun", "nm", "-gU", str(kernel)], text=True)
-    found = set(re.findall(r"\b(_(?:sweet_wifi_runtime_start|nw_wifi_start|"
-                           r"sweet_wifi_smmu_commit|sweet_wifi_init))$", nm,
+    found = set(re.findall(r"\b(_(?:marble_wifi_runtime_start|nw_wifi_start|"
+                           r"marble_wifi_smmu_commit|marble_wifi_init))$", nm,
                            re.M))
     if found != set(REQUIRED_SYMBOLS):
         raise ValueError(f"Wi-Fi symbols mismatch: found {sorted(found)}")
@@ -149,10 +149,10 @@ def main():
     parser.add_argument("--adt", type=Path, required=True,
                         help="verified Marble ADT")
     parser.add_argument("--firmware-blob", type=Path, required=True,
-                        help="existing ADSP blob used in the SWEETXNU payload")
+                        help="existing ADSP blob used in the MARBLEXNU payload")
     parser.add_argument("--out-dir", type=Path, required=True,
                         help="new, unused local output directory")
-    parser.add_argument("--sweettime", type=int, default=int(time.time()))
+    parser.add_argument("--marbletime", type=int, default=int(time.time()))
     args = parser.parse_args()
 
     if not args.out_dir.is_absolute() or args.out_dir.exists():
@@ -160,8 +160,8 @@ def main():
     for path in (args.kernel, args.adt, args.firmware_blob):
         if not path.is_absolute() or not path.is_file():
             parser.error(f"input must be an existing absolute file: {path}")
-    if not 1_000_000_000 <= args.sweettime <= 9_999_999_999:
-        parser.error("--sweettime must be exactly ten decimal digits")
+    if not 1_000_000_000 <= args.marbletime <= 9_999_999_999:
+        parser.error("--marbletime must be exactly ten decimal digits")
     if not re.fullmatch(r"[0-9a-f]{64}", args.kernel_sha256):
         parser.error("--kernel-sha256 must be 64 lowercase hex characters")
     if not 1 <= args.attempt <= 120:
@@ -170,7 +170,7 @@ def main():
     kernel_data = verify_bundle_kernel(args.kernel, args.kernel_sha256, args.patch_cntp)
     if args.require_capability_diagnostics and CAPABILITY_MARKER.encode() not in kernel_data:
         raise ValueError("kernel is missing capability rejection diagnostics")
-    command = BASE_ARGS + f" sweettime={args.sweettime}"
+    command = BASE_ARGS + f" marbletime={args.marbletime}"
     flags = parse_args(command)
     args.out_dir.mkdir(parents=True)
     output = args.out_dir.resolve()
@@ -228,7 +228,7 @@ def main():
         "required_tunable_present_once": actual.split().count(
             f"{RIGHT_TUNABLE}=1") == 1,
         "misspelled_tunable_absent": WRONG_TUNABLE not in flags,
-        "sweettime": flags["sweettime"],
+        "marbletime": flags["marbletime"],
         "payload_rebuilt_from_verified_inputs": True,
         "payload_kernel_segments_verified": segments_checked,
         "android_kernel_body_matches_shim_image": True,

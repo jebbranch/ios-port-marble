@@ -16,9 +16,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-ARGS = ("sweetbufs=120 sweetpcm=1 sweets1=1 sweetiova=1 "
-        "sweets1va=0x1FFE8000 sweetshmhi=1 sweets1ap=3 sweetampfirst=1 "
-        "sweetvol=16 sweettdmvendor=7 sweetvgraph8=1 sweeteos=1 sweetrxlog=1")
+ARGS = ("marblebufs=120 marblepcm=1 marbles1=1 marbleiova=1 "
+        "marbles1va=0x1FFE8000 marbleshmhi=1 marbles1ap=3 marbleampfirst=1 "
+        "marblevol=16 marbletdmvendor=7 marblevgraph8=1 marbleeos=1 marblerxlog=1")
 
 
 def require(condition, message):
@@ -86,7 +86,7 @@ def make_harness(source):
     tone = functions['g_audio_tone']
     functions['g_audio_tone'] = tone[:-1] + '\n\t(void)src_port;\n}'
     define_names = ('G_PCM_OFF_A', 'G_PCM_BYTES', 'G_SHM_SIZE', 'G_VP_WR_IID',
-                    'G_VP_TDM_IID', 'G_VP_AW_IID', 'G_VP_MFC_IID', 'SWEET_CC_MAX',
+                    'G_VP_TDM_IID', 'G_VP_AW_IID', 'G_VP_MFC_IID', 'MARBLE_CC_MAX',
                     'GPR_DOMAIN_ADSP', 'GPR_DOMAIN_APPS', 'APM_CMD_GRAPH_OPEN')
     defines = []
     for name in define_names:
@@ -133,20 +133,20 @@ static const uint8_t *descriptor;
 static size_t descriptor_size;
 static int PE_parse_boot_argn(const char *n, void *p, unsigned long size) {
     int v;
-    if (!strcmp(n, "sweetvol")) v = 16;
-    else if (!strcmp(n, "sweetbufs")) v = 120;
-    else if (!strcmp(n, "sweetpcm")) v = 1;
-    else if (!strcmp(n, "sweettdmvendor")) v = 7;
-    else if (!strcmp(n, "sweetvgraph8")) v = boot_v8;
-    else if (!strcmp(n, "sweetvcfg2")) v = boot_vcfg2;
-    else if (!strcmp(n, "sweetdescsep")) v = boot_descsep;
-    else if (!strcmp(n, "sweetnowait")) v = boot_nowait;
-    else if (!strcmp(n, "sweetdbb")) v = boot_dbb;
+    if (!strcmp(n, "marblevol")) v = 16;
+    else if (!strcmp(n, "marblebufs")) v = 120;
+    else if (!strcmp(n, "marblepcm")) v = 1;
+    else if (!strcmp(n, "marbletdmvendor")) v = 7;
+    else if (!strcmp(n, "marblevgraph8")) v = boot_v8;
+    else if (!strcmp(n, "marblevcfg2")) v = boot_vcfg2;
+    else if (!strcmp(n, "marbledescsep")) v = boot_descsep;
+    else if (!strcmp(n, "marblenowait")) v = boot_nowait;
+    else if (!strcmp(n, "marbledbb")) v = boot_dbb;
     else return 0;
     if (size != sizeof(v)) abort();
     memcpy(p, &v, size); return 1;
 }
-static void sweet_log_sync(void) {}
+static void marble_log_sync(void) {}
 static void g_put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 static uint32_t g_le32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static uint32_t g_shm_region_size(void) { return sizeof(region); }
@@ -194,7 +194,7 @@ static int g_apm_graph_start(uint32_t port, uint32_t sg) { (void)port; (void)sg;
 static void g_apm_state_query_sync(const char *s) { (void)s; }
 static void g_db_wait_report(const char *s) { (void)s; }
 static void g_ibat_burst(const char *s) { (void)s; }
-static void sweet_i2c_amp_readback(const char *s) { (void)s; }
+static void marble_i2c_amp_readback(const char *s) { (void)s; }
 static void delay(int ms) { (void)ms; }
 static int g_apm_data_buffer(uint32_t port, uint32_t iid, uint32_t off,
     uint32_t len, uint32_t token) {
@@ -281,14 +281,14 @@ def audit(source_path, kernel_path, output_dir):
             not set(bmods) - set(hmods), "B1 module delta differs from one AW node")
     script = (ROOT / 'scripts/mkimage.sh').read_text()
     base = re.search(r"^CMDLINE='([^']+)'", script, re.M).group(1)
-    require('CMDLINE="$CMDLINE sweettime=$(date +%s)"' in script,
+    require('CMDLINE="$CMDLINE marbletime=$(date +%s)"' in script,
             "timestamp generation changed; re-audit cmdline")
-    cmdline = base + ' ' + ARGS + ' sweettime=1794047000'
+    cmdline = base + ' ' + ARGS + ' marbletime=1794047000'
     result = {
         'source_sha256': hashlib.sha256(source.encode()).hexdigest(),
         'scope': 'host mocks only; no DSP/hardware/audio verdict',
         'cmdline_bytes_auto_timestamp': len(cmdline.encode()),
-        'cmdline_bytes_duplicate_timestamp': len((cmdline + ' sweettime=1794047000').encode()),
+        'cmdline_bytes_duplicate_timestamp': len((cmdline + ' marbletime=1794047000').encode()),
         'graph_bytes': {'h1': len(h1), 'b1': len(b1)},
     }
     if kernel_path.exists():
@@ -297,8 +297,8 @@ def audit(source_path, kernel_path, output_dir):
             'bytes': len(kernel), 'sha256': hashlib.sha256(kernel).hexdigest(),
             'cntp_unpatched': kernel.count(bytes.fromhex('28e21bd5')),
             'markers': {m: kernel.count(m.encode()) for m in (
-                'SWEET MARK: noaw v1 ', 'SWEET MARK: dcnv v2 ', 'SWEET MARK: rxall v1 ',
-                'SWEET MARK: descsep v1 ')},
+                'MARBLE MARK: noaw v1 ', 'MARBLE MARK: dcnv v2 ', 'MARBLE MARK: rxall v1 ',
+                'MARBLE MARK: descsep v1 ')},
         }
     harness = make_harness(source)
     with tempfile.TemporaryDirectory(prefix='audio-preflight-') as temp:
@@ -333,7 +333,7 @@ def audit(source_path, kernel_path, output_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=ROOT.parent / 'chain-tree/bsd/dev/sweet_glink.c')
+    parser.add_argument('--source', type=Path, default=ROOT.parent / 'chain-tree/bsd/dev/marble_glink.c')
     parser.add_argument('--kernel', type=Path, default=ROOT / 'out/kernel.adsp')
     parser.add_argument('--output-dir', type=Path)
     options = parser.parse_args()

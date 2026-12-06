@@ -6,9 +6,9 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h round: dropping the WR SET_CFG (sweetwrmf=0) stopped the SoC from dying -
+# h round: dropping the WR SET_CFG (marblewrmf=0) stopped the SoC from dying -
 # a DATA_BUFFER to the real WR now completes.  But the DSP replies nothing, so
-# the tone loop never ran.  sweetnowait=1 fires buffers without waiting.
+# the tone loop never ran.  marblenowait=1 fires buffers without waiting.
 #
 # v70 also makes the audio real: the shim embeds a 48 kHz/24-bit/stereo PCM
 # clip (PCM_SRC=<file> at image-build time, else a 1 kHz sine) and the kernel
@@ -20,7 +20,7 @@
 #
 # The pass criterion is AUDIBLE SOUND.  Logs only tell us it ran.
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -34,11 +34,11 @@ SERIAL="${SERIAL:-2aa26095}"
 # messages entirely.  That would mean it died on the FIRST buffer and every
 # "completed" run since was talking to a corpse.
 #
-# sweetdspcheck=1 asks APM for its state, sends exactly one DATA_BUFFER, then
+# marbledspcheck=1 asks APM for its state, sends exactly one DATA_BUFFER, then
 # asks again.  Same question the vendor would answer with DATA_BUFFER_DONE,
 # but through a command we know works.
 #
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marblenolpass=1"
 
 MARKER="build v75"
 OUTDIR="$ROOT/images/sweep"
@@ -53,8 +53,8 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "m1-alive-20k|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetdspcheck=1 sweets1va=0x1FFE8000|one buffer, 20k region"
-  "m2-alive-1m|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetdspcheck=1 sweets1va=0x1FE00000 sweetshmsize=0x100000|one buffer, 1 MiB region"
+  "m1-alive-20k|marbles1attr=1 marblewrmf=0 marblenowait=1 marbledspcheck=1 marbles1va=0x1FFE8000|one buffer, 20k region"
+  "m2-alive-1m|marbles1attr=1 marblewrmf=0 marblenowait=1 marbledspcheck=1 marbles1va=0x1FE00000 marbleshmsize=0x100000|one buffer, 1 MiB region"
 )
 ENV_m2_alive_1m="PCM_BYTES=0x100000 PCM_SRC=$ROOT/assets/clip.mp3"
 ENV_m1_alive_20k="PCM_BYTES=0x5000"
@@ -127,7 +127,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

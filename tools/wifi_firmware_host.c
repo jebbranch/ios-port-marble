@@ -1,6 +1,6 @@
-/* Host test of the RAMDisk (SWEETFW1) Wi-Fi firmware provider linked into XNU. */
+/* Host test of the RAMDisk (MARBLEFW1) Wi-Fi firmware provider linked into XNU. */
 #include <stdint.h>
-#include "sweet_wifi_firmware.h"
+#include "marble_wifi_firmware.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
@@ -77,45 +77,45 @@ main(void)
 	};
 	size_t blob_size = 0;
 	uint8_t *blob = build_test_blob(&blob_size);
-	sweet_wifi_firmware_set_blob(blob, blob_size);
+	marble_wifi_firmware_set_blob(blob, blob_size);
 
 	const uint8_t *bytes = NULL;
 	size_t size = 0, total = 0;
 	for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
-		assert(sweet_wifi_firmware_get(expected[i].path, &bytes, &size) == 0);
+		assert(marble_wifi_firmware_get(expected[i].path, &bytes, &size) == 0);
 		assert(bytes && size == expected[i].size);
 		assert(bytes[0] == expected[i].fill && bytes[size - 1] == expected[i].fill);
 		const uint8_t *again = NULL;
 		size_t again_size = 0;
-		assert(sweet_wifi_firmware_get(expected[i].path, &again, &again_size) == 0);
+		assert(marble_wifi_firmware_get(expected[i].path, &again, &again_size) == 0);
 		assert(again == bytes && again_size == size);
 		total += size;
 	}
-	assert(sweet_wifi_firmware_inventory() == total);
-	struct sweet_wifi_fw_diag diag;
-	sweet_wifi_firmware_diag(&diag);
-	assert(diag.mode == SWEET_WIFI_FW_MODE_AUTO);
+	assert(marble_wifi_firmware_inventory() == total);
+	struct marble_wifi_fw_diag diag;
+	marble_wifi_firmware_diag(&diag);
+	assert(diag.mode == MARBLE_WIFI_FW_MODE_AUTO);
 	assert(diag.step == 10u && diag.scan_err == 0 && diag.last_rc == 0);
 	assert(diag.blob_size == blob_size && diag.count == 5u);
 	assert(memcmp(&diag.magic0, "SWEE", 4) == 0 && memcmp(&diag.magic1, "TFW1", 4) == 0);
 
-	for (unsigned m = 0; m <= SWEET_WIFI_FW_MODE_AUTO + 2u; ++m) {
-		sweet_wifi_firmware_set_mode(m);
-		assert(sweet_wifi_firmware_inventory() == total);
-		assert(sweet_wifi_firmware_get("m3.bin", &bytes, &size) == 0 && size == 266684);
-		sweet_wifi_firmware_diag(&diag);
-		assert(diag.mode == (m <= SWEET_WIFI_FW_MODE_AUTO ? m : SWEET_WIFI_FW_MODE_AUTO));
+	for (unsigned m = 0; m <= MARBLE_WIFI_FW_MODE_AUTO + 2u; ++m) {
+		marble_wifi_firmware_set_mode(m);
+		assert(marble_wifi_firmware_inventory() == total);
+		assert(marble_wifi_firmware_get("m3.bin", &bytes, &size) == 0 && size == 266684);
+		marble_wifi_firmware_diag(&diag);
+		assert(diag.mode == (m <= MARBLE_WIFI_FW_MODE_AUTO ? m : MARBLE_WIFI_FW_MODE_AUTO));
 		assert(diag.step == 10u && diag.scan_err == 0 && diag.last_rc == 0);
 	}
 
-	assert(sweet_wifi_firmware_get("firmware-2.bin", &bytes, &size) == -ENOENT);
-	sweet_wifi_firmware_diag(&diag);
+	assert(marble_wifi_firmware_get("firmware-2.bin", &bytes, &size) == -ENOENT);
+	marble_wifi_firmware_diag(&diag);
 	assert(diag.last_rc == -ENOENT);
 	assert(bytes == NULL && size == 0);
-	assert(sweet_wifi_firmware_get(NULL, &bytes, &size) == -EINVAL);
-	assert(sweet_wifi_firmware_get("m3.bin", NULL, &size) == -EINVAL);
-	assert(sweet_wifi_firmware_get("m3.bin", &bytes, NULL) == -EINVAL);
+	assert(marble_wifi_firmware_get(NULL, &bytes, &size) == -EINVAL);
+	assert(marble_wifi_firmware_get("m3.bin", NULL, &size) == -EINVAL);
+	assert(marble_wifi_firmware_get("m3.bin", &bytes, NULL) == -EINVAL);
 	free(blob);
-	puts("PASS: SWEETFW1 RAMDisk Wi-Fi firmware provider, modes, diag, borrowed storage and API-1 fallback");
+	puts("PASS: MARBLEFW1 RAMDisk Wi-Fi firmware provider, modes, diag, borrowed storage and API-1 fallback");
 	return 0;
 }

@@ -11,20 +11,20 @@ SPEC.loader.exec_module(score)
 
 
 def text(powerdown=False, nack=False):
-    lines = ['SWEET MARK: ampguard v1 pass=1 skip=1 init=0 profiles=0 rstA=0 rstB=0',
-             'SWEET MARK: bitbang skipped',
-             'SWEET MARK: ampguard v1 pass=2 skip=1 init=1 profiles=2 rstA=1 rstB=1',
-             'SWEET MARK: bitbang skipped']
+    lines = ['MARBLE MARK: ampguard v1 pass=1 skip=1 init=0 profiles=0 rstA=0 rstB=0',
+             'MARBLE MARK: bitbang skipped',
+             'MARBLE MARK: ampguard v1 pass=2 skip=1 init=1 profiles=2 rstA=1 rstB=1',
+             'MARBLE MARK: bitbang skipped']
     for addr in (0x34, 0x35):
-        lines += [f'SWEET I2C: geni amp {addr:#x} r=0 id=0x2032',
-                  f'SWEET I2C: geni amp {addr:#x} profile 44/44']
+        lines += [f'MARBLE I2C: geni amp {addr:#x} r=0 id=0x2032',
+                  f'MARBLE I2C: geni amp {addr:#x} profile 44/44']
         values = {0: 0x2032, 3: 0xffff, 4: 0x4003 if powerdown else 0xb440,
                   5: 0x38 if powerdown else 0x05a9}
         for reg, value in values.items():
             status = -2 if nack and addr == 0x35 and reg == 4 else 0
             if status:
                 value = 0xa5a5
-            lines.append(f'SWEET MARK: ampread post-init addr={addr:#x} reg={reg:#x} r={status} val={value:#x}')
+            lines.append(f'MARBLE MARK: ampread post-init addr={addr:#x} reg={reg:#x} r={status} val={value:#x}')
     return '\n'.join(lines)
 
 
@@ -48,11 +48,11 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn('pwdn', result['post_init_states'][1])
 
     def test_old_probe_does_not_pass(self):
-        result = score.amp_gate('SWEET I2C: geni amp 0x34 profile 44/44')
+        result = score.amp_gate('MARBLE I2C: geni amp 0x34 profile 44/44')
         self.assertFalse(result['amp_guard_valid'])
 
     def test_scan_invalidates_default_path(self):
-        result = score.amp_gate(text() + '\nSWEET I2C: released scan found 0 device(s)')
+        result = score.amp_gate(text() + '\nMARBLE I2C: released scan found 0 device(s)')
         self.assertFalse(result['amp_guard_valid'])
 
     def test_low_reset_invalidates_late_guard(self):
@@ -61,11 +61,11 @@ class GuardTests(unittest.TestCase):
 
     def test_write_witness_required(self):
         self.assertFalse(score.amp_gate(text(), require_write=True)['amp_guard_valid'])
-        writes = '\n'.join(f'SWEET MARK: ampwrite v1 addr={a:#x} bytes=3 b0=0 b1=0x55 b2=0xaa' for a in (0x34, 0x35))
+        writes = '\n'.join(f'MARBLE MARK: ampwrite v1 addr={a:#x} bytes=3 b0=0 b1=0x55 b2=0xaa' for a in (0x34, 0x35))
         self.assertTrue(score.amp_gate(text() + '\n' + writes, require_write=True)['amp_guard_valid'])
 
     def test_wrong_write_frame_invalid(self):
-        writes = '\n'.join(f'SWEET MARK: ampwrite v1 addr={a:#x} bytes=2 b0=0x55 b1=0xaa b2=0' for a in (0x34, 0x35))
+        writes = '\n'.join(f'MARBLE MARK: ampwrite v1 addr={a:#x} bytes=2 b0=0x55 b1=0xaa b2=0' for a in (0x34, 0x35))
         self.assertFalse(score.amp_gate(text() + '\n' + writes, require_write=True)['amp_guard_valid'])
 
     def test_incomplete_readback(self):

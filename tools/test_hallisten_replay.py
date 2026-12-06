@@ -11,7 +11,7 @@ from emit_hallisten_patch import CHAINS, ROOT
 
 
 def main():
-    patch = ROOT / "xnu/patches/0295-sweet-hal-aw88266-listen.patch"
+    patch = ROOT / "xnu/patches/0295-marble-hal-aw88266-listen.patch"
     with tempfile.TemporaryDirectory(prefix="hallisten-replay-") as folder:
         tree = Path(folder)
         expected = {}

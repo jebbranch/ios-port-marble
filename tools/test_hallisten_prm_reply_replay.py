@@ -8,8 +8,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree"
 BASE = "bde3028"
-FILE = Path("bsd/dev/sweet_glink.c")
-PATCH = ROOT / "xnu/patches/0298-sweet-hallisten-prm-reply.patch"
+FILE = Path("bsd/dev/marble_glink.c")
+PATCH = ROOT / "xnu/patches/0298-marble-hallisten-prm-reply.patch"
 
 
 def main():

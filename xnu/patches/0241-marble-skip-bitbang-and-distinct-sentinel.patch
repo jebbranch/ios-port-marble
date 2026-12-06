@@ -1,0 +1,57 @@
+--- a/bsd/dev/marble_i2c.c
++++ b/bsd/dev/marble_i2c.c
+@@ -803,7 +803,14 @@ marble_i2c_amp_readback(const char *tag)
+ 
+ 	for (int i = 0; i < 2; i++) {
+ 		for (int r = 0; r < 4; r++) {
+-			uint16_t v = 0xffff;
++			/*
++			 * 0241: 0xffff was also the value the amp genuinely returned for
++			 * reg 0x03 (logs/ring-anchor3.txt:1587), so "it matches the vendor
++			 * table" and "no byte ever came back" could not be told apart with
++			 * 0234's sentinel.  0xa5a5 appears nowhere in that table, so a 0xffff
++			 * from here on can only mean the bus read all ones.
++			 */
++			uint16_t v = 0xa5a5;
+ 			int rc = se15_aw_read(addrs[i], regs[r], &v);
+ 
+ 			printf("MARBLE MARK: ampread %s addr=%#x reg=%#x "
+@@ -877,6 +884,38 @@ marble_i2c_probe_amps(void)
+ 				marble_i2c_amp_readback("pre-bitbang");
+ 			}
+ 		}
++
++		/*
++		 * 0241: marblenobb=1 returns before the bit-bang phase.  The anchor3 boot
++		 * settled what removes the amplifier from the bus: the pads were re-applied
++		 * to the QUP function (pin 56 cfg=0x87, the same value they held when the
++		 * reads worked, logs/ring-anchor3.txt:1632), and the identical read that
++		 * answered r=0 at :1586 returns r=-2 at :1636 - r=-2 is se15_msg()'s NACK
++		 * branch, so the transfer does reach the bus and the chip declines to
++		 * acknowledge.  The bit-bang scans say the same thing from inside that
++		 * phase ("0 amplifier(s) answered", :1631).  Two instruments, one
++		 * conclusion: it is the device that left the bus, not our pins.
++		 *
++		 * Skipping that phase costs no evidence we were using - it has been a known
++		 * bad instrument since the 0235 census - and buys a stream that runs while
++		 * the PA is still addressable.  What stops printing, stated so nobody has
++		 * to rediscover it: the levels/floating/driven GPIO lines, both address
++		 * scans, the bit-by-bit probe results, the final "N amplifier(s) answered"
++		 * count, and sw_i2c_pins_down() at the end.  Nothing is unmapped on this
++		 * path and pins_down only restores two saved TLMM cfg registers, so
++		 * returning early neither leaks nor leaves the pads worse off - it leaves
++		 * them exactly where se15_pins() put them, on the QUP.
++		 */
++		{
++			int nobb = 0;
++
++			(void)PE_parse_boot_argn("marblenobb", &nobb, sizeof(nobb));
++			if (nobb) {
++				printf("MARBLE MARK: bitbang skipped\n");
++				marble_log_sync();
++				return;
++			}
++		}
+ 		}
+ 	}
+ 

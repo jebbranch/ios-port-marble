@@ -1,0 +1,16 @@
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -413,7 +413,12 @@
+ 	 * before its audio stack runs. */
+ 	printf("MARBLE ADSP: early amp probe\n");
+ 	marble_i2c_probe_amps();
+-	sa_wait(60000);
++	{
++		unsigned delay = 60000;
++		(void)PE_parse_boot_argn("marbleadspdelay", &delay, sizeof(delay));
++		printf("MARBLE ADSP: waiting %u ms before Q6 bring-up\n", delay);
++		sa_wait(delay);
++	}
+ 
+ 	/* 1. Locate the firmware blob in /chosen/memory-map/RAMDisk. */
+ 	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||

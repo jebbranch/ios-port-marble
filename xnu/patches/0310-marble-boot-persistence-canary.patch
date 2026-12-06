@@ -1,0 +1,61 @@
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -1063,6 +1063,11 @@
+ #define MARBLE_WPA_JOB \
+ 	"/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist"
+ #define MARBLE_WPA_CONFIG "/usr/libexec/sweetwpa.conf"
++/* Written once per boot and read back on the next one: the only direct way to
++ * tell "the userland cannot save settings" from "the volume did not keep them".
++ * A macOS host sees the same file after a clean shutdown, so the counter is
++ * also readable outside the device. */
++#define MARBLE_WPA_COUNT "/usr/libexec/.marbleboot"
+ #define MARBLE_WPA_BOUNCE (256 * 1024)
+ 
+ extern const void *nw_wpa_binary_image(size_t *);
+@@ -1230,6 +1235,37 @@
+ }
+ 
+ static void
++marble_wpa_boot_count(void)
++{
++	char buffer[32];
++	size_t length = 0;
++	int previous = 0;
++	int error;
++	int written;
++	vfs_context_t ctx = vfs_context_create(NULL);
++
++	if (ctx == NULL) {
++		return;
++	}
++	error = marble_wpa_read_file(MARBLE_WPA_COUNT, &length, ctx);
++	if (error == 0 && length > 0 && length < sizeof(buffer)) {
++		memcpy(buffer, marble_wpa_bounce, length);
++		for (size_t i = 0; i < length; i++) {
++			if (buffer[i] < '0' || buffer[i] > '9') {
++				break;
++			}
++			previous = previous * 10 + (buffer[i] - '0');
++		}
++	}
++	written = snprintf(buffer, sizeof(buffer), "%d\n", previous + 1);
++	error = marble_wpa_write_file(MARBLE_WPA_COUNT, buffer,
++	    (size_t)written, 0644, ctx);
++	printf("MARBLE BOOT: canary previous=%d next=%d write=%d\n",
++	    previous, previous + 1, error);
++	vfs_context_rele(ctx);
++}
++
++static void
+ marble_wpa_install(void)
+ {
+ 	size_t binary_length = 0;
+@@ -1247,6 +1283,7 @@
+ 	int shim_error;
+ 	int mode = 1;
+ 
++	marble_wpa_boot_count();
+ 	(void)PE_parse_boot_argn("sweetwpa", &mode, sizeof(mode));
+ 	if (mode == 0) {
+ 		printf("MARBLE WPA: staging disabled\n");

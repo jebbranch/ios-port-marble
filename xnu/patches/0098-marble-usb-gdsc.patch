@@ -1,5 +1,5 @@
---- a/bsd/dev/sweet_usb.c
-+++ b/bsd/dev/sweet_usb.c
+--- a/bsd/dev/marble_usb.c
++++ b/bsd/dev/marble_usb.c
 @@ -43,8 +43,8 @@
  extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
  
@@ -23,7 +23,7 @@
 +}
 +
  void
- sweet_usb_probe(void)
+ marble_usb_probe(void)
  {
  	int enabled = 1;
  	int marble = 0;
@@ -32,7 +32,7 @@
  	bool clocks_on = true;
  
 @@ -86,6 +94,9 @@
- 	/* marbleusb=1: skip the sweet GCC clock gate and the QUSB2 PHY block
+ 	/* marbleusb=1: skip the marble GCC clock gate and the QUSB2 PHY block
  	 * (marble uses eUSB2 at 0x88e3000; 0x88e2000 is only an EUD register). */
  	PE_parse_boot_argn("marbleusb", &marble, sizeof(marble));
 +	/* marblepwr=1: bring the USB30 power domain, reset and clocks up before
@@ -45,7 +45,7 @@
  			return;
  		}
  	} else {
--		printf("SWEET USB: marble mode, GCC probe skipped\n");
+-		printf("MARBLE USB: marble mode, GCC probe skipped\n");
 +		/* Marble is Cape/SM7475. Its GCC has the SM8450 (waipio)
 +		 * layout: the USB30 GDSC is at 0x49004 (the live DT node
 +		 * /soc/qcom,gdsc@149004 is GCC + 0x49004); the USB clock
@@ -65,7 +65,7 @@
 +		};
 +		vm_offset_t gcc = ml_io_map(GCC_PA, GCC_SIZE);
 +		if (gcc == 0) {
-+			printf("SWEET USB: GCC map failed\n");
++			printf("MARBLE USB: GCC map failed\n");
 +			return;
 +		}
 +		if (marble_pwr) {
@@ -73,7 +73,7 @@
 +			if (bcr & 1u) {
 +				usb_wr(gcc, 0x49000, bcr & ~1u);
 +				delay(1000);
-+				printf("SWEET USB: marble core reset 0x%08x -> 0x%08x\n",
++				printf("MARBLE USB: marble core reset 0x%08x -> 0x%08x\n",
 +				    bcr, usb_rd(gcc, 0x49000));
 +			}
 +			gdscr = usb_rd(gcc, GCC_USB30_PRIM_GDSCR);
@@ -87,7 +87,7 @@
 +						break;
 +					}
 +				}
-+				printf("SWEET USB: marble GDSC enable -> 0x%08x after %u ms\n", gdscr, n);
++				printf("MARBLE USB: marble GDSC enable -> 0x%08x after %u ms\n", gdscr, n);
 +			}
 +			for (unsigned i = 0; i < sizeof(marble_clk) / sizeof(marble_clk[0]); i++) {
 +				uint32_t v = usb_rd(gcc, marble_clk[i].off);
@@ -101,7 +101,7 @@
 +							break;
 +						}
 +					}
-+					printf("SWEET USB: marble clk %-12s enable -> 0x%08x\n",
++					printf("MARBLE USB: marble clk %-12s enable -> 0x%08x\n",
 +					    marble_clk[i].name, v);
 +				}
 +			}
@@ -109,18 +109,18 @@
 +		gdscr = usb_rd(gcc, GCC_USB30_PRIM_GDSCR);
 +		for (unsigned i = 0; i < sizeof(marble_clk) / sizeof(marble_clk[0]); i++) {
 +			cbcr[i] = usb_rd(gcc, marble_clk[i].off);
-+			printf("SWEET USB: marble clk %-12s 0x%08x (%s)\n",
++			printf("MARBLE USB: marble clk %-12s 0x%08x (%s)\n",
 +			    marble_clk[i].name, cbcr[i],
 +			    (cbcr[i] & CBCR_CLK_OFF) ? "halted" : "on");
 +		}
-+		printf("SWEET USB: marble GDSC 0x%08x (%s)\n", gdscr,
++		printf("MARBLE USB: marble GDSC 0x%08x (%s)\n", gdscr,
 +		    (gdscr & (1u << 31)) ? "on" : "off");
 +		if (!(gdscr & (1u << 31))) {
-+			printf("SWEET USB: marble GDSC off; DWC3 not read\n");
++			printf("MARBLE USB: marble GDSC off; DWC3 not read\n");
 +			return;
 +		}
 +		if (cbcr[3] & CBCR_CLK_OFF) {
-+			printf("SWEET USB: marble cfg-noc clock halted; DWC3 not read\n");
++			printf("MARBLE USB: marble cfg-noc clock halted; DWC3 not read\n");
 +			return;
 +		}
  	}

@@ -1,0 +1,266 @@
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -117,7 +117,8 @@
+ 	uint8_t  buf[G_INTENT_SIZE];
+ };
+ 
+-static struct g_riid g_riids[G_NINTENTS];
++#define G_NRIIDS 256           /* the ADSP advertises ~120 of them */
++static struct g_riid g_riids[G_NRIIDS];
+ static int           g_nriids;
+ static struct g_liid g_liids[G_NINTENTS];
+ static int           g_nliids;
+@@ -294,15 +295,18 @@
+ 	g_kick();
+ }
+ 
+-/* Send a GLINK data message (16-byte header + up to 128 bytes). */
++/* Send a GLINK data message (16-byte header + payload). */
+ static void
+ g_send_tx_data(uint32_t iid, const uint8_t *pkt, uint32_t len)
+ {
+-	uint8_t msg[16 + 128];
++	/* One probe thread only, so a static buffer is fine; GLINK messages
++	 * are 16-byte header + payload and must not be truncated (a 360-byte
++	 * APM graph open used to go out as 128 bytes and the DSP ignored it). */
++	static uint8_t msg[16 + 4096];
+ 	uint32_t head;
+ 
+-	if (len > 128) {
+-		len = 128;
++	if (len > 4096) {
++		len = 4096;
+ 	}
+ 	msg[0] = CMD_TX_DATA;
+ 	msg[1] = 0;
+@@ -483,11 +487,26 @@
+ 
+ 			printf("MARBLE GLINK: remote intent id=%u size=%u\n",
+ 			    id, size);
+-			if (g_nriids < G_NINTENTS) {
+-				g_riids[g_nriids].id = id;
+-				g_riids[g_nriids].size = size;
+-				g_riids[g_nriids].in_use = 0;
+-				g_nriids++;
++			{
++				int found = 0;
++
++				/* A re-advertised id means the remote finished
++				 * with it: reset it instead of filling the
++				 * table with duplicates. */
++				for (int k = 0; k < g_nriids; k++) {
++					if (g_riids[k].id == id) {
++						g_riids[k].size = size;
++						g_riids[k].in_use = 0;
++						found = 1;
++						break;
++					}
++				}
++				if (!found && g_nriids < G_NRIIDS) {
++					g_riids[g_nriids].id = id;
++					g_riids[g_nriids].size = size;
++					g_riids[g_nriids].in_use = 0;
++					g_nriids++;
++				}
+ 			}
+ 		}
+ 		g_rx_advance((8 + count * 8 + 7u) & ~7u);
+@@ -650,8 +669,8 @@
+ {
+ 	struct g_riid *r;
+ 
+-	if (len > 128) {
+-		len = 128;
++	if (len > 4096) {
++		len = 4096;
+ 	}
+ 	if (g_pick_riid(len) == NULL) {
+ 		printf("MARBLE GLINK: requesting %u-byte intent\n", len);
+@@ -1069,9 +1088,152 @@
+ 		}
+ 	} else if (do_va) {
+ 		printf("MARBLE GLINK: va read skipped (clock vote)\n");
++	}
++}
++
++/* ---- AudioReach playback graph ------------------------------------------
++ * Copied verbatim from the vendor HAL's own graph table (the AGM service
++ * keeps 1718 of them in memory; see docs/10).  This one is the smallest
++ * playback graph: subgraph 0xb000013d, container 0xe00001b8,
++ * SAL(0x07001010, iid 0x483f) -> CODEC_DMA_SINK(0x07001023, iid 0x4840),
++ * one connection 0x483f:1 -> 0x4840:2.
++ *
++ * The table in the AGM service is serialised for storage (12-byte param
++ * header); the wire format needs the 16-byte apm_module_param_data with
++ * error_code and 8-byte aligned sections, so the sections are rebuilt
++ * here from the same fields.
++ */
++static const uint8_t g_graph_open_payload[344] = {
++	0x01, 0x00, 0x00, 0x00, 0x01, 0x10, 0x00, 0x08, 0x30, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3d, 0x01, 0x00, 0xb0,
++	0x03, 0x00, 0x00, 0x00, 0x0e, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00,
++	0x01, 0x00, 0x00, 0x00, 0x0f, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00,
++	0x02, 0x00, 0x00, 0x00, 0x10, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00,
++	0xff, 0xff, 0xff, 0xff, 0x01, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x08,
++	0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0xb8, 0x01, 0x00, 0xe0, 0x07, 0x00, 0x00, 0x00, 0x11, 0x10, 0x00, 0x08,
++	0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x0b,
++	0x12, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
++	0x13, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00,
++	0x14, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++	0x74, 0x11, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0xcb, 0x10, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff,
++	0x4d, 0x12, 0x00, 0x08, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x10, 0x00, 0x08,
++	0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0x3d, 0x01, 0x00, 0xb0, 0xb8, 0x01, 0x00, 0xe0, 0x02, 0x00, 0x00, 0x00,
++	0x10, 0x10, 0x00, 0x07, 0x3f, 0x48, 0x00, 0x00, 0x23, 0x10, 0x00, 0x07,
++	0x40, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x10, 0x00, 0x08,
++	0x34, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++	0x3f, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x15, 0x10, 0x00, 0x08,
++	0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0x40, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x15, 0x10, 0x00, 0x08,
++	0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x04, 0x10, 0x00, 0x08,
++	0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++	0x3f, 0x48, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x40, 0x48, 0x00, 0x00,
++	0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++};
++
++#define APM_CMD_GRAPH_OPEN      0x01001000u
++#define APM_CMD_GRAPH_PREPARE   0x01001001u
++#define APM_CMD_GRAPH_START     0x01001002u
++#define APM_PARAM_ID_SUB_GRAPH_LIST 0x08001005u
++#define APM_GRAPH_SG_ID         0xb000013du
++
++/* Send one APM command with the payload inlined in the GPR packet. */
++static int
++g_apm_cmd(uint32_t src_port, const uint8_t *payload, uint32_t plen,
++    uint32_t opcode, const char *what)
++{
++	uint8_t pkt[24 + 16 + 384];
++	uint32_t pkt_size = 24 + 16 + plen;
++
++	if (plen > sizeof(pkt) - 40) {
++		return -1;
+ 	}
++	memset(pkt, 0, sizeof(pkt));
++	g_put32(pkt + 0, (6u << 4) | (pkt_size << 8));
++	g_put32(pkt + 4, GPR_DOMAIN_ADSP | (GPR_DOMAIN_APPS << 8));
++	g_put32(pkt + 8, src_port);     /* GPR client port */
++	g_put32(pkt + 12, 1);           /* dest_port: APM module */
++	g_put32(pkt + 16, 0x100u + opcode);
++	g_put32(pkt + 20, opcode);
++	g_put32(pkt + 24 + 0, 0);       /* payload_address_lsw  (inline) */
++	g_put32(pkt + 24 + 4, 0);       /* payload_address_msw */
++	g_put32(pkt + 24 + 8, 0);       /* mem_map_handle */
++	g_put32(pkt + 24 + 12, plen);   /* payload_size */
++	memcpy(pkt + 40, payload, plen);
++
++	printf("MARBLE GLINK: APM %s src=%#x (%u bytes)\n", what, src_port,
++	    pkt_size);
++	marble_log_sync();
++	g_rsp_ready = 0;
++	g_rsp_len = 0;
++	g_send_gpr(pkt, pkt_size);
++	for (unsigned i = 0; i < 5000; i += 5) {
++		g_drain(0);
++		if (g_rsp_ready) {
++			break;
++		}
++		g_wait(5);
++	}
++	if (!g_rsp_ready) {
++		printf("MARBLE GLINK: %s: no response\n", what);
++		return -1;
++	}
++	if (g_rsp_len >= 32) {
++		uint32_t status = g_le32(g_rsp + 28);
++
++		printf("MARBLE GLINK: %s rsp op=%#x status=%#x\n", what,
++		    g_le32(g_rsp + 24), status);
++		return status == 0 ? 0 : -1;
++	}
++	printf("MARBLE GLINK: %s rsp %u bytes\n", what, g_rsp_len);
++	return -1;
+ }
+ 
++/* PREPARE / START / STOP take a SUB_GRAPH_LIST {count, id...}. */
++static int
++g_apm_graph_ctrl(uint32_t src_port, uint32_t opcode, const char *what)
++{
++	uint8_t pl[24];
++
++	memset(pl, 0, sizeof(pl));
++	g_put32(pl + 0, 1);                     /* module_instance_id: APM */
++	g_put32(pl + 4, APM_PARAM_ID_SUB_GRAPH_LIST);
++	g_put32(pl + 8, 8);                     /* param_size */
++	g_put32(pl + 12, 0);                    /* error_code */
++	g_put32(pl + 16, 1);                    /* num_sub_graphs */
++	g_put32(pl + 20, APM_GRAPH_SG_ID);
++	return g_apm_cmd(src_port, pl, sizeof(pl), opcode, what);
++}
++
++static void
++g_apm_graph_bringup(void)
++{
++	/* The vendor's AGM clients send from 0x2010/0x2011; mainline uses 1.
++	 * Whichever port answers is the one this firmware accepts. */
++	static const uint32_t ports[3] = { 0x2010u, 0x2011u, 1u };
++
++	for (int i = 0; i < 3; i++) {
++		if (g_apm_cmd(ports[i], g_graph_open_payload,
++		    sizeof(g_graph_open_payload), APM_CMD_GRAPH_OPEN,
++		    "graph_open") != 0) {
++			continue;
++		}
++		if (g_apm_graph_ctrl(ports[i], APM_CMD_GRAPH_PREPARE,
++		    "graph_prepare") != 0) {
++			return;
++		}
++		(void)g_apm_graph_ctrl(ports[i], APM_CMD_GRAPH_START,
++		    "graph_start");
++		return;
++	}
++	printf("MARBLE GLINK: graph_open failed on every client port\n");
++}
++
++
+ void
+ marble_glink_probe(void)
+ {
+@@ -1184,10 +1346,34 @@
+ 
+ 		g_drain(100);
+ 		printf("MARBLE GLINK: clocks va=%d rx=%d\n", va_clk, rx_clk);
++		g_apm_graph_bringup();
+ 		g_lpass_probe(va_clk == 0, rx_clk == 0);
+ 	}
+ 
++
+ out:
+ 	printf("MARBLE GLINK: ===== done =====\n");
++	{
++		int rb = 0;
++
++		(void)PE_parse_boot_argn("marblereboot", &rb, sizeof(rb));
++		if (rb) {
++			/* Boot arg marblereboot=1: reset the SoC so the next
++			 * ring pull does not need a human with a power
++			 * button.  smc #0 is already used by the SCM path. */
++			printf("MARBLE GLINK: PSCI SYSTEM_RESET\n");
++			marble_log_sync();
++			{
++				register uint64_t x0 __asm("x0") = 0x84000009ull;
++
++				__asm volatile("dsb sy" ::: "memory");
++				__asm volatile("smc #0" : "+r"(x0) ::
++				    "x1", "x2", "x3", "memory");
++			}
++			for (;;) {
++				delay(1000);
++			}
++		}
++	}
+ }
+ #endif /* ARM64_BOARD_CONFIG_MARBLE */

@@ -12,7 +12,7 @@
 `2fcdbd4` 曾在公共 `xnu.yml` 里加过一个 `wifi` job（artifact only）。静态可确定的问题有三个：
 
 1. **非幂等的第二遍 DXB**：同一棵树重跑 `build.sh` 会再次执行 staging 脚本，
-   `0019` 因 `bsd/pthread/sweet_libpthread` 已存在而在编译前退出；清 obj 无效。
+   `0019` 因 `bsd/pthread/marble_libpthread` 已存在而在编译前退出；清 obj 无效。
 2. **`nm | grep -q` 在 `pipefail` 下误报**：`grep -q` 命中即退出，`nm` 写入已关闭的
    管道。用已有内核查 `_IOSleep` 时实际得到 `PIPESTATUS=74 0`。
 3. **public artifact 不是保密边界**：公共仓的 workflow artifact 任何登录的只读用户
@@ -48,14 +48,14 @@ WIFI_XNU_SOURCE=/abs/path/to/local-pristine-xnu \
 
 脚本按固定顺序做四件事：
 
-1. **符号审计**：直接拿入参那个普通 XNU 8796 SWEET 内核当 `--kernel`，bundle 链接器
+1. **符号审计**：直接拿入参那个普通 XNU 8796 MARBLE 内核当 `--kernel`，bundle 链接器
    的缺失导入、重复定义、XNU 冲突都对着它算。不另建、不下载「审计内核」。
 2. **编 bundle**：固定 DXB 版本与源码锁（`source-identity.json`），四个固件校验后
    `incbin` 进可重定位对象。
 3. **单遍构建内核**：只在**补丁应用之后、编内核之前**把 bundle stage 进 `dxb/xnu`，
-   再用 `SWEET_WIFI_EMBEDDED=1` 做**唯一一遍**正常构建。没有第二遍，也不清 obj 目录。
+   再用 `MARBLE_WIFI_EMBEDDED=1` 做**唯一一遍**正常构建。没有第二遍，也不清 obj 目录。
 4. **符号门**：把 `nm` 的**完整输出**读进变量或文件再判（不用 `nm | grep -q`），要求
-   `_sweet_wifi_runtime_start` / `_nw_wifi_start` / `_sweet_wifi_smmu_commit` 三个都在。
+   `_marble_wifi_runtime_start` / `_nw_wifi_start` / `_marble_wifi_smmu_commit` 三个都在。
 
 产物：`<new-output-dir>/kernel.wifi`
 
@@ -109,7 +109,7 @@ WIFI_XNU_SOURCE=/abs/path/to/local-pristine-xnu \
   包含修正前的 MSI 预检，已用于第 75 次，不能作为新候选。新候选为
   `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，
   65,122,304 bytes，SHA-256 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；
-  `sweettime=1796182798`、boot-args 434 B。副本 CNTP 唯一位点 `0x10be348` 已 NOP，原始 raw kernel 未改。
+  `marbletime=1796182798`、boot-args 434 B。副本 CNTP 唯一位点 `0x10be348` 已 NOP，原始 raw kernel 未改。
 - 本地门通过：payload 确定性重建后字节相等；Android boot image kernel body 等于 shim Image，且 shim Image 以
   该 payload 结尾；93 个累计 workflow markers、runtime/handoff/PCIe/MSI 字串和四个 Wi-Fi 符号在位；
   bundle 109 个对象且缺失导入、重复定义、XNU 冲突均为 0。五个 adapter 以 Clang 19 重编后与 bundle

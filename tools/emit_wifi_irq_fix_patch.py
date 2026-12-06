@@ -6,8 +6,8 @@ import subprocess
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-wifi"
 BASE = "6ded5c7b05918ba014082316c3bbe6a2e13165f9"
-FILE = "bsd/dev/sweet_wifi.c"
-PATCH = ROOT / "xnu/patches/0301-sweet-wifi-tcs-irq-guards.patch"
+FILE = "bsd/dev/marble_wifi.c"
+PATCH = ROOT / "xnu/patches/0301-marble-wifi-tcs-irq-guards.patch"
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
         b"SW_WIFI_TCS_PA", b"0x17a20d00u",
         b"extern void IOSleep(unsigned milliseconds);",
         b"extern void IODelay(unsigned microseconds);",
-        b"SWEET MARK: wifi pcie v2",
+        b"MARBLE MARK: wifi pcie v2",
     ):
         if required not in data:
             raise ValueError("missing 0301 fix: " + str(required))

@@ -1,18 +1,18 @@
 /* Test the actual runtime witness against independently placed BAR registers.
  * The runtime entry is deliberately never invoked in this hosted test. */
-#define sweet_wifi_runtime_configure wifi_runtime_cfg_not_called
-#define sweet_wifi_runtime_set_net wifi_runtime_net_not_called
-#define sweet_wifi_runtime_start wifi_runtime_not_called
-#include "sweet_wifi_runtime.c"
-#undef sweet_wifi_runtime_start
-#undef sweet_wifi_runtime_set_net
-#undef sweet_wifi_runtime_configure
+#define marble_wifi_runtime_configure wifi_runtime_cfg_not_called
+#define marble_wifi_runtime_set_net wifi_runtime_net_not_called
+#define marble_wifi_runtime_start wifi_runtime_not_called
+#include "marble_wifi_runtime.c"
+#undef marble_wifi_runtime_start
+#undef marble_wifi_runtime_set_net
+#undef marble_wifi_runtime_configure
 
 #include <assert.h>
 
 static uint32_t bar[0x1000 / 4];
 static _Alignas(4096) unsigned char arena_memory[8192];
-static struct sweet_wifi_dma_extent extents[4];
+static struct marble_wifi_dma_extent extents[4];
 
 int
 main(void)
@@ -20,9 +20,9 @@ main(void)
 	wifi.bar = (uintptr_t)bar;
 	wifi.bar_bytes = sizeof(bar);
 	wifi.wc = (uintptr_t)arena_memory;
-	assert(!sweet_wifi_dma_arena_init(&wifi.arena, arena_memory, extents, 4));
+	assert(!marble_wifi_dma_arena_init(&wifi.arena, arena_memory, extents, 4));
 	uint64_t iova;
-	assert(sweet_wifi_dma_arena_alloc(&wifi.arena, 4096, &iova) == arena_memory + 4096);
+	assert(marble_wifi_dma_arena_alloc(&wifi.arena, 4096, &iova) == arena_memory + 4096);
 	assert(iova == 0xa0001000u);
 
 	bar[0x28 / 4] = 0x100;

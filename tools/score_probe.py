@@ -2,12 +2,12 @@
 """Score a SET_CFG probe round against the gate table committed before booting.
 
 Two rules this encodes, both learned the hard way:
-  * identity first - a ring whose sweettime is not this image's is not scorable;
+  * identity first - a ring whose marbletime is not this image's is not scorable;
   * the regression gates are counted against the *previous* round's own ring, not
     against numbers I remember, because "vp/=9" counts response lines while a
     plain grep counts sends plus responses.
 
-  tools/score_probe.py l2 logs/ring-l2-3recs.txt <sweettime>
+  tools/score_probe.py l2 logs/ring-l2-3recs.txt <marbletime>
 """
 import re
 import pathlib
@@ -40,7 +40,7 @@ ROUNDS = {
                    "against C only the param id and the per-record size are left",
         },
     },
-    # M1c = the same kernel with sweetcccfg removed, so nothing is sent at all
+    # M1c = the same kernel with marblecccfg removed, so nothing is sent at all
     "m1c": {
         "ver": "v2", "prefix": "cccfg v2", "tag": "cc_batch", "old": ["v1"],
         "base": "logs/ring-m1-cccfg.txt",
@@ -122,13 +122,13 @@ def window_check(ring):
 
 def main():
     if len(sys.argv) < 4:
-        sys.exit("usage: score_probe.py <l1|l2|m1|m1c|n1> <ring> <sweettime>")
+        sys.exit("usage: score_probe.py <l1|l2|m1|m1c|n1> <ring> <marbletime>")
     round_id, ring, want_time = sys.argv[1], sys.argv[2], sys.argv[3]
     cfg = ROUNDS[round_id]
     pre, tag, base = cfg["prefix"], cfg["tag"], cfg["base"]
 
-    if count(ring, f"sweettime={want_time}") == 0:
-        sys.exit(f"identity: no sweettime={want_time} in {ring} - wrong ring, nothing scored")
+    if count(ring, f"marbletime={want_time}") == 0:
+        sys.exit(f"identity: no marbletime={want_time} in {ring} - wrong ring, nothing scored")
 
     print(f"=== {round_id.upper()}-1 the send is what the gate says ===")
     for want in cfg["expect"]:

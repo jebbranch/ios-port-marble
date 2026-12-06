@@ -10,14 +10,14 @@
 # translation in run121/run124 (32-bit IOVA 0x1FFE8000 -> tone page), and
 # differ in exactly one knob, so a "no longer hangs" result is attributable.
 #
-#   BASE = sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1
+#   BASE = marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1
 #
-# `sweetpcm=1` is REQUIRED: the entire data-plane probe (DATA_BUFFER,
-# sweetnolpass) is behind that flag.  Without it every run stops at
+# `marblepcm=1` is REQUIRED: the entire data-plane probe (DATA_BUFFER,
+# marblenolpass) is behind that flag.  Without it every run stops at
 # "graph started" and resets cleanly, which looks like success and answers
 # nothing -- runs a1..a5 wasted five boots that way.
 #
-# `sweetnolpass=1` gives us the ~200 ms heartbeat after DATA_BUFFER without
+# `marblenolpass=1` gives us the ~200 ms heartbeat after DATA_BUFFER without
 # touching LPASS; that heartbeat is the pass/fail signal.
 set -uo pipefail
 
@@ -26,10 +26,10 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-# sweetpcm=1 is mandatory: the whole data-plane probe (incl. sweetnolpass)
+# marblepcm=1 is mandatory: the whole data-plane probe (incl. marblenolpass)
 # is behind it, and without it the run stops at "graph started" and resets
 # cleanly without ever sending DATA_BUFFER.
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v61"
 OUTDIR="$ROOT/images/sweep"
 
@@ -44,11 +44,11 @@ fi
 
 # label | extra boot args
 RUNS=(
-  "b1-attr1|sweets1attr=1"
-  "b2-attr2|sweets1attr=2"
-  "b3-attr3|sweets1attr=3"
-  "b4-attr4|sweets1attr=4"
-  "b5-attr5|sweets1attr=5"
+  "b1-attr1|marbles1attr=1"
+  "b2-attr2|marbles1attr=2"
+  "b3-attr3|marbles1attr=3"
+  "b4-attr4|marbles1attr=4"
+  "b5-attr5|marbles1attr=5"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -113,7 +113,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build for v61 is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

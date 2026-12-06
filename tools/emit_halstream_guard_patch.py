@@ -6,22 +6,22 @@ import subprocess
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree"
 BASE = "a3d5127"
-FILE = "bsd/dev/sweet_glink.c"
+FILE = "bsd/dev/marble_glink.c"
 
 
 def main():
     data = subprocess.check_output(
         ["git", "-C", str(CHAIN), "diff", BASE, "--", FILE])
     if data.count(b"diff --git ") != 1:
-        raise ValueError("0294 must touch exactly sweet_glink.c")
+        raise ValueError("0294 must touch exactly marble_glink.c")
     required = (
-        b'"sweets1ap", &s1ap',
+        b'"marbles1ap", &s1ap',
         b"s1ap != 3",
-        b"SWEET MARK: halstream guard v2 pass=%d s1ap=%d",
+        b"MARBLE MARK: halstream guard v2 pass=%d s1ap=%d",
     )
     if not all(item in data for item in required):
         raise ValueError("0294 guard evidence is incomplete")
-    output = ROOT / "xnu/patches/0294-sweet-halstream-s1ap3-guard.patch"
+    output = ROOT / "xnu/patches/0294-marble-halstream-s1ap3-guard.patch"
     output.write_bytes(data)
     print(f"{output}: {len(data)} bytes, one file")
 

@@ -7,7 +7,7 @@
 
 预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **111/300**，下一次是 **#112**。
 
-- **链路层已经通了**：boot109（`#342`，`sweettime=1796484129`）WPA2 `join result=0`，
+- **链路层已经通了**：boot109（`#342`，`marbletime=1796484129`）WPA2 `join result=0`，
   DHCP ACK `192.168.179.247` + `dns=192.168.179.230`，`configd en0 add address`、默认路由、
   双向 ARP 都成功。canary `previous=1 next=2` 证明 HFS 写入跨开机持久化。
 - **卡在 SystemConfiguration 绑定**：设置 → Wi-Fi → (i) 的 IPv4/DNS/路由器全空。
@@ -17,14 +17,14 @@
   所以优先怀疑 **wifid 注册/发现时序**，不是 DHCP/DNS。
 - **keychain 仍为空**：`/private/var/Keychains/keychain-2.db` checkpoint 后 `genp=0/inet=0`；
   密码保存问题暂时挂起。
-- **探针输出已修**：boot109 ring 没有 `SWEET NETPROBE`，因为长驻 `sweetwpa` 的 stdout 全缓冲。
-  `#343` 已加 `setvbuf` + `/usr/libexec/.sweetnetprobe` 文件落盘；`#343` 已取消，
+- **探针输出已修**：boot109 ring 没有 `MARBLE NETPROBE`，因为长驻 `sweetwpa` 的 stdout 全缓冲。
+  `#343` 已加 `setvbuf` + `/usr/libexec/.marblenetprobe` 文件落盘；`#343` 已取消，
   `#344`（`a1ae30f`，run `47537125024`）已成功，并加了 `getifaddrs()` 与
   `bootstrap_look_up("com.apple.wifi.manager"/"com.apple.wifi-xpc")`。
   #110 镜像 `images/shim-iosroot-adsp-344.img`（SHA-256 `e37ebc4a…`，
-  `sweettime=1796486202`）已备好，下一次开机读 `/usr/libexec/.sweetnetprobe`，
+  `marbletime=1796486202`）已备好，下一次开机读 `/usr/libexec/.marblenetprobe`，
   不再依赖 ring。
-- **boot110 结果**：`/usr/libexec/.sweetnetprobe` 里 8 轮 `getifaddrs` 只见 `lo0`/`ue0`，
+- **boot110 结果**：`/usr/libexec/.marblenetprobe` 里 8 轮 `getifaddrs` 只见 `lo0`/`ue0`，
   **没有 en0**；`bootstrap_look_up` 对 `com.apple.wifi.manager` 与 `com.apple.wifi-xpc`
   都返回 `0x10000003`。截图显示 **IPv6 有 2 地址 + 路由器 `fe80::2cbb…`**，
   IPv4/DNS/路由器仍空 ⇒ 探针在 system namespace，en0 在用户/501；当前缺口是
@@ -35,8 +35,8 @@
 - 手动 DNS **没有**写进 `preferences.plist`（Wi-Fi 服务仍 `DNS: {}`），下次开机大概率要重填。
   下一步收尾：自动下发/持久化 DNS（或修 `com.apple.wifi.manager` 让 configd 正常绑定），
   以及设置页显示；功能上 Wi-Fi 已可用，主线转 GPU。
-- **GPU（2026-12-06 01:35）**：GMU 层已作为 `iokit/Kernel/arm/SweetGpu/` 接进内核
-  （patch `0312`），`sweetgpu=2` 才启动；GMU 固件走 SWEETFW1 RAMDisk。CI #349
+- **GPU（2026-12-06 01:35）**：GMU 层已作为 `iokit/Kernel/arm/MarbleGpu/` 接进内核
+  （patch `0312`），`marblegpu=2` 才启动；GMU 固件走 MARBLEFW1 RAMDisk。CI #349
   （run `47546496892`）全绿。镜像 `images/shim-iosroot-adsp-349-gpu.img`
   （SHA-256 `3c15d7f9…`）已备好，第 112 次开机只验证 GMU/HFI/GX checkpoint。
   Wi-Fi 配方不变。
@@ -51,7 +51,7 @@
 - 预算由操作者上调为 **300**（Wi-Fi + GPU 共用）；已用 **111/300**，下一次是 **#112**。
 - **已打通**：第 106 次开机（`#339`）开放与 WPA2-PSK 都在真机连上，`result=0` + DHCP；
   第 109 次（`#342`）确认 DHCP/DNS/默认路由/ARP 都在，卡在 SC 绑定。
-- 最近一次：`#342`（`sweettime=1796484129`）——DHCP `192.168.179.247`、DNS
+- 最近一次：`#342`（`marbletime=1796484129`）——DHCP `192.168.179.247`、DNS
   `192.168.179.230`、地址/路由/ARP 全通，但设置页 IPv4/DNS/路由器为空。
 - 正在编：`#344`（run `47537125024`，commit `a1ae30f`）已成功；镜像
   `images/shim-iosroot-adsp-344.img` 已备好。
@@ -79,7 +79,7 @@ wpa_supplicant 2.12 + `driver_sheng.c`（已编译并用 ad-hoc 签名，见下�
 
 ## 3. 当前机制（已经写进代码）
 
-- `xnu/patches/0308-sweet-wpa-service-install.patch`：在 `bsd_init` 里（`sweet_patch_ios_cache()`
+- `xnu/patches/0308-marble-wpa-service-install.patch`：在 `bsd_init` 里（`marble_patch_ios_cache()`
   开头，root 已挂载、launchd 未起）写四个文件：
   - `/usr/libexec/sweetwpa`（守护进程，0755）
   - `/usr/libexec/sweetwpa.conf`（配置文件，0644）
@@ -98,7 +98,7 @@ wpa_supplicant 2.12 + `driver_sheng.c`（已编译并用 ad-hoc 签名，见下�
 ## 4. 下一步（#110）
 
 启动 `images/shim-iosroot-adsp-344.img`，连 CMCC-EDU 等 30–60 秒，回 TWRP，读
-`/usr/libexec/.sweetnetprobe`。它会给 `getifaddrs` 的 en0 地址，以及
+`/usr/libexec/.marblenetprobe`。它会给 `getifaddrs` 的 en0 地址，以及
 `bootstrap_look_up` 对 `com.apple.wifi.manager` / `com.apple.wifi-xpc` 的返回。
 如果地址在、`wifi.manager` 查不到，就在 join/DHCP 后重启 configd，或修 wifid 的注册时序。
 
@@ -110,9 +110,9 @@ bash scripts/fetch_wifi_kernel.sh <run_id>
 # 打包（KEEPALIVE 交互轮）
 D22AP_ADT=.../d22ap.adt ADSP_FW_DIR=.../adsp-fw \
   KERNEL=out/kernel.wifi.adsp KEEPALIVE=1 CPUS=8 bash scripts/mkimage.sh \
-  sweetwifi=3 sweetwifitouch=1 sweetwifinet=1 sweetwifireside=0 \
-  sweetwifimhi=30 sweetwifidrv=6 sweethap=0 sweetgpu=0 sweetadsp=0 \
-  sweetbatt=0 sweetglink=0 marble_touch=1 sweettouch=0
+  marblewifi=3 marblewifitouch=1 marblewifinet=1 marblewifireside=0 \
+  marblewifimhi=30 marblewifidrv=6 marblehap=0 marblegpu=0 marbleadsp=0 \
+  marblebatt=0 marbleglink=0 marble_touch=1 marbletouch=0
 # 还原用：同样的命令末尾加 sweetwpa=0
 bash scripts/boot_interactive.sh images/shim-iosroot-adsp.img
 SERIAL=2aa26095 bash scripts/pull_logs.sh <label>
@@ -135,7 +135,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -x http://127.0.0.1:7890 -X POST \
 | `tools/check_xnu_api.py` | 补丁里用到的 `v_*`/`va_*` 成员与 `VATTR_*` 字段是否存在（拉真 XNU 8796 头文件，缓存 `out/xnu-headers/`） |
 | `tools/test_wifi_wpa_service_host.py` | 两个负载的字节数/入口/job plist |
 | `tools/test_wifi_join_host.py` | 内核 join 状态机 14 场景 |
-| `git apply` + 逐字节比对 | `0308` 能干净打进 chain-tree 的 `sweet_ufs.c` |
+| `git apply` + 逐字节比对 | `0308` 能干净打进 chain-tree 的 `marble_ufs.c` |
 
 ## 7. 提交约定
 

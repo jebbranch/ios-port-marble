@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Host-side compile+behaviour check for sweettdmvendor (0267).
+"""Host-side compile+behaviour check for marbletdmvendor (0267).
 
 The claim 0267 is built on: of the five parameters we push to the TDM module
 (0x428f), only two appear anywhere in the vendor's accepted traffic
 (0x08001017 MF_CFG and 0x0800101b TDM_INTF_CFG).  The other three -
 0x08001018 = 1, 0x08001176 = <0|1>, 0x0800113c = {0, 12288000, 0, 0} - come
-from this driver's CDMA-era list.  sweettdmvendor is a bitmask so one build can
+from this driver's CDMA-era list.  marbletdmvendor is a bitmask so one build can
 bisect them with boot args only, and a round must be able to PROVE which packets
-went out; before 0267, sweettdmpwr=0 and =1 printed identical lines.
+went out; before 0267, marbletdmpwr=0 and =1 printed identical lines.
 
 This stub extracts the three guarded regions from the real source, compiles them
 against a g_apm_set_cfg that records every (param, size, first data word), and
 prints the send table for every mask x tdmpwr combination.
 
-    python3 tools/stub_tdmvendor.py [path/to/sweet_glink.c]
+    python3 tools/stub_tdmvendor.py [path/to/marble_glink.c]
 """
 import os
 import subprocess
@@ -23,7 +23,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 lines = open(SRC, errors="replace").read().split("\n")
 
 
@@ -100,9 +100,9 @@ static int
 PE_parse_boot_argn(const char *name, void *value, unsigned long len)
 {
 	(void)len;
-	if (strcmp(name, "sweettdmvendor") == 0) {
+	if (strcmp(name, "marbletdmvendor") == 0) {
 		memcpy(value, &bootarg_sup, sizeof(int));
-	} else if (strcmp(name, "sweettdmpwr") == 0) {
+	} else if (strcmp(name, "marbletdmpwr") == 0) {
 		memcpy(value, &bootarg_pwr, sizeof(int));
 	} else {
 		return 0;
@@ -132,10 +132,10 @@ g_apm_set_cfg(uint32_t src_port, uint32_t mod_iid, uint32_t pid,
 	return 0;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 

@@ -30,7 +30,7 @@ RAW="$UNPACK/kernel.wifi"
 [ -s "$RAW" ] || { echo "missing kernel.wifi in $ZIP" >&2; exit 1; }
 
 xcrun nm -gU "$RAW" > "$UNPACK/wifi-symbols.txt"
-for sym in _sweet_wifi_runtime_start _nw_wifi_start _sweet_wifi_smmu_commit _sweet_wifi_init; do
+for sym in _marble_wifi_runtime_start _nw_wifi_start _marble_wifi_smmu_commit _marble_wifi_init; do
   LC_ALL=C grep -Eq "[[:space:]][A-Za-z][[:space:]]${sym}\$" "$UNPACK/wifi-symbols.txt" || {
     echo "error: kernel.wifi missing symbol $sym" >&2; exit 1
   }

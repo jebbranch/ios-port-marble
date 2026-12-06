@@ -63,10 +63,10 @@
 boot cpu: Cortex-A510, MIDR 0x410FD463
 VM bootstrap done: 85 maps, 165 entries and 502 holes left
 kdp_core zlib memory 0x8000
-SWEET UFS: "userdata" on LUN 0, read-only
+MARBLE UFS: "userdata" on LUN 0, read-only
 BSD root: ufsroot0, major 1, minor 0
-SWEET MARBLE TOUCH: Goodix 9916R ok
-clock set from sweettime=<span class="dim">1794588906</span>
+MARBLE MARBLE TOUCH: Goodix 9916R ok
+clock set from marbletime=<span class="dim">1794588906</span>
 <span class="g">launchd → SpringBoard</span>
 <span class="p">›</span> <span class="dim">内核自己复位，手机回到 TWRP</span></code></pre>
   </div>
@@ -80,7 +80,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
   <ol class="chain">
     <li><span class="chain-tag">ABL</span><h3>小米的 fastboot</h3><p>boot.img header v4（header 1584 / signature 4096）。只借它把镜像送进内存；<code>verifiedbootstate</code> 是 <code>orange</code>。</p></li>
     <li><span class="chain-tag">shim</span><h3>自写 AArch64 裸机</h3><p>读硬件事实、配 MMU 与 16 KB 页表、把 splash 画进 framebuffer、组装 XNU payload，然后跳进内核。</p></li>
-    <li><span class="chain-tag">XNU</span><h3>xnu-8796.141.3，SWEET / DEVELOPMENT</h3><p>GICv3、VTIMER INTID 27、8 核 SMP。设备树由 D22AP 的 <code>.adt</code> 加上从真机 live FDT 采集的 marble 地址合成。</p></li>
+    <li><span class="chain-tag">XNU</span><h3>xnu-8796.141.3，MARBLE / DEVELOPMENT</h3><p>GICv3、VTIMER INTID 27、8 核 SMP。设备树由 D22AP 的 <code>.adt</code> 加上从真机 live FDT 采集的 marble 地址合成。</p></li>
     <li><span class="chain-tag">userland</span><h3>iPhone X 的 iOS 16.7.16</h3><p>根文件系统是 userdata 尾部切出来的 HFS+ 分区；launchd、SpringBoard、自带 App 原封不动。</p></li>
   </ol>
 
@@ -186,7 +186,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
       <li class="tl-item">
         <p class="tl-date">2026-11-02</p>
         <h3>音频数据面打通</h3>
-        <p>门槛不是厂商那 18 KB 校准，而是 S1 叶子页表项的 <code>AP</code> 位——DSP 非特权读被 SMMU 终止。改到 <code>sweets1ap=3</code> 之后 <code>DATA_BUFFER done status=0</code> 回来，1200 个 buffer 跑完并正常复位。</p>
+        <p>门槛不是厂商那 18 KB 校准，而是 S1 叶子页表项的 <code>AP</code> 位——DSP 非特权读被 SMMU 终止。改到 <code>marbles1ap=3</code> 之后 <code>DATA_BUFFER done status=0</code> 回来，1200 个 buffer 跑完并正常复位。</p>
       </li>
       <li class="tl-item">
         <p class="tl-date">2026-11-03</p>
@@ -240,11 +240,11 @@ clock set from sweettime=<span class="dim">1794588906</span>
       </article>
       <article>
         <h3>cmdline 只有 590 字节</h3>
-        <p>启动参数塞到 607 字节会被截断，而且是<strong>静默切值</strong>：<code>sweetbufs=30</code> 变成 <code>sweetbufs=3</code>，于是你拿一个约 12 ms 的音当负读数写进结论。现在 <code>mkimage.sh</code> 在超长时直接报错退出，不许绕过。</p>
+        <p>启动参数塞到 607 字节会被截断，而且是<strong>静默切值</strong>：<code>marblebufs=30</code> 变成 <code>marblebufs=3</code>，于是你拿一个约 12 ms 的音当负读数写进结论。现在 <code>mkimage.sh</code> 在超长时直接报错退出，不许绕过。</p>
       </article>
       <article>
         <h3>日志要从磁盘尾取，而且先对身份</h3>
-        <p>内核 console 在 <code>exec bluetoothd</code> 之后基本是哑的，所以关键行直写 ring buffer，落在 userdata 尾部，复位后用脚本拉回来。单条记录约 240 字节、截断不加分隔符，一个“长行”其实是几条粘在一起。每轮先 <code>grep sweettime</code> 对身份——对不上意味着这一轮根本没写 ring，而脚本会安静地把上一轮给你。</p>
+        <p>内核 console 在 <code>exec bluetoothd</code> 之后基本是哑的，所以关键行直写 ring buffer，落在 userdata 尾部，复位后用脚本拉回来。单条记录约 240 字节、截断不加分隔符，一个“长行”其实是几条粘在一起。每轮先 <code>grep marbletime</code> 对身份——对不上意味着这一轮根本没写 ring，而脚本会安静地把上一轮给你。</p>
       </article>
       <article>
         <h3>判据表必须在开机之前 commit</h3>
@@ -321,7 +321,7 @@ SERIAL=&lt;你的机器&gt; ./scripts/pull_logs.sh run1</code></pre>
       </ul>
     </div>
     <div>
-      <p>开 Issue 请贴四样：现象、<code>logs/ring-*.txt</code>、启动参数、以及镜像标识 <code>sweettime</code>。有这四样，同一轮实验就能复现。范围不限于 bug——“这条路我试过，结论是 X”同样有价值。</p>
+      <p>开 Issue 请贴四样：现象、<code>logs/ring-*.txt</code>、启动参数、以及镜像标识 <code>marbletime</code>。有这四样，同一轮实验就能复现。范围不限于 bug——“这条路我试过，结论是 X”同样有价值。</p>
       <p class="flat">失败的尝试也请顺手写进 <code>docs/</code>，下一个人就不会重走。</p>
       <p class="flat">Issues and pull requests in English are welcome too.</p>
     </div>
@@ -329,7 +329,7 @@ SERIAL=&lt;你的机器&gt; ./scripts/pull_logs.sh run1</code></pre>
 
   <div class="credits">
     <h3 class="h-sm">站在谁的肩膀上</h3>
-    <p>公开参考项目 <code>ios-sweet</code>（同一代 XNU 移植到 Redmi Note 10 Pro / SM7150）与 <code>ios-topaz</code> 提供了起点；本项目把地址、时钟、中断、触摸、UFS 全部换成 marble 的，并把 sweet 的 SM7150 驱动逐条重验。其他移植项目的音频源码与厂商 kprobe trace 也用来交叉校验过我们的线上格式。</p>
+    <p>公开参考项目 <code>ios-marble</code>（同一代 XNU 移植到 Redmi Note 10 Pro / SM7150）与 <code>ios-topaz</code> 提供了起点；本项目把地址、时钟、中断、触摸、UFS 全部换成 marble 的，并把 marble 的 SM7150 驱动逐条重验。其他移植项目的音频源码与厂商 kprobe trace 也用来交叉校验过我们的线上格式。</p>
   </div>
 </section>
 

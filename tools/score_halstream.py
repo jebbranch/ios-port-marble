@@ -9,8 +9,8 @@ import struct
 
 
 def score(raw, text, expected_time):
-    if len(raw) < 4096 or raw[:8] != b"SWEETLOG":
-        raise ValueError("not a SWEETLOG region")
+    if len(raw) < 4096 or raw[:8] != b"MARBLELOG":
+        raise ValueError("not a MARBLELOG region")
     version, capacity = struct.unpack_from("<II", raw, 8)
     total, sequence = struct.unpack_from("<QQ", raw, 16)
     if version != 1 or not 0 < total <= capacity or 4096 + capacity > len(raw):
@@ -18,22 +18,22 @@ def score(raw, text, expected_time):
     window = raw[4096:4096 + total]
     if window != text:
         raise ValueError("decoded text is not the current raw window")
-    times = set(re.findall(rb"sweettime=(\d+)", window))
+    times = set(re.findall(rb"marbletime=(\d+)", window))
     end = re.findall(
-        rb"SWEET HALSTREAM: end result=(-?\d+) attempted=(\d+) sent=(\d+) "
+        rb"MARBLE HALSTREAM: end result=(-?\d+) attempted=(\d+) sent=(\d+) "
         rb"done=(\d+) reject=(\d+) fault=(\d+) source=(\d+) silence=(\d+) "
         rb"peak-in=(\d+) peak-out=(\d+)", window)
     teardown = re.findall(
-        rb"SWEET MARK: halstream teardown v1 open=(-?\d+) stop=(-?\d+) "
+        rb"MARBLE MARK: halstream teardown v1 open=(-?\d+) stop=(-?\d+) "
         rb"close=(-?\d+) unmap=(-?\d+)", window)
     controls = {
         name: re.findall(
-            rb"SWEET MARK: halstream ctrl v1 " + name.encode() +
+            rb"MARBLE MARK: halstream ctrl v1 " + name.encode() +
             rb" op=0x[0-9a-f]+ status=(0|0x[0-9a-f]+)", window)
         for name in ("open", "prepare", "start", "stop", "close", "unmap")
     }
     raw_rows = re.findall(
-        rb"SWEET HALSTREAM: raw frame=(\d+) off=(\d+) bytes=(\d+) ([0-9a-f]+)",
+        rb"MARBLE HALSTREAM: raw frame=(\d+) off=(\d+) bytes=(\d+) ([0-9a-f]+)",
         window)
     chunks = {}
     first_frame = None
@@ -72,22 +72,22 @@ def score(raw, text, expected_time):
     forbidden = {
         name: window.count(name.encode())
         for name in (
-            "SWEET MARK: ampwrite", "SWEET MARK: ampguard",
+            "MARBLE MARK: ampwrite", "MARBLE MARK: ampguard",
             "pcm tone start", "pcm tone done", "data_buffer send",
-            "SWEET GPU:", "SWEET GMU:", "panic(cpu", "Debugger called:",
+            "MARBLE GPU:", "MARBLE GMU:", "panic(cpu", "Debugger called:",
         )
     }
     gates = {
         "identity": times == {str(expected_time).encode()},
         "window": len(text) == total,
         "guard": window.count(
-            b"SWEET MARK: halstream guard v2 pass=1 s1ap=3") == 1,
+            b"MARBLE MARK: halstream guard v2 pass=1 s1ap=3") == 1,
         "amp_bypass": window.count(
-            b"SWEET MARK: halstream amp-bypass v1 before MMIO") == 1,
+            b"MARBLE MARK: halstream amp-bypass v1 before MMIO") == 1,
         "awcfg_bypass": window.count(
-            b"SWEET MARK: halstream awcfg-bypass v1") == 1,
+            b"MARBLE MARK: halstream awcfg-bypass v1") == 1,
         "graph": window.count(
-            b"SWEET MARK: halstream graph v1 bytes=856 off=0x4000") == 1,
+            b"MARBLE MARK: halstream graph v1 bytes=856 off=0x4000") == 1,
         "controls": all(values == [b"0"] for values in controls.values()),
         "stream": len(end) == 1 and tuple(map(int, end[0])) ==
             (0, 30, 30, 30, 0, 0, 30720, 0, 700, 21),
@@ -118,10 +118,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw", type=Path)
     parser.add_argument("text", type=Path)
-    parser.add_argument("--sweettime", required=True, type=int)
+    parser.add_argument("--marbletime", required=True, type=int)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = score(args.raw.read_bytes(), args.text.read_bytes(), args.sweettime)
+    result = score(args.raw.read_bytes(), args.text.read_bytes(), args.marbletime)
     encoded = json.dumps(result, indent=2) + "\n"
     if args.out:
         args.out.write_text(encoded)

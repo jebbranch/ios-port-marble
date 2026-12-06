@@ -12,7 +12,7 @@
 # Memory is not the discriminator.
 #
 # What is still unknown: does the WR data path die, or is ANY DATA_BUFFER
-# frame fatal?  sweetdbdst=<iid> retargets only the frame's destination:
+# frame fatal?  marbledbdst=<iid> retargets only the frame's destination:
 #
 #   f1  dst=0x0bad  -> no such module; if the machine SURVIVES, the frame
 #                      itself is harmless and the WR side is the problem
@@ -20,7 +20,7 @@
 #                      but not a sink), second data point
 #   f3  dst=0x40bd  -> the real WR sink (control, expect death)
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -29,7 +29,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v66"
 OUTDIR="$ROOT/images/sweep"
 
@@ -43,9 +43,9 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "f1-dst-bogus|sweetdbdst=0x0bad|is any DATA_BUFFER fatal, or only the WR path?"
-  "f2-dst-tdm|sweetdbdst=0x428f|send the frame to OUR TDM module instead"
-  "f3-dst-wr|sweets1attr=1|the real WR sink (control)"
+  "f1-dst-bogus|marbledbdst=0x0bad|is any DATA_BUFFER fatal, or only the WR path?"
+  "f2-dst-tdm|marbledbdst=0x428f|send the frame to OUR TDM module instead"
+  "f3-dst-wr|marbles1attr=1|the real WR sink (control)"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -109,7 +109,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

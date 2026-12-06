@@ -1,0 +1,177 @@
+diff --git a/bsd/dev/marble_glink.c b/bsd/dev/marble_glink.c
+index 002307d..3465b10 100644
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -5654,6 +5654,144 @@ g_pcm_prepare(void)
+ 	return 0;
+ }
+ 
++
++/*
++ * 0243: a dense IBAT burst in three phases, so that 出声 has a witness that is
++ * neither a register snapshot nor a GLINK reply.  Everything static so far says
++ * the same thing (0237/anchor3/nobb: identical PA registers at three time
++ * points), and a static value cannot tell "configured" from "driving".  Energy
++ * can: an amplifier pushing a real waveform takes current, and none of our
++ * bookkeeping can fake that.
++ *
++ * The path used here is the direct SPMI read that MarbleBattery.cpp already uses
++ * (iokit/Kernel/arm/MarbleBattery.cpp:236-272): sid 0, 0x4805 gives the current
++ * channel subtype (3 or 4), 0x48c2/0x48c3 hold the raw word, 0x8000 means "no
++ * data", scale is 152588 (subtype 3) or 305176 (subtype 4), and the sign is
++ * flipped, so a NEGATIVE printed mA is discharge.  We deliberately do not use
++ * the "MARBLE BATT: tick" numbers: those come from a pmic_glink property cache
++ * printed once per ~30 s, which cannot overlap a sub-second tone at all.
++ *
++ * Each phase prints its own summary with ok=<valid>/<N> and the usb bit, then
++ * syncs the log.  A phase that collected no samples is therefore visible as a
++ * broken instrument (void) rather than as a reading of zero, and whether USB was
++ * attached can be scored from the log itself instead of from memory.
++ */
++static void
++g_ibat_burst(const char *phase)
++{
++	int burst = 0;
++	int exp = 0;
++	int rc = -1;
++	int n;
++	const int N = 12;
++	int ok = 0;
++	int lo = 0, hi = 0, mean = 0;
++	int vals[12];
++	uint8_t subtype = 0xff, usb = 0xff;
++
++	/*
++	 * Report the gate, but only AFTER parsing it: the first cut of this fix-up
++	 * printed "flag=%d" ahead of PE_parse_boot_argn and would have read flag=0
++	 * even on a boot where the argument had arrived - a sentinel that cannot
++	 * occur as a reading is not a sentinel.
++	 *
++	 * marbleexp is the aggregate switch.  The boot-args field is 607 bytes and
++	 * mkpayload used to slice the overflow silently, which is how ring-ab lost
++	 * three flags at once and ran its tone uncapped; instruments from here on
++	 * share one argument so that adding a witness costs no cmdline bytes at all
++	 * (bit 0 = this IBAT burst, bit 1 = the IOKit audio service probe).
++	 */
++	(void)PE_parse_boot_argn("marbleibatburst", &burst, sizeof(burst));
++	(void)PE_parse_boot_argn("marbleexp", &exp, sizeof(exp));
++	if (!burst && (exp & 0x1) != 0) {
++		burst = 1;
++	}
++	printf("MARBLE MARK: ibat %s flag=%d exp=%#x\n", phase, burst, exp);
++	marble_log_sync();
++	if (!burst) {
++		return;
++	}
++	rc = marble_spmi_read(0, 0x4805, &subtype);
++	printf("MARBLE MARK: ibat %s gauge sid=0 addr=0x4805 rc=%d val=%#x\n",
++	    phase, rc, subtype);
++	marble_log_sync();
++	if (rc != 0 || (subtype != 3 && subtype != 4)) {
++		/*
++		 * Located, not assumed.  The live Android device tree declares no
++		 * fuel-gauge function under any SPMI PMIC - the SIDs it does declare
++		 * are 0 pmk8350, 1 pm8350, 2 pm8350c, 3 pm8350b, 4 pmr735a,
++		 * 7 pm8450, 8/9 pm8010-debug, c/d pm8008i/j
++		 * (logs/fdt/marble-live.dts:8007,8400,8441,8673,8842,8891) - and its
++		 * "qcom,battery_charger" node hangs off compatible "qcom,pmic-glink"
++		 * (same file :9007,9013,9019).  That predicts there is nothing to read
++		 * over SPMI here at all, which is what this boot's 0xff agreed with.
++		 *
++		 * The previous version of this line ORed "read failed" together with
++		 * "read a value I did not expect", so both printed subtype=255 - my own
++		 * rule says an instrument has to be able to tell its own failure from a
++		 * reading, and this one could not.  Hence rc and val are printed
++		 * separately now.  The sweep spends the rest of the prediction: one
++		 * line per candidate SID, pre-phase only, so it costs nothing on a boot
++		 * that already carries this instrument.  0xa5 is a sentinel written
++		 * before the read, so a failed read cannot masquerade as a value.
++		 */
++		if (rc == 0) {
++			printf("MARBLE MARK: ibat %s gauge present, unexpected val\n",
++			    phase);
++			marble_log_sync();
++			return;
++		}
++		if (phase[0] == 'p' && phase[1] == 'r') {
++			static const unsigned char sids[] = {0, 1, 2, 3, 4, 7};
++			int rc2;
++
++			for (n = 0; n < (int)(sizeof(sids)); n++) {
++				uint8_t v = 0xa5;
++
++				rc2 = marble_spmi_read(sids[n], 0x4805, &v);
++				printf("MARBLE MARK: ibat sweep sid=%u addr=0x4805"
++				    " rc=%d val=%#x\n", sids[n], rc2, v);
++				marble_log_sync();
++			}
++		}
++		return;
++	}
++	for (n = 0; n < N; n++) {
++		uint8_t l = 0, h = 0;
++		int raw, ma;
++
++		if (marble_spmi_read(0, 0x48c2, &l) == 0 &&
++		    marble_spmi_read(0, 0x48c3, &h) == 0) {
++			raw = (int)l | ((int)h << 8);
++			if (raw != 0x8000) {
++				if (raw & 0x8000) {
++					raw -= 65536;
++				}
++				ma = (int)(-((int64_t)raw * (subtype == 3 ?
++				    152588 : 305176)) / 1000000);
++				vals[ok++] = ma;
++			}
++		}
++		delay(10000);
++	}
++	(void)marble_spmi_read(0, 0x1310, &usb);
++	for (n = 0; n < ok; n++) {
++		if (n == 0 || vals[n] < lo) {
++			lo = vals[n];
++		}
++		if (n == 0 || vals[n] > hi) {
++			hi = vals[n];
++		}
++		mean += vals[n];
++	}
++	if (ok > 0) {
++		mean /= ok;
++	}
++	printf("MARBLE MARK: ibat %s ok=%d/%d sub=%u usb=%#x min=%d max=%d "
++	    "mean=%d mA\n", phase, ok, N, subtype, usb, lo, hi, mean);
++	marble_log_sync();
++}
++
+ static void
+ g_audio_tone(uint32_t src_port, uint32_t dst_port)
+ {
+@@ -5747,6 +5885,7 @@ g_audio_tone(uint32_t src_port, uint32_t dst_port)
+ 	}
+ 	printf("MARBLE GLINK: pcm tone start (dst=%#x)%s\n", dst_port,
+ 	    nw ? " fire-and-forget" : "");
++	g_ibat_burst("pre");
+ 
+ 	/* 2000 buffers x 100 ms of waiting is 200 s; that only makes sense when
+ 	 * the DSP actually replies.  Fire-and-forget needs a few seconds of
+@@ -5780,6 +5919,11 @@ g_audio_tone(uint32_t src_port, uint32_t dst_port)
+ 	}
+ 
+ 	for (int n = 0; n < tone_buffers; n++) {
++		/* 0243: sampled once, at the middle of the feed loop, so the burst
++		 * overlaps the tone; this is not a per-buffer probe. */
++		if (n == tone_buffers / 2) {
++			g_ibat_burst("tone");
++		}
+ 		uint32_t off = nw ?
+ 		    ((uint32_t)((unsigned)n % blocks) * G_PCM_BYTES) :
+ 		    ((n & 1) ? G_PCM_OFF_B : G_PCM_OFF_A);
+@@ -5819,6 +5963,7 @@ g_audio_tone(uint32_t src_port, uint32_t dst_port)
+ 		}
+ 	}
+ 	printf("MARBLE GLINK: pcm tone done (%d buffers)\n", tone_buffers);
++	g_ibat_burst("post");
+ }
+ 
+ /*

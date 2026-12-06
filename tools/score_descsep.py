@@ -14,22 +14,22 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-MARKERS = (b'SWEET MARK: descsep v1 on=%d off=%#x len=%u',
-           b'SWEET MARK: dcnv v2 on=%d bytes=%u start=%#x',
-           b'SWEET MARK: rxall v1 ')
-FLAGS = {'cpus': '1', 'sweetbufs': '120', 'sweetpcm': '1', 'sweets1': '1',
-         'sweetiova': '1', 'sweets1va': '0x1FFE8000', 'sweetshmhi': '1',
-         'sweets1ap': '3', 'sweetampfirst': '1', 'sweetvol': '16',
-         'sweettdmvendor': '7', 'sweetvgraph7': '1', 'sweetrxlog': '1'}
-FORBIDDEN = ('sweeteos', 'sweetvgraph8', 'sweetvgraph6', 'sweetvgraph',
-             'sweetvcfg2', 'sweetnowait', 'sweetdbb', 'sweetcccfg', 'sweetoobcfg',
-             'sweetshmgraph', 'sweetmfc', 'sweetep4308')
+MARKERS = (b'MARBLE MARK: descsep v1 on=%d off=%#x len=%u',
+           b'MARBLE MARK: dcnv v2 on=%d bytes=%u start=%#x',
+           b'MARBLE MARK: rxall v1 ')
+FLAGS = {'cpus': '1', 'marblebufs': '120', 'marblepcm': '1', 'marbles1': '1',
+         'marbleiova': '1', 'marbles1va': '0x1FFE8000', 'marbleshmhi': '1',
+         'marbles1ap': '3', 'marbleampfirst': '1', 'marblevol': '16',
+         'marbletdmvendor': '7', 'marblevgraph7': '1', 'marblerxlog': '1'}
+FORBIDDEN = ('marbleeos', 'marblevgraph8', 'marblevgraph6', 'marblevgraph',
+             'marblevcfg2', 'marblenowait', 'marbledbb', 'marblecccfg', 'marbleoobcfg',
+             'marbleshmgraph', 'marblemfc', 'marbleep4308')
 
 
 def payload_cmdline(image):
     candidates, offset = [], 0
     while True:
-        pos = image.find(b'SWEETXNU', offset)
+        pos = image.find(b'MARBLEXNU', offset)
         if pos < 0:
             break
         offset = pos + 8
@@ -58,13 +58,13 @@ def image_gate(path, value, build_log):
         if key in flags:
             duplicates.append(key)
         flags[key] = val
-    requirements = dict(FLAGS, sweetdescsep=str(value))
+    requirements = dict(FLAGS, marbledescsep=str(value))
     checks = {
         'cmdline_budget': len(command.encode()) <= 590,
         'unique_keys': not duplicates,
         'expected_flags': all(flags.get(k) == v for k, v in requirements.items()),
         'no_other_experiment_flags': not any(k in flags for k in FORBIDDEN),
-        'timestamp': bool(re.fullmatch(r'\d{10}', flags.get('sweettime', ''))),
+        'timestamp': bool(re.fullmatch(r'\d{10}', flags.get('marbletime', ''))),
         'markers': all(data.count(marker) == 1 for marker in MARKERS),
     }
     if build_log:
@@ -73,7 +73,7 @@ def image_gate(path, value, build_log):
     return {'image': str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path),
             'sha256': hashlib.sha256(data).hexdigest(), 'payload_offset': offset,
             'cmdline': command, 'cmdline_bytes': len(command.encode()),
-            'sweettime': flags.get('sweettime'), 'descsep': value,
+            'marbletime': flags.get('marbletime'), 'descsep': value,
             'image_checks': checks, 'image_valid': all(checks.values())}
 
 
@@ -81,8 +81,8 @@ def ring_gate(label, expected_time, value):
     raw_path = ROOT / 'logs/raw' / f'ring-{label}.bin'
     text_path = ROOT / 'logs' / f'ring-{label}.txt'
     raw, saved = raw_path.read_bytes(), text_path.read_bytes()
-    if len(raw) < 4096 or raw[:8] != b'SWEETLOG':
-        raise ValueError('raw ring lacks SWEETLOG header')
+    if len(raw) < 4096 or raw[:8] != b'MARBLELOG':
+        raise ValueError('raw ring lacks MARBLELOG header')
     version, size = struct.unpack_from('<II', raw, 8)
     total, seq = struct.unpack_from('<QQ', raw, 16)
     if version != 1 or size == 0 or len(raw) < 4096 + size:
@@ -93,27 +93,27 @@ def ring_gate(label, expected_time, value):
     n = total - start
     decoded = (region[first:] + region[:first])[:n]
     text = decoded.decode('utf-8', errors='replace')
-    stamps = re.findall(r'\bsweettime=(\d+)', text)
-    opens = re.findall(r'SWEET GLINK: APM (graph_open/[^\s]+)', text)
-    witnesses = re.findall(r'SWEET MARK: descsep v1 on=(\d+) off=(\w+) len=(\d+)', text)
-    done = len(re.findall(r'SWEET MARK: rxall v1 op=0x5001004\b', text))
+    stamps = re.findall(r'\bmarbletime=(\d+)', text)
+    opens = re.findall(r'MARBLE GLINK: APM (graph_open/[^\s]+)', text)
+    witnesses = re.findall(r'MARBLE MARK: descsep v1 on=(\d+) off=(\w+) len=(\d+)', text)
+    done = len(re.findall(r'MARBLE MARK: rxall v1 op=0x5001004\b', text))
     checks = {
         'decoded_window_matches_file': decoded == saved,
         'timestamp_matches_image': bool(stamps) and stamps[0] == expected_time,
         'one_expected_graph_no_fallback': opens == ['graph_open/dec-cnv'],
-        'graph_witness': text.count('SWEET MARK: dcnv v2 on=1 bytes=856 start=0xb0000002') == 1,
+        'graph_witness': text.count('MARBLE MARK: dcnv v2 on=1 bytes=856 start=0xb0000002') == 1,
         'descriptor_witness': witnesses == ([('1', '0x4000', '856')] if value else []),
-        'not_refused': 'SWEET MARK: descsep v1 refused' not in text,
+        'not_refused': 'MARBLE MARK: descsep v1 refused' not in text,
         'open_ok': bool(re.search(r'graph_open/dec-cnv rsp op=0x1001000 status=0\b', text)),
         'start_ok': bool(re.search(r'graph_start rsp op=0x1001002 status=0\b', text)),
-        'started': text.count('SWEET GLINK: dec-cnv started') == 1,
+        'started': text.count('MARBLE GLINK: dec-cnv started') == 1,
         'tone_120': text.count('pcm tone done (120 buffers)') == 1,
         'timeout_zero': bool(re.search(r'dblat v2 tone n=120[^\n]*\btimeout=0\b', text)),
         'done_121': done == 121,
         'receive_positive_controls': 'rxall v1 op=0x2001005 ' in text and 'rxall v1 op=0x2001001 ' in text,
-        'no_eos_sent': 'SWEET GLINK: APM wr_eos/last' not in text,
-        'eos_disabled_witness': text.count('SWEET MARK: eos v2 on=0 dst=0x40bd policy=1') == 1,
-        'tone_gain': 'SWEET MARK: tone gain g=16 peak=16384' in text,
+        'no_eos_sent': 'MARBLE GLINK: APM wr_eos/last' not in text,
+        'eos_disabled_witness': text.count('MARBLE MARK: eos v2 on=0 dst=0x40bd policy=1') == 1,
+        'tone_gain': 'MARBLE MARK: tone gain g=16 peak=16384' in text,
         'normal_end': '===== done =====' in text and 'PSCI SYSTEM_RESET' in text,
         'no_panic': not bool(re.search(r'panic\(cpu|Kernel panic|Debugger called: <panic>', text)),
     }
@@ -134,7 +134,7 @@ def main():
     args = parser.parse_args()
     result = image_gate(args.image.resolve(), args.value, args.build_log)
     if args.ring:
-        result.update(ring_gate(args.ring, result['sweettime'], args.value))
+        result.update(ring_gate(args.ring, result['marbletime'], args.value))
     result['valid'] = result['image_valid'] and result.get('ring_valid', True)
     output = json.dumps(result, ensure_ascii=False, indent=2) + '\n'
     if args.output:

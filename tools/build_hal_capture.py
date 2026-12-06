@@ -13,17 +13,17 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-MARKER = "SWEET MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only"
+MARKER = "MARBLE MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only"
 RAW_SHA = "f4c600f176cdd1265a284cef6fcee8e758ebae90accd0291be5e342ae5eaf93f"
 NDK = Path("/opt/homebrew/Caskroom/android-ndk/28/AndroidNDK13004108.app/Contents/NDK")
 ARGS = (
     "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
     "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
-    "ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 "
-    "sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
-    "sweettouch=0 marble_touch=1 sweetfb_noconsole=1 sweetiolog=- "
-    "sweetadsp=0 gicrstride=0x40000 sweetbatt=0 sweetglink=0 "
-    "sweethalbridge=1 sweeti2c=0 sweetamp=0 sweetgpu=0 sweetlog=1"
+    "ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 "
+    "marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
+    "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- "
+    "marbleadsp=0 gicrstride=0x40000 marblebatt=0 marbleglink=0 "
+    "marblehalbridge=1 marblei2c=0 marbleamp=0 marblegpu=0 marblelog=1"
 )
 
 
@@ -48,21 +48,21 @@ def check_flags(cmd):
     assert len(flags) == len(pairs), "duplicate boot argument"
     assert len(cmd.encode()) <= 590, "boot-args budget exceeded"
     expected = {
-        "cpus": "8", "sweethalbridge": "1", "sweetadsp": "0",
-        "sweetglink": "0", "sweeti2c": "0", "sweetamp": "0",
-        "sweetgpu": "0", "sweetbatt": "0", "sweetlog": "1",
-        "sweetiolog": "-", "ufslogsecs": "1", "marble_touch": "1",
+        "cpus": "8", "marblehalbridge": "1", "marbleadsp": "0",
+        "marbleglink": "0", "marblei2c": "0", "marbleamp": "0",
+        "marblegpu": "0", "marblebatt": "0", "marblelog": "1",
+        "marbleiolog": "-", "ufslogsecs": "1", "marble_touch": "1",
     }
     assert all(flags.get(key) == value for key, value in expected.items())
-    allowed_sweet = {
-        "sweetusb", "sweetsample", "sweettouch", "sweetfb_noconsole",
-        "sweetiolog", "sweetadsp", "sweetbatt", "sweetglink",
-        "sweethalbridge", "sweeti2c", "sweetamp", "sweetgpu",
-        "sweetlog", "sweettime",
+    allowed_marble = {
+        "marbleusb", "marblesample", "marbletouch", "marblefb_noconsole",
+        "marbleiolog", "marbleadsp", "marblebatt", "marbleglink",
+        "marblehalbridge", "marblei2c", "marbleamp", "marblegpu",
+        "marblelog", "marbletime",
     }
-    assert not (set(flags) - allowed_sweet) & {
-        key for key in flags if key.startswith("sweet")
-    }, "unreviewed sweet* flag"
+    assert not (set(flags) - allowed_marble) & {
+        key for key in flags if key.startswith("marble")
+    }, "unreviewed marble* flag"
     return flags
 
 
@@ -71,7 +71,7 @@ def main():
     parser.add_argument("--raw", type=Path)
     parser.add_argument("--label", default="hal-capture-0292-20261112")
     parser.add_argument("--verify-only", action="store_true",
-                        help="verify saved files without rebuilding or changing sweettime")
+                        help="verify saved files without rebuilding or changing marbletime")
     args = parser.parse_args()
     if not re.fullmatch(r"hal-capture-0292-[0-9]{8}", args.label):
         parser.error("label must be hal-capture-0292-YYYYMMDD")
@@ -86,11 +86,11 @@ def main():
         assert digest(kernel) == manifest["kernel_sha256"]
         assert manifest["raw_sha256"] == RAW_SHA
         assert image[:8] == b"ANDROID!" and len(image) == manifest["image_bytes"]
-        # The loader also embeds the literal SWEETXNU. Locate the appended
+        # The loader also embeds the literal MARBLEXNU. Locate the appended
         # payload from the Android header's kernel size, not a bare string hit.
         kernel_size = struct.unpack_from("<I", image, 8)[0]
         where = 4096 + kernel_size - len(payload)
-        assert where >= 4096 and image[where:where + 8] == b"SWEETXNU"
+        assert where >= 4096 and image[where:where + 8] == b"MARBLEXNU"
         assert image[where:where + len(payload)] == payload
         cmd = payload[0x48:0x2a8].split(b"\0", 1)[0].decode()
         assert cmd == manifest["cmdline"]
@@ -109,8 +109,8 @@ def main():
     assert digest(raw) == RAW_SHA, "release asset digest mismatch"
     assert raw.count(MARKER.encode()) == 1
     workflow = (ROOT / ".github/workflows/xnu.yml").read_text()
-    marker_loop = workflow.split('for s in "SWEET: halt:', 1)[1].split("; do", 1)[0]
-    markers = ["SWEET: halt:" + marker_loop.split('"', 1)[0]]
+    marker_loop = workflow.split('for s in "MARBLE: halt:', 1)[1].split("; do", 1)[0]
+    markers = ["MARBLE: halt:" + marker_loop.split('"', 1)[0]]
     markers += re.findall(r'"([^"]+)"', marker_loop.split('"', 1)[1])
     assert MARKER in markers
     assert all(marker.encode() in raw for marker in markers), "missing cumulative marker"
@@ -125,7 +125,7 @@ def main():
         [str(NDK / "toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm"),
          "-n", str(kernel_path)], text=True)
     required_symbols = [
-        "_sweet_audio_bridge_init", "_sweet_audio_bridge_consume",
+        "_marble_audio_bridge_init", "_marble_audio_bridge_consume",
         "_bridge_open", "_bridge_write", "_bridge_ioctl", "_bridge_ring",
     ]
     assert all(re.search(r"^\S+\s+\w\s+" + re.escape(name) + r"$",
@@ -134,7 +134,7 @@ def main():
         "\n".join(line for line in symbols.splitlines()
                   if any(line.endswith(" " + name) for name in required_symbols)) + "\n")
 
-    cmd = ARGS + " sweettime=" + str(int(time.time()))
+    cmd = ARGS + " marbletime=" + str(int(time.time()))
     check_flags(cmd)
     adt_path = folder / "marble.adt"
     firmware_path = folder / "adsp2.fwblob"
@@ -166,7 +166,7 @@ def main():
     assert struct.unpack_from("<I", image, 40)[0] == 4
     assert image[44:1580].split(b"\0", 1)[0] == b"console=null"
     assert image[4096:4096 + len(body)] == body
-    assert body.endswith(payload) and payload[:8] == b"SWEETXNU"
+    assert body.endswith(payload) and payload[:8] == b"MARBLEXNU"
     actual_cmd = payload[0x48:0x2a8].split(b"\0", 1)[0].decode()
     assert actual_cmd == cmd
     check_flags(actual_cmd)

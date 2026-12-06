@@ -17,7 +17,7 @@ import pathlib
 import re
 import sys
 
-DEFAULT = pathlib.Path(__file__).resolve().parents[2] / "chain-tree" / "bsd" / "dev" / "sweet_glink.c"
+DEFAULT = pathlib.Path(__file__).resolve().parents[2] / "chain-tree" / "bsd" / "dev" / "marble_glink.c"
 NAME = sys.argv[1] if len(sys.argv) > 1 else "g_graph_open_payload"
 PATH = pathlib.Path(os.environ.get("SRC", str(DEFAULT)))
 src = PATH.read_text()

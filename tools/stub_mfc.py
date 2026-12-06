@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side compile+geometry check for sweetmfc (0268).
+"""Host-side compile+geometry check for marblemfc (0268).
 
 0268 configures the ONE MFC instance our graph actually contains
 (MODULE_ID_MFC 0x07001015 at iid 0x48ba, byte-verified in g_graph_vp_wr), which
@@ -12,7 +12,7 @@ puts on the wire before any boot spends a shot:
   sel=3  vendor's two-record batch, dst=1, body 64 B, rates 48000 then 96000
   else   nothing
 
-    python3 tools/stub_mfc.py [path/to/sweet_glink.c]
+    python3 tools/stub_mfc.py [path/to/marble_glink.c]
 """
 import os
 import re
@@ -23,7 +23,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 lines = open(SRC, errors="replace").read().split("\n")
 
 
@@ -86,11 +86,11 @@ static int __attribute__((unused))
 PE_parse_boot_argn(const char *name, void *value, unsigned long len)
 {
 	(void)len;
-	if (strcmp(name, "sweetmfc") == 0) {
+	if (strcmp(name, "marblemfc") == 0) {
 		memcpy(value, &bootarg_mfc, sizeof(int));
 		return 1;
 	}
-	if (strcmp(name, "sweetmfcget") == 0) {
+	if (strcmp(name, "marblemfcget") == 0) {
 		memcpy(value, &bootarg_get, sizeof(int));
 		return 1;
 	}
@@ -153,10 +153,10 @@ g_apm_set_cfg_batch(uint32_t src_port, uint8_t *body, uint32_t blen,
 	return 0;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 

@@ -13,7 +13,7 @@
 #   c3  the vendor's exact CBAR (0x1f300) on the only writable bank
 #   c4  cacheable baseline, to confirm the harness reproduces the old hang
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -22,7 +22,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v62"
 OUTDIR="$ROOT/images/sweep"
 
@@ -36,10 +36,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "c1-fsr-probe|sweets1attr=1|did the access translate? (FSR/FAR of cb5)"
-  "c2-carveout|sweets1attr=1 sweets1pa=0x9fe00000|target the ADSP's own carve-out (0x9ffe8000)"
-  "c3-cb74-vendor-cbar|sweets1attr=1 sweets1cb=74 sweets1cbar=1|vendor CBAR 0x1f300 on the writable bank"
-  "c4-wb-baseline|sweets1attr=0|cacheable WB baseline (expect the old hang)"
+  "c1-fsr-probe|marbles1attr=1|did the access translate? (FSR/FAR of cb5)"
+  "c2-carveout|marbles1attr=1 marbles1pa=0x9fe00000|target the ADSP's own carve-out (0x9ffe8000)"
+  "c3-cb74-vendor-cbar|marbles1attr=1 marbles1cb=74 marbles1cbar=1|vendor CBAR 0x1f300 on the writable bank"
+  "c4-wb-baseline|marbles1attr=0|cacheable WB baseline (expect the old hang)"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -103,7 +103,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

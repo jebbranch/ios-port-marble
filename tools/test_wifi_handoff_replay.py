@@ -6,14 +6,14 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-PATCH = ROOT / "xnu/patches/0299-sweet-wifi-readonly-handoff.patch"
+PATCH = ROOT / "xnu/patches/0299-marble-wifi-readonly-handoff.patch"
 CHAINS = (
     ("chain-tree-wifi", "2eebee3466cb94b84fe670bc6b8c26a0c2761868", "3b16c7a",
-     ("bsd/dev/sweet_wifi.c",)),
+     ("bsd/dev/marble_wifi.c",)),
     ("chain-tree-conf", "7749711f83079c2b5487d0e8f0b2e30aaa9cfe63", "82eb50e",
      ("bsd/conf/files",)),
     ("chain-tree-ufs", "7c472fd05d42f531042bd9c87271b41cdd2cd5d2", "82892f3",
-     ("bsd/dev/sweet_ufs.c",)),
+     ("bsd/dev/marble_ufs.c",)),
 )
 
 

@@ -60,18 +60,18 @@ config_readable(const char *path)
 	fd = open(path, O_RDONLY);
 	if (fd < 0) {
 		saved = errno;
-		printf("SWEET SHIM: config %s open errno=%d\n", path, saved);
+		printf("MARBLE SHIM: config %s open errno=%d\n", path, saved);
 		return 0;
 	}
 	got = read(fd, buf, sizeof(buf));
 	saved = errno;
 	close(fd);
 	if (got <= 0) {
-		printf("SWEET SHIM: config %s empty (%d errno=%d)\n", path,
+		printf("MARBLE SHIM: config %s empty (%d errno=%d)\n", path,
 		    (int)got, got < 0 ? saved : 0);
 		return 0;
 	}
-	printf("SWEET SHIM: config %s ok bytes=%d\n", path, (int)got);
+	printf("MARBLE SHIM: config %s ok bytes=%d\n", path, (int)got);
 	return 1;
 }
 
@@ -83,11 +83,11 @@ config_write(const char *path)
 
 	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	if (fd < 0) {
-		printf("SWEET SHIM: config %s create errno=%d\n", path, errno);
+		printf("MARBLE SHIM: config %s create errno=%d\n", path, errno);
 		return 0;
 	}
 	put = write(fd, config_text, sizeof(config_text) - 1);
-	printf("SWEET SHIM: config %s wrote=%d errno=%d\n", path, (int)put,
+	printf("MARBLE SHIM: config %s wrote=%d errno=%d\n", path, (int)put,
 	    put < 0 ? errno : 0);
 	close(fd);
 	return put == (ssize_t)(sizeof(config_text) - 1) &&
@@ -102,20 +102,20 @@ static const char *
 ensure_config(void)
 {
 	if (config_write(CONFIG)) {
-		printf("SWEET SHIM: config %s written\n", CONFIG);
+		printf("MARBLE SHIM: config %s written\n", CONFIG);
 		return CONFIG;
 	}
 	if (config_readable(CONFIG)) {
-		printf("SWEET SHIM: config %s kept\n", CONFIG);
+		printf("MARBLE SHIM: config %s kept\n", CONFIG);
 		return CONFIG;
 	}
 	/* /usr/libexec can be unwritable while the root is still settling. */
 	if ((mkdir("/tmp", 01777) == 0 || errno == EEXIST) &&
 	    config_write(CONFIG_TMP)) {
-		printf("SWEET SHIM: config using %s\n", CONFIG_TMP);
+		printf("MARBLE SHIM: config using %s\n", CONFIG_TMP);
 		return CONFIG_TMP;
 	}
-	printf("SWEET SHIM: no usable config, the daemon will refuse to start\n");
+	printf("MARBLE SHIM: no usable config, the daemon will refuse to start\n");
 	return CONFIG;
 }
 
@@ -129,7 +129,7 @@ supervise(void)
 	(void)setvbuf(stdout, NULL, _IONBF, 0);
 
 	config = ensure_config();
-	printf("SWEET SHIM: supervisor uid=%d config=%s\n", (int)getuid(),
+	printf("MARBLE SHIM: supervisor uid=%d config=%s\n", (int)getuid(),
 	    config);
 	(void)setsid();
 	for (;;) {

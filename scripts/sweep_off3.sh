@@ -18,17 +18,17 @@
 # and the fault path chokes" both fit the data; the SMMU config is not the
 # discriminator.  This round removes the SMMU from the path entirely:
 #
-#   e1  sweets1off=1 on CB74 -> CBAR stays type 1 but SCTLR=0, i.e. stage 1
+#   e1  marbles1off=1 on CB74 -> CBAR stays type 1 but SCTLR=0, i.e. stage 1
 #       DISABLED, the same thing the vendor driver does for its bypass bank.
 #       The DSP's address goes straight to the bus untranslated.  If this
 #       still dies, the memory path is innocent and the WR/DATA_BUFFER side
 #       is the problem.  (CB74 is used so the shared SID 0x584 bank keeps
 #       its translation.)
-#   e2  sweets1empty=1, no polling -> repeat the fatal empty-table case
+#   e2  marbles1empty=1, no polling -> repeat the fatal empty-table case
 #       without our 40 SMMU reads, to rule out the poll itself as the killer.
 #   e3  mapped, no polling -> like-for-like control for e2 (should die).
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -37,7 +37,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v65"
 OUTDIR="$ROOT/images/sweep"
 
@@ -51,9 +51,9 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "e1-bypass-cb74|sweets1cb=74 sweets1cbar=1 sweets1off=1|translation fully disabled: does the read still kill?"
-  "e2-empty-nopoll|sweets1empty=1|empty table, no SMMU polling (is the poll the killer?)"
-  "e3-mapped-nopoll|sweets1attr=1|mapped, no polling (control for e2)"
+  "e1-bypass-cb74|marbles1cb=74 marbles1cbar=1 marbles1off=1|translation fully disabled: does the read still kill?"
+  "e2-empty-nopoll|marbles1empty=1|empty table, no SMMU polling (is the poll the killer?)"
+  "e3-mapped-nopoll|marbles1attr=1|mapped, no polling (control for e2)"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -117,7 +117,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

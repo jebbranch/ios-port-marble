@@ -10,7 +10,7 @@ on the reply's own GPR opcode.  This stub compiles it against a fake transport
 and replays five situations, including the one that must never be read as data:
 a structured reply whose param_size came back still 72, i.e. nobody wrote.
 
-    python3 tools/stub_getcfg.py [path/to/sweet_glink.c]
+    python3 tools/stub_getcfg.py [path/to/marble_glink.c]
 """
 import os
 import re
@@ -21,7 +21,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 text = open(SRC, errors="replace").read()
 
 m = re.search(r"static void\ng_apm_get_cfg_dump\(.*?\n\}\n", text, re.S)
@@ -119,10 +119,10 @@ g_wait(unsigned ms)
 	(void)ms;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 

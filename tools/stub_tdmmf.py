@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side bytes check for 0273's TDM container-width knob (sweettdmvendor bit3).
+"""Host-side bytes check for 0273's TDM container-width knob (marbletdmvendor bit3).
 
 The whole accepted playback, walked at once by tools/vendor_tx_timeline.py, says
   SET_CFG(0x428f, 0x08001017) psize=12 :: 0x00017700 0x00030018 0x00000001
@@ -8,7 +8,7 @@ while the H1/J1/K1/K2 baseline sends 0x00030020 in that second word - 24-bit vs
 params the other bits of the same knob mask, so one build covers both and the
 default (7) stays byte-identical.
 
-    python3 tools/stub_tdmmf.py [path/to/sweet_glink.c]
+    python3 tools/stub_tdmmf.py [path/to/marble_glink.c]
 """
 import os
 import re
@@ -19,7 +19,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 lines = open(SRC, errors="replace").read().split("\n")
 
 start = None
@@ -57,7 +57,7 @@ static int
 PE_parse_boot_argn(const char *name, void *value, unsigned long len)
 {
 	(void)len;
-	if (strcmp(name, "sweettdmvendor") != 0) {
+	if (strcmp(name, "marbletdmvendor") != 0) {
 		return 0;
 	}
 	memcpy(value, &bootarg_tv, sizeof(int));
@@ -94,10 +94,10 @@ g_apm_set_cfg(uint32_t src, uint32_t iid, uint32_t pid, const void *data,
 	return 0;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 

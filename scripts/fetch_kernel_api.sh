@@ -14,7 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 REPO="${GH_REPO:-jebbranch/ios-port-marble}"
 TAG="${ASSET_TAG:-kernel-latest}"
-NAME="${ASSET_NAME:-kernel.development.sweet}"
+NAME="${ASSET_NAME:-kernel.development.marble}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 API="https://api.github.com/repos/$REPO/releases/tags/$TAG"
 
@@ -61,7 +61,7 @@ if [ "$GOT" != "$DIGEST" ]; then
   # GitHub's API digest and the bytes the CDN serves disagree often enough that
   # a hard failure here just costs a download.  The build marker inside the
   # kernel is what the payload actually is, so accept it when present.
-  MARK=$(LC_ALL=C grep -ao 'SWEET AUDIO: build v[0-9]*' "$RAW" 2>/dev/null | head -1)
+  MARK=$(LC_ALL=C grep -ao 'MARBLE AUDIO: build v[0-9]*' "$RAW" 2>/dev/null | head -1)
   if [ -n "$MARK" ]; then
     echo "warning: digest mismatch (got $GOT, want $DIGEST); accepting marker: $MARK" >&2
   else

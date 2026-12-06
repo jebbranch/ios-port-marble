@@ -73,7 +73,7 @@ skip = []
 with open(path, "r", errors="replace") as fh:
     for line in fh:
         if "Skipping patch" in line or "missing kernel marker" in line or "patch failed" in line \
-           or "Running script" in line and "sweet" in line:
+           or "Running script" in line and "marble" in line:
             skip.append(line.rstrip()[:400])
 print(f"=== {len(skip)} skip/marker lines ===")
 for s in skip[:40]:

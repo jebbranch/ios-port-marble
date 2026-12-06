@@ -1,11 +1,11 @@
 #!/bin/bash
-# Stage Apple's open source HFS for the SWEET built-in filesystem (bsd/sweet_hfs).
+# Stage Apple's open source HFS for the MARBLE built-in filesystem (bsd/marble_hfs).
 # dxb runs patches/*.sh from the XNU source root before applying *.patch.
 set -euo pipefail
 
-[[ "${MACHINE_CONFIG:-}" == SWEET ]] || exit 0
+[[ "${MACHINE_CONFIG:-}" == MARBLE ]] || exit 0
 [[ "${MACOS_VERSION:-}" == 13.5 ]] || {
-    echo 'SWEET HFS integration requires xnu-8796.141.3 (macOS 13.5)' >&2
+    echo 'MARBLE HFS integration requires xnu-8796.141.3 (macOS 13.5)' >&2
     exit 1
 }
 [[ -f bsd/kern/bsd_init.c ]] || exit 1
@@ -27,15 +27,15 @@ import shutil
 import sys
 
 source = Path(sys.argv[1])
-target = Path('bsd/sweet_hfs')
+target = Path('bsd/marble_hfs')
 if target.exists():
     raise SystemExit(f'refusing to overwrite existing HFS sources: {target}')
 # Preserve upstream copyright/license headers; no downloaded sources in git.
 for directory in ('core', 'hfs_encodings'):
     shutil.copytree(source / directory, target / directory)
 
-# SWEET has no AppleKeyStore (content protection is not built, see
-# sweet_hfs_compat.h); its header is only needed for the key-wrapping API.
+# MARBLE has no AppleKeyStore (content protection is not built, see
+# marble_hfs_compat.h); its header is only needed for the key-wrapping API.
 path = target / 'core' / 'hfs_iokit.h'
 text = path.read_text()
 include = '#include <AppleKeyStore/AppleKeyStoreFSServices.h>\n'
@@ -51,5 +51,5 @@ PY
 
 # Kernel builds use -nostdinc; HFS's kext-config.h needs the SDK's target macros.
 hfs_sdk=$(xcrun --sdk macosx --show-sdk-path)
-cp "$hfs_sdk/usr/include/TargetConditionals.h" bsd/sweet_hfs/
-echo "Staged hfs-627.100.6 ($hfs_sha) for SWEET"
+cp "$hfs_sdk/usr/include/TargetConditionals.h" bsd/marble_hfs/
+echo "Staged hfs-627.100.6 ($hfs_sha) for MARBLE"

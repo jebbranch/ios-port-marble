@@ -5,19 +5,19 @@ import unittest
 from score_wifi_pcie import score
 
 
-TEXT = """sweettime=1795000000
-SWEET MARBLE TOUCH: disabled (marble_touch=0)
-SWEET ADSP: disabled (sweetadsp=1)
-SWEET MARK: wifi handoff v1 readonly=1 stage=2 gdsc=0x22f001 halted=0x17f wlan=0 perst=0
-SWEET WIFI: phase2 milestone=1
-SWEET MARK: wifi pcie v2 stage=2 id=0x110317cb subsystem=0x10817cb bar=0x60400004 bytes=0x200000 soc=0x400c1211 sub=0x1016d0e1
+TEXT = """marbletime=1795000000
+MARBLE MARBLE TOUCH: disabled (marble_touch=0)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE MARK: wifi handoff v1 readonly=1 stage=2 gdsc=0x22f001 halted=0x17f wlan=0 perst=0
+MARBLE WIFI: phase2 milestone=1
+MARBLE MARK: wifi pcie v2 stage=2 id=0x110317cb subsystem=0x10817cb bar=0x60400004 bytes=0x200000 soc=0x400c1211 sub=0x1016d0e1
 """
 
 
 def ring(text):
     payload = text.encode()
     raw = bytearray(4096 + 8192)
-    raw[:8] = b"SWEETLOG"
+    raw[:8] = b"MARBLELOG"
     struct.pack_into("<IIQQ", raw, 8, 1, 8192, len(payload), 10)
     raw[4096:4096 + len(payload)] = payload
     return bytes(raw)
@@ -40,7 +40,7 @@ class ScorerTest(unittest.TestCase):
 
     def test_failure(self):
         text = "\n".join(TEXT.splitlines()[:-1]) + (
-            "\nSWEET WIFI: phase 2 failed errno=60 poisoned=1 milestone=0\n")
+            "\nMARBLE WIFI: phase 2 failed errno=60 poisoned=1 milestone=0\n")
         result = score(ring(text), 1795000000)
         self.assertFalse(result["passed"])
         self.assertEqual(result["classification"], "bounded phase2 failure")

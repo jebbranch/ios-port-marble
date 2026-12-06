@@ -13,10 +13,10 @@
 # from different clients.  f1/f3 showed the frame is harmless and only the
 # real WR kills the machine, which fits a port mismatch.
 #
-#   g1  sweetgraphport=0x2011  -> graph and buffers both on 0x2011 (vendor's)
-#   g2  sweetdbsrc=0x2010      -> graph and buffers both on 0x2010
+#   g1  marblegraphport=0x2011  -> graph and buffers both on 0x2011 (vendor's)
+#   g2  marbledbsrc=0x2010      -> graph and buffers both on 0x2010
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -25,7 +25,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v67"
 OUTDIR="$ROOT/images/sweep"
 
@@ -39,8 +39,8 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "g1-graph-2011|sweets1attr=1 sweetgraphport=0x2011|open the WR graph from the port that pushes data"
-  "g2-data-2010|sweets1attr=1 sweetdbsrc=0x2010|push the buffer from the port that opened the graph"
+  "g1-graph-2011|marbles1attr=1 marblegraphport=0x2011|open the WR graph from the port that pushes data"
+  "g2-data-2010|marbles1attr=1 marbledbsrc=0x2010|push the buffer from the port that opened the graph"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -104,7 +104,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

@@ -6,12 +6,12 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h1 was the breakthrough: with the WR SET_CFG dropped (sweetwrmf=0) a
+# h1 was the breakthrough: with the WR SET_CFG dropped (marblewrmf=0) a
 # DATA_BUFFER to the real WR no longer kills the machine - it completes the
 # whole run.  But the DSP replies nothing, so the tone loop (which waits for
 # DATA_BUFFER_DONE) never ran; the probe returned -1 in all four h runs.
 #
-# sweetnowait=1 treats "no reply" as success and fires 300 buffers back to
+# marblenowait=1 treats "no reply" as success and fires 300 buffers back to
 # back (~2 s of 48 kHz audio), so we can find out whether anything is
 # actually coming out of the speaker.  All four runs use it.
 #
@@ -21,7 +21,7 @@
 #   i4  graph through the shared-memory descriptor (vendor form), which used
 #       to hang - that hang may have been the same WR SET_CFG poison
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -30,7 +30,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v69"
 OUTDIR="$ROOT/images/sweep"
 
@@ -44,10 +44,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "i1-nowait|sweets1attr=1 sweetwrmf=0 sweetnowait=1|fire-and-forget tone to the WR"
-  "i2-port-2011|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetgraphport=0x2011|graph+data on 0x2011"
-  "i3-data-2010|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetdbsrc=0x2010|data from the graph's own port"
-  "i4-shm-graph|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetshmgraph=1|vendor-form graph in shared memory"
+  "i1-nowait|marbles1attr=1 marblewrmf=0 marblenowait=1|fire-and-forget tone to the WR"
+  "i2-port-2011|marbles1attr=1 marblewrmf=0 marblenowait=1 marblegraphport=0x2011|graph+data on 0x2011"
+  "i3-data-2010|marbles1attr=1 marblewrmf=0 marblenowait=1 marbledbsrc=0x2010|data from the graph's own port"
+  "i4-shm-graph|marbles1attr=1 marblewrmf=0 marblenowait=1 marbleshmgraph=1|vendor-form graph in shared memory"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -111,7 +111,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Live XNU console over USB Ethernet (the sweetusb gadget's ECM NIC).
+# Live XNU console over USB Ethernet (the marbleusb gadget's ECM NIC).
 #
 #   ./scripts/live_log.sh [label]        # new file, stream until Ctrl-C
 #   APPEND=1 ./scripts/live_log.sh [label]   # append to the same label
@@ -102,7 +102,7 @@ s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('0.0.0.0', port))
 
 # Every boot replays from the start, so this line marks a new session.
-BOOT_MARK = b'SWEET CPU: cpu=0 mpidr='
+BOOT_MARK = b'MARBLE CPU: cpu=0 mpidr='
 
 def header(tag):
     return (b"===== %s %s iface=%s port=%d =====\n"

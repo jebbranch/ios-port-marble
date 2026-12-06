@@ -2,7 +2,7 @@
 /*
  * Payload for the station daemon that runs in iOS userspace.
  *
- * The kernel side (bsd/dev/sweet_ufs.c) owns the write itself: it runs from
+ * The kernel side (bsd/dev/marble_ufs.c) owns the write itself: it runs from
  * the board setup path, i.e. after the root is mounted and before
  * load_init_program() starts launchd, which is the only window in which a job
  * that did not exist at build time can still run in this same boot.
@@ -57,7 +57,7 @@ static const char nw_wpa_config_text[] =
     "# Network management is done by the control frontend.\n"
     "ap_scan=1\n";
 
-/* Read by xnu/sweet_wifi_runtime.c: once the daemon is on disk the kernel-side
+/* Read by xnu/marble_wifi_runtime.c: once the daemon is on disk the kernel-side
  * scan/join responder yields the control port to it, because the port accepts
  * one client at a time and the daemon is the better client. */
 static int nw_wpa_staged;

@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 STREAM = ROOT.parent / "chain-tree-halstream/bsd/dev"
-GLINK = ROOT.parent / "chain-tree/bsd/dev/sweet_glink.c"
+GLINK = ROOT.parent / "chain-tree/bsd/dev/marble_glink.c"
 
 
 def masked(source):
@@ -88,15 +88,15 @@ static uint32_t g_le32(const uint8_t *p) {
 static void g_put32(uint8_t *p,uint32_t v) {
  for(unsigned i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i));
 }
-static void sweet_log_sync(void) {}
-void sweet_log_append(const char *text,int length) {
+static void marble_log_sync(void) {}
+void marble_log_append(const char *text,int length) {
  assert(length>0 && length<220);
  if(log_length+(size_t)length+1<sizeof(logs)) {
   memcpy(logs+log_length,text,(size_t)length);log_length+=(size_t)length;logs[log_length]=0;
  }
 }
-uint32_t sweet_audio_bridge_muted(void) { return (uint32_t)muted; }
-uint32_t sweet_audio_bridge_consume(int16_t *out,uint32_t count) {
+uint32_t marble_audio_bridge_muted(void) { return (uint32_t)muted; }
+uint32_t marble_audio_bridge_consume(int16_t *out,uint32_t count) {
  assert(count==1024);
  uint32_t n=supply ? count:0;
  if(mode==4 && n) n=128;
@@ -133,12 +133,12 @@ static uint32_t g_shm_region_size(void) {return 0x5000;}
 static void g_audio_graph_cfg_vp(uint32_t source) {assert(source==0x2010);}
 static void g_send_tx_data(uint32_t iid,const uint8_t *packet,uint32_t bytes);
 static int PE_parse_boot_argn(const char *name,void *out,int size) {
- static const char *ones[]={"sweethalbridge","sweetpcm","sweetdescsep","sweets1","sweetiova","sweetshmhi"};
+ static const char *ones[]={"marblehalbridge","marblepcm","marbledescsep","marbles1","marbleiova","marbleshmhi"};
  int value=0;assert(size==4);
  for(unsigned i=0;i<sizeof(ones)/sizeof(ones[0]);i++) if(!strcmp(name,ones[i]))value=1;
- if(!strcmp(name,"sweettdmvendor"))value=7;
- if(!strcmp(name,"sweetshmflag"))value=4;
- if(!strcmp(name,"sweets1ap"))value=3;
+ if(!strcmp(name,"marbletdmvendor"))value=7;
+ if(!strcmp(name,"marbleshmflag"))value=4;
+ if(!strcmp(name,"marbles1ap"))value=3;
  if(bad_flag && !strcmp(name,bad_flag))value=bad_flag_value;
  memcpy(out,&value,4);return 1;
 }
@@ -293,47 +293,47 @@ int main(void) {
  reset(0);full_fifo=1;g_hal_bringup();
  ok(wire_data==0 && wire_controls==0 && g_shm_mapped==1);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;g_hal_bringup();
  ok(wire_data==30 && listen_start_calls==1 && listen_stop_calls==1);
  ok(tdm_requests==1 && tdm_releases==1);
  ok(stream_queue.divisor==1 && stream_queue.ceiling==16384);
  ok(stream_queue.peak_out==16384);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;listen_start_failure=1;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;listen_start_failure=1;g_hal_bringup();
  ok(wire_data==0 && listen_start_calls==1 && listen_stop_calls==0);
  ok(tdm_requests==1 && tdm_releases==1 && g_shm_mapped==0);
 
- reset(2);bad_flag="sweetlisten";bad_flag_value=1;g_hal_bringup();
+ reset(2);bad_flag="marblelisten";bad_flag_value=1;g_hal_bringup();
  ok(wire_data==1 && listen_start_calls==1 && listen_stop_calls==1);
  ok(tdm_requests==1 && tdm_releases==1);
 
- reset(3);bad_flag="sweetlisten";bad_flag_value=1;g_hal_bringup();
+ reset(3);bad_flag="marblelisten";bad_flag_value=1;g_hal_bringup();
  ok(wire_data==4 && listen_start_calls==1 && listen_stop_calls==1);
  ok(tdm_requests==1 && tdm_releases==1);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;tdm_request_failure=1;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;tdm_request_failure=1;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==0 && wire_controls==1 && wire_data==0);
  ok(listen_start_calls==0 && g_shm_mapped==0);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;tdm_wrong_reply=1;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;tdm_wrong_reply=1;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==0 && listen_start_calls==0);
  ok(g_shm_mapped==0 && virtual_us>=5000000);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;tdm_wrong_reply=2;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;tdm_wrong_reply=2;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==0 && listen_start_calls==0);
  ok(g_shm_mapped==0 && virtual_us>=5000000);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;fail_opcode=0x01001002;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;fail_opcode=0x01001002;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==1 && wire_data==0);
  ok(listen_start_calls==0 && g_shm_mapped==0);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;fail_opcode=0x01001003;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;fail_opcode=0x01001003;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==0 && g_shm_mapped==1 && stream_active);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;fail_opcode=0x01001004;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;fail_opcode=0x01001004;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==0 && g_shm_mapped==1 && stream_active);
 
- reset(0);bad_flag="sweetlisten";bad_flag_value=1;tdm_release_failure=1;g_hal_bringup();
+ reset(0);bad_flag="marblelisten";bad_flag_value=1;tdm_release_failure=1;g_hal_bringup();
  ok(tdm_requests==1 && tdm_releases==1 && g_shm_mapped==1 && stream_active);
 
  reset(0);clock_failure=1;g_hal_bringup();
@@ -344,13 +344,13 @@ int main(void) {
  ok(g_hal_store(0x4000,data,4096)==-1);
  ok(g_hal_store(1,data,4096)==-1);
  ok(g_hal_store(0,data,4092)==-1);
- bad_flag="sweetamp";bad_flag_value=1;ok(g_hal_guards()==0);
- bad_flag="sweetbatt";ok(g_hal_guards()==0);
- bad_flag="sweetdescsep";bad_flag_value=0;ok(g_hal_guards()==0);
- bad_flag="sweetshmflag";bad_flag_value=0;ok(g_hal_guards()==0);
- bad_flag="sweetshmsize";bad_flag_value=0x8000;ok(g_hal_guards()==0);
- bad_flag="sweetgmuboot";bad_flag_value=1;ok(g_hal_guards()==0);
- bad_flag="sweets1ap";bad_flag_value=1;ok(g_hal_guards()==0);
+ bad_flag="marbleamp";bad_flag_value=1;ok(g_hal_guards()==0);
+ bad_flag="marblebatt";ok(g_hal_guards()==0);
+ bad_flag="marbledescsep";bad_flag_value=0;ok(g_hal_guards()==0);
+ bad_flag="marbleshmflag";bad_flag_value=0;ok(g_hal_guards()==0);
+ bad_flag="marbleshmsize";bad_flag_value=0x8000;ok(g_hal_guards()==0);
+ bad_flag="marblegmuboot";bad_flag_value=1;ok(g_hal_guards()==0);
+ bad_flag="marbles1ap";bad_flag_value=1;ok(g_hal_guards()==0);
  bad_flag_value=0;ok(g_hal_guards()==0);
  printf("{\"passed\":true,\"checks\":%u,\"actual_adapter\":true,\"dsp\":\"mock-only\"}\n",case_count);
  return 0;
@@ -376,10 +376,10 @@ def main():
         "g_hal_guards", "g_hal_bringup",
     ]
     code = SUPPORT + "\n"
-    code += body((STREAM / "sweet_audio_periods.h").read_text()) + "\n"
-    code += body((STREAM / "sweet_audio_stream.h").read_text()) + "\n"
-    code += body((STREAM / "sweet_audio_periods.c").read_text()) + "\n"
-    code += body((STREAM / "sweet_audio_stream.c").read_text()) + "\n"
+    code += body((STREAM / "marble_audio_periods.h").read_text()) + "\n"
+    code += body((STREAM / "marble_audio_stream.h").read_text()) + "\n"
+    code += body((STREAM / "marble_audio_periods.c").read_text()) + "\n"
+    code += body((STREAM / "marble_audio_stream.c").read_text()) + "\n"
     code += match.group() + "\n"
     code += "\n".join(function(source, name) for name in names)
     code += "\n" + MOCKS_AND_TESTS
@@ -392,8 +392,8 @@ def main():
         core_code = (
             "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\n"
             "#include <limits.h>\n#include <string.h>\n" +
-            body((STREAM / "sweet_audio_periods.h").read_text()) + "\n" +
-            body((STREAM / "sweet_audio_periods.c").read_text()) + "\n" +
+            body((STREAM / "marble_audio_periods.h").read_text()) + "\n" +
+            body((STREAM / "marble_audio_periods.c").read_text()) + "\n" +
             body(core_test)
         )
         corefile.write_text(core_code)

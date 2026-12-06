@@ -6,9 +6,9 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h round: dropping the WR SET_CFG (sweetwrmf=0) stopped the SoC from dying -
+# h round: dropping the WR SET_CFG (marblewrmf=0) stopped the SoC from dying -
 # a DATA_BUFFER to the real WR now completes.  But the DSP replies nothing, so
-# the tone loop never ran.  sweetnowait=1 fires buffers without waiting.
+# the tone loop never ran.  marblenowait=1 fires buffers without waiting.
 #
 # v70 also makes the audio real: the shim embeds a 48 kHz/24-bit/stereo PCM
 # clip (PCM_SRC=<file> at image-build time, else a 1 kHz sine) and the kernel
@@ -20,7 +20,7 @@
 #
 # The pass criterion is AUDIBLE SOUND.  Logs only tell us it ran.
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -31,7 +31,7 @@ cd "$ROOT"
 SERIAL="${SERIAL:-2aa26095}"
 # 0x1FE00000 is the start of the 2 MiB block that maps to 0xa2e00000, the
 # page the shim prefills, so the whole block (and the whole clip) is usable.
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblenolpass=1"
 
 # Real audio: the 3.6 s clip becomes ~1 MiB of 48 kHz/24-bit/stereo PCM.
 export PCM_SRC="${PCM_SRC:-$ROOT/assets/clip.mp3}"
@@ -49,9 +49,9 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "j1-pcm|sweets1attr=1 sweetwrmf=0 sweetnowait=1|real PCM clip, WR on 0x2011"
-  "j2-port-2011|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetgraphport=0x2011|graph+data on 0x2011"
-  "j3-data-2010|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweetdbsrc=0x2010|data from the graph's own port"
+  "j1-pcm|marbles1attr=1 marblewrmf=0 marblenowait=1|real PCM clip, WR on 0x2011"
+  "j2-port-2011|marbles1attr=1 marblewrmf=0 marblenowait=1 marblegraphport=0x2011|graph+data on 0x2011"
+  "j3-data-2010|marbles1attr=1 marblewrmf=0 marblenowait=1 marbledbsrc=0x2010|data from the graph's own port"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -115,7 +115,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

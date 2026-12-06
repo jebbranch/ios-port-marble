@@ -2,7 +2,7 @@
 """Compile-check the 0276/0277 latency census in isolation.
 
 Why this exists: CI is the only place the real XNU tree is compiled, so a type or
-syntax slip inside sweet_glink.c costs a build cycle (and today one did fail with
+syntax slip inside marble_glink.c costs a build cycle (and today one did fail with
 no locally readable log).  The census is exactly the kind of code that CAN be
 checked here: two helpers plus the sampling block, with hand-written fakes for
 everything they touch.  What this proves is limited and stated as such - it proves
@@ -10,7 +10,7 @@ these constructs typecheck and that every format specifier matches the argument
 that the driver passes it (-Wformat=2 -Werror), nothing more, and it does not
 replace the CI build.
 
-    python3 tools/stub_dblat.py [path/to/sweet_glink.c]
+    python3 tools/stub_dblat.py [path/to/marble_glink.c]
 """
 import os
 import re
@@ -21,7 +21,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 text = open(SRC, errors="replace").read()
 print(f"read {SRC}")
 
@@ -38,7 +38,7 @@ HELPERS = grab(r"static uint32_t g_db_wait_n;\n.*?\n\}\n\nstatic void\ng_db_wait
 BLOCK = grab(r"\t\t\tunsigned waited = 0;\n.*?g_db_wait_sample\(waited, limit, g_rsp_ready != 0\);",
              "the sampling block")
 
-for needle in ("sweetdbstep", "dblat v2"):
+for needle in ("marbledbstep", "dblat v2"):
     if needle not in HELPERS + BLOCK:
         print(f"  note: '{needle}' is not in the extracted region")
 if "dblat v2" not in HELPERS:
@@ -80,10 +80,10 @@ g_drain(unsigned budget_ms)
 	return 0;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 

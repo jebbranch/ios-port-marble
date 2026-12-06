@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Pack Qualcomm split firmware (adsp2.mdt + adsp2.bNN) into a SWEETFW1 blob.
+"""Pack Qualcomm split firmware (adsp2.mdt + adsp2.bNN) into a MARBLEFW1 blob.
 
 The blob is handed to the kernel through the payload's RAMDisk slot, so
-sweet_adsp.c can load the ADSP without any filesystem support.
+marble_adsp.c can load the ADSP without any filesystem support.
 
 Container (little endian):
-    char     magic[8]      "SWEETFW1"
+    char     magic[8]      "MARBLEFW1"
     uint32   version       1
     uint32   count
     uint32   entries_off   24
@@ -26,7 +26,7 @@ import sys
 
 HDR = struct.Struct('<8sIIII')
 ENT = struct.Struct('<32sII')
-MAGIC = b'SWEETFW1'
+MAGIC = b'MARBLEFW1'
 WIFI_FW_FILES = ('amss.bin', 'board-2.bin', 'm3.bin', 'regdb.bin')
 
 
@@ -92,7 +92,7 @@ def main():
             sys.exit('error: GPU firmware not found: %s' % extra)
         paths.append(extra)
     if len(paths) > 64:
-        sys.exit('error: SWEETFW1 supports at most 64 entries, got %d' % len(paths))
+        sys.exit('error: MARBLEFW1 supports at most 64 entries, got %d' % len(paths))
     entries_off = HDR.size
     data_off = entries_off + ENT.size * len(paths)
     data_off = (data_off + 3) & ~3
@@ -102,7 +102,7 @@ def main():
     for path in paths:
         name = os.path.basename(path)
         if len(name.encode()) >= 32:
-            sys.exit('error: firmware filename too long for SWEETFW1: %s' % name)
+            sys.exit('error: firmware filename too long for MARBLEFW1: %s' % name)
         blob = open(path, 'rb').read()
         while len(payload) % 4:
             payload.append(0)

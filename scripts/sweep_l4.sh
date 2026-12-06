@@ -6,9 +6,9 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h round: dropping the WR SET_CFG (sweetwrmf=0) stopped the SoC from dying -
+# h round: dropping the WR SET_CFG (marblewrmf=0) stopped the SoC from dying -
 # a DATA_BUFFER to the real WR now completes.  But the DSP replies nothing, so
-# the tone loop never ran.  sweetnowait=1 fires buffers without waiting.
+# the tone loop never ran.  marblenowait=1 fires buffers without waiting.
 #
 # v70 also makes the audio real: the shim embeds a 48 kHz/24-bit/stereo PCM
 # clip (PCM_SRC=<file> at image-build time, else a 1 kHz sine) and the kernel
@@ -20,7 +20,7 @@
 #
 # The pass criterion is AUDIBLE SOUND.  Logs only tell us it ran.
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -40,7 +40,7 @@ SERIAL="${SERIAL:-2aa26095}"
 #   l3  gap 20 ms  deliberately underrunning, still audible
 #   l4  gap 40 ms  most conservative
 #
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marblenolpass=1"
 
 MARKER="build v74"
 OUTDIR="$ROOT/images/sweep"
@@ -55,10 +55,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "l1-gap4|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufgap=4|full clip at 4 ms/buffer"
-  "l2-gap8|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufgap=8|full clip at 8 ms/buffer"
-  "l3-gap20|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufgap=20|full clip at 20 ms/buffer"
-  "l4-gap40|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufgap=40|full clip at 40 ms/buffer"
+  "l1-gap4|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufgap=4|full clip at 4 ms/buffer"
+  "l2-gap8|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufgap=8|full clip at 8 ms/buffer"
+  "l3-gap20|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufgap=20|full clip at 20 ms/buffer"
+  "l4-gap40|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufgap=40|full clip at 40 ms/buffer"
 )
 ENV_l1_gap4="PCM_BYTES=0x100000 PCM_SRC=$ROOT/assets/clip.mp3"
 ENV_l2_gap8="PCM_BYTES=0x100000 PCM_SRC=$ROOT/assets/clip.mp3"
@@ -129,7 +129,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

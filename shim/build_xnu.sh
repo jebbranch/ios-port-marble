@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the marble X1 shim: shim + loader + an embedded SWEETXNU payload,
+# Build the marble X1 shim: shim + loader + an embedded MARBLEXNU payload,
 # wrapped in an Android boot image v4 for `fastboot boot` (RAM-only).
 # Usage: ./build_xnu.sh [PAYLOAD]
 set -euo pipefail

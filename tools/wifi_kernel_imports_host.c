@@ -32,13 +32,13 @@ void _disable_preemption(void)
 { abort(); }
 void _enable_preemption(void)
 { abort(); }
-void sweet_log_append(const char *p, int n)
+void marble_log_append(const char *p, int n)
 {
-	static const char prefix[] = "SWEET WIFI RUNTIME: ";
+	static const char prefix[] = "MARBLE WIFI RUNTIME: ";
 	if (n < (int)(sizeof(prefix) - 1) || memcmp(p, prefix, sizeof(prefix) - 1))
 		abort();
 }
-void sweet_log_sync(void)
+void marble_log_sync(void)
 { abort(); }
 void panic(const char *fmt, ...)
 { (void)fmt; abort(); }

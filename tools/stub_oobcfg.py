@@ -6,7 +6,7 @@ The code we are about to boot has never seen a real compiler - run 387 skipped
 file a patch produces and runs it against an emulated DSP in the branches the
 gates care about:
 
-    STUB_SRC=/tmp/n1base/bsd/dev/sweet_glink.c python3 tools/stub_oobcfg.py
+    STUB_SRC=/tmp/n1base/bsd/dev/marble_glink.c python3 tools/stub_oobcfg.py
 
 Which sender the extracted code uses decides the model.  Out of band (K1, N1) the
 body only exists in the mapped region, so a DSP that answers touches the region
@@ -20,7 +20,7 @@ import re
 import sys
 import pathlib
 
-SRC = pathlib.Path(os.environ.get("STUB_SRC", "/tmp/n1base/bsd/dev/sweet_glink.c"))
+SRC = pathlib.Path(os.environ.get("STUB_SRC", "/tmp/n1base/bsd/dev/marble_glink.c"))
 print(f"extracting from {SRC}")
 lines = SRC.read_text().splitlines(True)
 
@@ -39,8 +39,8 @@ oob = "g_send_gpr" in body
 marker = re.search(r"oobcfg v\d+", body).group(0)
 sender = "out-of-band descriptor" if oob else "in-band g_apm_cmd"
 print(f"extracted {len(body.splitlines())} lines, marker {marker}, sender {sender}")
-sent = re.search(r"#define SWEET_OOB_SEND\s+(\d+)", body)
-print("SWEET_OOB_SEND = " + (sent.group(1) if sent else "absent"))
+sent = re.search(r"#define MARBLE_OOB_SEND\s+(\d+)", body)
+print("MARBLE_OOB_SEND = " + (sent.group(1) if sent else "absent"))
 
 head = r"""/* host stub for the oobcfg rounds - not kernel code */
 #include <stdio.h>
@@ -100,7 +100,7 @@ g_smmu_faults(const char *tag)
 }
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 	fflush(stdout);
 }

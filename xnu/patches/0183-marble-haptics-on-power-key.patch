@@ -1,0 +1,20 @@
+--- a/iokit/Kernel/arm/hid/MarbleHID.cpp
++++ b/iokit/Kernel/arm/hid/MarbleHID.cpp
+@@ -538,10 +538,17 @@
+ 	collection->release();
+ }
+ 
++extern "C" void
++marble_haptics_kick(void);
++
+ /* key: 0 power (side button), 1 volume up, 2 volume down, 3 home */
+ extern "C" void
+ marble_hid_key(int key, int down)
+ {
++	/* Power key: give the user a short haptic pulse on each press. */
++	if (key == 0 && down) {
++		marble_haptics_kick();
++	}
+ 	static const UInt32 usages[] = {
+ 		kHIDUsage_Csmr_Power, kHIDUsage_Csmr_VolumeIncrement,
+ 		kHIDUsage_Csmr_VolumeDecrement, kHIDUsage_Csmr_Menu,

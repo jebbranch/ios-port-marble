@@ -110,7 +110,7 @@ def score(name, d):
 
 def main():
     paths = sys.argv[1:] or [
-        "../chain-tree/bsd/dev/sweet_glink.c",      # both source containers
+        "../chain-tree/bsd/dev/marble_glink.c",      # both source containers
         "docs/data/g_graph_ukee_hwspliced.txt",
     ]
     for p in paths:

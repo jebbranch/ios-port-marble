@@ -7,29 +7,29 @@ from pathlib import Path
 import re
 import struct
 
-MARKER = b"SWEET MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only"
+MARKER = b"MARBLE MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only"
 PCM = re.compile(
-    rb"SWEET HAL: pcm write=(\d+) frames=(\d+) sound=(\d+) peak=(\d+) "
+    rb"MARBLE HAL: pcm write=(\d+) frames=(\d+) sound=(\d+) peak=(\d+) "
     rb"queued=(\d+) overwritten=(\d+)")
 
 
 def score(raw, expected_time):
-    if len(raw) < 4096 or raw[:8] != b"SWEETLOG":
-        raise ValueError("not a SWEETLOG region")
+    if len(raw) < 4096 or raw[:8] != b"MARBLELOG":
+        raise ValueError("not a MARBLELOG region")
     version, capacity = struct.unpack_from("<II", raw, 8)
     total, sequence = struct.unpack_from("<QQ", raw, 16)
     if version != 1 or not 0 < total <= capacity or 4096 + capacity > len(raw):
         raise ValueError("invalid, truncated, or identity-wrapped ring")
     window = raw[4096:4096 + total]
-    times = set(re.findall(rb"sweettime=(\d+)", window))
+    times = set(re.findall(rb"marbletime=(\d+)", window))
     records = [tuple(map(int, match.groups())) for match in PCM.finditer(window)]
     forbidden = {
         name: window.count(name.encode())
         for name in (
-            "SWEET ADSP: early amp probe", "SWEET ADSP: Q6 released",
-            "SWEET MARK: ampguard", "SWEET MARK: ampwrite",
-            "SWEET MARK: ampfirst", "graph_open", "data_buffer send",
-            "pcm tone start", "SWEET GMU:", "SWEET GPU:",
+            "MARBLE ADSP: early amp probe", "MARBLE ADSP: Q6 released",
+            "MARBLE MARK: ampguard", "MARBLE MARK: ampwrite",
+            "MARBLE MARK: ampfirst", "graph_open", "data_buffer send",
+            "pcm tone start", "MARBLE GMU:", "MARBLE GPU:",
         )
     }
     monotonic = all(a[0] < b[0] and a[1] < b[1] and a[2] <= b[2]
@@ -37,11 +37,11 @@ def score(raw, expected_time):
     sane = all(sound <= frames and peak <= 32768 and queued <= 65536
                and frames == queued + overwritten
                for _, frames, sound, peak, queued, overwritten in records)
-    opens = list(map(int, re.findall(rb"SWEET HAL: open=(\d+)", window)))
+    opens = list(map(int, re.findall(rb"MARBLE HAL: open=(\d+)", window)))
     gates = {
         "identity": times == {str(expected_time).encode()},
         "marker": MARKER in window,
-        "adsp_disabled": b"SWEET ADSP: disabled" in window,
+        "adsp_disabled": b"MARBLE ADSP: disabled" in window,
         "hardware_isolated": not any(forbidden.values()),
         "node_open": bool(opens) and max(opens) >= 1,
         "pcm_progress": len(records) >= 2 and monotonic and sane,
@@ -72,10 +72,10 @@ def score(raw, expected_time):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw", type=Path)
-    parser.add_argument("--sweettime", type=int, required=True)
+    parser.add_argument("--marbletime", type=int, required=True)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    result = score(args.raw.read_bytes(), args.sweettime)
+    result = score(args.raw.read_bytes(), args.marbletime)
     text = json.dumps(result, indent=2) + "\n"
     if args.out:
         args.out.write_text(text)

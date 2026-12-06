@@ -32,7 +32,7 @@ import re
 import struct
 import sys
 
-SRC = "../chain-tree/bsd/dev/sweet_glink.c"
+SRC = "../chain-tree/bsd/dev/marble_glink.c"
 OUT = "docs/data/h1-graph-body-aform.txt"
 
 SG_DEV, CT_DEV = 0xB0000002, 0xE0000002

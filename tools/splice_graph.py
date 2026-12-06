@@ -26,7 +26,7 @@ import re
 import struct
 import sys
 
-SRC = "../chain-tree/bsd/dev/sweet_glink.c"
+SRC = "../chain-tree/bsd/dev/marble_glink.c"
 OUT = "docs/data/g_graph_ukee_hwspliced.txt"
 
 

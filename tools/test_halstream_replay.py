@@ -11,7 +11,7 @@ from emit_halstream_patch import CHAINS, ROOT
 
 
 def main():
-    patch = ROOT / "xnu/patches/0293-sweet-hal-bounded-stream.patch"
+    patch = ROOT / "xnu/patches/0293-marble-hal-bounded-stream.patch"
     with tempfile.TemporaryDirectory(prefix="halstream-replay-") as directory:
         tree = Path(directory)
         expected = {}

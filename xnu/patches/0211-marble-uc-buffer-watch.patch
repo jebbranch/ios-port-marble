@@ -1,0 +1,90 @@
+--- a/iokit/Kernel/arm/hid/MarbleHaptics.cpp
++++ b/iokit/Kernel/arm/hid/MarbleHaptics.cpp
+@@ -24,6 +24,7 @@
+ #include <IOKit/IOUserClient.h>
+ #include <IOKit/IOMemoryDescriptor.h>
+ #include <IOKit/IOBufferMemoryDescriptor.h>
++#include <IOKit/IOTimerEventSource.h>
+ #include <libkern/c++/OSCollectionIterator.h>
+ #include <libkern/c++/OSArray.h>
+ #include <libkern/c++/OSString.h>
+@@ -72,6 +73,7 @@
+ /* The haptics buffer the client maps.  Retained for the lifetime of the
+  * kernel so the close-time dump cannot touch freed memory. */
+ static IOBufferMemoryDescriptor *gMarbleHapBuf;
++static IOTimerEventSource *gMarbleHapTimer;
+ static uint8_t gMarbleHapLast[64];
+ static bool gMarbleHapHaveLast;
+ 
+@@ -94,8 +96,10 @@
+ 	    UInt32 refCon) APPLE_KEXT_OVERRIDE;
+ 	virtual IOReturn clientMemoryForType(UInt32 type, IOOptionBits *options,
+ 	    IOMemoryDescriptor **memory) APPLE_KEXT_OVERRIDE;
++	virtual void free(void) APPLE_KEXT_OVERRIDE;
+ private:
+ 	void dumpBuffer(const char *why);
++	static void marbleHapTick(OSObject *owner, IOTimerEventSource *timer);
+ 	int fPid;
+ };
+ 
+@@ -211,6 +215,16 @@
+ 	MARBLE_HAP_LOG("MARBLE HAPTICS: %s notify port type=%u ref=%#x\n", getName(),
+ 	    (unsigned)type, (unsigned)refCon);
+ 	return kIOReturnSuccess;
++}
++
++void
++MarbleHapticsUCBase::marbleHapTick(OSObject *owner, IOTimerEventSource *timer)
++{
++	MarbleHapticsUCBase *self = (MarbleHapticsUCBase *)owner;
++
++	/* Content-change watch on the mapped shared buffer; diagnostics only. */
++	self->dumpBuffer("  buffer");
++	timer->setTimeoutMS(1000);
+ }
+ 
+ void
+@@ -254,6 +268,21 @@
+ 		    sym ? sym->getCStringNoCopy() : "?");
+ 	}
+ 	it->release();
++}
++
++void
++MarbleHapticsUCBase::free(void)
++{
++	if (gMarbleHapTimer != NULL) {
++		IOWorkLoop *wl = getWorkLoop();
++
++		if (wl != NULL) {
++			wl->removeEventSource(gMarbleHapTimer);
++		}
++		gMarbleHapTimer->release();
++		gMarbleHapTimer = NULL;
++	}
++	IOUserClient::free();
+ }
+ 
+ IOReturn
+@@ -269,6 +298,21 @@
+ 	if (buf == NULL) {
+ 		return kIOReturnNoMemory;
+ 	}
++	if (gMarbleHapTimer == NULL && getWorkLoop() != NULL) {
++		gMarbleHapTimer = IOTimerEventSource::timerEventSource(this,
++		    &MarbleHapticsUCBase::marbleHapTick);
++		if (gMarbleHapTimer != NULL) {
++			if (getWorkLoop()->addEventSource(gMarbleHapTimer) ==
++			    kIOReturnSuccess) {
++				gMarbleHapTimer->setTimeoutMS(1000);
++				MARBLE_HAP_LOG("MARBLE HAPTICS: %s buffer watch on\n",
++				    getName());
++			} else {
++				gMarbleHapTimer->release();
++				gMarbleHapTimer = NULL;
++			}
++		}
++	}
+ 	if (gMarbleHapBuf == NULL) {
+ 		buf->retain();          /* our copy; the client owns its map ref */
+ 		gMarbleHapBuf = buf;

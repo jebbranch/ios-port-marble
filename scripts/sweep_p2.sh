@@ -2,12 +2,12 @@
 # v78b: is the SHM_MAP address the whole problem?
 #
 # Everything up to now registered the PCM region at a made-up 32-bit "IOVA"
-# (sweets1va=0x1FFE8000) while the buffer actually lives at PA 0xa2fe8000.
+# (marbles1va=0x1FFE8000) while the buffer actually lives at PA 0xa2fe8000.
 # The vendor's own SHM_MAP carries a *physical* address (0x11FFD0000), so the
 # DSP has been told to read memory that is not ours - and dies doing it.
 #
 #   p1  raw PA, hand-built merged graph
-#   p2  raw PA, vendor 4-subgraph graph (sweetvgraph=1)
+#   p2  raw PA, vendor 4-subgraph graph (marblevgraph=1)
 #
 # Both keep the v77 fixes (16-bit WR format, buffers from the graph port).
 set -uo pipefail
@@ -17,10 +17,10 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-# sweetpcm=1 is mandatory: the whole data-plane probe (incl. sweetnolpass)
+# marblepcm=1 is mandatory: the whole data-plane probe (incl. marblenolpass)
 # is behind it, and without it the run stops at "graph started" and resets
 # cleanly without ever sending DATA_BUFFER.
-BASE="sweetpcm=1 sweetnolpass=1"
+BASE="marblepcm=1 marblenolpass=1"
 MARKER="build v78"
 OUTDIR="$ROOT/images/sweep"
 
@@ -36,7 +36,7 @@ fi
 # label | extra boot args
 RUNS=(
   "p1-rawpa|"
-  "p2-rawpa-vgraph|sweetvgraph=1"
+  "p2-rawpa-vgraph|marblevgraph=1"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -101,7 +101,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build for v61 is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

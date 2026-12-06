@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--bundle", type=Path, required=True)
     args = parser.parse_args()
     tree = args.buildtree.resolve()
-    bsd = tree / "build/xnu.obj/DEVELOPMENT_ARM64_SWEET/bsd/DEVELOPMENT"
+    bsd = tree / "build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/bsd/DEVELOPMENT"
     flags = (bsd / ".CFLAGS").read_text().rstrip("\0\n")
     dxb = re.search(r"-I(?P<root>[^ ]+)/xnu/bsd(?:\s|$)", flags).group("root")
     sdk = subprocess.check_output(
@@ -34,14 +34,14 @@ def main():
                    "-I" + sdk + "/", flags)
     flags = [arg.replace(dxb, str(tree)) for arg in shlex.split(flags)[1:]
              if not arg.startswith("-mmacosx-version-min=")]
-    source = ROOT.parent / "chain-tree-wifi/bsd/dev/sweet_wifi.c"
-    runtime = "_sweet_wifi_runtime_start"
+    source = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi.c"
+    runtime = "_marble_wifi_runtime_start"
     with tempfile.TemporaryDirectory(prefix="wifi-xnu-hook-") as folder:
         for enabled in (0, 1):
             obj = Path(folder) / f"wifi-hook-{enabled}.o"
             subprocess.run(["xcrun", "clang", *flags, "-Werror=implicit-function-declaration",
                             "-Werror=incompatible-pointer-types", "-mmacosx-version-min=15.0",
-                            f"-DSWEET_WIFI_EMBEDDED={enabled}", "-c", str(source),
+                            f"-DMARBLE_WIFI_EMBEDDED={enabled}", "-c", str(source),
                             "-o", str(obj)], cwd=bsd, check=True)
             if (runtime in symbols(obj, "-u")) != bool(enabled):
                 raise ValueError(f"unexpected workspace-runtime import with embedded={enabled}")

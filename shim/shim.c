@@ -153,7 +153,7 @@ static void irq_handler(void)
  * hypervisor, but kgsl-smmu is a different instance.
  *
  * Runs with the MMU on, before XNU.  Results go to low DRAM at GPU_PROBE_PA
- * (outside the ADT bank, so XNU never allocates it); bsd/dev/sweet_glink.c
+ * (outside the ADT bank, so XNU never allocates it); bsd/dev/marble_glink.c
  * maps that page and prints it into the normal kernel log.
  *
  * GPU_PROBE_LEVEL (build knob): 1 = SMMU reads, 2 = +S2CR write test,
@@ -267,7 +267,7 @@ static const char gp_level_tag[] __attribute__((used)) =
     "c" GP_STR(GP_RSCC) "u" GP_STR(GP_GMUBOOT) "t2" GP_STR(GP_TCM)
     "st" GP_STR(GP_STAGE) "sr" GP_STR(GP_SMPREL);
 
-/* Keep this layout identical to the copy in bsd/dev/sweet_glink.c. */
+/* Keep this layout identical to the copy in bsd/dev/marble_glink.c. */
 struct gpu_probe_result {
 	uint32_t magic;		/* 0x00 */
 	uint32_t version;	/* 0x04 */
@@ -655,7 +655,7 @@ gp_power_gx(volatile struct gpu_probe_result *r)
 #if GP_RAIL
 /*
  * Minimal RPMh ARC-level vote: one command in one idle ACTIVE TCS, the same
- * handshake sweet_rpmh.c uses for the PMIC LDOs on this phone, minus the
+ * handshake marble_rpmh.c uses for the PMIC LDOs on this phone, minus the
  * PMIC-specific mode/enable commands (an ARC resource only takes a level).
  * Returns 0 on a verified completion, a negative tag otherwise.
  */
@@ -762,6 +762,27 @@ gp_rh_vote(uint32_t addr, uint32_t level)
 	gp_wr32(RH_TCS + RH_IRQ_CLEAR, bit);
 	gp_wr32(RH_TCS + RH_IRQ_EN, irq_en);
 	return rc;
+}
+
+/*
+ * The vendor's GPU power-on votes the three low-power GPU rails before it
+ * touches GPUCC.  The GX switch only closes once mxc.lvl is voted, so do
+ * the same here, before XNU's GMU driver asks the GMU to power GX.
+ */
+static void
+gp_vote_gpu_rails(void)
+{
+	int a, b, c;
+
+	con_str("RAIL", "voting lcx/lmx/mxc");
+	a = gp_rh_vote(0x30030u, 7u);	/* lcx.lvl */
+	delay_ms(5);
+	b = gp_rh_vote(0x30040u, 5u);	/* lmx.lvl */
+	delay_ms(5);
+	c = gp_rh_vote(0x300a0u, 6u);	/* mxc.lvl */
+	delay_ms(5);
+	con_hex2("RAIL", "lcx=", (uint32_t)a, "lmx=", (uint32_t)b);
+	con_hex("RAIL", (uint32_t)c);
 }
 #endif
 
@@ -1905,7 +1926,7 @@ wdone:
 #if GP_CMDB
 	/*
 	 * v12: the GX rail needs an RPMh vote, and a vote needs the resource
-	 * address from the AOP cmd-db.  Parse it the way sweet_rpmh.c does:
+	 * address from the AOP cmd-db.  Parse it the way marble_rpmh.c does:
 	 * 8 slave descriptors at 0x8 + 16i (u16 slave, u16 entry offset,
 	 * u16 aux offset, u16 count), entries of 24 bytes after the 144-byte
 	 * header, resource address at +16.  Names are 8 bytes.
@@ -2792,7 +2813,7 @@ static void __attribute__((unused)) shim_main_p1(uint64_t dtb)
 	if (rc)
 		con_clear(RED);
 
-	con_str("SHIM", "sweet milestone 3");
+	con_str("SHIM", "marble milestone 3");
 	con_skip();
 	con_hex2("DTB", "at=", dtb, "magic=", dtb ? __builtin_bswap32(rd32(dtb)) : 0);
 	con_hex2("IMAGE", "lo=", mi.img_lo, "hi=", mi.img_hi);
@@ -2821,7 +2842,7 @@ static void __attribute__((unused)) shim_main_p1(uint64_t dtb)
 	reset(40);
 }
 
-/* ---- X1: load the SWEETXNU payload and jump to xnu ---- */
+/* ---- X1: load the MARBLEXNU payload and jump to xnu ---- */
 
 extern const uint32_t splash_img[];
 
@@ -2830,7 +2851,7 @@ extern const uint32_t splash_img[];
  * bank (0x840000000+), so ml_io_map() cannot touch low DRAM.  The DSP, on
  * the other hand, is behind apps-smmu SID 0x1801 which we leave bypassing,
  * so it reads plain physical addresses fine.  Fill the PCM tone here, while
- * the shim has no MMU (plain physical stores), and let sweet_glink.c map
+ * the shim has no MMU (plain physical stores), and let marble_glink.c map
  * exactly TONE_PA with offset mode and stream offsets 0/0x800.
  * Two 1152-byte buffers, 144 frames of 32-bit stereo at 96 kHz.
  */
@@ -2914,6 +2935,9 @@ void shim_main(uint64_t dtb)
 
 #if GPU_PROBE_LEVEL > 0
 	gpu_probe_boot();
+#endif
+#if GP_RAIL
+	gp_vote_gpu_rails();
 #endif
 
 	/* loader_boot never returns on success; on failure it returns a reason. */

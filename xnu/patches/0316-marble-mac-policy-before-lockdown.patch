@@ -1,0 +1,38 @@
+--- a/bsd/kern/bsd_init.c	2026-12-06 17:35:23
++++ b/bsd/kern/bsd_init.c	2026-12-06 17:35:23
+@@ -690,12 +690,6 @@
+ 	/* Initialize the file systems. */
+ 	bsd_init_kprintf("calling vfsinit\n");
+ 	vfsinit();
+-
+-#if defined(ARM64_BOARD_CONFIG_MARBLE)
+-	/* AMFI's MAC policy is built in on MARBLE (bsd/kern/marble_amfi.c). */
+-	extern void marble_amfi_policy_register(void);
+-	marble_amfi_policy_register();
+-#endif
+ 
+ #if MARBLE_HFS
+ 	/* HFS is built in on MARBLE: register it like its kext would, before mounting root. */
+--- a/osfmk/kern/startup.c	2026-12-06 17:35:23
++++ b/osfmk/kern/startup.c	2026-12-06 17:35:23
+@@ -717,6 +717,20 @@
+ #if CONFIG_MACF
+ 	kernel_bootstrap_log("mac_policy_initmach");
+ 	mac_policy_initmach();
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/*
++	 * The built-in AMFI and sandbox policies have to be in the list before
++	 * machine_lockdown() freezes things: on the iOS target mac_policy_list
++	 * lives in a read-only-late section, so a registration that happens
++	 * later (bsd_init used to do it) writes to protected memory.  The
++	 * loaded security extensions register from mac_policy_initmach() for
++	 * exactly this reason.
++	 */
++	{
++		extern void marble_amfi_policy_register(void);
++		marble_amfi_policy_register();
++	}
++#endif
+ #if CONFIG_VNGUARD
+ 	kernel_bootstrap_log("vnguard_policy_init");
+ 	vnguard_policy_init();

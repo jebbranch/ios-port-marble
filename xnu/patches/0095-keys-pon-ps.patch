@@ -1,7 +1,7 @@
---- a/bsd/dev/sweet_keys.c
-+++ b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/marble_keys.c
++++ b/bsd/dev/marble_keys.c
 @@ -7,6 +7,7 @@
- #if defined(ARM64_BOARD_CONFIG_SWEET)
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
  #include <sys/param.h>
  #include <sys/systm.h>
 +#include <sys/proc_internal.h>
@@ -13,8 +13,8 @@
  
  extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 +extern kern_return_t thread_terminate(thread_t);
- extern void sweet_hid_key(int key, int down);
- void sweet_keys_init(void);
+ extern void marble_hid_key(int key, int down);
+ void marble_keys_init(void);
  
 @@ -32,6 +34,7 @@
  static uint16_t keys_pon_apid = KEYS_NO_APID, keys_gpio_apid = KEYS_NO_APID;
@@ -44,7 +44,7 @@
 +	keys_wait_ms(20);
 +}
 +
-+/* Diagnostic: snapshot the process list (boot-arg sweetps=1). */
++/* Diagnostic: snapshot the process list (boot-arg marbleps=1). */
 +struct keys_ps_ent {
 +	int pid, ppid;
 +	char stat;
@@ -73,9 +73,9 @@
 +		e->comm[sizeof(e->comm) - 1] = 0;
 +	}
 +	proc_list_unlock();
-+	printf("SWEET PS: dump %u n=%u\n", round, n);
++	printf("MARBLE PS: dump %u n=%u\n", round, n);
 +	for (unsigned i = 0; i < n; ++i) {
-+		printf("SWEET PS: %d %d %c %#x %s\n", keys_ps_buf[i].pid,
++		printf("MARBLE PS: %d %d %c %#x %s\n", keys_ps_buf[i].pid,
 +		    keys_ps_buf[i].ppid, keys_ps_buf[i].stat,
 +		    keys_ps_buf[i].flag, keys_ps_buf[i].comm);
 +	}
@@ -107,7 +107,7 @@
 +		    !!(pon & keys_res_bit)};
  		if (!pok || !gok) {
  			if ((errors++ % 250u) == 0) {
- 				printf("SWEET KEYS: read error pon-ok=%d gpio-ok=%d arb-status=%#x\n",
+ 				printf("MARBLE KEYS: read error pon-ok=%d gpio-ok=%d arb-status=%#x\n",
 @@ -164,6 +224,15 @@
  	keys_pon_apid = keys_find_apid(0x008, count);
  	/* marble volume-up: PM8350 SID1 GPIO6 at 0x8d10 -> PPID 0x18d */
@@ -119,23 +119,23 @@
 +		keys_pwr_bit = 0x80;
 +		keys_res_bit = 0x40;
 +	}
-+	printf("SWEET KEYS: pon-subtype=%#x/%d pwr-bit=%#x res-bit=%#x\n",
++	printf("MARBLE KEYS: pon-subtype=%#x/%d pwr-bit=%#x res-bit=%#x\n",
 +	    pon_subtype, stok, keys_pwr_bit, keys_res_bit);
  	uint8_t pon = 0, gpio = 0, mode = 0, en = 0, subtype = 0;
  	bool pok = keys_read(keys_pon_apid, KEYS_PON_RT, &pon);
  	bool gok = keys_read(keys_gpio_apid, KEYS_GPIO_RT, &gpio);
 @@ -184,6 +253,16 @@
  	if (!pok && !gok) {
- 		printf("SWEET KEYS: no readable keys; polling retained for recovery\n");
+ 		printf("MARBLE KEYS: no readable keys; polling retained for recovery\n");
  	}
 +	int ps = 0;
-+	(void)PE_parse_boot_argn("sweetps", &ps, sizeof(ps));
++	(void)PE_parse_boot_argn("marbleps", &ps, sizeof(ps));
 +	if (ps) {
 +		kern_return_t pkr = kernel_thread_start(keys_ps_thread, NULL, &thread);
 +		if (pkr == KERN_SUCCESS) {
 +			thread_deallocate(thread);
 +		} else {
-+			printf("SWEET KEYS: ps thread start failed %d\n", pkr);
++			printf("MARBLE KEYS: ps thread start failed %d\n", pkr);
 +		}
 +	}
  	kern_return_t kr = kernel_thread_start(keys_thread, NULL, &thread);

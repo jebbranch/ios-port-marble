@@ -1,15 +1,15 @@
---- a/bsd/dev/sweet_keys.c
-+++ b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/marble_keys.c
++++ b/bsd/dev/marble_keys.c
 @@ -1,6 +1,6 @@
  /*
-  * Minimal polled SWEET keys. Call once after the scheduler is running.
+  * Minimal polled MARBLE keys. Call once after the scheduler is running.
 - * See hw-report.md: volume-up is PM6150L SID 4, NOT PM6150 SID 0.
 + * marble: PMK8350 PON (power/resin) + PM8350 GPIO6 (volume-up).
   * PMIC access is READ ONLY: the sole MMIO write issues EXT_READL on an
   * observer channel. No PMIC config, IRQ acknowledge or reset writes exist.
   */
 @@ -18,15 +18,20 @@
- void sweet_keys_init(void);
+ void marble_keys_init(void);
  
  #define KEYS_CORE_PA     0x0c400000u
 +#define KEYS_CORE_SIZE   0x3000u
@@ -63,13 +63,13 @@
  		for (int k = 0; k < 3; ++k) {
  			if ((k == 1 ? gok : pok) && now[k] != state[k]) {
  				state[k] = now[k];
--				printf("SWEET KEYS: key=%d down=%d pon=%#x gpio4:c110=%#x\n",
-+				printf("SWEET KEYS: key=%d down=%d pon=%#x gpio6:8d10=%#x\n",
+-				printf("MARBLE KEYS: key=%d down=%d pon=%#x gpio4:c110=%#x\n",
++				printf("MARBLE KEYS: key=%d down=%d pon=%#x gpio6:8d10=%#x\n",
  				    k, state[k], pon, gpio);
- 				sweet_hid_key(k, state[k]);
+ 				marble_hid_key(k, state[k]);
  			}
 @@ -136,8 +145,8 @@
- 		printf("SWEET KEYS: disabled (sweetkeys=0)\n");
+ 		printf("MARBLE KEYS: disabled (marblekeys=0)\n");
  		return;
  	}
 -	keys_core = ml_io_map(KEYS_CORE_PA, 0x2000);
@@ -78,7 +78,7 @@
 +	keys_cnfg = ml_io_map(KEYS_CNFG_PA, 0x4000);
  	keys_obs = ml_io_map(KEYS_OBS_PA, 0x10000);
  	if (!keys_core || !keys_cnfg || !keys_obs) {
- 		printf("SWEET KEYS: MMIO mapping failed\n");
+ 		printf("MARBLE KEYS: MMIO mapping failed\n");
 @@ -145,28 +154,31 @@
  	}
  	keys_version = keys_rd(keys_core, 0);
@@ -88,7 +88,7 @@
 +	keys_v7 = keys_version >= 0x70000000u && keys_version < 0x80000000u;
 +	if ((!keys_v7 && (keys_version < 0x50000000u || keys_version >= 0x70000000u)) ||
 +	    count == 0 || count > 1024) {
- 		printf("SWEET KEYS: unsupported arbiter version=%#x apids=%u\n",
+ 		printf("MARBLE KEYS: unsupported arbiter version=%#x apids=%u\n",
  		    keys_version, count);
  		return;
  	}
@@ -102,12 +102,12 @@
 -	bool mok = keys_read(keys_gpio_apid, 0xc140, &mode);
 -	bool eok = keys_read(keys_gpio_apid, 0xc146, &en);
 -	bool sok = keys_read(keys_gpio_apid, 0xc105, &subtype);
--	printf("SWEET KEYS: arb=%#x apids=%u pon-apid=%u gpio4-apid=%u pon=%#x/%d gpio=%#x/%d mode=%#x/%d en=%#x/%d subtype=%#x/%d\n",
+-	printf("MARBLE KEYS: arb=%#x apids=%u pon-apid=%u gpio4-apid=%u pon=%#x/%d gpio=%#x/%d mode=%#x/%d en=%#x/%d subtype=%#x/%d\n",
 -	    keys_version, count, keys_pon_apid, keys_gpio_apid,
 +	bool mok = keys_read(keys_gpio_apid, KEYS_GPIO_MODE, &mode);
 +	bool eok = keys_read(keys_gpio_apid, KEYS_GPIO_EN, &en);
 +	bool sok = keys_read(keys_gpio_apid, KEYS_GPIO_SUB, &subtype);
-+	printf("SWEET KEYS: arb=%#x%s apids=%u pon-apid=%u gpio6-apid=%u pon=%#x/%d gpio=%#x/%d mode=%#x/%d en=%#x/%d subtype=%#x/%d\n",
++	printf("MARBLE KEYS: arb=%#x%s apids=%u pon-apid=%u gpio6-apid=%u pon=%#x/%d gpio=%#x/%d mode=%#x/%d en=%#x/%d subtype=%#x/%d\n",
 +	    keys_version, keys_v7 ? " v7" : "",
 +	    count, keys_pon_apid, keys_gpio_apid,
  	    pon, pok, gpio, gok, mode, mok, en, eok, subtype, sok);
@@ -115,8 +115,8 @@
  	unsigned dir = subtype >= 0x10u && subtype <= 0x13u ?
  	    mode & 3u : (mode >> 4) & 7u;
  	if (!eok || !mok || !sok || !(en & 0x80u) || (dir != 0 && dir != 2)) {
--		printf("SWEET KEYS: GPIO2 not confirmed enabled as input; volume-up withheld, PMIC unchanged\n");
-+		printf("SWEET KEYS: GPIO6 not confirmed enabled as input; volume-up withheld, PMIC unchanged\n");
+-		printf("MARBLE KEYS: GPIO2 not confirmed enabled as input; volume-up withheld, PMIC unchanged\n");
++		printf("MARBLE KEYS: GPIO6 not confirmed enabled as input; volume-up withheld, PMIC unchanged\n");
  		keys_gpio_apid = KEYS_NO_APID;
  	}
  	if (!pok && !gok) {

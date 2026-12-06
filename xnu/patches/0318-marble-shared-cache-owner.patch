@@ -1,0 +1,31 @@
+--- a/bsd/vm/vm_unix.c	2026-12-06 18:27:25
++++ b/bsd/vm/vm_unix.c	2026-12-06 18:27:25
+@@ -2493,6 +2493,20 @@
+ 			goto done;
+ 		}
+ 		if (va.va_uid != 0) {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			/*
++			 * The MARBLE root is an unsealed, unauthenticated image assembled off
++			 * device, and its dyld shared cache was extracted with uid 99
++			 * (_unknown).  The ownership check exists so that an unprivileged
++			 * user cannot substitute a cache; on a root that is already declared
++			 * unauthenticated and writable, refusing it only stops launchd from
++			 * starting at all.  Accept it, but say so: the real fix is to chown
++			 * the cache to 0:0 when the image is built.
++			 */
++			printf("MARBLE SR: dyld cache '%s' owned by uid=%u; "
++			    "unsealed root, continuing\n",
++			    srfmp->vp->v_name, va.va_uid);
++#else
+ 			SHARED_REGION_TRACE_ERROR(
+ 				("shared_region: %p [%d(%s)] map(%p:'%s'): "
+ 				"owned by uid=%d instead of 0\n",
+@@ -2502,6 +2516,7 @@
+ 				srfmp->vp->v_name, va.va_uid));
+ 			error = EPERM;
+ 			goto done;
++#endif /* ARM64_BOARD_CONFIG_MARBLE */
+ 		}
+ 
+ #if XNU_TARGET_OS_OSX && defined(__arm64__)

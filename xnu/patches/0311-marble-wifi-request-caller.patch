@@ -1,0 +1,28 @@
+diff --git a/iokit/Kernel/arm/MarbleWifiNet.cpp b/iokit/Kernel/arm/MarbleWifiNet.cpp
+--- a/iokit/Kernel/arm/MarbleWifiNet.cpp
++++ b/iokit/Kernel/arm/MarbleWifiNet.cpp
+@@ -22,6 +22,7 @@
+ 
+ extern "C" {
+ #include <sys/kern_event.h>
++#include <sys/proc.h>
+ #include <sys/kern_control.h>
+ #include <sys/socket.h>
+ #include <sys/sockio.h>
+@@ -1204,9 +1205,14 @@
+ 		if (shown < 200 || first || joinState || gJoinTrace > 0) {
+ 			if (gJoinTrace > 0) --gJoinTrace;
+ 			++shown;
+-			log_net(6, "req %u: type %d %s len %u val %d -> %d (len %u val %d)",
++			/* The caller matters: SpringBoard's status item and wifid
++			 * ask different questions, and without this a missing
++			 * icon looks identical to a resolver retry. */
++			char who[16];
++			proc_selfname(who, sizeof(who));
++			log_net(6, "req %u: type %d %s len %u val %d -> %d (len %u val %d) by %s",
+ 			    shown, type, cmd == SIOCSA80211 ? "set" : "get",
+-			    len, val, e, rq->req_len, rq->req_val);
++			    len, val, e, rq->req_len, rq->req_val, who);
+ 		}
+ 		return e;
+ 	}

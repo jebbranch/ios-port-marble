@@ -1,0 +1,276 @@
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -1040,13 +1040,272 @@
+ 	{ MARBLE_CACHE_PREWARM, "MG closed-loop key",
+ 	  MARBLE_CACHE_MG_CLOSEDLOOP_OFF, 12, marble_mg_closedloop_orig,
+ 	  marble_hap_true },
++};
++
++/*
++ * Stage the station daemon into the iOS root.
++ *
++ * launchd on this OS does not read /System/Library/LaunchDaemons: its whole job
++ * table arrives through one signed cache that launchd_cache_loader validates
++ * and hands over during early boot. A daemon added after the image was built
++ * can never appear in that table, so it has to be started from an exec that
++ * already happens. The loader is that exec: this installs a shim in its place
++ * (keeping the original beside it) that starts the daemon and then runs the
++ * real loader with the same argv.
++ *
++ * marble_patch_ios_cache() runs from bsd_init after the root is mounted and
++ * before load_init_program(), so the replacement is in place for the boot task
++ * of this very boot. sweetwpa=0 puts the original loader back and skips
++ * everything; a kernel built without the bundle compiles all of this out.
++ */
++#if defined(MARBLE_WIFI_EMBEDDED) && MARBLE_WIFI_EMBEDDED
++#define MARBLE_WPA_BINARY "/usr/libexec/sweetwpa"
++#define MARBLE_WPA_JOB \
++	"/System/Library/LaunchDaemons/org.sweet.sweetwpa.plist"
++#define MARBLE_WPA_CONFIG "/usr/libexec/sweetwpa.conf"
++#define MARBLE_WPA_BOUNCE (256 * 1024)
++
++extern const void *nw_wpa_binary_image(size_t *);
++extern const void *nw_wpa_shim_image(size_t *);
++extern const char *nw_wpa_job_description(size_t *);
++extern const char *nw_wpa_station_config(size_t *);
++extern void nw_wpa_set_staged(int);
++
++static const char *const marble_wpa_loaders[] = {
++	"/usr/libexec/launchd_cache_loader",
++	"/usr/sbin/launchd_cache_loader",
++	"/sbin/launchd_cache_loader",
+ };
+ 
++static char marble_wpa_bounce[MARBLE_WPA_BOUNCE];
++
++static int
++marble_wpa_write_file(const char *path, const void *data, size_t length,
++    unsigned mode, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	const char *bytes = data;
++	size_t done = 0;
++	int resid;
++	int error;
++
++	error = vnode_open(path, O_WRONLY | O_CREAT | O_TRUNC, (int)mode, 0,
++	    &vp, ctx);
++	if (error) {
++		return error;
++	}
++	while (done < length) {
++		size_t chunk = length - done;
++
++		if (chunk > 0x8000) {
++			chunk = 0x8000;
++		}
++		resid = 0;
++		error = vn_rdwr(UIO_WRITE, vp, (caddr_t)(bytes + done),
++		    (int)chunk, (off_t)done, UIO_SYSSPACE, IO_SYNC,
++		    kauth_cred_get(), &resid, current_proc());
++		if (error || resid != 0) {
++			if (error == 0) {
++				error = EIO;
++			}
++			break;
++		}
++		done += chunk;
++	}
++	vnode_close(vp, FWASWRITTEN, ctx);
++	return error;
++}
++
++static int
++marble_wpa_read_file(const char *path, size_t *length, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	struct vnode_attr va;
++	int resid = 0;
++	int error;
++
++	VATTR_INIT(&va);
++	VATTR_WANTED(&va, va_data_size);
++	error = vnode_lookup(path, 0, &vp, ctx);
++	if (error) {
++		return error;
++	}
++	error = vnode_getattr(vp, &va, ctx);
++	if (error) {
++		vnode_put(vp);
++		return error;
++	}
++	if (va.va_data_size == 0 || (size_t)va.va_data_size > MARBLE_WPA_BOUNCE) {
++		vnode_put(vp);
++		return EFBIG;
++	}
++	error = vn_rdwr(UIO_READ, vp, (caddr_t)marble_wpa_bounce,
++	    (int)va.va_data_size, 0, UIO_SYSSPACE, 0, kauth_cred_get(), &resid,
++	    current_proc());
++	vnode_put(vp);
++	if (error || resid != 0) {
++		return error ? error : EIO;
++	}
++	*length = (size_t)va.va_data_size;
++	return 0;
++}
++
++static int
++marble_wpa_exists(const char *path, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++
++	if (vnode_lookup(path, 0, &vp, ctx) != 0) {
++		return 0;
++	}
++	vnode_put(vp);
++	return 1;
++}
++
++/* Returns 0 once a shim is in place, otherwise the last error. */
++static int
++marble_wpa_install_shim(const void *shim, size_t shim_length,
++    vfs_context_t ctx)
++{
++	char real[128];
++	size_t copied = 0;
++	int result = ENOENT;
++
++	for (size_t i = 0; i < sizeof(marble_wpa_loaders) /
++	    sizeof(marble_wpa_loaders[0]); i++) {
++		const char *path = marble_wpa_loaders[i];
++		int error;
++
++		if (marble_wpa_read_file(path, &copied, ctx) != 0) {
++			continue;
++		}
++		snprintf(real, sizeof(real), "%s.real", path);
++		if (!marble_wpa_exists(real, ctx)) {
++			error = marble_wpa_write_file(real, marble_wpa_bounce,
++			    copied, 0755, ctx);
++			printf("MARBLE WPA: shim backup=%d bytes=%u\n", error,
++			    (unsigned)copied);
++			if (error) {
++				/* Never replace the loader without its original. */
++				result = error;
++				continue;
++			}
++		}
++		result = marble_wpa_write_file(path, shim, shim_length, 0755,
++		    ctx);
++		printf("MARBLE WPA: shim installed=%d bytes=%u path=%s\n",
++		    result, (unsigned)shim_length, path);
++		if (result == 0) {
++			return 0;
++		}
++	}
++	return result;
++}
++
++static void
++marble_wpa_restore(void)
++{
++	vfs_context_t ctx = vfs_context_create(NULL);
++	char real[128];
++	size_t copied = 0;
++
++	if (ctx == NULL) {
++		printf("MARBLE WPA: no vfs context\n");
++		return;
++	}
++	for (size_t i = 0; i < sizeof(marble_wpa_loaders) /
++	    sizeof(marble_wpa_loaders[0]); i++) {
++		const char *path = marble_wpa_loaders[i];
++		int error;
++
++		snprintf(real, sizeof(real), "%s.real", path);
++		if (marble_wpa_read_file(real, &copied, ctx) != 0) {
++			continue;
++		}
++		error = marble_wpa_write_file(path, marble_wpa_bounce, copied,
++		    0755, ctx);
++		printf("MARBLE WPA: restore=%d path=%s\n", error, path);
++	}
++	vfs_context_rele(ctx);
++}
++
++static void
++marble_wpa_install(void)
++{
++	size_t binary_length = 0;
++	size_t shim_length = 0;
++	size_t job_length = 0;
++	size_t config_length = 0;
++	const void *binary;
++	const void *shim;
++	const char *job;
++	const char *config;
++	vfs_context_t ctx;
++	int binary_error;
++	int job_error;
++	int config_error;
++	int shim_error;
++	int mode = 1;
++
++	(void)PE_parse_boot_argn("sweetwpa", &mode, sizeof(mode));
++	if (mode == 0) {
++		printf("MARBLE WPA: staging disabled\n");
++		marble_wpa_restore();
++		return;
++	}
++	binary = nw_wpa_binary_image(&binary_length);
++	shim = nw_wpa_shim_image(&shim_length);
++	job = nw_wpa_job_description(&job_length);
++	config = nw_wpa_station_config(&config_length);
++	if (binary == NULL || binary_length == 0 || shim == NULL ||
++	    shim_length == 0 || job == NULL || job_length == 0 ||
++	    config == NULL || config_length == 0) {
++		printf("MARBLE WPA: no payload in this kernel\n");
++		return;
++	}
++	ctx = vfs_context_create(NULL);
++	if (ctx == NULL) {
++		printf("MARBLE WPA: no vfs context\n");
++		return;
++	}
++	binary_error = marble_wpa_write_file(MARBLE_WPA_BINARY, binary,
++	    binary_length, 0755, ctx);
++	job_error = marble_wpa_write_file(MARBLE_WPA_JOB, job, job_length,
++	    0644, ctx);
++	config_error = marble_wpa_write_file(MARBLE_WPA_CONFIG, config,
++	    config_length, 0644, ctx);
++	/* Read it straight back. A write that reports success but leaves nothing
++	 * behind is invisible otherwise: the daemon only says "failed to read or
++	 * parse configuration", without the file or the reason. */
++	{
++		size_t readback_length = 0;
++		int readback_error = marble_wpa_read_file(MARBLE_WPA_CONFIG,
++		    &readback_length, ctx);
++
++		printf("MARBLE WPA: config readback=%d bytes=%u first=%02x\n",
++		    readback_error, (unsigned)readback_length,
++		    readback_error == 0 ?
++		    (unsigned)(unsigned char)marble_wpa_bounce[0] : 0);
++	}
++	shim_error = marble_wpa_install_shim(shim, shim_length, ctx);
++	vfs_context_rele(ctx);
++	nw_wpa_set_staged(binary_error == 0 && job_error == 0 &&
++	    config_error == 0 && shim_error == 0);
++	printf("MARBLE WPA: installer binary=%d job=%d config=%d bytes=%u staged=%d\n",
++	    binary_error, job_error, config_error, (unsigned)binary_length,
++	    binary_error == 0 && job_error == 0 && config_error == 0 &&
++	    shim_error == 0);
++}
++#endif /* MARBLE_WIFI_EMBEDDED */
++
+ void
+ marble_patch_ios_cache(void)
+ {
+ 	uint32_t mode = 1;
+ 
++#if defined(MARBLE_WIFI_EMBEDDED) && MARBLE_WIFI_EMBEDDED
++	marble_wpa_install();
++#endif
+ 	(void)PE_parse_boot_argn("marblecache", &mode, sizeof(mode));
+ 	if (mode == 0) {
+ 		return;

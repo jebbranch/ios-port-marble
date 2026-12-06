@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side compile+behaviour check for the sweettdmclk position selector (0266).
+"""Host-side compile+behaviour check for the marbletdmclk position selector (0266).
 
 Why this exists: 0265's early gate was `tdmclk != 0`, so a round that asked for
 the *late* vote (2) would also have fired the *early* one - two variables in one
@@ -8,7 +8,7 @@ bug a boot cannot afford, and it is testable here for free: extract both gated
 blocks from the real source, compile them against stubs, and print which side
 fires for each selector value.
 
-    python3 tools/stub_tdmclk.py [path/to/sweet_glink.c]
+    python3 tools/stub_tdmclk.py [path/to/marble_glink.c]
 
 It prints the file it read (a stub that silently compiles a stale copy is worse
 than no stub), compiles with the CI warning set, and runs a 4-value table.
@@ -22,7 +22,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
                       os.path.join(ROOT, "..", "chain-tree", "bsd", "dev",
-                                   "sweet_glink.c"))
+                                   "marble_glink.c"))
 
 lines = open(SRC, errors="replace").read().split("\n")
 
@@ -98,11 +98,11 @@ g_prm_vote_clock_ex(unsigned int clk, unsigned int freq, unsigned int attr,
 	return 0;
 }
 
-static void sweet_log_sync(void);
+static void marble_log_sync(void);
 static void g_audio_tone(unsigned int src, unsigned int dst);
 
 static void
-sweet_log_sync(void)
+marble_log_sync(void)
 {
 }
 
@@ -116,7 +116,7 @@ g_audio_tone(unsigned int src, unsigned int dst)
 
 /*
  * The two extracted blocks, in the order the kernel reaches them: the early
- * vote sits in sweet_glink_probe() before graph_open, the late one inside
+ * vote sits in marble_glink_probe() before graph_open, the late one inside
  * g_apm_graph_bringup() once graph_start has answered 0.
  */
 static void
@@ -131,7 +131,7 @@ bringup_tail(unsigned int port, unsigned int iid)
 	/* harness re-write of the two lines above the extracted gate */
 	int tdm_late = 0;
 
-	(void)PE_parse_boot_argn("sweettdmclk", &tdm_late, sizeof(tdm_late));
+	(void)PE_parse_boot_argn("marbletdmclk", &tdm_late, sizeof(tdm_late));
 %%LATE%%
 	g_audio_tone(port, iid);
 }
@@ -153,7 +153,7 @@ main(void)
 		e0 = early_votes;
 		l0 = late_votes;
 		t0 = tone_called;
-		(void)PE_parse_boot_argn("sweettdmclk", &tdmclk, sizeof(tdmclk));
+		(void)PE_parse_boot_argn("marbletdmclk", &tdmclk, sizeof(tdmclk));
 		early_block(tdmclk);
 		bringup_tail(0x2010u, 0x40bdu);
 		printf("  %3d          %d          %d          %d\\n", vals[i],

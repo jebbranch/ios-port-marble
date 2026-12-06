@@ -12,7 +12,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 GH_REPO="${GH_REPO:-jebbranch/ios-port-marble}"
 TAG="${ASSET_TAG:-kernel-latest}"
-NAME="${ASSET_NAME:-kernel.development.sweet}"
+NAME="${ASSET_NAME:-kernel.development.marble}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 PROXY="${MARBLE_PROXY:-}"
 
@@ -48,7 +48,7 @@ for try in 1 2 3 4 5; do
 done
 GOT=$(shasum -a 256 "$RAW" | awk '{print $1}')
 # EXPECT_MARKER is the only freshness proof that distinguishes rounds: the digest
-# can be served stale, and every kernel ever built carries "SWEET AUDIO: build v",
+# can be served stale, and every kernel ever built carries "MARBLE AUDIO: build v",
 # so a generic marker accepted the previous round's bytes and nearly booted them.
 if [ -n "${EXPECT_MARKER:-}" ] && ! LC_ALL=C grep -aqF "$EXPECT_MARKER" "$RAW"; then
   echo "error: $NAME payload does not contain EXPECT_MARKER=$EXPECT_MARKER" >&2

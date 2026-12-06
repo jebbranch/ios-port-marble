@@ -46,7 +46,7 @@
 +mt_hex(const char *tag, const uint8_t *d, unsigned len)
 +{
 +	for (unsigned i = 0; i < len; i += 32) {
-+		printf("SWEET MARBLE TOUCH: %s %04x:", tag, i);
++		printf("MARBLE MARBLE TOUCH: %s %04x:", tag, i);
 +		unsigned n = (len - i < 32) ? len - i : 32;
 +		for (unsigned j = 0; j < n; ++j) {
 +			printf(" %02x", d[i + j]);
@@ -62,11 +62,11 @@
  
  static void
 @@ -362,7 +393,7 @@
- 		printf("SWEET MARBLE TOUCH: disabled (marble_touch=0)\n");
+ 		printf("MARBLE MARBLE TOUCH: disabled (marble_touch=0)\n");
  		goto out;
  	}
--	printf("SWEET MARBLE TOUCH: stage-5 start in 15s\n");
-+	printf("SWEET MARBLE TOUCH: stage-7 start in 15s\n");
+-	printf("MARBLE MARBLE TOUCH: stage-5 start in 15s\n");
++	printf("MARBLE MARBLE TOUCH: stage-7 start in 15s\n");
  	mt_wait(15000);
  
  	gcc = ml_io_map(MARBLE_GCC_PA, MARBLE_GCC_SIZE);
@@ -101,7 +101,7 @@
 -		    0x00001068u, v, sizeof(v));
 -		bb_read(gpio, maps[m].clk, maps[m].mosi, maps[m].miso,
 -		    0x00010000u, c, sizeof(c));
--		printf("SWEET MARBLE TOUCH: BB %s 1068:", maps[m].name);
+-		printf("MARBLE MARBLE TOUCH: BB %s 1068:", maps[m].name);
 -		for (unsigned i = 0; i < sizeof(v); ++i) {
 -			printf(" %02x", v[i]);
 -		}
@@ -118,7 +118,7 @@
 -			cand |= c[i] != 0x00 && c[i] != 0xff;
 +	uint8_t c[8] = {0};
 +	bb_read(gpio, clk, mosi, miso, 0x00010000u, c, sizeof(c));
-+	printf("SWEET MARBLE TOUCH: pre-confirm:");
++	printf("MARBLE MARBLE TOUCH: pre-confirm:");
 +	for (unsigned i = 0; i < sizeof(c); ++i) {
 +		printf(" %02x", c[i]);
 +	}
@@ -128,7 +128,7 @@
 +	mt_wait(10);
 +	memset(c, 0, sizeof(c));
 +	bb_read(gpio, clk, mosi, miso, 0x00010000u, c, sizeof(c));
-+	printf("SWEET MARBLE TOUCH: post-confirm:");
++	printf("MARBLE MARBLE TOUCH: post-confirm:");
 +	for (unsigned i = 0; i < sizeof(c); ++i) {
 +		printf(" %02x", c[i]);
 +	}
@@ -138,7 +138,7 @@
 +	uint8_t ver[32] = {0};
 +	uint8_t vfirst = bb_read(gpio, clk, mosi, miso, 0x00010014u,
 +	    ver, sizeof(ver));
-+	printf("SWEET MARBLE TOUCH: ver first=%02x\n", vfirst);
++	printf("MARBLE MARBLE TOUCH: ver first=%02x\n", vfirst);
 +	mt_hex("ver", ver, sizeof(ver));
 +	{
 +		uint32_t sum = 0;
@@ -155,7 +155,7 @@
 -			mt_wait(10);
 -			bb_read(gpio, maps[m].clk, maps[m].mosi, maps[m].miso,
 -			    0x00010000u, c2, sizeof(c2));
--			printf("SWEET MARBLE TOUCH: BB %s confirm2:", maps[m].name);
+-			printf("MARBLE MARBLE TOUCH: BB %s confirm2:", maps[m].name);
 -			for (unsigned i = 0; i < sizeof(c2); ++i) {
 -				printf(" %02x", c2[i]);
 -			}
@@ -164,7 +164,7 @@
 +		char pid[7] = {0}, patch[9] = {0};
 +		memcpy(pid, ver, 6);
 +		memcpy(patch, ver + 10, 8);
-+		printf("SWEET MARBLE TOUCH: ver pid=%s patch=%s sum=%#x want=%#x %s\n",
++		printf("MARBLE MARBLE TOUCH: ver pid=%s patch=%s sum=%#x want=%#x %s\n",
 +		    pid, patch, sum & 0xffffu, want,
 +		    (sum & 0xffffu) == want ? "ok" : "BAD");
 +	}
@@ -174,10 +174,10 @@
 +	uint8_t lfirst = bb_read(gpio, clk, mosi, miso, 0x00010070u,
 +	    lraw, sizeof(lraw));
 +	unsigned ilen = lraw[0] | (lraw[1] << 8);
-+	printf("SWEET MARBLE TOUCH: icinfo first=%02x len=%u raw=%02x %02x %02x %02x\n",
++	printf("MARBLE MARBLE TOUCH: icinfo first=%02x len=%u raw=%02x %02x %02x %02x\n",
 +	    lfirst, ilen, lraw[0], lraw[1], lraw[2], lraw[3]);
 +	if (ilen < 8 || ilen >= 1024) {
-+		printf("SWEET MARBLE TOUCH: icinfo length invalid, reading 256\n");
++		printf("MARBLE MARBLE TOUCH: icinfo length invalid, reading 256\n");
 +		ilen = 256;
 +	}
 +
@@ -203,17 +203,17 @@
 +			    ((uint32_t)p[off + 45] << 8) |
 +			    ((uint32_t)p[off + 46] << 16) |
 +			    ((uint32_t)p[off + 47] << 24);
-+			printf("SWEET MARBLE TOUCH: misc off=%u touch_data_addr=%#x head_len=%u\n",
++			printf("MARBLE MARBLE TOUCH: misc off=%u touch_data_addr=%#x head_len=%u\n",
 +			    off, tda, p[off + 48] | (p[off + 49] << 8));
 +			parsed = true;
 +		}
  	}
--	printf("SWEET MARBLE TOUCH: stage-5 done\n");
+-	printf("MARBLE MARBLE TOUCH: stage-5 done\n");
 +	if (!parsed) {
-+		printf("SWEET MARBLE TOUCH: icinfo parse failed off=%u len=%u\n",
++		printf("MARBLE MARBLE TOUCH: icinfo parse failed off=%u len=%u\n",
 +		    off, ilen);
 +	}
-+	printf("SWEET MARBLE TOUCH: stage-7 done\n");
++	printf("MARBLE MARBLE TOUCH: stage-7 done\n");
  
  
 +

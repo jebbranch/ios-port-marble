@@ -152,7 +152,7 @@ def main():
                         help="macOS SDK version of the final local DXB build, if different from the audit kernel")
     parser.add_argument("--out", type=Path, default=ROOT / "out/wifi-full/arm64-archive")
     parser.add_argument("--firmware", type=Path, default=None,
-                        help="deprecated: firmware now loads from RAMDisk (SWEETFW1)")
+                        help="deprecated: firmware now loads from RAMDisk (MARBLEFW1)")
     args = parser.parse_args()
     out = args.out.resolve()
     if out.exists():
@@ -206,8 +206,8 @@ def main():
         run(objcopy, f"--redefine-syms={mapping}", str(obj), str(dest))
         final.append(dest)
     sdk_path = run("xcrun", "--sdk", "macosx", "--show-sdk-path").strip()
-    for name in ("sweet_wifi_firmware", "sweet_wifi_dma_plan", "sweet_wifi_smmu",
-                 "sweet_wifi_dma_arena", "sweet_wifi_runtime", "nw_wpa_service"):
+    for name in ("marble_wifi_firmware", "marble_wifi_dma_plan", "marble_wifi_smmu",
+                 "marble_wifi_dma_arena", "marble_wifi_runtime", "nw_wpa_service"):
         obj = out / (name + "_adapter.o")
         run(clang, "-target", target, "-mkernel", "-ffreestanding", "-fno-builtin",
             "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
@@ -217,15 +217,15 @@ def main():
         final.append(obj)
     keep.update(("_nw_wpa_binary_image", "_nw_wpa_shim_image", "_nw_wpa_job_description",
                  "_nw_wpa_set_staged", "_nw_wpa_is_staged"))
-    keep.update(("_sweet_wifi_firmware_get", "_sweet_wifi_firmware_inventory",
-                 "_sweet_wifi_firmware_set_blob",
-                 "_sweet_wifi_firmware_set_mode", "_sweet_wifi_firmware_diag",
-                 "_sweet_wifi_dma_plan_route", "_sweet_wifi_dma_build_tables",
-                 "_sweet_wifi_smmu_commit", "_sweet_wifi_dma_arena_init",
-                 "_sweet_wifi_dma_arena_alloc", "_sweet_wifi_dma_arena_map",
-                 "_sweet_wifi_dma_arena_free",
-                 "_sweet_wifi_runtime_configure", "_sweet_wifi_runtime_set_net",
-                 "_sweet_wifi_runtime_start"))
+    keep.update(("_marble_wifi_firmware_get", "_marble_wifi_firmware_inventory",
+                 "_marble_wifi_firmware_set_blob",
+                 "_marble_wifi_firmware_set_mode", "_marble_wifi_firmware_diag",
+                 "_marble_wifi_dma_plan_route", "_marble_wifi_dma_build_tables",
+                 "_marble_wifi_smmu_commit", "_marble_wifi_dma_arena_init",
+                 "_marble_wifi_dma_arena_alloc", "_marble_wifi_dma_arena_map",
+                 "_marble_wifi_dma_arena_free",
+                 "_marble_wifi_runtime_configure", "_marble_wifi_runtime_set_net",
+                 "_marble_wifi_runtime_start"))
     definitions = {}
     references = set()
     for obj in final:
@@ -242,7 +242,7 @@ def main():
     archive = out / "libmarble_wifi.a"
     if passed:
         run(ar, "rcsD", str(archive), *map(str, final))
-        bundle = out / "sweet_wifi_bundle.o"
+        bundle = out / "marble_wifi_bundle.o"
         ld = run("xcrun", "-f", "ld").strip()
         run(ld, "-r", "-arch", "arm64", "-platform_version", platform, minimum, sdk,
             "-all_load", str(archive), "-o", str(bundle))
@@ -260,8 +260,8 @@ def main():
         "kernel_sha256": digest(args.kernel), "source_identity": identity,
         "archive_sha256": digest(archive) if passed else None,
         "relocatable_bundle": bundle.name if passed else None,
-        "firmware_provider": "ramdisk (SWEETFW1)",
-        "board_runtime": "sweet_wifi_runtime_start",
+        "firmware_provider": "ramdisk (MARBLEFW1)",
+        "board_runtime": "marble_wifi_runtime_start",
     }
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"{len(objects)} wireless objects; {len(missing)} missing imports; "

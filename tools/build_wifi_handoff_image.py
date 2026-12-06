@@ -18,22 +18,22 @@ IMAGE = ROOT / "images" / (LABEL + ".img")
 OUT = ROOT / "out" / LABEL
 NDK = Path("/opt/homebrew/Caskroom/android-ndk/28/AndroidNDK13004108.app/Contents/NDK")
 HANDOFF_MARKER = (
-    "SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x "
+    "MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x "
     "halted=%#x wlan=%#x perst=%#x"
 )
 PCIE_MARKER = (
-    "SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x "
+    "MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x "
     "bar=%#x bytes=%#x soc=%#x sub=%#x"
 )
 BASE_ARGS = (
     "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
     "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
-    "ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 "
-    "sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
-    "sweettouch=0 marble_touch=0 sweetfb_noconsole=1 sweetiolog=- "
-    "sweetadsp=0 gicrstride=0x40000 sweetbatt=0 sweetglink=0 "
-    "sweethalbridge=0 sweeti2c=0 sweetamp=0 sweetgpu=0 sweetlog=1 "
-    "sweetwifi=2"
+    "ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 "
+    "marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
+    "marbletouch=0 marble_touch=0 marblefb_noconsole=1 marbleiolog=- "
+    "marbleadsp=0 gicrstride=0x40000 marblebatt=0 marbleglink=0 "
+    "marblehalbridge=0 marblei2c=0 marbleamp=0 marblegpu=0 marblelog=1 "
+    "marblewifi=2"
 )
 
 
@@ -58,20 +58,20 @@ def flags(command):
     assert len(result) == len(pairs)
     assert len(command.encode()) <= 590
     expected = {
-        "cpus": "8", "sweetadsp": "0", "sweetglink": "0",
-        "sweethalbridge": "0", "sweeti2c": "0", "sweetamp": "0",
-        "sweetgpu": "0", "sweetbatt": "0", "sweetlog": "1",
-        "sweetwifi": "2", "sweetiolog": "-", "marble_touch": "0",
+        "cpus": "8", "marbleadsp": "0", "marbleglink": "0",
+        "marblehalbridge": "0", "marblei2c": "0", "marbleamp": "0",
+        "marblegpu": "0", "marblebatt": "0", "marblelog": "1",
+        "marblewifi": "2", "marbleiolog": "-", "marble_touch": "0",
     }
     assert all(result.get(key) == value for key, value in expected.items())
     forbidden = {
-        "sweetreboot", "sweetpcm", "sweets1", "sweethalstream",
-        "sweetlisten", "sweetgmuboot", "sweetrail", "sweetgcanary",
-        "sweetnowait", "sweetampfirst", "sweetampverify",
+        "marblereboot", "marblepcm", "marbles1", "marblehalstream",
+        "marblelisten", "marblegmuboot", "marblerail", "marblegcanary",
+        "marblenowait", "marbleampfirst", "marbleampverify",
     }
     assert not forbidden & result.keys()
     allowed = {word.split("=", 1)[0] for word in BASE_ARGS.split() if "=" in word}
-    assert set(result) == allowed | {"sweettime"}, "unreviewed boot argument"
+    assert set(result) == allowed | {"marbletime"}, "unreviewed boot argument"
     assert command.split().count("-noprogress") == 1
     assert all("=" in word or word == "-noprogress" for word in command.split())
     return result
@@ -111,8 +111,8 @@ def main():
     assert raw.count(HANDOFF_MARKER.encode()) == 1
     assert raw.count(PCIE_MARKER.encode()) == 1
     workflow = (ROOT / ".github/workflows/xnu.yml").read_text()
-    marker_loop = workflow.split('for s in "SWEET: halt:', 1)[1].split("; do", 1)[0]
-    cumulative = ["SWEET: halt:" + marker_loop.split('"', 1)[0]]
+    marker_loop = workflow.split('for s in "MARBLE: halt:', 1)[1].split("; do", 1)[0]
+    cumulative = ["MARBLE: halt:" + marker_loop.split('"', 1)[0]]
     cumulative += re.findall(r'"([^"]+)"', marker_loop.split('"', 1)[1])
     assert all(marker.encode() in raw for marker in cumulative)
     original = bytes.fromhex("28e21bd5")
@@ -126,12 +126,12 @@ def main():
     nm = subprocess.check_output([
         str(NDK / "toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm"),
         "-n", str(kernel_path)], text=True)
-    assert re.search(r"^\S+\s+\w\s+_sweet_wifi_init$", nm, re.M)
+    assert re.search(r"^\S+\s+\w\s+_marble_wifi_init$", nm, re.M)
     (OUT / "symbols.txt").write_text(
         "\n".join(line for line in nm.splitlines()
-                  if line.endswith(" _sweet_wifi_init")) + "\n")
+                  if line.endswith(" _marble_wifi_init")) + "\n")
 
-    command = BASE_ARGS + " sweettime=" + str(int(time.time()))
+    command = BASE_ARGS + " marbletime=" + str(int(time.time()))
     flags(command)
     adt = OUT / "marble.adt"
     firmware = OUT / "adsp2.fwblob"
@@ -160,7 +160,7 @@ def main():
     payload_data = payload.read_bytes()
     body = (shim / "out-xnu/Image").read_bytes()
     assert image[:8] == b"ANDROID!" and image[4096:4096 + len(body)] == body
-    assert body.endswith(payload_data) and payload_data[:8] == b"SWEETXNU"
+    assert body.endswith(payload_data) and payload_data[:8] == b"MARBLEXNU"
     actual = payload_data[0x48:0x2a8].split(b"\0", 1)[0].decode()
     assert actual == command
     flags(actual)
@@ -188,10 +188,10 @@ def main():
         "image_sha256": sha(image), "raw_sha256": args.raw_sha,
         "kernel_sha256": sha(patched), "cntp_nop_offset": hex(offset),
         "cmdline": actual, "cmdline_bytes": len(actual.encode()),
-        "sweettime": int(flags(actual)["sweettime"]),
+        "marbletime": int(flags(actual)["marbletime"]),
         "cpu_count": len(mpidrs), "mpidrs": mpidrs,
         "workflow_markers_checked": len(cumulative),
-        "symbols": ["_sweet_wifi_init"], "kernel_rebases": rebases,
+        "symbols": ["_marble_wifi_init"], "kernel_rebases": rebases,
         "kernel_segments_verified": True, "gpu_shim_probe_level": 0,
         "device_booted": False, "boot_budget_before": 74,
         "touch_disabled_for_tcs_isolation": True,

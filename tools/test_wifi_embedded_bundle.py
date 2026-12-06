@@ -10,10 +10,10 @@ from stage_wifi_kernel_bundle import stage
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "vendor/foxlinne-wifi/xnu"
-PATCH = ROOT / "xnu/patches/0302-sweet-wifi-embedded-archive.patch"
-HOOK = ROOT / "xnu/patches/0303-sweet-wifi-runtime-boot-hook.patch"
+PATCH = ROOT / "xnu/patches/0302-marble-wifi-embedded-archive.patch"
+HOOK = ROOT / "xnu/patches/0303-marble-wifi-runtime-boot-hook.patch"
 CHAIN = ROOT.parent / "chain-tree-wifi"
-SOURCE = "bsd/dev/sweet_wifi.c"
+SOURCE = "bsd/dev/marble_wifi.c"
 NW_ABI = ROOT / "vendor/foxlinne-wifi/Ath12kWifi/include"
 
 
@@ -56,16 +56,16 @@ def main():
             "\t@printf '%s\\n' '$(LDFILES_KERNEL_ONLY)' '$(LDFLAGS_KERNEL_ONLY)' '$(DEFINES)'\n"
         )
         for machine, flag, enabled in (
-            ("SWEET", "0", False), ("SWEET", "1", True), ("VMAPPLE", "1", False),
+            ("MARBLE", "0", False), ("MARBLE", "1", True), ("VMAPPLE", "1", False),
         ):
             result = subprocess.run(
                 ["make", "-s", "-f", "-", "probe", f"SRCROOT={tree}", "TARGET=build",
-                 f"CURRENT_MACHINE_CONFIG={machine}", f"SWEET_WIFI_EMBEDDED={flag}"],
+                 f"CURRENT_MACHINE_CONFIG={machine}", f"MARBLE_WIFI_EMBEDDED={flag}"],
                 input=harness, cwd=tree, check=True, text=True, capture_output=True,
             ).stdout.splitlines()
             assert (str(staged) in result[0].split()) == enabled, result
-            assert ("-u,_nw_wifi_start,-u,_sweet_wifi_firmware_get" in result[1]) == enabled, result
-            assert ("-DSWEET_WIFI_EMBEDDED=1" in result[2].split()) == enabled, result
+            assert ("-u,_nw_wifi_start,-u,_marble_wifi_firmware_get" in result[1]) == enabled, result
+            assert ("-DMARBLE_WIFI_EMBEDDED=1" in result[2].split()) == enabled, result
 
         # Exercise actual embedded bytes and symbol relocations from the same
         # object the XNU linker receives, using libc for the hosted test only.

@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-wifi"
 BASE = "6ded5c7b05918ba014082316c3bbe6a2e13165f9"
 POST = "80e5363c22982391485f2d3b7ed21b490f8aabdd"
-FILE = "bsd/dev/sweet_wifi.c"
-PATCH = ROOT / "xnu/patches/0301-sweet-wifi-tcs-irq-guards.patch"
+FILE = "bsd/dev/marble_wifi.c"
+PATCH = ROOT / "xnu/patches/0301-marble-wifi-tcs-irq-guards.patch"
 
 
 def main():

@@ -196,10 +196,10 @@ stub 自己也错过一次（把记录字段按 16 字节步进去读，`param` 
 
 ## 10. 落库：0269（GET_CFG 读回）
 
-链树 `c34824b`，补丁 `xnu/patches/0269-sweet-apm-get-cfg-mfc-readback.patch`，
-标记 `SWEET MARK: mfcget v1 `；`tools/ci_replay.sh`：`applied=210 / skipped=49`，
+链树 `c34824b`，补丁 `xnu/patches/0269-marble-apm-get-cfg-mfc-readback.patch`，
+标记 `MARBLE MARK: mfcget v1 `；`tools/ci_replay.sh`：`applied=210 / skipped=49`，
 `OK: CI post-image == chain-tree HEAD`。
-`sweetmfcget=1` 在 set 之前与之后各读一次；`=2` 再加一次**在 PREPARE/START 之后**（格式传播完）；
+`marblemfcget=1` 在 set 之前与之后各读一次；`=2` 再加一次**在 PREPARE/START 之后**（格式传播完）；
 默认 0 一个字节都不发。
 **注意编号**：0269 已被音频占用 ⇒ GPU PR 若要落库，重编号目标改为 **0270/0271/0272**（任务 #37 已相应改写）。
 
@@ -272,7 +272,7 @@ mfcget v2 no-reply no response pkt=128
 
 - 归档 ring 里**没有任何** `cdma/mf_cfg` / `sal/output_cfg` / `sal/mf` 行
   （`grep -l 'sal/mf' logs/ring-*.txt` 与 `grep -rl 'apm/mf48|sal/mf|mf_cfg' logs/ring-*.txt` 都是 0 命中）。
-- 原因在代码里：那些发送在 `g_audio_graph_cfg()`（`sweet_glink.c:6662`），
+- 原因在代码里：那些发送在 `g_audio_graph_cfg()`（`marble_glink.c:6662`），
   只有 **CODEC_DMA 那两条图路径**才会调用它（`:7619`、`:7639`）；
   我们实际开的 `vp-wr` 走的是 `g_audio_graph_cfg_vp()`，两回事。
 - 我们在带内被拒过的记录只有 `vp/cfg_40bf / 40c0 / 40c8 / 4165`（`status=0x1`，见 `ring-vcfg2.txt`），
@@ -302,9 +302,9 @@ mfcget v2 no-reply no response pkt=128
   ⇒ 控制路径传播发生在 **PREPARE**，不必等 START ⇒ **PREPARE 之后的读回是最干净的观察点**
   （此时一帧 PCM 都还没进）。
 
-⇒ **0271 落库**（链树 `7a5333a`，补丁 `0271-sweet-mfc-format-timeline-prepare-point.patch`，
+⇒ **0271 落库**（链树 `7a5333a`，补丁 `0271-marble-mfc-format-timeline-prepare-point.patch`，
 marker `mfcget v3 `）：在 `g_apm_graph_start()` 里 **PREPARE 返回之后、START 之前**加一次读回，
-仍只在 `sweetmfcget=2` 触发。于是 J1（不发 set）实际打印**三行**：
+仍只在 `marblemfcget=2` 触发。于是 J1（不发 set）实际打印**三行**：
 `pre-set`（cfg 阶段）→ `post-prepare` → `post-start`。
 `ci_replay`：`applied=212 / skipped=49`，`OK: post-image == chain-tree HEAD`。
 **编号提醒**：0271 已用于音频 ⇒ GPU PR 的重编号目标再顺延为 **0272/0273/0274**。
@@ -324,7 +324,7 @@ marker `mfcget v3 `）：在 `g_apm_graph_start()` 里 **PREPARE 返回之后、
 ## 15. WR 端点格式：我们的字节与厂商的字节**只差位宽/Q 值**，而且源码注释与抓包互相矛盾
 
 把厂商 11-05 抓包里那封 `SET_CFG(dst=0x40bd, param=0x0800100c, size=30)` 的正文逐字解出来
-（`payload_size=48` ⇒ 记录头 16 + 正文 32），与 `sweet_glink.c:6854-6864` 写出去的逐字比：
+（`payload_size=48` ⇒ 记录头 16 + 正文 32），与 `marble_glink.c:6854-6864` 写出去的逐字比：
 
 | 字 | 厂商 | 我们 | |
 |---|---|---|---|
@@ -349,7 +349,7 @@ We had been declaring 24-bit here while the vendor says 16."*
 而我们能复核的唯一一份厂商 WR 格式包（11-05）**说的是 24/Q23**。
 ⇒ 定性：**我们把位宽从厂商值改成了 16/Q15，依据的证据已不在仓库里**。
 这一条不进 J1 判据（J1 只读 MFC），但要立进"下一批候选"：如果 J1 读回 `{48000,16,2}`、
-J2 设 96k 后仍无声，`sweetwrmf` 就多一个取值 **2 = 按厂商逐字的 24-bit/Q23**（改动只是 `mf[16..23]` 四个字节）。
+J2 设 96k 后仍无声，`marblewrmf` 就多一个取值 **2 = 按厂商逐字的 24-bit/Q23**（改动只是 `mf[16..23]` 四个字节）。
 
 **对 J1 预测的影响（让预测更硬）**：MFC 的输入格式来自 WR 的声明 ⇒ 我们声明的是 48k/**16**/2，
 所以 `post-prepare` 的主预测是 `{48000, 16, 2}` 而不是 `{48000, 24, 2}`；
@@ -369,7 +369,7 @@ J2 设 96k 后仍无声，`sweetwrmf` 就多一个取值 **2 = 按厂商逐字�
 
 ## 17. 过程失误记录（用户指出"0271 没 push"，核实属实）
 
-0271 的**代码**在链树里（`7a5333a`）、补丁文件也生成了（`0271-sweet-mfc-format-timeline-prepare-point.patch`，
+0271 的**代码**在链树里（`7a5333a`）、补丁文件也生成了（`0271-marble-mfc-format-timeline-prepare-point.patch`，
 `ci_replay` 两次都报 `applied=212 / post-image == chain-tree HEAD`），
 但**补丁文件一直是未跟踪状态、workflow 的 marker 行也没提交**，
 而我在文档和回复里已经写了"0271 已落库"、还把 J1 判据改成依赖 `mfcget v3 ` ⇒
@@ -382,5 +382,5 @@ J2 设 96k 后仍无声，`sweetwrmf` 就多一个取值 **2 = 按厂商逐字�
    否则判据依赖一个不存在的字符串——这正是 marker 门本该在 CI 阶段拦住的东西。
 
 修完的样子：补丁 + marker（`mfcget v2 ` → `v3 `）一并提交推送，CI 重新构建；
-取回内核前照旧用 `EXPECT_MARKER="SWEET MARK: mfcget v3 "` 做身份硬门，
+取回内核前照旧用 `EXPECT_MARKER="MARBLE MARK: mfcget v3 "` 做身份硬门，
 并额外验 `mfcget v2 `/`v1 ` 必须为 0。

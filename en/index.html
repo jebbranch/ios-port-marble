@@ -63,10 +63,10 @@
 boot cpu: Cortex-A510, MIDR 0x410FD463
 VM bootstrap done: 85 maps, 165 entries and 502 holes left
 kdp_core zlib memory 0x8000
-SWEET UFS: "userdata" on LUN 0, read-only
+MARBLE UFS: "userdata" on LUN 0, read-only
 BSD root: ufsroot0, major 1, minor 0
-SWEET MARBLE TOUCH: Goodix 9916R ok
-clock set from sweettime=<span class="dim">1794588906</span>
+MARBLE MARBLE TOUCH: Goodix 9916R ok
+clock set from marbletime=<span class="dim">1794588906</span>
 <span class="g">launchd → SpringBoard</span>
 <span class="p">›</span> <span class="dim">kernel resets itself, phone lands back in TWRP</span></code></pre>
   </div>
@@ -80,7 +80,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
   <ol class="chain">
     <li><span class="chain-tag">ABL</span><h3>Xiaomi's fastboot</h3><p>boot.img header v4 (header 1584 / signature 4096). Borrowed only to get the image into memory; <code>verifiedbootstate</code> is <code>orange</code>.</p></li>
     <li><span class="chain-tag">shim</span><h3>Our own AArch64 bare metal</h3><p>Reads out the hardware, sets up the MMU and 16 KB pages, draws the splash into the framebuffer, assembles the XNU payload, then jumps into the kernel.</p></li>
-    <li><span class="chain-tag">XNU</span><h3>xnu-8796.141.3, SWEET / DEVELOPMENT</h3><p>GICv3, VTIMER INTID 27, 8-core SMP. The device tree is built from D22AP's <code>.adt</code> plus the marble addresses collected from the live FDT on the phone.</p></li>
+    <li><span class="chain-tag">XNU</span><h3>xnu-8796.141.3, MARBLE / DEVELOPMENT</h3><p>GICv3, VTIMER INTID 27, 8-core SMP. The device tree is built from D22AP's <code>.adt</code> plus the marble addresses collected from the live FDT on the phone.</p></li>
     <li><span class="chain-tag">userland</span><h3>iPhone X on iOS 16.7.16</h3><p>The root filesystem is an HFS+ partition carved off the tail of userdata; launchd, SpringBoard and the stock apps are unmodified.</p></li>
   </ol>
 
@@ -186,7 +186,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
       <li class="tl-item">
         <p class="tl-date">2026-11-02</p>
         <h3>The audio data plane opens</h3>
-        <p>The gate was not the vendor's 18 KB calibration but the <code>AP</code> bits of the S1 leaf page-table entry: unprivileged DSP reads were terminated by the SMMU. With <code>sweets1ap=3</code>, <code>DATA_BUFFER done status=0</code> returns, 1200 buffers complete and the kernel resets normally.</p>
+        <p>The gate was not the vendor's 18 KB calibration but the <code>AP</code> bits of the S1 leaf page-table entry: unprivileged DSP reads were terminated by the SMMU. With <code>marbles1ap=3</code>, <code>DATA_BUFFER done status=0</code> returns, 1200 buffers complete and the kernel resets normally.</p>
       </li>
       <li class="tl-item">
         <p class="tl-date">2026-11-03</p>
@@ -240,11 +240,11 @@ clock set from sweettime=<span class="dim">1794588906</span>
       </article>
       <article>
         <h3>The cmdline is only 590 bytes</h3>
-        <p>Push boot arguments past 607 bytes and they get truncated — silently, by cutting a value: <code>sweetbufs=30</code> became <code>sweetbufs=3</code>, and a conclusion got written off a 12 ms tone. <code>mkimage.sh</code> now exits with an error when it's too long, and there is no way around it.</p>
+        <p>Push boot arguments past 607 bytes and they get truncated — silently, by cutting a value: <code>marblebufs=30</code> became <code>marblebufs=3</code>, and a conclusion got written off a 12 ms tone. <code>mkimage.sh</code> now exits with an error when it's too long, and there is no way around it.</p>
       </article>
       <article>
         <h3>Logs come off the tail of the disk, and identity comes first</h3>
-        <p>The kernel console goes mute after <code>exec bluetoothd</code>, so the important lines are written straight into a ring buffer at the tail of userdata and pulled back after the reset. A record is about 240 bytes and truncation adds no separator, so one “long line” is really several stuck together. Every round starts by grepping <code>sweettime</code>: if it doesn't match, that round never wrote the ring — and the script will quietly hand you the previous one.</p>
+        <p>The kernel console goes mute after <code>exec bluetoothd</code>, so the important lines are written straight into a ring buffer at the tail of userdata and pulled back after the reset. A record is about 240 bytes and truncation adds no separator, so one “long line” is really several stuck together. Every round starts by grepping <code>marbletime</code>: if it doesn't match, that round never wrote the ring — and the script will quietly hand you the previous one.</p>
       </article>
       <article>
         <h3>The verdict table is committed before the boot</h3>
@@ -321,7 +321,7 @@ SERIAL=&lt;your-device&gt; ./scripts/pull_logs.sh run1</code></pre>
       </ul>
     </div>
     <div>
-      <p>In an issue, paste four things: what happened, <code>logs/ring-*.txt</code>, the boot arguments, and the image identity <code>sweettime</code>. With those four, the round is reproducible. Not only bugs — “I tried this road, the answer is X” is just as valuable.</p>
+      <p>In an issue, paste four things: what happened, <code>logs/ring-*.txt</code>, the boot arguments, and the image identity <code>marbletime</code>. With those four, the round is reproducible. Not only bugs — “I tried this road, the answer is X” is just as valuable.</p>
       <p class="flat">Write the failed attempts into <code>docs/</code> as well. The next person won't have to walk it twice.</p>
       <p class="flat">Issues and pull requests in 中文 or 繁體中文 are welcome too.</p>
     </div>
@@ -329,7 +329,7 @@ SERIAL=&lt;your-device&gt; ./scripts/pull_logs.sh run1</code></pre>
 
   <div class="credits">
     <h3 class="h-sm">Whose shoulders</h3>
-    <p>The public reference projects <code>ios-sweet</code> (the same XNU generation ported to a Redmi Note 10 Pro / SM7150) and <code>ios-topaz</code> were the starting point. This project swapped the addresses, clocks, interrupts, touch and UFS over to marble's, and re-verified every SM7150 driver it inherited. Audio sources from other ports, and vendor kprobe traces, have been used to cross-check our wire format.</p>
+    <p>The public reference projects <code>ios-marble</code> (the same XNU generation ported to a Redmi Note 10 Pro / SM7150) and <code>ios-topaz</code> were the starting point. This project swapped the addresses, clocks, interrupts, touch and UFS over to marble's, and re-verified every SM7150 driver it inherited. Audio sources from other ports, and vendor kprobe traces, have been used to cross-check our wire format.</p>
   </div>
 </section>
 

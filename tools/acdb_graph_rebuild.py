@@ -19,7 +19,7 @@ Method (no device, no boot):
      carries (496 for the stream graph, 2872 for the device graph).
 
 usage:
-  python3 tools/acdb_graph_rebuild.py --acdb ../sweet-audio/vendor-ukee/MTP_ukee_acdb_cal.acdb
+  python3 tools/acdb_graph_rebuild.py --acdb ../marble-audio/vendor-ukee/MTP_ukee_acdb_cal.acdb
   python3 tools/acdb_graph_rebuild.py --acdb ... --solve 0xb0000002,0xb0000025,0xb0000024,0xb0000023 --total 2872
 """
 import argparse
@@ -86,7 +86,7 @@ def lcp_report(a, b, la, lb, label, max_diffs=6):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--acdb", required=True)
-    ap.add_argument("--container-src", default="work/chain-tree/bsd/dev/sweet_glink.c",
+    ap.add_argument("--container-src", default="work/chain-tree/bsd/dev/marble_glink.c",
                     help="C file holding g_graph_vendor4")
     ap.add_argument("--declared", type=int, default=2712,
                     help="length the vendor GRAPH_OPEN packet carried for this container")

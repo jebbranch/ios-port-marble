@@ -19,7 +19,7 @@ BASE = '1079cf21c9274f45e9f96f75853e76f60dafb3ff'
 def extract(source):
     masked = re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',
                     lambda m: re.sub(r'[^\n]', ' ', m.group()), source, flags=re.S)
-    match = re.search(r'^void\nsweet_i2c_probe_amps\(void\)\s*\{', masked, re.M)
+    match = re.search(r'^void\nmarble_i2c_probe_amps\(void\)\s*\{', masked, re.M)
     if match is None:
         raise ValueError('missing actual PA probe')
     depth, begin = 0, masked.index('{', match.start())
@@ -59,9 +59,9 @@ static int scans, drive_low_after_profile, profile_attempts, init_calls, snapsho
 static int scan_success, halstream, maps;
 int PE_parse_boot_argn(const char *name, void *out, unsigned long len) {
     int value;
-    if(!strcmp(name,"sweethalstream") && halstream) value=halstream;
-    else if(!strcmp(name,"sweetnobb") && boot_nobb >= 0) value=boot_nobb;
-    else if(!strcmp(name,"sweeti2c") && disabled) value=0;
+    if(!strcmp(name,"marblehalstream") && halstream) value=halstream;
+    else if(!strcmp(name,"marblenobb") && boot_nobb >= 0) value=boot_nobb;
+    else if(!strcmp(name,"marblei2c") && disabled) value=0;
     else return 0;
     if(len!=sizeof(value)) abort(); memcpy(out,&value,len); return 1;
 }
@@ -95,7 +95,7 @@ void sw_gpio_cfg(unsigned pin, unsigned pull, bool output) {
     pins[SW_GPIO_CFG(pin)/4]=(output ? 0x200u : 0u)+pull;
 }
 void delay(int usecs) { (void)usecs; }
-void sweet_log_sync(void) {}
+void marble_log_sync(void) {}
 void sw_scl(int high) { pins[1]=high ? 3 : 0; }
 void sw_i2c_delay(void) {}
 void sw_i2c_stop(void) {}
@@ -120,7 +120,7 @@ int se15_aw_read(uint8_t addr, uint8_t reg, uint16_t *out) {
 int se15_aw_init(uint8_t addr) {
     profile_attempts++; return profile_fail && addr==0x35 ? -1 : 0;
 }
-void sweet_i2c_amp_readback(const char *tag) {
+void marble_i2c_amp_readback(const char *tag) {
     if(!strcmp(tag,"post-init")) snapshots++;
 }
 '''
@@ -142,18 +142,18 @@ void report(const char *label) {
         snapshots,maps,pins[0],pins[1024],pins[1],pins[1025],spksw_pad[0],spksw_pad[1]);
 }
 int main(void) {
-    reset_case(); sweet_i2c_probe_amps(); report("default_late");
-    reset_case(); se15_probe_calls=0; sweet_i2c_probe_amps(); report("default_early");
-    reset_case(); boot_nobb=1; sweet_i2c_probe_amps(); report("explicit_skip");
-    reset_case(); init_fail=1; sweet_i2c_probe_amps(); report("init_failure");
-    reset_case(); bad_id=1; sweet_i2c_probe_amps(); report("wrong_chip_id");
-    reset_case(); profile_fail=1; sweet_i2c_probe_amps(); report("profile_failure");
-    reset_case(); boot_nobb=0; sweet_i2c_probe_amps(); report("diagnostic_no_devices");
-    reset_case(); boot_nobb=0; scan_success=1; sweet_i2c_probe_amps(); report("diagnostic_device_found");
-    reset_case(); boot_nobb=0; se15_probe_calls=0; sweet_i2c_probe_amps(); report("diagnostic_early");
-    reset_case(); disabled=1; sweet_i2c_probe_amps(); report("disabled");
-    reset_case(); map_fail=1; sweet_i2c_probe_amps(); report("mapping_failure");
-    reset_case(); halstream=1; sweet_i2c_probe_amps(); report("halstream_bypass");
+    reset_case(); marble_i2c_probe_amps(); report("default_late");
+    reset_case(); se15_probe_calls=0; marble_i2c_probe_amps(); report("default_early");
+    reset_case(); boot_nobb=1; marble_i2c_probe_amps(); report("explicit_skip");
+    reset_case(); init_fail=1; marble_i2c_probe_amps(); report("init_failure");
+    reset_case(); bad_id=1; marble_i2c_probe_amps(); report("wrong_chip_id");
+    reset_case(); profile_fail=1; marble_i2c_probe_amps(); report("profile_failure");
+    reset_case(); boot_nobb=0; marble_i2c_probe_amps(); report("diagnostic_no_devices");
+    reset_case(); boot_nobb=0; scan_success=1; marble_i2c_probe_amps(); report("diagnostic_device_found");
+    reset_case(); boot_nobb=0; se15_probe_calls=0; marble_i2c_probe_amps(); report("diagnostic_early");
+    reset_case(); disabled=1; marble_i2c_probe_amps(); report("disabled");
+    reset_case(); map_fail=1; marble_i2c_probe_amps(); report("mapping_failure");
+    reset_case(); halstream=1; marble_i2c_probe_amps(); report("halstream_bypass");
     return 0;
 }
 '''
@@ -228,11 +228,11 @@ def check(new, old):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=CHAIN / 'bsd/dev/sweet_i2c.c')
+    parser.add_argument('--source', type=Path, default=CHAIN / 'bsd/dev/marble_i2c.c')
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
     current = args.source.read_text()
-    old = subprocess.check_output(['git', '-C', str(CHAIN), 'show', BASE + ':bsd/dev/sweet_i2c.c'], text=True)
+    old = subprocess.check_output(['git', '-C', str(CHAIN), 'show', BASE + ':bsd/dev/marble_i2c.c'], text=True)
     with tempfile.TemporaryDirectory(prefix='ampguard-test-') as temp:
         folder = Path(temp)
         new_code, new_log, new_rows = execute(current, folder, 'new')

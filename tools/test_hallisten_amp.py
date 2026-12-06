@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT.parent / "chain-tree-i2c/bsd/dev/sweet_i2c.c"
+SOURCE = ROOT.parent / "chain-tree-i2c/bsd/dev/marble_i2c.c"
 
 
 def masked(source):
@@ -45,7 +45,7 @@ SUPPORT = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define SWEET_MARKER(...)
+#define MARBLE_MARKER(...)
 #define SW_AMP_SPKSW_PA 0x0f134000u
 #define SW_AMP_RST_A_PA 0x0f101000u
 #define SW_AMP_RST_B_PA 0x0f178000u
@@ -56,7 +56,7 @@ static int tdm_pins, spksw, powerdown_writes, first_unmute_seq[2], both_healthy_
 static int reset_a,reset_b;
 static int amp_index(uint8_t addr){return addr==0x34?0:addr==0x35?1:-1;}
 static void delay(int us){(void)us;}
-static void sweet_log_sync(void){}
+static void marble_log_sync(void){}
 static bool se15_init(void){return !init_fail;}
 static void se15_tdm_pins(void){tdm_pins++;}
 static void sw_gpio_drive(uint32_t pa,bool high){
@@ -112,31 +112,31 @@ static void assert_off(void){
  assert(!listen_started);
 }
 static void success(void){
- reset_case();assert(sweet_i2c_listen_start()==0);assert(listen_started);
+ reset_case();assert(marble_i2c_listen_start()==0);assert(listen_started);
  assert(spksw==0 && tdm_pins==1);
  assert(regs[0][0x05]==0x05a9 && regs[1][0x05]==0x05a9);
  assert(first_unmute_seq[0] && first_unmute_seq[1]);
  assert(reads[0][AW_SYSST]>=3 && reads[1][AW_SYSST]>=3);
- sweet_i2c_listen_stop();assert_off();assert(powerdown_writes>=2);
+ marble_i2c_listen_stop();assert_off();assert(powerdown_writes>=2);
 }
 static void fail_pll(int addr){
- reset_case();pll_fail=addr;assert(sweet_i2c_listen_start()!=0);assert_off();
+ reset_case();pll_fail=addr;assert(marble_i2c_listen_start()!=0);assert_off();
  assert(first_unmute_seq[0]==0 && first_unmute_seq[1]==0);
 }
 static void fail_status(int addr){
- reset_case();status_fault=addr;assert(sweet_i2c_listen_start()!=0);assert_off();
+ reset_case();status_fault=addr;assert(marble_i2c_listen_start()!=0);assert_off();
  assert(first_unmute_seq[0]==0 && first_unmute_seq[1]==0);
 }
 int main(void){
  success();
  fail_pll(0x34);fail_pll(0x35);fail_status(0x34);fail_status(0x35);
- reset_case();regs[1][0]=0xffff;assert(sweet_i2c_listen_start()!=0);assert_off();
- reset_case();init_fail=1;assert(sweet_i2c_listen_start()!=0);
+ reset_case();regs[1][0]=0xffff;assert(marble_i2c_listen_start()!=0);assert_off();
+ reset_case();init_fail=1;assert(marble_i2c_listen_start()!=0);
  assert(reset_a==0 && reset_b==0);
- reset_case();fail_kind=2;fail_addr=0x35;fail_reg=0x05;assert(sweet_i2c_listen_start()!=0);assert_off();
- reset_case();fail_kind=1;fail_addr=0x34;fail_reg=AW_SYSCTRL;assert(sweet_i2c_listen_start()!=0);assert_off();
+ reset_case();fail_kind=2;fail_addr=0x35;fail_reg=0x05;assert(marble_i2c_listen_start()!=0);assert_off();
+ reset_case();fail_kind=1;fail_addr=0x34;fail_reg=AW_SYSCTRL;assert(marble_i2c_listen_start()!=0);assert_off();
  assert(reset_a==0 && reset_b==0);
- reset_case();spksw=1;assert(sweet_i2c_listen_start()==0);assert(spksw==0);sweet_i2c_listen_stop();
+ reset_case();spksw=1;assert(marble_i2c_listen_start()==0);assert(spksw==0);marble_i2c_listen_stop();
  printf("{\"passed\":true,\"cases\":10,\"chip\":\"AW88266\","
    "\"speaker_switch\":0,\"volume_reg\":\"0x05a9\","
    "\"failure_paths_power_down_both\":true}\n");
@@ -159,8 +159,8 @@ def main():
     if table is None or block is None:
         raise ValueError("listen constants or exact 44-register table missing")
     names = (
-        "se15_aw_ctrl", "sweet_i2c_listen_powerdown", "se15_aw_init_safe",
-        "sweet_i2c_listen_start", "sweet_i2c_listen_stop",
+        "se15_aw_ctrl", "marble_i2c_listen_powerdown", "se15_aw_init_safe",
+        "marble_i2c_listen_start", "marble_i2c_listen_stop",
     )
     # Mocks refer to constants, while production functions follow the mocks.
     code = (

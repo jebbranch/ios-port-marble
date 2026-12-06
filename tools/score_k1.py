@@ -6,7 +6,7 @@ executable twin, and the rule it exists to obey is that a scorer must match the
 committed table rather than a number I remember, and must fail loudly when the
 instrument itself is what broke.
 
-  tools/score_k1.py logs/ring-k1-3module.txt <sweettime> [image.img]
+  tools/score_k1.py logs/ring-k1-3module.txt <marbletime> [image.img]
 
 What it decides (rows A-F of the table), in one pass over the ring:
   * the eight `mfcget v4 <phase>` lines and which branch each took;
@@ -44,7 +44,7 @@ ORDER = [("pre-set", 0x48ba), ("post-prepare", 0x48ba),
          ("post-start", 0x40bd), ("post-start", 0x428f), ("post-start", 0x48ba),
          ("post-tone", 0x40bd), ("post-tone", 0x428f), ("post-tone", 0x48ba)]
 
-# K2 adds the post-set read between pre-set and post-prepare (sweetmfc=1 sends
+# K2 adds the post-set read between pre-set and post-prepare (marblemfc=1 sends
 # the set, so 0272's pre-set/post-set pair finally both fire).
 ORDER_K2 = [("pre-set", 0x48ba), ("post-set", 0x48ba), ("post-prepare", 0x48ba),
             ("post-start", 0x40bd), ("post-start", 0x428f), ("post-start", 0x48ba),
@@ -176,14 +176,14 @@ def mfc_state(f):
 
 def main():
     if len(sys.argv) < 3:
-        sys.exit("usage: score_k1.py <ring> <sweettime> [image]")
+        sys.exit("usage: score_k1.py <ring> <marbletime> [image]")
     ring, want = sys.argv[1], sys.argv[2]
     img = sys.argv[3] if len(sys.argv) > 3 else None
 
-    print(f"=== K1-0 identity (gate: no sweettime, no score) ===")
-    if count(ring, f"sweettime={want}") == 0:
-        sys.exit(f"  FAIL: {ring} has no sweettime={want} - wrong ring")
-    print(f"  sweettime={want} hits={count(ring, f'sweettime={want}')}")
+    print(f"=== K1-0 identity (gate: no marbletime, no score) ===")
+    if count(ring, f"marbletime={want}") == 0:
+        sys.exit(f"  FAIL: {ring} has no marbletime={want} - wrong ring")
+    print(f"  marbletime={want} hits={count(ring, f'marbletime={want}')}")
     for old in ("mfcget v3 ", "mfcget v2 ", "mfcget v1 "):
         print(f"  ring {old} x {count(ring, old)} (want 0)")
     if img and pathlib.Path(img).exists():
@@ -239,7 +239,7 @@ def main():
               "not the graph")
     elif wr_s_t is True and tdm_s_t is True and mfc_s_t is False and mfc_t_t is not True:
         print("  ROW A: both endpoints publish, only the converter is unfed -> the break is in "
-              "the WR->SAL->MFC propagation; next shot is sweetmfc=1 sweetmfcget=3 on THIS "
+              "the WR->SAL->MFC propagation; next shot is marblemfc=1 marblemfcget=3 on THIS "
               "kernel (no new build needed)")
     elif wr_s_t is True and tdm_s_t is False:
         print("  ROW C: the sink endpoint is unfed as well -> silence is explained at the "

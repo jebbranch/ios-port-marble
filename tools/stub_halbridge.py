@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT.parent / 'chain-tree-halbridge/bsd/dev/sweet_audio_bridge.c'
+SOURCE = ROOT.parent / 'chain-tree-halbridge/bsd/dev/marble_audio_bridge.c'
 USER_HEADER = ROOT / 'userland/audio/marble_audio.h'
 
 
@@ -79,7 +79,7 @@ int main(void) {
  assert(bridge_accept_locked(in,200,299,200)==200);
  assert(bridge_stats.writes==1 && bridge_stats.frames==200 && bridge_stats.queued_frames==200);
  memset(out,0x5a,sizeof(out));
- assert(sweet_audio_bridge_consume(out,240)==200);
+ assert(marble_audio_bridge_consume(out,240)==200);
  assert(!memcmp(out,in,sizeof(in)));
  for(unsigned i=400;i<480;i++) assert(out[i]==0);
  assert(bridge_stats.consumed_frames==200 && bridge_stats.queued_frames==0);
@@ -94,7 +94,7 @@ int main(void) {
  assert(bridge_ioctl(0,MARBLE_AUDIO_SET_VOLUME,(caddr_t)&v,0,NULL)==0);
  assert(bridge_stats.volume_below==MARBLE_AUDIO_BELOW_MAX);
  assert(bridge_stats.volume_muted==1 && bridge_stats.volume_generation==1);
- assert(sweet_audio_bridge_muted()==1);
+ assert(marble_audio_bridge_muted()==1);
  struct marble_audio_stats s; memset(&s,0,sizeof(s));
  assert(bridge_ioctl(0,MARBLE_AUDIO_GET_STATS,(caddr_t)&s,0,NULL)==0);
  assert(s.volume_below==MARBLE_AUDIO_BELOW_MAX && s.overwritten_frames==10);
@@ -108,8 +108,8 @@ def main():
     source = SOURCE.read_text()
     code = (SUPPORT + '\n' +
             function(source, 'bridge_accept_locked') + '\n' +
-            function(source, 'sweet_audio_bridge_consume') + '\n' +
-            function(source, 'sweet_audio_bridge_muted') + '\n' +
+            function(source, 'marble_audio_bridge_consume') + '\n' +
+            function(source, 'marble_audio_bridge_muted') + '\n' +
             function(source, 'bridge_ioctl') + '\n' + MAIN)
     with tempfile.TemporaryDirectory(prefix='halbridge-host-') as name:
         folder = Path(name)
@@ -124,8 +124,8 @@ def main():
     result = {
         'passed': True,
         'source': str(SOURCE),
-        'functions': ['bridge_accept_locked', 'sweet_audio_bridge_consume',
-                      'bridge_ioctl', 'sweet_audio_bridge_muted'],
+        'functions': ['bridge_accept_locked', 'marble_audio_bridge_consume',
+                      'bridge_ioctl', 'marble_audio_bridge_muted'],
         'checks': ['fifo', 'zero-fill', 'overwrite accounting',
                    'volume clamp', 'stats ioctl'],
         'scope': 'host locks/logs mocked; no DSP, TDM, amplifier or device access',

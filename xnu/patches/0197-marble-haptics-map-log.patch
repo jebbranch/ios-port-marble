@@ -1,0 +1,167 @@
+--- a/iokit/Kernel/arm/hid/MarbleHaptics.cpp
++++ b/iokit/Kernel/arm/hid/MarbleHaptics.cpp
+@@ -23,8 +23,18 @@
+ #include <IOKit/IOService.h>
+ #include <IOKit/IOUserClient.h>
+ #include <IOKit/IOMemoryDescriptor.h>
++#include <IOKit/IOBufferMemoryDescriptor.h>
++#include <libkern/c++/OSCollectionIterator.h>
++#include <libkern/libkern.h>
+ #include <kern/task.h>
++#include <sys/proc.h>
+ 
++/* The haptics buffer the client maps.  Retained for the lifetime of the
++ * kernel so the close-time dump cannot touch freed memory. */
++static IOBufferMemoryDescriptor *gMarbleHapBuf;
++static uint8_t gMarbleHapLast[64];
++static bool gMarbleHapHaveLast;
++
+ /*
+  * Common user client.  Unknown selectors are acknowledged (so the caller
+  * keeps going and we see the whole sequence) but nothing is played.
+@@ -40,7 +50,12 @@
+ 	    void *reference) APPLE_KEXT_OVERRIDE;
+ 	virtual IOReturn clientClose(void) APPLE_KEXT_OVERRIDE;
+ 	virtual IOReturn clientDied(void) APPLE_KEXT_OVERRIDE;
++	virtual IOReturn registerNotificationPort(mach_port_t port, UInt32 type,
++	    UInt32 refCon) APPLE_KEXT_OVERRIDE;
++	virtual IOReturn clientMemoryForType(UInt32 type, IOOptionBits *options,
++	    IOMemoryDescriptor **memory) APPLE_KEXT_OVERRIDE;
+ private:
++	void dumpBuffer(const char *why);
+ 	int fPid;
+ };
+ 
+@@ -115,9 +130,83 @@
+ }
+ 
+ IOReturn
++MarbleHapticsUCBase::registerNotificationPort(mach_port_t port, UInt32 type,
++    UInt32 refCon)
++{
++	IOLog("MARBLE HAPTICS: %s notify port type=%u ref=%#x\n", getName(),
++	    (unsigned)type, (unsigned)refCon);
++	return kIOReturnSuccess;
++}
++
++void
++MarbleHapticsUCBase::dumpBuffer(const char *why)
++{
++	uint8_t now[64];
++	uint32_t n = sizeof(now);
++
++	if (!gMarbleHapBuf || gMarbleHapBuf->readBytes(0, now, n) != n) {
++		return;
++	}
++	if (gMarbleHapHaveLast && memcmp(now, gMarbleHapLast, n) == 0) {
++		return;
++	}
++	memcpy(gMarbleHapLast, now, n);
++	gMarbleHapHaveLast = true;
++	marble_haptics_dump(why, now, n);
++}
++
++static void
++marble_haptics_props(IOService *service, OSObject *properties)
++{
++	OSDictionary *dict = OSDynamicCast(OSDictionary, properties);
++	OSCollectionIterator *it;
++
++	if (dict == NULL) {
++		IOLog("MARBLE HAPTICS: %s setProperties (non-dict)\n",
++		    service->getName());
++		return;
++	}
++	it = OSCollectionIterator::withCollection(dict);
++	if (it == NULL) {
++		return;
++	}
++	IOLog("MARBLE HAPTICS: %s setProperties count=%u\n",
++	    service->getName(), (unsigned)dict->getCount());
++	OSObject *key;
++	while ((key = it->getNextObject()) != NULL) {
++		const OSSymbol *sym = OSDynamicCast(OSSymbol, key);
++		IOLog("MARBLE HAPTICS:   prop %s\n",
++		    sym ? sym->getCStringNoCopy() : "?");
++	}
++	it->release();
++}
++
++IOReturn
++MarbleHapticsUCBase::clientMemoryForType(UInt32 type, IOOptionBits *options,
++    IOMemoryDescriptor **memory)
++{
++	IOBufferMemoryDescriptor *buf;
++
++	IOLog("MARBLE HAPTICS: %s map type=%u options=%#x\n", getName(),
++	    (unsigned)type, options ? (unsigned)*options : 0);
++	buf = IOBufferMemoryDescriptor::withCapacity(0x10000,
++	    kIODirectionInOut, true);
++	if (buf == NULL) {
++		return kIOReturnNoMemory;
++	}
++	if (gMarbleHapBuf == NULL) {
++		buf->retain();          /* our copy; the client owns its map ref */
++		gMarbleHapBuf = buf;
++	}
++	*memory = buf;
++	return kIOReturnSuccess;
++}
++
++IOReturn
+ MarbleHapticsUCBase::clientClose(void)
+ {
+ 	IOLog("MARBLE HAPTICS: %s closed (pid %d)\n", getName(), fPid);
++	dumpBuffer("  buffer at close");
+ 	return IOUserClient::clientClose();
+ }
+ 
+@@ -125,6 +214,7 @@
+ MarbleHapticsUCBase::clientDied(void)
+ {
+ 	IOLog("MARBLE HAPTICS: %s died (pid %d)\n", getName(), fPid);
++	dumpBuffer("  buffer at death");
+ 	return IOUserClient::clientDied();
+ }
+ 
+@@ -138,6 +228,7 @@
+ 	OSDeclareDefaultStructors(AppleSPUHapticsAudioDriver);
+ public:
+ 	virtual bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
++	virtual IOReturn setProperties(OSObject *properties) APPLE_KEXT_OVERRIDE;
+ };
+ OSDefineMetaClassAndStructors(AppleSPUHapticsAudioDriver, IOService);
+ 
+@@ -155,6 +246,13 @@
+ 	return true;
+ }
+ 
++IOReturn
++AppleSPUHapticsAudioDriver::setProperties(OSObject *properties)
++{
++	marble_haptics_props(this, properties);
++	return IOService::setProperties(properties);
++}
++
+ /* AppleSPUHapticsManagerDriver / AppleSPUHapticsManagerUC (AOPHaptics). */
+ class AppleSPUHapticsManagerUC : public MarbleHapticsUCBase {
+ 	OSDeclareDefaultStructors(AppleSPUHapticsManagerUC);
+@@ -165,6 +263,7 @@
+ 	OSDeclareDefaultStructors(AppleSPUHapticsManagerDriver);
+ public:
+ 	virtual bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
++	virtual IOReturn setProperties(OSObject *properties) APPLE_KEXT_OVERRIDE;
+ };
+ OSDefineMetaClassAndStructors(AppleSPUHapticsManagerDriver, IOService);
+ 
+@@ -180,3 +279,10 @@
+ 	IOLog("MARBLE HAPTICS: AppleSPUHapticsManagerDriver registered\n");
+ 	return true;
+ }
++
++IOReturn
++AppleSPUHapticsManagerDriver::setProperties(OSObject *properties)
++{
++	marble_haptics_props(this, properties);
++	return IOService::setProperties(properties);
++}

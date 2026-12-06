@@ -8,9 +8,9 @@ K1 settled two things this round leans on:
   * a GET that answers st!=0/err!=0 with param_size still 72 means "this module
     will not answer this param" (WR 0x40bd), which says NOTHING about storage.
 So K2's primary gate is not the ear, it is the post-set read-back of the exact
-12 bytes 0268's sweetmfc=1 sends: {0x00017700, 0x00020020, 0x00020001}.
+12 bytes 0268's marblemfc=1 sends: {0x00017700, 0x00020020, 0x00020001}.
 
-  tools/score_k2.py logs/ring-k2-mfc-set.txt <sweettime> [image.img]
+  tools/score_k2.py logs/ring-k2-mfc-set.txt <marbletime> [image.img]
 """
 import sys
 
@@ -21,15 +21,15 @@ WRITTEN = {0x00017700: 96000, 0x0000bb80: 48000}
 
 def main():
     if len(sys.argv) < 3:
-        sys.exit("usage: score_k2.py <ring> <sweettime> [image]")
+        sys.exit("usage: score_k2.py <ring> <marbletime> [image]")
     ring, want = sys.argv[1], sys.argv[2]
     img = sys.argv[3] if len(sys.argv) > 3 else None
     c, lines, sh = K.count, K.lines, K.sh
 
     print("=== K2-0 identity ===")
-    if c(ring, f"sweettime={want}") == 0:
-        sys.exit(f"  FAIL: no sweettime={want} in {ring} - wrong ring")
-    print(f"  sweettime={want} hits={c(ring, want)}")
+    if c(ring, f"marbletime={want}") == 0:
+        sys.exit(f"  FAIL: no marbletime={want} in {ring} - wrong ring")
+    print(f"  marbletime={want} hits={c(ring, want)}")
     if img:
         for pat in ("mfcget v4 ", "mfcget v3 ", "mfc v1 sel="):
             n = int(sh(f"LC_ALL=C grep -ao -F '{pat}' {img} | wc -l").strip() or 0)
@@ -53,7 +53,7 @@ def main():
         for iid, f in sorted(got.get(phase, {}).items()):
             n += 1
             print(f"  {phase:13s} {f['line'][:185]}")
-    print(f"  total GET lines: {n} (9 expected with sweetmfc=1 sweetmfcget=3)")
+    print(f"  total GET lines: {n} (9 expected with marblemfc=1 marblemfcget=3)")
 
     def st_of(phase, iid, fn):
         return fn(got.get(phase, {}).get(iid))
@@ -62,7 +62,7 @@ def main():
     post = got.get("post-set", {}).get(0x48ba)
     verdict = None
     if post is None:
-        verdict = ("MISSING", "no post-set line - sweetmfcget gate or the write path "
+        verdict = ("MISSING", "no post-set line - marblemfcget gate or the write path "
                    "did not run, this is an instrument reading")
     elif K.refused(post) and post.get("size") == 72:
         verdict = ("NOT STORED", "the MFC accepted the SET (check K2-1 rc) but answers "
@@ -108,7 +108,7 @@ def main():
           f"no rsp: {c(ring, 'no rsp')}  panic: {c(ring, 'panic')}")
     print(f"  done/PSCI in window: {c(ring, '===== done =====')} / "
           f"{c(ring, 'PSCI SYSTEM_RESET')}")
-    print("  ear gate: sweetvol=6 = -14.5 dBFS for 120 buffers - the reading is the "
+    print("  ear gate: marblevol=6 = -14.5 dBFS for 120 buffers - the reading is the "
           "user's, and K2's table makes it secondary to K2-3.")
 
 

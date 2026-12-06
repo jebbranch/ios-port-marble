@@ -2,15 +2,15 @@
 +++ b/bsd/dev/marble_touch.c
 @@ -26,6 +26,7 @@
  extern kern_return_t thread_terminate(thread_t);
- extern int sweet_rpmh_vreg_enable(const char *res, unsigned mv);
- extern void sweet_hid_touch(int finger, int down, int x, int y);
-+extern void sweet_log_sync(void);
+ extern int marble_rpmh_vreg_enable(const char *res, unsigned mv);
+ extern void marble_hid_touch(int finger, int down, int x, int y);
++extern void marble_log_sync(void);
  void marble_touch_init(void);
  
  #define MARBLE_SE_PA       0x00990000u   /* QUP wrapper 0 SE4, spi@990000 */
 @@ -379,9 +380,353 @@
  	mt_wait(100);
- 	printf("SWEET MARBLE TOUCH: IC reset done gpio20=%#x gpio21=%#x\n",
+ 	printf("MARBLE MARBLE TOUCH: IC reset done gpio20=%#x gpio21=%#x\n",
  	    mt_rd(gpio, GPIO_IO(20)), mt_rd(gpio, GPIO_IO(21)));
 +}
 +
@@ -136,7 +136,7 @@
 +	}
 +	mts_wr(se, MTS_CLK_SEL, level);
 +	mts_wr(se, MTS_SER_M_CLK_CFG, (div << 4) | 1u);
-+	printf("SWEET MARBLE TOUCH: spi clk level=%u src=%llu div=%u\n",
++	printf("MARBLE MARBLE TOUCH: spi clk level=%u src=%llu div=%u\n",
 +	    level, (unsigned long long)rate, div);
 +	best = (unsigned)mts_rd(se, MTS_SER_M_CLK_CFG);
 +	return best ? 0 : -1;
@@ -150,12 +150,12 @@
 +	uint32_t ifd = mts_rd(se, MTS_IF_DISABLE_RO);
 +
 +	mts_depth = (hw0 >> 16) & 0x1fu;
-+	printf("SWEET MARBLE TOUCH: se4 fw=%#x proto=%u fifodis=%u depth=%u "
++	printf("MARBLE MARBLE TOUCH: se4 fw=%#x proto=%u fifodis=%u depth=%u "
 +	    "width=%u\n", fw, (fw >> 8) & 0xffu, ifd & 1u, mts_depth,
 +	    (hw0 >> 24) & 0x3fu);
 +	if (((fw >> 8) & 0xffu) != 1u || (ifd & 1u) || mts_depth < 4 ||
 +	    ((hw0 >> 24) & 0x3fu) != 32u) {
-+		printf("SWEET MARBLE TOUCH: SE4 not usable for SPI\n");
++		printf("MARBLE MARBLE TOUCH: SE4 not usable for SPI\n");
 +		return -1;
 +	}
 +	/* geni_se_init */
@@ -194,7 +194,7 @@
 +	}
 +	if (mts_rd(se, MTS_TX_PACK0) != (0xfeu | (0x1feu << 10)) ||
 +	    mts_rd(se, MTS_RX_PACK1) != (0x2feu | (0x3ffu << 10))) {
-+		printf("SWEET MARBLE TOUCH: packing readback mismatch\n");
++		printf("MARBLE MARBLE TOUCH: packing readback mismatch\n");
 +		return -1;
 +	}
 +	return mts_clock(se, gcc, 1000000u);
@@ -299,10 +299,10 @@
 +	if (status != 0) {
 +		mts_wr(se, MTS_TX_WATERMARK, 0);
 +		mts_wr(se, MTS_M_CMD_CTRL, 1u << 2);	/* CANCEL */
-+		printf("SWEET MARBLE TOUCH: spi xfer stuck len=%u sent=%u "
++		printf("MARBLE MARBLE TOUCH: spi xfer stuck len=%u sent=%u "
 +		    "got=%u st=%#x\n", len, sent, got,
 +		    mts_rd(se, MTS_M_IRQ_STATUS));
-+		sweet_log_sync();
++		marble_log_sync();
 +	}
 +	return status;
 +}
@@ -383,9 +383,9 @@
 +		}
 +		mt_wait(2);
 +		mts_ok = (mts_init(se, gcc) == 0);
-+		printf("SWEET MARBLE TOUCH: geni spi %s (mux=%d)\n",
++		printf("MARBLE MARBLE TOUCH: geni spi %s (mux=%d)\n",
 +		    mts_ok ? "up" : "unavailable", mux);
-+		sweet_log_sync();
++		marble_log_sync();
 +	}
 +	if (!mts_ok) {
 +		bb_setup(gpio, clk, mosi, miso);
@@ -398,7 +398,7 @@
  	uint8_t c[8] = {0};
 -	bb_read(gpio, clk, mosi, miso, 0x00010000u, c, sizeof(c));
 +	mt_read(0x00010000u, c, sizeof(c));
- 	printf("SWEET MARBLE TOUCH: pre-confirm:");
+ 	printf("MARBLE MARBLE TOUCH: pre-confirm:");
  	for (unsigned i = 0; i < sizeof(c); ++i) {
  		printf(" %02x", c[i]);
  	}
@@ -410,7 +410,7 @@
  	memset(c, 0, sizeof(c));
 -	bb_read(gpio, clk, mosi, miso, 0x00010000u, c, sizeof(c));
 +	mt_read(0x00010000u, c, sizeof(c));
- 	printf("SWEET MARBLE TOUCH: post-confirm:");
+ 	printf("MARBLE MARBLE TOUCH: post-confirm:");
  	for (unsigned i = 0; i < sizeof(c); ++i) {
  		printf(" %02x", c[i]);
 @@ -452,7 +819,7 @@
@@ -420,7 +420,7 @@
 -	uint8_t vfirst = bb_read(gpio, clk, mosi, miso, 0x00010014u,
 +	uint8_t vfirst = mt_read(0x00010014u,
  	    ver, sizeof(ver));
- 	printf("SWEET MARBLE TOUCH: ver first=%02x\n", vfirst);
+ 	printf("MARBLE MARBLE TOUCH: ver first=%02x\n", vfirst);
  	mt_hex("ver", ver, sizeof(ver));
 @@ -472,7 +839,7 @@
  
@@ -430,7 +430,7 @@
 +	uint8_t lfirst = mt_read(0x00010070u,
  	    lraw, sizeof(lraw));
  	unsigned ilen = lraw[0] | (lraw[1] << 8);
- 	printf("SWEET MARBLE TOUCH: icinfo first=%02x len=%u raw=%02x %02x %02x %02x\n",
+ 	printf("MARBLE MARBLE TOUCH: icinfo first=%02x len=%u raw=%02x %02x %02x %02x\n",
 @@ -484,7 +851,7 @@
  
  	static uint8_t info[1024];
@@ -448,7 +448,7 @@
 +		mt_read(tda, ev, 26);
  		uint8_t status = ev[0];
  		if (dbg) {
- 			printf("SWEET MARBLE TOUCH: ev st=%02x %02x tn=%u hdr:",
+ 			printf("MARBLE MARBLE TOUCH: ev st=%02x %02x tn=%u hdr:",
 @@ -556,7 +923,7 @@
  				tn = 10;
  			}
@@ -459,7 +459,7 @@
  			}
  			if (tn > 0) {
 @@ -617,7 +984,7 @@
- 			printf("SWEET MARBLE TOUCH: request code=%u\n", ev[2]);
+ 			printf("MARBLE MARBLE TOUCH: request code=%u\n", ev[2]);
  		}
  		uint8_t z[4] = {0};
 -		bb_write(gpio, clk, mosi, miso, tda, z, sizeof(z));

@@ -14,13 +14,13 @@
 #
 # Four runs, each changing one thing we do differently from the vendor:
 #
-#   h1  sweetwrmf=0        the vendor never sends SET_CFG to the WR; stop
-#   h2  sweetdbdst=0x428f  deliver to our TDM module (real, not a sink)
-#   h3  sweetdbdst=0x42d3  deliver to our AW amp module (also real, not a sink)
+#   h1  marblewrmf=0        the vendor never sends SET_CFG to the WR; stop
+#   h2  marbledbdst=0x428f  deliver to our TDM module (real, not a sink)
+#   h3  marbledbdst=0x42d3  deliver to our AW amp module (also real, not a sink)
 #   h4  best-guess stack   WR mf dropped + graph AND data both on 0x2011, i.e.
 #                          the two remaining vendor deviations together
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -29,7 +29,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v68"
 OUTDIR="$ROOT/images/sweep"
 
@@ -43,10 +43,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "h1-no-wr-mf|sweets1attr=1 sweetwrmf=0|stop configuring the WR the way the vendor never does"
-  "h2-dst-tdm|sweetdbdst=0x428f|deliver the buffer to our TDM module (real, not a sink)"
-  "h3-dst-aw|sweetdbdst=0x42d3|deliver the buffer to our AW amp module (real, not a sink)"
-  "h4-stack|sweets1attr=1 sweetwrmf=0 sweetgraphport=0x2011|both remaining vendor deviations together"
+  "h1-no-wr-mf|marbles1attr=1 marblewrmf=0|stop configuring the WR the way the vendor never does"
+  "h2-dst-tdm|marbledbdst=0x428f|deliver the buffer to our TDM module (real, not a sink)"
+  "h3-dst-aw|marbledbdst=0x42d3|deliver the buffer to our AW amp module (real, not a sink)"
+  "h4-stack|marbles1attr=1 marblewrmf=0 marblegraphport=0x2011|both remaining vendor deviations together"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -110,7 +110,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

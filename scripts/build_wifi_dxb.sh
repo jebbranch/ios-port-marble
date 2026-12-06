@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a local-only SWEET Wi-Fi candidate. Never publishes the embedded firmware.
+# Build a local-only MARBLE Wi-Fi candidate. Never publishes the embedded firmware.
 set -euo pipefail
 
 die() { printf 'wifi-dxb: %s\n' "$*" >&2; exit 1; }
@@ -8,7 +8,7 @@ if [[ $# -ne 2 ]]; then
     die "usage: WIFI_CLANG=/path/to/clang [WIFI_LLVM_BIN=/path/to/bin] bash $0 /path/to/plain-kernel /path/to/new-output-dir"
 fi
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || die "an arm64 macOS host is required"
-[[ $1 = /* && -f $1 ]] || die "supply an absolute path to a plain SWEET audit kernel"
+[[ $1 = /* && -f $1 ]] || die "supply an absolute path to a plain MARBLE audit kernel"
 [[ $2 = /* && ! -e $2 && ! -L $2 ]] || die "supply a new absolute output directory"
 [[ ${WIFI_CLANG:-} = /* && -x ${WIFI_CLANG:-} ]] || die "set WIFI_CLANG to Clang 19 or newer"
 if [[ -n ${WIFI_XNU_SOURCE:-} ]]; then
@@ -45,9 +45,9 @@ has_symbol() {
 # falsely fail when grep finds the symbol and closes the pipe first.
 xcrun nm -gU "$audit_kernel" > "$output/audit-symbols.txt"
 has_symbol _IOSleep "$output/audit-symbols.txt" || die "audit kernel has no IOSleep symbol"
-has_symbol _sweet_wifi_init "$output/audit-symbols.txt" || die "audit kernel does not contain the SWEET Wi-Fi hook"
-if has_symbol _sweet_wifi_runtime_start "$output/audit-symbols.txt"; then
-    die "audit kernel is already Wi-Fi embedded; use a plain 8796 SWEET build"
+has_symbol _marble_wifi_init "$output/audit-symbols.txt" || die "audit kernel does not contain the MARBLE Wi-Fi hook"
+if has_symbol _marble_wifi_runtime_start "$output/audit-symbols.txt"; then
+    die "audit kernel is already Wi-Fi embedded; use a plain 8796 MARBLE build"
 fi
 
 llvm_args=()
@@ -89,7 +89,7 @@ sed -i '' \
     -e '/^        build_xnu$/i\
         python3 "$WIFI_REPO/tools/stage_wifi_kernel_bundle.py" --build "$WIFI_BUNDLE" --xnu "$WORK_DIR/xnu"
 ' \
-    -e 's/^        build_xnu$/        SWEET_WIFI_EMBEDDED=1 build_xnu/' \
+    -e 's/^        build_xnu$/        MARBLE_WIFI_EMBEDDED=1 build_xnu/' \
     "$dxb_script"
 if [[ -n ${WIFI_XNU_SOURCE:-} ]]; then
     # Retain DXB's release-selected tag while cloning the immutable local
@@ -111,8 +111,8 @@ bash -n "$dxb_script"
 
 (
     cd "$dxb"
-    unset SWEET_WIFI_EMBEDDED MAKEFLAGS MFLAGS
-    export MACOS_VERSION=13.5 KERNEL_CONFIG=DEVELOPMENT ARCH_CONFIG=ARM64 MACHINE_CONFIG=SWEET
+    unset MARBLE_WIFI_EMBEDDED MAKEFLAGS MFLAGS
+    export MACOS_VERSION=13.5 KERNEL_CONFIG=DEVELOPMENT ARCH_CONFIG=ARM64 MACHINE_CONFIG=MARBLE
     export JSONDB=0 BUILDKC=0 BUILDLIB=0 CODEQL=0
     export WIFI_REPO="$repo" WIFI_BUNDLE="$output/bundle" WIFI_JQ="$xnu_jq"
     bash build.sh
@@ -121,7 +121,7 @@ bash -n "$dxb_script"
 # DXB can otherwise skip a malformed patch and still produce a kernel.
 bad=$(LC_ALL=C awk '/Skipping patch / {
     sub(/^.*Skipping patch /, ""); sub(/ .*$/, ""); sub(/^.*\//, "");
-    if ($0 != "0172-sweet-shm-plain-physical.patch") print
+    if ($0 != "0172-marble-shm-plain-physical.patch") print
 }' "$output/build.log")
 while IFS= read -r patch; do
     if [[ -n $patch && -f "$repo/xnu/patches/$patch" ]]; then
@@ -129,17 +129,17 @@ while IFS= read -r patch; do
     fi
 done <<< "$bad"
 
-kernel="$dxb/fakeroot/System/Library/Kernels/kernel.development.sweet"
-[[ -s $kernel ]] || die "no linked SWEET kernel"
+kernel="$dxb/fakeroot/System/Library/Kernels/kernel.development.marble"
+[[ -s $kernel ]] || die "no linked MARBLE kernel"
 xcrun nm -gU "$kernel" > "$output/wifi-symbols.txt"
-for symbol in _sweet_wifi_runtime_start _nw_wifi_start _sweet_wifi_smmu_commit; do
+for symbol in _marble_wifi_runtime_start _nw_wifi_start _marble_wifi_smmu_commit; do
     has_symbol "$symbol" "$output/wifi-symbols.txt" || die "final kernel missing $symbol"
 done
 for marker in \
-    'SWEET MARK: wifi runtime v1 embedded=%d admitted=%d' \
-    'SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
-    'SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
-    'SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
+    'MARBLE MARK: wifi runtime v1 embedded=%d admitted=%d' \
+    'MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
+    'MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
+    'MARBLE WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
     'smmu-banks'; do
     LC_ALL=C grep -aFq -- "$marker" "$kernel" || die "final kernel missing marker: $marker"
 done

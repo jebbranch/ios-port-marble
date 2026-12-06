@@ -1,0 +1,57 @@
+--- a/bsd/kern/marble_amfi.c
++++ b/bsd/kern/marble_amfi.c
+@@ -29,6 +29,7 @@
+ #include <mach/kern_return.h>
+ #include <sys/codesign.h>
+ #include <sys/mount.h>
++#include <sys/priv.h>
+ #include <sys/proc.h>
+ #include <sys/systm.h>
+ #include <sys/ubc_internal.h>
+@@ -308,8 +309,46 @@
+ 	.mpo_vnode_check_signature = marble_amfi_vnode_check_signature,
+ };
+ 
++/*
++ * Privileges for non-root processes come from MAC policies (priv_check_cred
++ * -> mac_priv_grant); on iOS Sandbox/AMFI grant them. Without a grant UIKit
++ * apps die in CoreAnimation setup: work_interval_create(CA_CLIENT) needs
++ * PRIV_WORK_INTERVAL ("Failed to create work interval", SpringBoard).
++ * Grant that one; log the first denial of each other privilege per process.
++ */
++#define MARBLE_PRIV_LOG_MAX      64
++static struct {
++	int  priv;
++	char name[20];
++} marble_priv_logged[MARBLE_PRIV_LOG_MAX];
++static int marble_priv_logged_count;
++
++static int
++marble_sandbox_priv_grant(kauth_cred_t cred __unused, int priv)
++{
++	if (priv == PRIV_WORK_INTERVAL) {
++		return 0;
++	}
++	char name[20];
++	proc_selfname(name, sizeof(name));
++	for (int i = 0; i < marble_priv_logged_count; i++) {
++		if (marble_priv_logged[i].priv == priv &&
++		    strncmp(marble_priv_logged[i].name, name, sizeof(name)) == 0) {
++			return EPERM;
++		}
++	}
++	if (marble_priv_logged_count < MARBLE_PRIV_LOG_MAX) {
++		marble_priv_logged[marble_priv_logged_count].priv = priv;
++		strlcpy(marble_priv_logged[marble_priv_logged_count].name, name, sizeof(name));
++		marble_priv_logged_count++;
++		printf("MARBLE Sandbox: %s privilege %d denied\n", name, priv);
++	}
++	return EPERM;
++}
++
+ static const struct mac_policy_ops marble_sandbox_mac_ops = {
+ 	.mpo_policy_syscall = marble_sandbox_syscall,
++	.mpo_priv_grant = marble_sandbox_priv_grant,
+ };
+ 
+ static struct mac_policy_conf marble_sandbox_mac_conf = {

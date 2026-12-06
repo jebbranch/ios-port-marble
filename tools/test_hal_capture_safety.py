@@ -35,21 +35,21 @@ class SafetyTests(unittest.TestCase):
             (ROOT.parent / "iphone-x-recon/hfs/install_marble_audio.py").read_bytes())
 
     def test_capture_flags_positive(self):
-        builder.check_flags(builder.ARGS + " sweettime=1790000000")
+        builder.check_flags(builder.ARGS + " marbletime=1790000000")
 
     def test_duplicate_flags_rejected(self):
         with self.assertRaises(AssertionError):
-            builder.check_flags(builder.ARGS + " sweetadsp=1")
+            builder.check_flags(builder.ARGS + " marbleadsp=1")
 
     def test_hardware_flags_rejected(self):
-        for token in ("sweetpcm=1", "sweettdmclk=1", "sweetampfirst=1",
-                      "sweethap=1", "sweetgmuboot=1", "sweetreboot=1"):
+        for token in ("marblepcm=1", "marbletdmclk=1", "marbleampfirst=1",
+                      "marblehap=1", "marblegmuboot=1", "marblereboot=1"):
             with self.subTest(token=token), self.assertRaises(AssertionError):
                 builder.check_flags(builder.ARGS + " " + token)
 
     def test_adsp_enabled_rejected(self):
         with self.assertRaises(AssertionError):
-            builder.check_flags(builder.ARGS.replace("sweetadsp=0", "sweetadsp=1"))
+            builder.check_flags(builder.ARGS.replace("marbleadsp=0", "marbleadsp=1"))
 
     def test_long_cmdline_rejected(self):
         with self.assertRaises(AssertionError):

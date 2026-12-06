@@ -3,17 +3,17 @@
 @@ -25,6 +25,7 @@
  extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
  extern kern_return_t thread_terminate(thread_t);
- extern int sweet_rpmh_vreg_enable(const char *res, unsigned mv);
-+extern void sweet_hid_touch(int finger, int down, int x, int y);
+ extern int marble_rpmh_vreg_enable(const char *res, unsigned mv);
++extern void marble_hid_touch(int finger, int down, int x, int y);
  void marble_touch_init(void);
  
  #define MARBLE_SE_PA       0x00990000u   /* QUP wrapper 0 SE4, spi@990000 */
 @@ -393,7 +394,7 @@
- 		printf("SWEET MARBLE TOUCH: disabled (marble_touch=0)\n");
+ 		printf("MARBLE MARBLE TOUCH: disabled (marble_touch=0)\n");
  		goto out;
  	}
--	printf("SWEET MARBLE TOUCH: stage-7 start in 15s\n");
-+	printf("SWEET MARBLE TOUCH: stage-8 start in 15s\n");
+-	printf("MARBLE MARBLE TOUCH: stage-7 start in 15s\n");
++	printf("MARBLE MARBLE TOUCH: stage-8 start in 15s\n");
  	mt_wait(15000);
  
  	gcc = ml_io_map(MARBLE_GCC_PA, MARBLE_GCC_SIZE);
@@ -44,7 +44,7 @@
 -			    ((uint32_t)p[off + 45] << 8) |
 -			    ((uint32_t)p[off + 46] << 16) |
 -			    ((uint32_t)p[off + 47] << 24);
--			printf("SWEET MARBLE TOUCH: misc off=%u touch_data_addr=%#x head_len=%u\n",
+-			printf("MARBLE MARBLE TOUCH: misc off=%u touch_data_addr=%#x head_len=%u\n",
 -			    off, tda, p[off + 48] | (p[off + 49] << 8));
 -			parsed = true;
 +			tda = (uint32_t)ip[off + 44] |
@@ -54,15 +54,15 @@
  		}
  	}
 -	if (!parsed) {
--		printf("SWEET MARBLE TOUCH: icinfo parse failed off=%u len=%u\n",
+-		printf("MARBLE MARBLE TOUCH: icinfo parse failed off=%u len=%u\n",
 -		    off, ilen);
-+	printf("SWEET MARBLE TOUCH: icinfo len=%u off=%u touch_data_addr=%#x\n",
++	printf("MARBLE MARBLE TOUCH: icinfo len=%u off=%u touch_data_addr=%#x\n",
 +	    ilen, off, tda);
 +	if (tda == 0 || tda == 0xffffffffu) {
-+		printf("SWEET MARBLE TOUCH: no touch_data_addr, stopping\n");
++		printf("MARBLE MARBLE TOUCH: no touch_data_addr, stopping\n");
 +		goto out;
  	}
--	printf("SWEET MARBLE TOUCH: stage-7 done\n");
+-	printf("MARBLE MARBLE TOUCH: stage-7 done\n");
  
 +	/* GT9916R report: 8-byte head + 2 points, checksum after points. */
 +	int lastx[10], lasty[10];
@@ -71,10 +71,10 @@
 +		lastx[i] = 0;
 +		lasty[i] = 0;
 +	}
-+	printf("SWEET MARBLE TOUCH: polling IRQ gpio21\n");
++	printf("MARBLE MARBLE TOUCH: polling IRQ gpio21\n");
 +	for (unsigned iter = 0; iter < 24000; ++iter) {
 +		if ((iter % 500) == 0) {
-+			printf("SWEET MARBLE TOUCH: poll iter=%u irq=%u tda=%#x\n",
++			printf("MARBLE MARBLE TOUCH: poll iter=%u irq=%u tda=%#x\n",
 +			    iter, mt_rd(gpio, GPIO_IO(21)) & 1u, tda);
 +		}
 +		if (mt_rd(gpio, GPIO_IO(21)) & 1u) {
@@ -85,7 +85,7 @@
 +		memset(ev, 0, sizeof(ev));
 +		bb_read(gpio, clk, mosi, miso, tda, ev, 26);
 +		uint8_t status = ev[0];
-+		printf("SWEET MARBLE TOUCH: ev st=%02x %02x tn=%u hdr:",
++		printf("MARBLE MARBLE TOUCH: ev st=%02x %02x tn=%u hdr:",
 +		    ev[0], ev[1], ev[2] & 0x0fu);
 +		for (unsigned i = 3; i < 8; ++i) {
 +			printf(" %02x", ev[i]);
@@ -100,7 +100,7 @@
 +			hsum += ev[i];
 +		}
 +		if ((hsum & 0xffffu) != (unsigned)(ev[6] | (ev[7] << 8))) {
-+			printf("SWEET MARBLE TOUCH: head checksum bad %#x/%#x\n",
++			printf("MARBLE MARBLE TOUCH: head checksum bad %#x/%#x\n",
 +			    hsum & 0xffffu, ev[6] | (ev[7] << 8));
 +		} else if (status & 0x80u) {
 +			unsigned tn = ev[2] & 0x0fu;
@@ -120,7 +120,7 @@
 +				unsigned want = ev[8 + tn * 8] |
 +				    (ev[8 + tn * 8 + 1] << 8);
 +				if ((psum & 0xffffu) != want) {
-+					printf("SWEET MARBLE TOUCH: point checksum bad %#x/%#x len=%u\n",
++					printf("MARBLE MARBLE TOUCH: point checksum bad %#x/%#x len=%u\n",
 +					    psum & 0xffffu, want, plen);
 +				} else {
 +					uint32_t mask = 0;
@@ -131,19 +131,19 @@
 +						int x = pp[2] | (pp[3] << 8);
 +						int y = pp[4] | (pp[5] << 8);
 +						int w = pp[6] | (pp[7] << 8);
-+						printf("SWEET MARBLE TOUCH: pt%d id=%u type=%u x=%d y=%d w=%d\n",
++						printf("MARBLE MARBLE TOUCH: pt%d id=%u type=%u x=%d y=%d w=%d\n",
 +						    i, id, type, x, y, w);
 +						if (id < 10 && type != 1 && type != 3) {
 +							lastx[id] = x;
 +							lasty[id] = y;
 +							mask |= 1u << id;
-+							sweet_hid_touch((int)id, 1, x, y);
++							marble_hid_touch((int)id, 1, x, y);
 +						}
 +					}
 +					for (unsigned id = 0; id < 10; ++id) {
 +						uint32_t bit = 1u << id;
 +						if ((active & bit) && !(mask & bit)) {
-+							sweet_hid_touch((int)id, 0,
++							marble_hid_touch((int)id, 0,
 +							    lastx[id], lasty[id]);
 +						}
 +					}
@@ -153,14 +153,14 @@
 +				for (unsigned id = 0; id < 10; ++id) {
 +					uint32_t bit = 1u << id;
 +					if (active & bit) {
-+						sweet_hid_touch((int)id, 0,
++						marble_hid_touch((int)id, 0,
 +						    lastx[id], lasty[id]);
 +					}
 +				}
 +				active = 0;
 +			}
 +		} else if (status & 0x40u) {
-+			printf("SWEET MARBLE TOUCH: request code=%u\n", ev[2]);
++			printf("MARBLE MARBLE TOUCH: request code=%u\n", ev[2]);
 +		}
 +		uint8_t z[4] = {0};
 +		bb_write(gpio, clk, mosi, miso, tda, z, sizeof(z));
@@ -168,10 +168,10 @@
 +	}
 +	for (unsigned id = 0; id < 10; ++id) {
 +		if (active & (1u << id)) {
-+			sweet_hid_touch((int)id, 0, lastx[id], lasty[id]);
++			marble_hid_touch((int)id, 0, lastx[id], lasty[id]);
 +		}
 +	}
-+	printf("SWEET MARBLE TOUCH: stage-8 done\n");
++	printf("MARBLE MARBLE TOUCH: stage-8 done\n");
  
  
 +

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the real self-join state machine in sweet_wifi_runtime.c on the host.
+"""Drive the real self-join state machine in marble_wifi_runtime.c on the host.
 
 The runtime source is included into the test translation unit, so the code under
 test is the shipped code, not a copy. Every request it emits is decoded with the
@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME = ROOT / "vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c"
+RUNTIME = ROOT / "vendor/foxlinne-wifi/xnu/marble_wifi_runtime.c"
 WIRE = ROOT / "vendor/foxlinne-wifi/Ath12kWifi/src/nw_control_wire.c"
 INCLUDE = ROOT / "vendor/foxlinne-wifi/Ath12kWifi/include"
 
@@ -26,7 +26,7 @@ TEST = r'''
 #include <stdlib.h>
 #include <string.h>
 
-#include "sweet_wifi_runtime.c"
+#include "marble_wifi_runtime.c"
 
 /* ---- stubs for the kernel and bundle side of the adapter ---- */
 static char captured[8192];
@@ -34,8 +34,8 @@ static void capture_append(const char *line, int length) {
   size_t used = strlen(captured);
   if (length > 0 && used + (size_t)length < sizeof(captured)) memcpy(captured + used, line, (size_t)length);
 }
-void sweet_log_append(const char *line, int length) { capture_append(line, length); }
-void sweet_log_sync(void) {}
+void marble_log_append(const char *line, int length) { capture_append(line, length); }
+void marble_log_sync(void) {}
 uintptr_t ml_io_map(uintptr_t pa, size_t n) { (void)n; return pa; }
 uintptr_t ml_io_map_unmappable(uintptr_t pa, size_t n, unsigned f) { (void)n; (void)f; return pa; }
 void ml_io_unmap(uintptr_t v, size_t n) { (void)v; (void)n; }
@@ -54,24 +54,24 @@ void _enable_preemption(void) {}
 void panic(const char *format, ...) __attribute__((noreturn));
 void panic(const char *format, ...) { (void)format; abort(); }
 
-size_t sweet_wifi_firmware_inventory(void) { return 0; }
-int sweet_wifi_firmware_get(const char *p, const uint8_t **d, size_t *s) { (void)p; (void)d; (void)s; return -1; }
-void sweet_wifi_firmware_set_blob(const void *b, size_t s) { (void)b; (void)s; }
-void sweet_wifi_firmware_set_mode(unsigned m) { (void)m; }
-void sweet_wifi_firmware_diag(struct sweet_wifi_fw_diag *o) { if (o) memset(o, 0, sizeof(*o)); }
-int sweet_wifi_dma_arena_init(struct sweet_wifi_dma_arena *a, void *b, struct sweet_wifi_dma_extent *e, unsigned c) {
+size_t marble_wifi_firmware_inventory(void) { return 0; }
+int marble_wifi_firmware_get(const char *p, const uint8_t **d, size_t *s) { (void)p; (void)d; (void)s; return -1; }
+void marble_wifi_firmware_set_blob(const void *b, size_t s) { (void)b; (void)s; }
+void marble_wifi_firmware_set_mode(unsigned m) { (void)m; }
+void marble_wifi_firmware_diag(struct marble_wifi_fw_diag *o) { if (o) memset(o, 0, sizeof(*o)); }
+int marble_wifi_dma_arena_init(struct marble_wifi_dma_arena *a, void *b, struct marble_wifi_dma_extent *e, unsigned c) {
   (void)a; (void)b; (void)e; (void)c; return -1;
 }
-void *sweet_wifi_dma_arena_alloc(struct sweet_wifi_dma_arena *a, size_t n, uint64_t *p) {
+void *marble_wifi_dma_arena_alloc(struct marble_wifi_dma_arena *a, size_t n, uint64_t *p) {
   (void)a; (void)n; (void)p; return NULL;
 }
-int sweet_wifi_dma_arena_free(struct sweet_wifi_dma_arena *a, void *p, uint64_t i) { (void)a; (void)p; (void)i; return -1; }
-uint64_t sweet_wifi_dma_arena_map(const struct sweet_wifi_dma_arena *a, const void *p, size_t n) {
+int marble_wifi_dma_arena_free(struct marble_wifi_dma_arena *a, void *p, uint64_t i) { (void)a; (void)p; (void)i; return -1; }
+uint64_t marble_wifi_dma_arena_map(const struct marble_wifi_dma_arena *a, const void *p, size_t n) {
   (void)a; (void)p; (void)n; return 0;
 }
-int sweet_wifi_smmu_commit(const struct sweet_wifi_smmu_io *io, const struct sweet_wifi_smmu_grant *g,
+int marble_wifi_smmu_commit(const struct marble_wifi_smmu_io *io, const struct marble_wifi_smmu_grant *g,
     uint64_t *i1, uint64_t *i2, uint64_t i3, uint64_t i4, uint64_t i5,
-    struct sweet_wifi_smmu_result *r) {
+    struct marble_wifi_smmu_result *r) {
   (void)io; (void)g; (void)i1; (void)i2; (void)i3; (void)i4; (void)i5; (void)r; return -1;
 }
 
@@ -212,10 +212,10 @@ static void open_success(void) {
   static const uint8_t bssid[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55};
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
-  assert(self_join_state == SWEET_JOIN_AUTH_SEND);
+  assert(self_join_state == MARBLE_JOIN_AUTH_SEND);
 
   assert(self_join_poll(1000) == 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
   assert(u32_of(0, NW_CONTROL_ATTR_AUTH_TYPE) == 0);
   assert(u32_of(0, NW_CONTROL_ATTR_LOCAL_ONLY) == 0);
@@ -229,29 +229,29 @@ static void open_success(void) {
   assert(strstr(captured, "self-join-auth") != NULL);
 
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_RESULT_WAIT);
   assert(self_join_poll(1005) == 1);              /* arms the auth-result wait */
   feed_auth_frame(0);
-  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+  assert(self_join_state == MARBLE_JOIN_ASSOC_SEND);
   assert(self_join_poll(1010) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_ASSOCIATE);
   assert(u32_of(1, NW_CONTROL_ATTR_PAIRWISE_CIPHER) == 0);
   assert(u32_of(1, NW_CONTROL_ATTR_GROUP_CIPHER) == 0);
   assert(u32_of(1, NW_CONTROL_ATTR_AKM) == 0);
   assert(u32_of(1, NW_CONTROL_ATTR_MFP) == 0);
-  assert(self_join_state == SWEET_JOIN_ASSOC_WAIT);
+  assert(self_join_state == MARBLE_JOIN_ASSOC_WAIT);
 
   feed_assoc_result(0);
-  assert(self_join_state == SWEET_JOIN_PORT_SEND);
+  assert(self_join_state == MARBLE_JOIN_PORT_SEND);
   assert(self_join_poll(1020) == 1);
   assert(sent.count == 3 && sent.op[2] == NW_CONTROL_SET_PORT);
   assert(u32_of(2, NW_CONTROL_ATTR_AUTHORIZED) == 1);
-  assert(self_join_state == SWEET_JOIN_PORT_WAIT);
+  assert(self_join_state == MARBLE_JOIN_PORT_WAIT);
 
   feed_reply(NW_CONTROL_SET_PORT, 0, 3);
-  assert(self_join_state == SWEET_JOIN_DONE);
+  assert(self_join_state == MARBLE_JOIN_DONE);
   assert(self_join_poll(1030) == 1);
-  assert(self_join_state == SWEET_JOIN_IDLE);
+  assert(self_join_state == MARBLE_JOIN_IDLE);
   assert(strstr(captured, "self-join-up") != NULL);
 }
 
@@ -259,14 +259,14 @@ static void keyed_refused(void) {
   reset_all();
   feed_join("Home", NULL, 2437, "hunter2hunter2");
   assert(self_join_poll(2000) == 1);
-  assert(sent.count == 0 && self_join_state == SWEET_JOIN_REPORT);
+  assert(sent.count == 0 && self_join_state == MARBLE_JOIN_REPORT);
   assert(self_join_poll(2010) == 1);
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(0, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_UNSUPPORTED);
   assert(u32_of(0, NW_CONTROL_ATTR_REASON) == NW_CONTROL_JOIN_REQUEST);
   assert(strstr(captured, "self-join-keyed") != NULL);
   assert(self_join_poll(2020) == 0);
-  assert(self_join_state == SWEET_JOIN_IDLE);
+  assert(self_join_state == MARBLE_JOIN_IDLE);
 }
 
 static void stale_sequence_ignored(void) {
@@ -274,13 +274,13 @@ static void stale_sequence_ignored(void) {
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(3000) == 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 9);      /* reply to a request we never sent */
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   feed_assoc_result(0);                            /* not our stage yet */
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_RESULT_WAIT);
 }
 
 static void lost_reply_is_retried(void) {
@@ -289,14 +289,14 @@ static void lost_reply_is_retried(void) {
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(4000) == 1);               /* seq 1 */
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
-  assert(self_join_poll(4000 + SWEET_JOIN_REPLY_MS) == 1);
+  assert(self_join_poll(4000 + MARBLE_JOIN_REPLY_MS) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
   assert(strstr(captured, "self-join-retry") != NULL);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);        /* the retry is answered */
-  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_RESULT_WAIT);
   feed_auth_frame(0);
-  assert(self_join_state == SWEET_JOIN_ASSOC_SEND);
+  assert(self_join_state == MARBLE_JOIN_ASSOC_SEND);
 }
 
 static void stale_reply_is_resent(void) {
@@ -306,11 +306,11 @@ static void stale_reply_is_resent(void) {
   assert(self_join_poll(8000) == 1);
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_AUTHENTICATE);
   feed_reply(NW_CONTROL_AUTHENTICATE, NW_CONTROL_STALE, 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);   /* not a failure */
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);   /* not a failure */
   assert(self_join_poll(8010) == 1);                 /* resent immediately */
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_AUTHENTICATE);
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 2);
-  assert(self_join_state == SWEET_JOIN_AUTH_RESULT_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_RESULT_WAIT);
 }
 
 static void silent_driver_times_out(void) {
@@ -319,17 +319,17 @@ static void silent_driver_times_out(void) {
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(at) == 1);
-  for (unsigned i = 0; i < SWEET_JOIN_TRIES; i++) {
-    at += SWEET_JOIN_REPLY_MS;
+  for (unsigned i = 0; i < MARBLE_JOIN_TRIES; i++) {
+    at += MARBLE_JOIN_REPLY_MS;
     assert(self_join_poll(at) == 1);
   }
   assert(strstr(captured, "self-join-timeout") != NULL);
   assert(strstr(captured, "self-join-last") != NULL);
   assert(self_join_poll(at + 1) == 1);             /* the failure report */
   /* three AUTHENTICATE attempts plus the failure report */
-  assert(sent.count == SWEET_JOIN_TRIES + 1);
-  assert(sent.op[SWEET_JOIN_TRIES] == NW_CONTROL_REPORT_RESULT);
-  assert(u32_of(SWEET_JOIN_TRIES, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
+  assert(sent.count == MARBLE_JOIN_TRIES + 1);
+  assert(sent.op[MARBLE_JOIN_TRIES] == NW_CONTROL_REPORT_RESULT);
+  assert(u32_of(MARBLE_JOIN_TRIES, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
 }
 
 static void auth_failure_is_reported(void) {
@@ -340,7 +340,7 @@ static void auth_failure_is_reported(void) {
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
   assert(self_join_poll(9005) == 1);
   feed_auth_frame(17);                             /* AP refused the auth */
-  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_state == MARBLE_JOIN_REPORT);
   assert(self_join_poll(9010) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_AUTH_FAILED);
@@ -351,7 +351,7 @@ static void auth_failure_is_reported(void) {
   feed_reply(NW_CONTROL_AUTHENTICATE, 0, 1);
   assert(self_join_poll(9105) == 1);
   feed_event(NW_CONTROL_AUTH_TIMEOUT);
-  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_state == MARBLE_JOIN_REPORT);
 }
 
 static void disconnect_deauthenticates(void) {
@@ -381,16 +381,16 @@ static void ui_scan_aborts_join(void) {
   reset_all();
   feed_join("MyOpen", bssid, 2412, NULL);
   assert(self_join_poll(6000) == 1);
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   __atomic_store_n(&self_scan_ui_req, 1, __ATOMIC_RELEASE);
   assert(self_join_poll(6010) == 1);                /* inside the grace window */
-  assert(self_join_state == SWEET_JOIN_AUTH_WAIT);
+  assert(self_join_state == MARBLE_JOIN_AUTH_WAIT);
   assert(sent.count == 1);
-  assert(self_join_poll(6000 + SWEET_JOIN_ABORT_GRACE_MS) == 1);
+  assert(self_join_poll(6000 + MARBLE_JOIN_ABORT_GRACE_MS) == 1);
   assert(strstr(captured, "self-join-abort") != NULL);
   assert(strstr(captured, "self-join-last") != NULL);
-  assert(self_join_state == SWEET_JOIN_REPORT);
-  assert(self_join_poll(6000 + SWEET_JOIN_ABORT_GRACE_MS + 10) == 1);
+  assert(self_join_state == MARBLE_JOIN_REPORT);
+  assert(self_join_poll(6000 + MARBLE_JOIN_ABORT_GRACE_MS + 10) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_TIMED_OUT);
   assert(__atomic_load_n(&self_scan_ui_req, __ATOMIC_ACQUIRE) == 1);  /* left for the scan path */
@@ -406,7 +406,7 @@ static void assoc_rejected(void) {
   feed_auth_frame(0);
   assert(self_join_poll(7010) == 1);
   feed_assoc_result(17);
-  assert(self_join_state == SWEET_JOIN_REPORT);
+  assert(self_join_state == MARBLE_JOIN_REPORT);
   assert(self_join_poll(7020) == 1);
   assert(sent.count == 3 && sent.op[2] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(2, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_DRIVER_FAILED);
@@ -419,7 +419,7 @@ static void missing_bss_asks_for_a_scan(void) {
   /* one scan on the control channel, and no association attempt yet */
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_SCAN);
   assert(strstr(captured, "self-join-scan") != NULL);
-  assert(self_join_state == SWEET_JOIN_AUTH_SEND);
+  assert(self_join_state == MARBLE_JOIN_AUTH_SEND);
 
   /* the scan comes back with the network: association follows */
   nw_wifi_stats.scans++;
@@ -437,10 +437,10 @@ static void scan_that_never_finds_it_fails(void) {
   feed_join("Ghost", NULL, 0, NULL);
   assert(self_join_poll(12000) == 1);                  /* asks for the scan */
   assert(sent.count == 1 && sent.op[0] == NW_CONTROL_SCAN);
-  assert(self_join_poll(12000 + SWEET_JOIN_SCAN_WAIT_MS) == 1);
+  assert(self_join_poll(12000 + MARBLE_JOIN_SCAN_WAIT_MS) == 1);
   assert(strstr(captured, "self-join-nobss") != NULL);
-  assert(self_join_state == SWEET_JOIN_REPORT);
-  assert(self_join_poll(12000 + SWEET_JOIN_SCAN_WAIT_MS + 10) == 1);
+  assert(self_join_state == MARBLE_JOIN_REPORT);
+  assert(self_join_poll(12000 + MARBLE_JOIN_SCAN_WAIT_MS + 10) == 1);
   assert(sent.count == 2 && sent.op[1] == NW_CONTROL_REPORT_RESULT);
   assert(u32_of(1, NW_CONTROL_ATTR_STATUS_CODE) == NW_CONTROL_NOT_FOUND);
 }
@@ -450,7 +450,7 @@ static void staged_daemon_owns_the_join(void) {
   reset_all();
   stub_wpa_staged = 1;
   feed_join("Home", bssid, 2412, "hunter2hunter2");
-  assert(self_join_state == SWEET_JOIN_IDLE);   /* the daemon handles the PSK */
+  assert(self_join_state == MARBLE_JOIN_IDLE);   /* the daemon handles the PSK */
   assert(self_join_poll(13000) == 0);
   assert(sent.count == 0);
 

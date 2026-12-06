@@ -35,8 +35,8 @@ class ScoreTests(unittest.TestCase):
         self.assertFalse(score(bytes(raw), changed, 1794581323)["passed"])
 
     def test_amp_write_rejected(self):
-        needle = b"SWEET ADSP: early amp probe"
-        replacement = b"SWEET MARK: ampwrite" + b" " * (len(needle) - 20)
+        needle = b"MARBLE ADSP: early amp probe"
+        replacement = b"MARBLE MARK: ampwrite" + b" " * (len(needle) - 20)
         changed = self.text.replace(needle, replacement, 1)
         raw = bytearray(self.raw)
         raw[4096:4096 + len(changed)] = changed

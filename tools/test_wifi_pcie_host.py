@@ -7,15 +7,15 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT.parent / "chain-tree-wifi/bsd/dev/sweet_wifi.c"
-PHY = ROOT.parent / "chain-tree-wifi/bsd/dev/sweet_wifi_phy.h"
+SOURCE = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi.c"
+PHY = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi_phy.h"
 
 
 def body(text):
     return "\n".join(
         line for line in text.splitlines()
-        if not line.startswith(("#include", "#if defined(ARM64_BOARD_CONFIG_SWEET)"))
-        and line != "#endif /* ARM64_BOARD_CONFIG_SWEET */"
+        if not line.startswith(("#include", "#if defined(ARM64_BOARD_CONFIG_MARBLE)"))
+        and line != "#endif /* ARM64_BOARD_CONFIG_MARBLE */"
     )
 
 
@@ -42,7 +42,7 @@ HEADERS = r'''
 #include <errno.h>
 typedef uintptr_t vm_offset_t;
 typedef size_t vm_size_t;
-#if SWEET_WIFI_EMBEDDED
+#if MARBLE_WIFI_EMBEDDED
 typedef int wait_result_t;
 typedef int kern_return_t;
 typedef void *thread_t;
@@ -58,7 +58,7 @@ static int boot_stage,log_syncs,complete_votes,link_ready,bad_vendor;
 static int phy_ready,stale_complete,all_ones_status,cleanup_failed;
 static char output[32768];
 static size_t output_at;
-#if SWEET_WIFI_EMBEDDED
+#if MARBLE_WIFI_EMBEDDED
 static unsigned worker_starts,runtime_starts;
 static int touch, worker_error, omit_flags;
 #define KERN_SUCCESS 0
@@ -94,8 +94,8 @@ static void put(uint32_t pa,uint32_t value){cell(pa)->value=value;}
 static uint32_t get(uint32_t pa){return cell(pa)->value;}
 static int PE_parse_boot_argn(const char *name,void *value,int bytes) {
  assert(bytes==4);
- if(!strcmp(name,"sweetwifi")){memcpy(value,&boot_stage,4);return 1;}
-#if SWEET_WIFI_EMBEDDED
+ if(!strcmp(name,"marblewifi")){memcpy(value,&boot_stage,4);return 1;}
+#if MARBLE_WIFI_EMBEDDED
  if(omit_flags)return 0;
  int v = !strcmp(name,"marble_touch") ? touch : 0;
  memcpy(value,&v,4);return 1;
@@ -104,7 +104,7 @@ static int PE_parse_boot_argn(const char *name,void *value,int bytes) {
 #endif
 }
 vm_offset_t ml_io_map(vm_offset_t pa,vm_size_t bytes){(void)pa;(void)bytes;return 1;}
-void sweet_log_sync(void){log_syncs++;}
+void marble_log_sync(void){log_syncs++;}
 void IOSleep(unsigned ms){(void)ms;}
 void IODelay(unsigned us){(void)us;}
 static void delay(unsigned us) {
@@ -130,10 +130,10 @@ static uint32_t sw_wifi_halted(bool *ok) {
   if(sw_wifi_read(SW_WIFI_GCC_PA+sw_wifi_branches[i],ok)&(1u<<31))halted|=1u<<i;
  return halted;
 }
-#if SWEET_WIFI_EMBEDDED
-void sweet_wifi_runtime_configure(uint32_t f,uint32_t m,uint32_t d){(void)f;(void)m;(void)d;}
-void sweet_wifi_runtime_set_net(const void *h,int e,uint32_t r){(void)h;(void)e;(void)r;}
-int sweet_wifi_runtime_start(uint32_t cfg,uint32_t dbi,uint32_t bar,uint32_t bytes) {
+#if MARBLE_WIFI_EMBEDDED
+void marble_wifi_runtime_configure(uint32_t f,uint32_t m,uint32_t d){(void)f;(void)m;(void)d;}
+void marble_wifi_runtime_set_net(const void *h,int e,uint32_t r){(void)h;(void)e;(void)r;}
+int marble_wifi_runtime_start(uint32_t cfg,uint32_t dbi,uint32_t bar,uint32_t bytes) {
  assert(cfg==0x60100000u && dbi==0x60000000u && bar==0x60400000u && bytes==0x200000u);
  assert((get(cfg+4)&6u)==2u && votes==28 && log_syncs>0);
  assert(strstr(output,"wifi pcie v2 stage=3"));
@@ -199,7 +199,7 @@ static void reset_case(void) {
  memset(cells,0,sizeof(cells));cells_n=writes=votes=0;boot_stage=2;log_syncs=0;
  complete_votes=1;link_ready=phy_ready=1;bad_vendor=0;output_at=0;output[0]=0;
  stale_complete=all_ones_status=cleanup_failed=0;bar_mask=0xffe00000u;
-#if SWEET_WIFI_EMBEDDED
+#if MARBLE_WIFI_EMBEDDED
  worker_starts=runtime_starts=0;touch=worker_error=omit_flags=0;
 #endif
  memset(vote_addresses,0,sizeof(vote_addresses));memset(vote_values,0,sizeof(vote_values));
@@ -218,7 +218,7 @@ static void reset_case(void) {
 }
 int main(void) {
  reset_case();
- sweet_wifi_init();
+ marble_wifi_init();
  assert(votes==28 && writes>200);
  assert(strstr(output,"wifi pcie v2 stage=2 id=0x110317cb")!=NULL);
  assert(strstr(output,"soc=0x400c1211 sub=0x1016d0e1")!=NULL);
@@ -229,53 +229,53 @@ int main(void) {
  }
  assert(get(0x17a20d00u)==0xa5u && get(0x17a20d04u)==0);
  assert((get(SW_WIFI_CFG_PA+4)&6u)==2u);case_count++;
- unsigned success_writes=writes;sweet_wifi_init();assert(writes==success_writes);case_count++;
+ unsigned success_writes=writes;marble_wifi_init();assert(writes==success_writes);case_count++;
 
  reset_case();complete_votes=0;
- sweet_wifi_init();
+ marble_wifi_init();
  assert(votes==1 && sw_wifi_rpmh_poisoned);
  assert(strstr(output,"phase 2 failed errno=60 poisoned=1")!=NULL);
  unsigned before=writes;assert(sw_wifi_vote(0x40000u,1)==EIO && writes==before);
  case_count++;
 
  reset_case();link_ready=0;
- sweet_wifi_init();
+ marble_wifi_init();
  assert(votes==28);
  assert(strstr(output,"phase 2 failed errno=60")!=NULL);
  assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
 
  reset_case();put(SW_WIFI_CFG_PA,0x11031234u);
- sweet_wifi_init();
+ marble_wifi_init();
  assert(votes==28);
  assert(strstr(output,"phase 2 failed errno=6")!=NULL);
  assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
 
- reset_case();boot_stage=1;sweet_wifi_init();assert(writes==0 && votes==0);case_count++;
- reset_case();boot_stage=0;sweet_wifi_init();assert(writes==0 && votes==0 && !log_syncs);case_count++;
- reset_case();put(0x17a20d14u,0x10000);sweet_wifi_init();
+ reset_case();boot_stage=1;marble_wifi_init();assert(writes==0 && votes==0);case_count++;
+ reset_case();boot_stage=0;marble_wifi_init();assert(writes==0 && votes==0 && !log_syncs);case_count++;
+ reset_case();put(0x17a20d14u,0x10000);marble_wifi_init();
  assert(writes==0 && !sw_wifi_rpmh_poisoned);case_count++;
- reset_case();put(0x17a20000u,0x30700);sweet_wifi_init();assert(writes==0);case_count++;
- reset_case();put(SW_WIFI_CMD_DB_PA+4,0);sweet_wifi_init();assert(writes==0);case_count++;
- reset_case();stale_complete=1;complete_votes=0;sweet_wifi_init();
+ reset_case();put(0x17a20000u,0x30700);marble_wifi_init();assert(writes==0);case_count++;
+ reset_case();put(SW_WIFI_CMD_DB_PA+4,0);marble_wifi_init();assert(writes==0);case_count++;
+ reset_case();stale_complete=1;complete_votes=0;marble_wifi_init();
  assert(votes==1 && sw_wifi_rpmh_poisoned);case_count++;
- reset_case();all_ones_status=1;sweet_wifi_init();assert(votes==1 && sw_wifi_rpmh_poisoned);case_count++;
- reset_case();cleanup_failed=1;sweet_wifi_init();assert(votes==1 && sw_wifi_rpmh_poisoned);case_count++;
- reset_case();phy_ready=0;sweet_wifi_init();assert(votes==28 && get(SW_WIFI_CFG_PA+4)==0);case_count++;
- reset_case();bar_mask=0xffffffffu;sweet_wifi_init();assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
- reset_case();bar_mask=0xffe10000u;sweet_wifi_init();assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
- reset_case();boot_stage=3;sweet_wifi_init();
-#if SWEET_WIFI_EMBEDDED
+ reset_case();all_ones_status=1;marble_wifi_init();assert(votes==1 && sw_wifi_rpmh_poisoned);case_count++;
+ reset_case();cleanup_failed=1;marble_wifi_init();assert(votes==1 && sw_wifi_rpmh_poisoned);case_count++;
+ reset_case();phy_ready=0;marble_wifi_init();assert(votes==28 && get(SW_WIFI_CFG_PA+4)==0);case_count++;
+ reset_case();bar_mask=0xffffffffu;marble_wifi_init();assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
+ reset_case();bar_mask=0xffe10000u;marble_wifi_init();assert(strstr(output,"wifi pcie v2")==NULL);case_count++;
+ reset_case();boot_stage=3;marble_wifi_init();
+#if MARBLE_WIFI_EMBEDDED
  assert(worker_starts==1 && runtime_starts==1 && strstr(output,"embedded=1 admitted=1"));case_count++;
- sweet_wifi_init();assert(worker_starts==1 && runtime_starts==1);case_count++;
- reset_case();boot_stage=3;touch=1;sweet_wifi_init();
+ marble_wifi_init();assert(worker_starts==1 && runtime_starts==1);case_count++;
+ reset_case();boot_stage=3;touch=1;marble_wifi_init();
  assert(!writes && !worker_starts && !runtime_starts && strstr(output,"admitted=0"));case_count++;
- reset_case();boot_stage=3;omit_flags=1;sweet_wifi_init();
+ reset_case();boot_stage=3;omit_flags=1;marble_wifi_init();
  assert(!writes && !worker_starts && !runtime_starts);case_count++;
- reset_case();boot_stage=3;worker_error=1;sweet_wifi_init();
+ reset_case();boot_stage=3;worker_error=1;marble_wifi_init();
  assert(!writes && worker_starts==1 && !runtime_starts && strstr(output,"worker start failed"));case_count++;
- reset_case();boot_stage=3;link_ready=0;sweet_wifi_init();
+ reset_case();boot_stage=3;link_ready=0;marble_wifi_init();
  assert(worker_starts==1 && !runtime_starts && get(0x60100004u)==0);case_count++;
- reset_case();boot_stage=3;put(0x60400000u+0x224u,0x400c1212u);sweet_wifi_init();
+ reset_case();boot_stage=3;put(0x60400000u+0x224u,0x400c1212u);marble_wifi_init();
  assert(worker_starts==1 && !runtime_starts && (get(0x60100004u)&6u)==2u);case_count++;
 #else
  assert(!writes && !votes && strstr(output,"embedded=0 admitted=0"));case_count++;
@@ -308,7 +308,7 @@ def main():
         cfile.write_text(code)
         subprocess.run([
             "clang", "-std=gnu11", "-Wall", "-Wextra", "-Wformat=2",
-            f"-DSWEET_WIFI_EMBEDDED={int(args.embedded)}",
+            f"-DMARBLE_WIFI_EMBEDDED={int(args.embedded)}",
             "-Werror", "-fsanitize=address,undefined", str(cfile),
             "-o", str(exe),
         ], check=True)

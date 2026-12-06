@@ -98,9 +98,9 @@ Fork 本仓库后：
 - 仓库 → **Actions** → `xnu` → **Run workflow**
   - `macos_version`: `15`
   - `kernel_config`: `DEVELOPMENT`
-  - `machine_config`: `SWEET`
+  - `machine_config`: `MARBLE`
 - 等 30–60 分钟。成功后 release `kernel-latest` 会滚动更新，
-  产物 `kernel.development.sweet`。
+  产物 `kernel.development.marble`。
 
 > 一定要用 `fetch_kernel.sh` 处理过的内核：它会校验 sha256，并把
 > EL1 不可用的 `CNTP_CTL_EL0` 改成 NOP。直接 boot 原始产物会触发
@@ -129,7 +129,7 @@ D22AP_ADT=/path/to/d22ap.adt ADSP_FW_DIR=$PWD/adsp-fw ./scripts/mkimage.sh
 SERIAL=2aa26095 ./scripts/boot_ram.sh images/shim-iosroot-adsp.img
 ```
 
-内核跑完（若 cmdline 带 `sweetreboot=1`）会自己复位；手机通常落在 TWRP/recovery。
+内核跑完（若 cmdline 带 `marblereboot=1`）会自己复位；手机通常落在 TWRP/recovery。
 
 ### 5. 取回日志
 
@@ -138,7 +138,7 @@ SERIAL=2aa26095 ./scripts/pull_logs.sh run1
 # logs/raw/ring-run1.bin + logs/ring-run1.txt
 ```
 
-原理见 [`docs/sweetlog.md`](docs/sweetlog.md)。
+原理见 [`docs/marblelog.md`](docs/marblelog.md)。
 
 ## 文档入口
 
@@ -163,7 +163,7 @@ SERIAL=2aa26095 ./scripts/pull_logs.sh run1
 - 做 XNU / IOKit / 驱动移植的同学：提交补丁和代码评审；
 - 有 Qualcomm 平台或 PMIC/RPMh/SMMU 经验的人：指出文档里的错误。
 
-开 Issue 请贴：现象、`logs/ring-*.txt`、启动参数、镜像标识 `sweettime`。
+开 Issue 请贴：现象、`logs/ring-*.txt`、启动参数、镜像标识 `marbletime`。
 发 PR 请改 `xnu/patches/`、脚本或文档，一个 PR 尽量只做一件事；
 失败的尝试也请写进 `docs/`，下一个人才不会重走。
 

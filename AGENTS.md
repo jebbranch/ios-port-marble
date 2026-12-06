@@ -21,7 +21,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 - **不主动 collapse GPU**。没有用户明确点头，不开任何 GPU 枪。
 - **一次开机一个会话**（one-device-one-session）；不要在子智能体里抢设备。
 - 每次开机前必须完成本地验证：产物 grep、marker、stub 编译、判据表已 commit。
-- 宿舍安静：音幅 1/16、`sweetbufs≤30`、不放长音、不热挂探针。
+- 宿舍安静：音幅 1/16、`marblebufs≤30`、不放长音、不热挂探针。
   更长/更响的测试需要用户明确许可。
 - 死机只建议用户**长按电源**；不做「再等等看」以外的补救。
 - 仓库不含 Apple / Qualcomm / Xiaomi 的二进制固件、IPSW、HFS 用户态镜像。
@@ -34,8 +34,8 @@ export D22AP_ADT=$HOME/Desktop/marble-ios/work/xnu/research/ipsw-x/d22ap.adt
 export ADSP_FW_DIR=$HOME/Desktop/marble-ios/work/adsp-fw
 cd $HOME/Desktop/marble-ios/work/xnu-gh
 
-# 交互轮：KEEPALIVE=1 停在 iOS；日志轮：sweetreboot=1 自动复位并拉 ring
-bash scripts/mkimage.sh sweethap=1 ...
+# 交互轮：KEEPALIVE=1 停在 iOS；日志轮：marblereboot=1 自动复位并拉 ring
+bash scripts/mkimage.sh marblehap=1 ...
 bash scripts/boot_interactive.sh images/<img>
 bash scripts/boot_one.sh images/<img> <label>
 ```
@@ -43,16 +43,16 @@ bash scripts/boot_one.sh images/<img> <label>
 1. **CNTP_CTL 必须 NOP**：`fetch_kernel.sh` 会把 `msr CNTP_CTL_EL0` 改成 NOP；
    全 kernel 恰好 1 处，否则 assert 失败。raw kernel 不能直接启动。
 2. **boot-args ≤ 590 字节**：`mkimage.sh` 在超长时直接报错退出，不许绕过。
-   历史上超长会静默把 `sweetbufs=30` 切成 `sweetbufs=3`。
+   历史上超长会静默把 `marblebufs=30` 切成 `marblebufs=3`。
 3. **逐条核产物**，不是只看构建日志：
    ```bash
-   LC_ALL=C grep -ac "sweetbufs=30" images/<img>
+   LC_ALL=C grep -ac "marblebufs=30" images/<img>
    LC_ALL=C grep -ac "<本补丁的 marker 字面量>" images/<img>
    ```
    裸 grep 到 flag 名不等于它在 cmdline 里；`%#x` 打 0 时输出是 `0` 不是 `0x0`。
 4. **判据表开机前 commit**，事后不改。一个语义变量；证人打印它实际用的参数。
-5. **拉完 ring 先对身份**：`grep -m1 -o "sweettime=[0-9]*" logs/ring-<label>.txt`
-   必须等于本轮 build log 的 `sweettime`。不等 ⇒ panic/早复位没写 ring，
+5. **拉完 ring 先对身份**：`grep -m1 -o "marbletime=[0-9]*" logs/ring-<label>.txt`
+   必须等于本轮 build log 的 `marbletime`。不等 ⇒ panic/早复位没写 ring，
    `pull_logs.sh` 会静默返回上一轮。
 
 ## 3. 补丁纪律
@@ -74,7 +74,7 @@ bash scripts/boot_one.sh images/<img> <label>
 ## 4. 仪器与日志的坑
 
 - 内核 console 在 `exec bluetoothd` 之后基本哑 ⇒ 关键行必须直写 ring。
-- `bsd/dev` 的 `printf` = 单写；`SWEET_HAP_LOG` = 双写（IOLog + ring）。
+- `bsd/dev` 的 `printf` = 单写；`MARBLE_HAP_LOG` = 双写（IOLog + ring）。
 - ring 单条记录约 240 字节，截断不加分隔符；长 payload 分 180 字节段打。
 - **仪器必须能自证失败**：只在已被证明会执行的路径上打印，否则标注「非判据」。
 - 阳性对照要在同一轮里被证明会出数；聚合数按进程/类/pid 拆开。
@@ -102,15 +102,15 @@ bash scripts/boot_one.sh images/<img> <label>
 ### GPU / Wi-Fi / 基带
 - 旧 XNU 8796 GPU 线仍冻结：kgsl-smmu 的 CB 页一碰整机挂死，CX 域电源未真正打通。
 - FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配未开始；不得整仓覆盖。
-- Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别端点但旧 MSI 预检拒绝；第 76 轮参数错拼导致最可能的 launchd 平台 panic。第 77 轮已获授权并仅启动一次，参数修正后日志显示 launchd、SpringBoard/backboardd 运行；新身份 ring `sweettime=1796193033`、total=106288、seq=52。runtime 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`；定位到剩余 MSI capability guard，缺拒绝前原值，不能断言具体 guard 条件。原始 BAR `0x60400004` 与冻结表的字面值不符，掩码后地址为 `0x60400000`，照实记判据失败。设备已回 recovery，预算 **77/120**；不得重复 boot77 或自动 boot78，详见 `verify/wifi-msi-boot77-plan/result.md`。
+- Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别端点但旧 MSI 预检拒绝；第 76 轮参数错拼导致最可能的 launchd 平台 panic。第 77 轮已获授权并仅启动一次，参数修正后日志显示 launchd、SpringBoard/backboardd 运行；新身份 ring `marbletime=1796193033`、total=106288、seq=52。runtime 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`；定位到剩余 MSI capability guard，缺拒绝前原值，不能断言具体 guard 条件。原始 BAR `0x60400004` 与冻结表的字面值不符，掩码后地址为 `0x60400000`，照实记判据失败。设备已回 recovery，预算 **77/120**；不得重复 boot77 或自动 boot78，详见 `verify/wifi-msi-boot77-plan/result.md`。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
-- 2026-12-03 第 78 轮已获授权并仅启动一次：新身份 ring `sweettime=1796204471`、`total=104660`、`seq=58`；捕获到决定性证据 `SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`（QCA6490 MSI Control=`0x010a`，即 32-bit + MMC=5/32 vectors + PVM）。预算 **78/120**，详见 [`verify/wifi-caps-boot78-plan/result.md`](verify/wifi-caps-boot78-plan/result.md)。随后已移除多余的 64-bit MSI 硬门（与 FoXLinne 参考及 `nw_pci.c` 一致）。
-- 2026-12-03 第 79 轮（Actions run `47030393475` + 本地 CNTP 补丁 + `RAMDisk SWEETFW1`）已获授权并仅启动一次：新身份 ring `sweettime=1796271084`、`total=115569`。实机通过 `msi-cap a=0x50 b=0x5`、SMMU GR0/GR1、128 MiB 连续 DMA 分配（`0x849400000`）与路由规划（`bank=74, slot=6`），在 `SW_WIFI_SMMU_CONTEXT_CHECK` 处因 `CB74` `SCTLR != 0` 返回 `smmu-rejected a=0x10 b=0x2`（`errno=16`）退出。预算 **79/120**，详见 [`verify/wifi-msi-boot79-plan/result.md`](verify/wifi-msi-boot79-plan/result.md)。
-- 2026-12-03 第 80 轮（Actions `#308` run `47041830680`）已获授权并仅启动一次：新身份 ring `sweettime=1796276452`、`total=122234`。实机完成 `CB74`（`slot=6`）SMMU 配置（steps `1,2,3,5,6,7`）、`msi-poll-setup`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6` 与 `mhi-start`，随后 `nw_wifi_start()` 在 stage 0 报 `driver-start-failed a=0xfffffff0 b=0`（`-16` / `-EBUSY`），根因是 `sweet_wifi_runtime.c` 未在启动前调用 `nw_wifi_control_transport_set()`。预算 **80/120**，详见 [`verify/wifi-smmu-boot80-plan/result.md`](verify/wifi-smmu-boot80-plan/result.md)。
-- 2026-12-03 第 81 轮（Actions `#309` run `47047041325`）已完成：新身份 ring `sweettime=1796279143`、`total=55566`。实机通过 `nw_wifi_control_bind` 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，并验证 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位（~2.5 分钟）；因 `sweet_wifi_firmware_get()` 未借出 `amss.bin` 触发 `Error loading firmware: -2` 与 `failed to power up mhi: -110`（`stage=1`）。预算 **81/120**，详见 [`verify/wifi-mhi-boot81-plan/result.md`](verify/wifi-mhi-boot81-plan/result.md)。
-- 2026-12-03 第 82 轮（Actions `#310` run `47065825241`）已完成：引入 `sweetwififw`/`sweetwifimhi`/`sweetwifidrv`/`sweetwifireset` 参数化与 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断；新身份 ring `sweettime=1796287283`、`total=56299`。第 381 行捕获 `SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`，核对 `pexpert/pexpert/device_tree.h` 与反汇编确认 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（失败才为 `-1`），而 `sweet_wifi_firmware.c` 误判断 `!= 0`。预算 **82/120**，详见 [`verify/wifi-fw-boot82-plan/result.md`](verify/wifi-fw-boot82-plan/result.md)。
-- 2026-12-03 第 83 轮（Actions `#311` run `47071590638`）**全通里程碑达成**：修复 `sweet_wifi_firmware.c` `XNU_DT_SUCCESS`（`1`）后，新身份 ring `sweettime=1796289586`、`total=57276` 实机通过 `fw-inv a=0x2fbf b=0x3`、`firmware-borrow`（`amss.bin`/`board-2.bin`/`m3.bin`）、`bhi-transfer a=0x80000`、`msi-observed a=0x1`、`bhi-state a=0x2` 与 `firmware-and-stack-ready a=0x4 b=0x2d`（`stage=4`、45 次 MSI），最终 **`SWEET WIFI: runtime exit errno=0 milestone=5`** 并干净退栈复位。预算 **83/120**，详见 [`verify/wifi-fw-boot83-plan/result.md`](verify/wifi-fw-boot83-plan/result.md)。
+- 2026-12-03 第 78 轮已获授权并仅启动一次：新身份 ring `marbletime=1796204471`、`total=104660`、`seq=58`；捕获到决定性证据 `MARBLE WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`（QCA6490 MSI Control=`0x010a`，即 32-bit + MMC=5/32 vectors + PVM）。预算 **78/120**，详见 [`verify/wifi-caps-boot78-plan/result.md`](verify/wifi-caps-boot78-plan/result.md)。随后已移除多余的 64-bit MSI 硬门（与 FoXLinne 参考及 `nw_pci.c` 一致）。
+- 2026-12-03 第 79 轮（Actions run `47030393475` + 本地 CNTP 补丁 + `RAMDisk MARBLEFW1`）已获授权并仅启动一次：新身份 ring `marbletime=1796271084`、`total=115569`。实机通过 `msi-cap a=0x50 b=0x5`、SMMU GR0/GR1、128 MiB 连续 DMA 分配（`0x849400000`）与路由规划（`bank=74, slot=6`），在 `SW_WIFI_SMMU_CONTEXT_CHECK` 处因 `CB74` `SCTLR != 0` 返回 `smmu-rejected a=0x10 b=0x2`（`errno=16`）退出。预算 **79/120**，详见 [`verify/wifi-msi-boot79-plan/result.md`](verify/wifi-msi-boot79-plan/result.md)。
+- 2026-12-03 第 80 轮（Actions `#308` run `47041830680`）已获授权并仅启动一次：新身份 ring `marbletime=1796276452`、`total=122234`。实机完成 `CB74`（`slot=6`）SMMU 配置（steps `1,2,3,5,6,7`）、`msi-poll-setup`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6` 与 `mhi-start`，随后 `nw_wifi_start()` 在 stage 0 报 `driver-start-failed a=0xfffffff0 b=0`（`-16` / `-EBUSY`），根因是 `marble_wifi_runtime.c` 未在启动前调用 `nw_wifi_control_transport_set()`。预算 **80/120**，详见 [`verify/wifi-smmu-boot80-plan/result.md`](verify/wifi-smmu-boot80-plan/result.md)。
+- 2026-12-03 第 81 轮（Actions `#309` run `47047041325`）已完成：新身份 ring `marbletime=1796279143`、`total=55566`。实机通过 `nw_wifi_control_bind` 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，并验证 `MARBLE WIFI: PSCI SYSTEM_RESET` 自动复位（~2.5 分钟）；因 `marble_wifi_firmware_get()` 未借出 `amss.bin` 触发 `Error loading firmware: -2` 与 `failed to power up mhi: -110`（`stage=1`）。预算 **81/120**，详见 [`verify/wifi-mhi-boot81-plan/result.md`](verify/wifi-mhi-boot81-plan/result.md)。
+- 2026-12-03 第 82 轮（Actions `#310` run `47065825241`）已完成：引入 `marblewififw`/`marblewifimhi`/`marblewifidrv`/`marblewifireset` 参数化与 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断；新身份 ring `marbletime=1796287283`、`total=56299`。第 381 行捕获 `MARBLE WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`，核对 `pexpert/pexpert/device_tree.h` 与反汇编确认 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（失败才为 `-1`），而 `marble_wifi_firmware.c` 误判断 `!= 0`。预算 **82/120**，详见 [`verify/wifi-fw-boot82-plan/result.md`](verify/wifi-fw-boot82-plan/result.md)。
+- 2026-12-03 第 83 轮（Actions `#311` run `47071590638`）**全通里程碑达成**：修复 `marble_wifi_firmware.c` `XNU_DT_SUCCESS`（`1`）后，新身份 ring `marbletime=1796289586`、`total=57276` 实机通过 `fw-inv a=0x2fbf b=0x3`、`firmware-borrow`（`amss.bin`/`board-2.bin`/`m3.bin`）、`bhi-transfer a=0x80000`、`msi-observed a=0x1`、`bhi-state a=0x2` 与 `firmware-and-stack-ready a=0x4 b=0x2d`（`stage=4`、45 次 MSI），最终 **`MARBLE WIFI: runtime exit errno=0 milestone=5`** 并干净退栈复位。预算 **83/120**，详见 [`verify/wifi-fw-boot83-plan/result.md`](verify/wifi-fw-boot83-plan/result.md)。
 - 基带未开实验；先决门是 306 MB `mpss_region` 能否在本内核启动时持有。
 
 ### 存储

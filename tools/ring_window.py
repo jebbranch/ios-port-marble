@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the SWEETLOG ring header and prove what this session actually wrote.
+"""Read the MARBLELOG ring header and prove what this session actually wrote.
 
 The pull decodes raw[0x1000 : 0x1000 + header.total], and the ring is never erased, so a
 short run leaves the PREVIOUS boot's records sitting right after its own window - which is
@@ -36,8 +36,8 @@ def main():
     total, seq = struct.unpack_from("<QQ", d, 16)
     print(f"{raw.name}: magic={magic.decode(errors='replace')} ver={ver} "
           f"ring={size:#x} total={total:#x} seq={seq}")
-    if magic != b"SWEETLOG":
-        sys.exit("not a SWEETLOG ring (wrong partition offset?)")
+    if magic != b"MARBLELOG":
+        sys.exit("not a MARBLELOG ring (wrong partition offset?)")
     if txt.exists():
         n = txt.stat().st_size
         print(f"  decoded {txt.name}: {n:#x} bytes  window-match={n == total}")

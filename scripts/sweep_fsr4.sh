@@ -14,7 +14,7 @@
 #     fault bits are [8:0] plus SS/MULTI in [31:30].  Real TF = 0x402.
 #   * c1: the same read hung that time, so the timing is a race with the
 #     DSP's own access.
-#   * c2/c3 panics were OUR bugs (sweets1pa moved the tone into the ADSP
+#   * c2/c3 panics were OUR bugs (marbles1pa moved the tone into the ADSP
 #     carve-out; a high bank index walked off g_cb_win).  v63 fixes both.
 #
 # So this round first CALIBRATES the FSR read against a known fault:
@@ -22,11 +22,11 @@
 #   d1  empty tables + FSR poll  -> must show TF; measures when the DSP
 #                                   touches the buffer; machine must survive
 #   d2  mapped + FSR poll        -> does the real access fault or not?
-#   d3  sweets1out=0x9fe00000    -> DSP reads ADSP's own carve-out, tone
+#   d3  marbles1out=0x9fe00000    -> DSP reads ADSP's own carve-out, tone
 #                                   stays in host RAM (safe form of c2)
 #   d4  CB74 + vendor CBAR 0x1f300 (retry with the window bug fixed)
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -35,7 +35,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v64"
 OUTDIR="$ROOT/images/sweep"
 
@@ -49,10 +49,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "d1-empty-calib|sweets1empty=1 sweets1fsrpoll=1|does a known fault show up as TF, and when?"
-  "d2-mapped-poll|sweets1attr=1 sweets1fsrpoll=1|does the real access fault? (FSR over 200 ms)"
-  "d3-carveout-safe|sweets1attr=1 sweets1out=0x9fe00000|DSP reads the ADSP carve-out, tone stays in host RAM"
-  "d4-cb74-vendor-cbar|sweets1attr=1 sweets1cb=74 sweets1cbar=1|vendor CBAR 0x1f300 on the writable bank"
+  "d1-empty-calib|marbles1empty=1 marbles1fsrpoll=1|does a known fault show up as TF, and when?"
+  "d2-mapped-poll|marbles1attr=1 marbles1fsrpoll=1|does the real access fault? (FSR over 200 ms)"
+  "d3-carveout-safe|marbles1attr=1 marbles1out=0x9fe00000|DSP reads the ADSP carve-out, tone stays in host RAM"
+  "d4-cb74-vendor-cbar|marbles1attr=1 marbles1cb=74 marbles1cbar=1|vendor CBAR 0x1f300 on the writable bank"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -116,7 +116,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

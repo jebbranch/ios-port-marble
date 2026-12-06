@@ -7,8 +7,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-halstream"
 BASE = "5ab596d"
-FILE = Path("bsd/dev/sweet_audio_stream.c")
-PATCH = ROOT / "xnu/patches/0296-sweet-hallisten-wait300s.patch"
+FILE = Path("bsd/dev/marble_audio_stream.c")
+PATCH = ROOT / "xnu/patches/0296-marble-hallisten-wait300s.patch"
 
 
 def main():

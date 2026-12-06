@@ -10,7 +10,7 @@
 # XNU is marked NO-XNU -- that is the signal for a fatal access (SError/hang),
 # because a plain data abort is recovered in the shim and still boots.
 #
-# Every boot is validated against its build-time sweettime: the SWEETLOG ring
+# Every boot is validated against its build-time marbletime: the MARBLELOG ring
 # in userdata is not cleared by a failed boot, so an unchecked pull would show
 # the previous run's log and look like success.
 set -uo pipefail
@@ -24,10 +24,10 @@ OUTDIR="$ROOT/images/gpu-sweep"
 LOGDIR="$ROOT/logs"
 mkdir -p "$OUTDIR" "$LOGDIR"
 SWEEP_LOG="$LOGDIR/gpu-sweep-$(date +%Y%m%d-%H%M%S).log"
-# sweetglink=0 stops after g_gpu_probe() (it runs before the gate), so the
-# audio graph is never started: without sweetnolpass=1 the DSP's first access
+# marbleglink=0 stops after g_gpu_probe() (it runs before the gate), so the
+# audio graph is never started: without marblenolpass=1 the DSP's first access
 # would wedge the bus and the GPU variant would look like a probe failure.
-BASE_ARGS="sweetgpu=1 sweetglink=0"
+BASE_ARGS="marblegpu=1 marbleglink=0"
 
 # label | build env | note
 # Reads first, writes last: a fatal write must not hide the read results.
@@ -71,9 +71,9 @@ build_one() {
   local label="$1" envs="$2" log="$OUTDIR/$label.build.log"
   # shellcheck disable=SC2086
   env $envs ./scripts/mkimage.sh $BASE_ARGS > "$log" 2>&1 || return 1
-  grep -q "sweetgpu=1" "$log" || return 1
-  sed -n 's/.*sweettime=\([0-9][0-9]*\).*/\1/p' "$log" | tail -1 \
-    > "$OUTDIR/$label.sweettime"
+  grep -q "marblegpu=1" "$log" || return 1
+  sed -n 's/.*marbletime=\([0-9][0-9]*\).*/\1/p' "$log" | tail -1 \
+    > "$OUTDIR/$label.marbletime"
   cp -f images/shim-iosroot-adsp.img "$OUTDIR/$label.img" || return 1
   return 0
 }
@@ -82,10 +82,10 @@ run_one() {
   local label="$1" want got st
   local img="$OUTDIR/$label.img"
   [ -f "$img" ] || { say "RESULT $label BUILD-MISSING"; return 1; }
-  want=$(cat "$OUTDIR/$label.sweettime" 2>/dev/null || echo 0)
+  want=$(cat "$OUTDIR/$label.marbletime" 2>/dev/null || echo 0)
 
   ensure_fastboot || { say "RESULT $label NO-FASTBOOT"; return 1; }
-  say "BOOT $label (sweettime=$want)"
+  say "BOOT $label (marbletime=$want)"
   fastboot -s "$SERIAL" boot "$img" >> "$SWEEP_LOG" 2>&1 || {
     say "RESULT $label BOOT-FAILED"; return 1;
   }
@@ -109,24 +109,24 @@ run_one() {
   SERIAL="$SERIAL" ./scripts/pull_logs.sh "gpu-$label" >/dev/null 2>&1 || {
     say "RESULT $label LOG-PULL-FAILED"; return 1;
   }
-  # sweetglink=0 skips the RTC line, so read the value back from the
+  # marbleglink=0 skips the RTC line, so read the value back from the
   # boot-args that launchd echoes.  This still proves the log is from this
   # image: a failed boot leaves the previous ring in place.
-  got=$(sed -n 's/.*boot-args = .*sweettime=\([0-9][0-9]*\).*/\1/p' \
+  got=$(sed -n 's/.*boot-args = .*marbletime=\([0-9][0-9]*\).*/\1/p' \
     "$LOGDIR/ring-gpu-$label.txt" | tail -1)
   if [ "$want" != "$got" ]; then
     say "RESULT $label NO-XNU (image=$want log=$got)"
-    grep -a "SWEET GPU" "$LOGDIR/ring-gpu-$label.txt" | tail -4 | tee -a "$SWEEP_LOG"
+    grep -a "MARBLE GPU" "$LOGDIR/ring-gpu-$label.txt" | tail -4 | tee -a "$SWEEP_LOG"
     return 2
   fi
   say "RESULT $label OK"
-  grep -a "SWEET GPU" "$LOGDIR/ring-gpu-$label.txt" | tee -a "$SWEEP_LOG"
+  grep -a "MARBLE GPU" "$LOGDIR/ring-gpu-$label.txt" | tee -a "$SWEEP_LOG"
   return 0
 }
 
 # ---------------------------------------------------------------- main
 say "gpu sweep: $SWEEP_LOG"
-say "kernel: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+say "kernel: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 picked=("$@")
 if [ ${#picked[@]} -eq 0 ]; then

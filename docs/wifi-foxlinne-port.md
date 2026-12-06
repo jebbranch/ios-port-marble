@@ -43,11 +43,11 @@ refs/FoXLinne-UniXNU_marble
 
 ## 0299：纯只读handoff survey
 
-新增`bsd/dev/sweet_wifi.c`，启动参数：
+新增`bsd/dev/marble_wifi.c`，启动参数：
 
 ```text
-sweetwifi=0  默认，零映射、零输出
-sweetwifi=1  只读GCC/TLMM handoff
+marblewifi=0  默认，零映射、零输出
+marblewifi=1  只读GCC/TLMM handoff
 其他值       明确拒绝，不执行
 ```
 
@@ -65,18 +65,18 @@ PHY、PCI config、BAR、DMA、线程或动态内存入口。
 唯一marker：
 
 ```text
-SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x
+MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x
 ```
 
-接入时序：UFS ready、持久SWEETLOG启动、输入/USB/HAL节点建立之后，ADSP线程之前。
+接入时序：UFS ready、持久MARBLELOG启动、输入/USB/HAL节点建立之后，ADSP线程之前。
 
 ## 离线结果
 
-- 实际`sweet_wifi.c`主机模型4场景通过：
+- 实际`marble_wifi.c`主机模型4场景通过：
   默认零副作用、只读值、非法阶段拒绝、映射失败安全返回。
 - 源码门确认不存在写寄存器、RPMh、连续DMA、线程启动入口。
 - 三文件apply/check/post-image严格相等。
-- `sweet_wifi.c`全链无skip；`bsd/conf/files`与`sweet_ufs.c`历史skip数不增加，
+- `marble_wifi.c`全链无skip；`bsd/conf/files`与`marble_ufs.c`历史skip数不增加，
   post-image均等于对应链树HEAD。
 - 未访问设备，未增加任何boot预算。
 
@@ -91,10 +91,10 @@ raw SHA      112f3c116083a0e97977057e72cadc287cf39e408d8fbf53fcfad386492ba7b4
 kernel SHA   655bb2296804dbc6906fb667fce62809d42c6b59e502a0e86dc2fde00f8504e9
 image        images/wifi-handoff-0299-20261120.img
 image SHA    2ab0775cb1d59ef58dc01044881ddf3400e31cb2af3253933693f29de3adc139
-sweettime    1795187571
+marbletime    1795187571
 cmdline      460 B
 markers      91
-symbol       _sweet_wifi_init
+symbol       _marble_wifi_init
 ```
 
 CNTP raw恰一处、最终kernel为0；8核、全部内嵌Mach-O段、ADT MPIDR和GPU probe0
@@ -113,7 +113,7 @@ fastboot boot images/wifi-handoff-0299-20261120.img
 到需要设备时：
 
 - 设备进入TWRP或Android ADB均可先确认serial；随后脚本只执行`fastboot boot`。
-- 镜像只增加`sweetwifi=1`，必须关闭GPU与所有旧GPU探针。
+- 镜像只增加`marblewifi=1`，必须关闭GPU与所有旧GPU探针。
 - 只记录上述marker，不以寄存器值推断端点已上电或链路存在。
 - 结果回来后再决定第2段，绝不在同一轮追加上电。
 
@@ -121,7 +121,7 @@ fastboot boot images/wifi-handoff-0299-20261120.img
 
 | 观察 | 判读 |
 |---|---|
-| sweettime匹配、raw窗口成立 | 本轮身份有效 |
+| marbletime匹配、raw窗口成立 | 本轮身份有效 |
 | marker恰一条，readonly=1/stage=1 | 只读路径实际执行 |
 | gdsc/halted/wlan/perst有确定值 | 保存ABL/Android交接快照；不命名上电状态 |
 | 任何`phase 2`、PCIe marker或Wi-Fi写路径 | 本轮无效并立即停止 |
@@ -132,7 +132,7 @@ fastboot boot images/wifi-handoff-0299-20261120.img
 身份和窗口成立：
 
 ```text
-sweettime 1795187571
+marbletime 1795187571
 raw total 151350
 seq       253
 window    match
@@ -157,7 +157,7 @@ PCIe/上电marker为0；GLINK、I2C、GPU、GMU、panic均0。ADSP按参数关�
 
 ## 0300：QCA6490上电、PCIe链路与端点身份
 
-0299证明交接时Wi-Fi路径关闭且只读映射安全。0300在独立`sweetwifi=2`中移植
+0299证明交接时Wi-Fi路径关闭且只读映射安全。0300在独立`marblewifi=2`中移植
 FoXLinne的已验证顺序：
 
 1. 从AOP cmd-db精确查找8条VRM、3条ARC和`SN7`。
@@ -174,12 +174,12 @@ FoXLinne的已验证顺序：
 - TCS0必须idle/control0/enable0/wait0且无pending IRQ。
 - 每笔vote必须观察到新执行进展与issued+complete；超时立即poison本轮且不重试。
 - PHY/link/vendor/device/BAR任一失败立即停止。
-- `sweetwifi=1`的只读行为保持不变。
+- `marblewifi=1`的只读行为保持不变。
 
 成功marker：
 
 ```text
-SWEET MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x
+MARBLE MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x
 ```
 
 离线结果：
@@ -196,7 +196,7 @@ SWEET MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x
 
 以下为 0300/0301 的历史判据，不适用于下一张 0303 诊断镜像。原候选要求：
 
-- 只带`sweetwifi=2`；ADSP/GLINK/HAL/I2C/功放/GPU全部关闭。
+- 只带`marblewifi=2`；ADSP/GLINK/HAL/I2C/功放/GPU全部关闭。
 - handoff marker先出现，随后才允许phase2。
 - 成功只接受`id=0x110317cb`，BAR bytes必须非0且≤32 MiB。
 - SoC version应与FoXLinne真机基线`0x400c1211`对照记录；subversion同样只记录，
@@ -235,7 +235,7 @@ SWEET MARK: wifi pcie v1 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x
 新的成功身份必须为：
 
 ```text
-SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x
+MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x
 ```
 
 实际phase2主机16场景和handoff4场景通过，ASan/UBSan/严格警告通过；
@@ -245,7 +245,7 @@ SWEET MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x
 当时计划以 0301 做第 75 次，后被 0302/0303 合并路线取代，未执行。
 总预算仍 74/120；没有 Wi-Fi 链路、固件、DMA 或联网成功的新实机证据。
 
-首轮phase2镜像暂时固定`marble_touch=0`和`sweettouch=0`。现有触摸线程会在
+首轮phase2镜像暂时固定`marble_touch=0`和`marbletouch=0`。现有触摸线程会在
 延时后使用同一apps RSC TCS0，因此必须避免与独立Wi-Fi owner并发。这仅影响本轮
 诊断镜像，不修改日常触摸设置；此轮无需触屏，用实体按键返回TWRP。
 参数检查采用完整key白名单，防止额外GPU/音频/RPMh探针混入。
@@ -257,13 +257,13 @@ image        images/wifi-pcie-0301-20261123.img
 image SHA    7f722647dfdd4fbe8b59e81a4aa8ae1e54438083e9e7dd769e16412342d189a1
 raw SHA      2ceac3fbf7591c71367e3b5c09f728a666573dfaa239e20236984ac8580ac1dd
 kernel SHA   2db83180e4058518902ab8f15edbea2e9b668e6efb90ad618770c163f1792c1a
-sweettime    1795431511
+marbletime    1795431511
 image bytes  51322880
 cmdline      460 B
 markers      92
 ```
 
-CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、8个MPIDR、
+CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_marble_wifi_init`链接、8个MPIDR、
 全部Mach-O内嵌段、boot包和GPU shim level0验证通过。Wi-Fi v2 marker在image恰1处，
 旧v1为0。verify-only复跑通过，见`verify/wifi-0301-image/`。
 
@@ -271,7 +271,7 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 
 - 原计划只对 `$SERIAL` 执行一次 `fastboot boot`；实际没有执行。
 - 当前总预算74/120，尚未启动。
-- `sweetwifi=2`；`marble_touch=0`、`sweettouch=0`；音频硬件、HAL、GPU全关闭。
+- `marblewifi=2`；`marble_touch=0`、`marbletouch=0`；音频硬件、HAL、GPU全关闭。
 - 本轮不需要触屏。启动后等待日志落盘，再用实体按键回TWRP。
 - 不在同一轮追加固件、SMMU/DMA、MSI、ath11k或任何网络连接。
 - 无设备连接则保留镜像，不猜测设备状态、不添加启动次数。
@@ -280,7 +280,7 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 
 | 门 | 成功条件 / 失败解释 |
 |---|---|
-| 身份 | sweettime1795431511；raw有效窗口，无陈旧尾部 |
+| 身份 | marbletime1795431511；raw有效窗口，无陈旧尾部 |
 | 隔离 | touch disabled、ADSP disabled；无GLINK/I2C/HAL PCM/GPU/GMU/panic |
 | 初始状态 | stage2 handoff仅1条 |
 | 电源 | milestone=1，代表28次资源请求通过本地完成门；不等于实测电压 |
@@ -305,8 +305,8 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
   内核对象。主机执行了实际固件读取函数，核对四个长度、只读借用语义和
   `firmware-2.bin` 缺失时的 API 1 回退约定。没有 GPU addon 或 VFS 依赖。
 - 对照现有 XNU 8796，符号检查未发现未满足导入、重复定义或冲突。
-  0302 已通过 apply/check；实际 Makefile 展开验证了只有 SWEET 本地
-  `SWEET_WIFI_EMBEDDED=1` 才会加对象和链接保留符号。
+  0302 已通过 apply/check；实际 Makefile 展开验证了只有 MARBLE 本地
+  `MARBLE_WIFI_EMBEDDED=1` 才会加对象和链接保留符号。
 - DMA 路由规划和 128 MiB S1 表生成已编进对象。离线模型覆盖 SID 掩码重叠、
   bank 已占用、无可用路由、越界地址和页表别名；尚未读写设备 SMMU。
 
@@ -324,7 +324,7 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 
 ## 0302 后续：DMA 分配与 SMMU 配置核心
 
-- 新 bundle 加入 `sweet_wifi_smmu_commit()`：要求板级 owner 确认指定
+- 新 bundle 加入 `marble_wifi_smmu_commit()`：要求板级 owner 确认指定
   context bank、ASID 和 stream slot 的独占访问，且端点 BME 保持关闭。
   检查现有路由、准备并同步独占页表、逐项读回 context 配置、限时等待
   TLB 同步，再先写 S2CR、后装有效 SMR。失败时先撤 SMR 并读回；
@@ -341,7 +341,7 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
   真实板级分配仍须提供独占、全区清零且 DMA 可见的 wired backing，
   以及正确的 CPU cache 属性；allocator 不负责选择物理地址。
 
-本地构建产物 `out/wifi-full/arm64-dxb-dma-runtime/sweet_wifi_bundle.o`：
+本地构建产物 `out/wifi-full/arm64-dxb-dma-runtime/marble_wifi_bundle.o`：
 109 个无线栈对象，缺失导入、重复定义、XNU 符号冲突均为 0。
 按上节 `test_wifi_embedded_bundle.py` 改用该 `--build` 验证：
 19 个 SMMU 模型场景、1024 次 arena 碎片化循环、固件和 0302
@@ -352,10 +352,10 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 > 本节后半的镜像与预算描述记录的是 2026-12-01 第 75 次运行前的状态；后续结果与
 > 修正后的内核以紧接着的「MSI vector fallback」节为准。
 
-- [启动钩子](../xnu/patches/0303-sweet-wifi-runtime-boot-hook.patch) 只在本地构建
-  `SWEET_WIFI_EMBEDDED=1` 且 `sweetwifi=3` 时启动诊断线程；触摸、ADSP/GLINK、
-  GPU/GMU 的隔离门和 PCIe 端点身份均需通过。原 `sweetwifi=0/1/2` 的意图不变。
-- [板级 runtime](../vendor/foxlinne-wifi/xnu/sweet_wifi_runtime.c) 分配并清零
+- [启动钩子](../xnu/patches/0303-marble-wifi-runtime-boot-hook.patch) 只在本地构建
+  `MARBLE_WIFI_EMBEDDED=1` 且 `marblewifi=3` 时启动诊断线程；触摸、ADSP/GLINK、
+  GPU/GMU 的隔离门和 PCIe 端点身份均需通过。原 `marblewifi=0/1/2` 的意图不变。
+- [板级 runtime](../vendor/foxlinne-wifi/xnu/marble_wifi_runtime.c) 分配并清零
   `128 MiB` DMA 区，检查物理连续性，建立 write-combine CPU 映射。SMMU 侧用
   `IDR1` 校验 context bank 几何，再读当次路由和准入 bank 的控制寄存器判占用。
   **候选取「IDR1 合法范围 ∩ 本启动路径准入
@@ -374,17 +374,17 @@ CNTP raw恰1处，修补点`0x4aa348`，修后0处；`_sweet_wifi_init`链接、
 31,368,664 bytes，arm64 原始 Mach-O（不是启动镜像）。基线是 XNU `8796.141.3`
 （`1b191cb58250d0705d8a51287127505aa4bc0789`），DXB revision 为
 `663906528d1cd5ea8fde7de6f16de73db9511549`；使用 NDK Clang 19.0.1、KDK 13.5（22G74）
-与 macOS SDK 14.0。构建门确认 `_sweet_wifi_runtime_start`、`_nw_wifi_start`、
-`_sweet_wifi_smmu_commit` 和 Wi-Fi runtime/handoff/PCIe/SMMU marker 存在。
-日志允许的 `0172-sweet-shm-plain-physical.patch` 跳过是预期的：它是已被后续 Glink
+与 macOS SDK 14.0。构建门确认 `_marble_wifi_runtime_start`、`_nw_wifi_start`、
+`_marble_wifi_smmu_commit` 和 Wi-Fi runtime/handoff/PCIe/SMMU marker 存在。
+日志允许的 `0172-marble-shm-plain-physical.patch` 跳过是预期的：它是已被后续 Glink
 补丁取代的过时实验项。
 
 已基于该 raw kernel 副本做 CNTP NOP 修补并完成 RAM-only 镜像打包：
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-0303-candidate-20261201/wifi-0303-20261201.img`。
-镜像大小 65,122,304 bytes；payload 中 boot-args 为 435 bytes、`sweettime=1796120360`、
-`sweetwifi=3`，并关闭触摸、ADSP、GLINK、GPU 隔离项。静态门确认原始 CNTP 指令恰好 1 处、
+镜像大小 65,122,304 bytes；payload 中 boot-args 为 435 bytes、`marbletime=1796120360`、
+`marblewifi=3`，并关闭触摸、ADSP、GLINK、GPU 隔离项。静态门确认原始 CNTP 指令恰好 1 处、
 修补后 0 处，payload 与 shim 尾部逐字节匹配，runtime/handoff/PCIe/SMMU markers 及
-`_sweet_wifi_runtime_start`、`_nw_wifi_start`、`_sweet_wifi_smmu_commit` 均存在。
+`_marble_wifi_runtime_start`、`_nw_wifi_start`、`_marble_wifi_smmu_commit` 均存在。
 
 普通公共 CI 默认不带该 bundle，其产物不能当成 0303 Wi-Fi 诊断候选。镜像尚未上机、
 尚无实机日志；总预算仍 **74/120**，第 75 次尚未执行。
@@ -412,10 +412,10 @@ handoff/PCIe/MSI marker 检查均通过。构建仍为本地、未推送。
 `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`；CNTP 原始唯一位点
 `0x10be348` 已只在副本 NOP。payload、shim/image body、93 个累计 markers、MSI/runtime 字串、
 4 个 Wi-Fi 符号、109 对象 bundle、五个 adapter 对象一致性及相关 host/replay 编译门通过。
-`sweettime=1796182798`，boot-args 434 B。此处记录的是设备轮前的静态构建状态；第 76 轮实际结果与候选 boot-args 拼写错误见
+`marbletime=1796182798`，boot-args 434 B。此处记录的是设备轮前的静态构建状态；第 76 轮实际结果与候选 boot-args 拼写错误见
 [`verify/wifi-msi-boot76-plan/result.md`](../verify/wifi-msi-boot76-plan/result.md)。新的 MSI vector fallback、SMMU/DMA 和固件传输仍无设备证据。
 修正参数后的 boot77 候选及冻结判据见 [`verify/wifi-msi-boot77-plan/criteria.md`](../verify/wifi-msi-boot77-plan/criteria.md)。
-第 77 轮随后获授权、通过设备前置核验并仅启动一次；新身份 `sweettime=1796193033`、total=106288、seq=52，
+第 77 轮随后获授权、通过设备前置核验并仅启动一次；新身份 `marbletime=1796193033`、total=106288、seq=52，
 launchd、SpringBoard/backboardd 已运行，但 Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`。
 本地源码将拒绝点收窄到剩余 capability guard，缺拒绝前的 offset/dword，不能确认具体操作数或宣称 fallback 已执行。
 原始 BAR `0x60400004` 的掩码地址为 `0x60400000`，冻结表字面条件仍照实记失败。

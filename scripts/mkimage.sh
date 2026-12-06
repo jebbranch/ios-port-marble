@@ -36,9 +36,9 @@ PY
 # Two base args are deliberately NOT listed, both provable no-ops that were
 # eating the 607-byte boot-args field:
 #   cs_debug=0    - bsd/kern/kern_cs.c:87 initialises int cs_debug = 0
-#   sweetkeys=1   - xnu/patches/0060-sweet-keys...:sweet_keys_init() starts at
-#                   int enabled = 1, so only sweetkeys=0 changes anything
-CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 sweettouch=0 marble_touch=1 sweetfb_noconsole=1 sweetiolog=- sweetadsp=1 gicrstride=0x40000 sweetbatt=1 sweetglink=1 sweetreboot=1'
+#   marblekeys=1   - xnu/patches/0060-marble-keys...:marble_keys_init() starts at
+#                   int enabled = 1, so only marblekeys=0 changes anything
+CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblebatt=1 marbleglink=1 marblereboot=1'
 for a in "$@"; do
   if [[ "$a" == *=* ]]; then
     key="${a%%=*}"
@@ -53,45 +53,45 @@ done
 # after boot.  Use it when a human needs to touch the GUI (e.g. to feel the
 # haptics); log collection needs the default reset behaviour.
 if [ "${KEEPALIVE:-0}" = 1 ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed 's/ *sweetreboot=1//')
+  CMDLINE=$(printf '%s' "$CMDLINE" | sed 's/ *marblereboot=1//')
 fi
 # CPUS=n replaces the single-core default; interactive testing needs the
 # other cores available or every GPIO-bitbang or I2C scan stalls the UI.
 if [ -n "${CPUS:-}" ]; then
   CMDLINE=$(printf '%s' "$CMDLINE" | sed "s/cpus=[0-9]*/cpus=$CPUS/")
 fi
-# QUIET=1 turns kernel debug output and the persistent SWEETLOG ring off
-# (debug=0 + sweetlog=0).  The ring costs disk I/O; skip it on keepalive
+# QUIET=1 turns kernel debug output and the persistent MARBLELOG ring off
+# (debug=0 + marblelog=0).  The ring costs disk I/O; skip it on keepalive
 # images where no log collection is planned.
 if [ "${QUIET:-0}" = 1 ]; then
   CMDLINE=$(printf '%s' "$CMDLINE" | sed 's/debug=0xc/debug=0/')
-  CMDLINE="$CMDLINE sweetlog=0"
+  CMDLINE="$CMDLINE marblelog=0"
 fi
 # Host wall clock at image build time; XNU sets its calendar from this.
-CMDLINE="$CMDLINE sweettime=$(date +%s)"
+CMDLINE="$CMDLINE marbletime=$(date +%s)"
 
-# SWEETIOLOG=<procname[,procname]> turns on the userspace IOKit query trace
-# that 0049-sweet-iokit-trace.patch already compiles into every kernel:
+# MARBLEIOLOG=<procname[,procname]> turns on the userspace IOKit query trace
+# that 0049-marble-iokit-trace.patch already compiles into every kernel:
 # every io_service_get_matching_services / _service / add_notification /
 # registry-path lookup made by a named process is printed as
 #   IOK <name>: matching <dict> -> <N found | class | none>
-# capped at 400 lines per boot.  The base string carries sweetiolog=- (off), so
+# capped at 400 lines per boot.  The base string carries marbleiolog=- (off), so
 # the flag has to be substituted rather than appended - PE_parse_boot_argn
 # returns the FIRST match, and the base copy comes earlier in the line.  This
 # has never been enabled in any archived ring (no "IOK " line in logs/ring-*.txt
 # at all), which makes it the cheapest answer we can get to "does anything in
 # userspace even look for an audio class".
-if [ -n "${SWEETIOLOG:-}" ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed "s/sweetiolog=-/sweetiolog=${SWEETIOLOG}/")
+if [ -n "${MARBLEIOLOG:-}" ]; then
+  CMDLINE=$(printf '%s' "$CMDLINE" | sed "s/marbleiolog=-/marbleiolog=${MARBLEIOLOG}/")
 fi
 
 # The boot-args field is 607 bytes: mkpayload.py puts CMDLINE at 0x48 and the
 # segment table at 0x2a8, i.e. BOOT_LINE_LENGTH 608 (kernel + sysctl copy it
 # with strlcpy(..., BOOT_LINE_LENGTH)).  Until now anything past byte 606 was
 # sliced off in silence, which voided whole cells and corrupted one value:
-# ring-ab lost sweetibatburst/sweetaudioprobe/sweetbufs (so its tone ran
-# uncapped at 1200 buffers instead of 30), and ring-i4's "sweetbufs=30" was cut
-# mid-value into "sweetbufs=3" and then looked like a valid measurement.
+# ring-ab lost marbleibatburst/marbleaudioprobe/marblebufs (so its tone ran
+# uncapped at 1200 buffers instead of 30), and ring-i4's "marblebufs=30" was cut
+# mid-value into "marblebufs=3" and then looked like a valid measurement.
 # Budget 590 so a future append cannot land exactly on the edge.
 if [ "${#CMDLINE}" -gt 590 ]; then
   echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 590 is the budget." >&2
@@ -113,7 +113,7 @@ D22AP_ADT="$BASE_ADT" python3 -I "$ROOT/scripts/mkadt.py" "$OUT/marble.adt" --hi
 
 FW_ARGS=()
 WIFI_FW="${WIFI_FW_DIR:-}"
-if [ -z "$WIFI_FW" ] && printf '%s' "$CMDLINE" | grep -q 'sweetwifi=3'; then
+if [ -z "$WIFI_FW" ] && printf '%s' "$CMDLINE" | grep -q 'marblewifi=3'; then
   WIFI_FW="$OUT/wifi-full/firmware"
 fi
 if [ -n "$WIFI_FW" ]; then
@@ -122,11 +122,11 @@ if [ -n "$WIFI_FW" ]; then
   FW_ARGS=(--wifi-fw "$WIFI_FW")
 fi
 # GPU microcode is local Qualcomm binary data and lives outside the repo.
-# Only an opt-in sweetgpu=2 image carries it; the default boot stays untouched.
+# Only an opt-in marblegpu=2 image carries it; the default boot stays untouched.
 GPU_ARGS=()
 GPU_FW="${GPU_FW:-$HOME/Desktop/marble-ios/work/gpu-fw/gmu_gen70000.bin}"
 GPU_FW_DIR="$(dirname "$GPU_FW")"
-if printf '%s' "$CMDLINE" | grep -q 'sweetgpu=2'; then
+if printf '%s' "$CMDLINE" | grep -q 'marblegpu=2'; then
   [ -f "$GPU_FW" ] || {
     echo "missing GMU firmware: $GPU_FW (set GPU_FW=/path/to/gmu_gen70000.bin)" >&2
     exit 1; }
@@ -140,7 +140,7 @@ fi
 # Route A: the prelink blob and its rebind table ride along only when the boot
 # asks for them, so a normal image stays byte-identical.
 PRE_ARGS=()
-if printf '%s' "$CMDLINE" | grep -q 'sweetprelink=1'; then
+if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1'; then
   [ -f "$OUT/prelink/prelink.bin" ] || {
     echo "missing $OUT/prelink/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
   PRE_ARGS=(--prelink "$OUT/prelink")

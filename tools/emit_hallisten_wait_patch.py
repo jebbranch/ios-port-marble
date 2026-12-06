@@ -6,7 +6,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT.parent / "chain-tree-halstream"
 BASE = "5ab596d"
-FILE = "bsd/dev/sweet_audio_stream.c"
+FILE = "bsd/dev/marble_audio_stream.c"
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     if not all(item in changed for item in required) or any(
             item in changed for item in forbidden):
         raise ValueError("0296 changed more than the wait window")
-    output = ROOT / "xnu/patches/0296-sweet-hallisten-wait300s.patch"
+    output = ROOT / "xnu/patches/0296-marble-hallisten-wait300s.patch"
     output.write_bytes(data)
     print(f"{output}: {len(data)} bytes, one file")
 

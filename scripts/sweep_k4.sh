@@ -6,9 +6,9 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h round: dropping the WR SET_CFG (sweetwrmf=0) stopped the SoC from dying -
+# h round: dropping the WR SET_CFG (marblewrmf=0) stopped the SoC from dying -
 # a DATA_BUFFER to the real WR now completes.  But the DSP replies nothing, so
-# the tone loop never ran.  sweetnowait=1 fires buffers without waiting.
+# the tone loop never ran.  marblenowait=1 fires buffers without waiting.
 #
 # v70 also makes the audio real: the shim embeds a 48 kHz/24-bit/stereo PCM
 # clip (PCM_SRC=<file> at image-build time, else a 1 kHz sine) and the kernel
@@ -20,7 +20,7 @@
 #
 # The pass criterion is AUDIBLE SOUND.  Logs only tell us it ran.
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -33,7 +33,7 @@ SERIAL="${SERIAL:-2aa26095}"
 # it could not say which one killed the machine.  These four runs hold the
 # known-good h1 baseline (20 kB region, block base 0x200000, synthetic tone)
 # and vary one thing each.  Per-run ENV lines carry PCM_BYTES/PCM_SRC/pcmout.
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marblenolpass=1"
 
 MARKER="build v73"
 OUTDIR="$ROOT/images/sweep"
@@ -48,10 +48,10 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "k1-control|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FFE8000|h1 baseline: 20k region, synthetic tone"
-  "k2-realclip|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FFE8000|same, but real PCM in 20k"
-  "k3-big-region|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufs=30|1 MiB region + block-aligned IOVA, only 30 buffers"
-  "k4-one-buffer|sweets1attr=1 sweetwrmf=0 sweetnowait=1 sweets1va=0x1FE00000 sweetshmsize=0x100000 sweetbufs=1|1 MiB region, a single buffer"
+  "k1-control|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FFE8000|h1 baseline: 20k region, synthetic tone"
+  "k2-realclip|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FFE8000|same, but real PCM in 20k"
+  "k3-big-region|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufs=30|1 MiB region + block-aligned IOVA, only 30 buffers"
+  "k4-one-buffer|marbles1attr=1 marblewrmf=0 marblenowait=1 marbles1va=0x1FE00000 marbleshmsize=0x100000 marblebufs=1|1 MiB region, a single buffer"
 )
 ENV_k2_realclip="PCM_BYTES=0x5000 PCM_SRC=$ROOT/assets/clip.mp3"
 ENV_k3_big_region="PCM_BYTES=0x100000 PCM_SRC=$ROOT/assets/clip.mp3"
@@ -118,7 +118,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

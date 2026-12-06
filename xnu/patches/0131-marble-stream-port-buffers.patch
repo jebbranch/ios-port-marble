@@ -1,0 +1,57 @@
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -1513,17 +1513,19 @@
+ 		return -1;
+ 	}
+ 	{
++		uint32_t w16 = g_le32(g_rsp + 16);
+ 		uint32_t rop = g_le32(g_rsp + 20);
+ 		uint32_t w24 = g_le32(g_rsp + 24);
+ 		uint32_t w28 = g_le32(g_rsp + 28);
+ 		uint32_t w32 = g_le32(g_rsp + 32);
+ 		uint32_t w36 = g_le32(g_rsp + 36);
+ 
+-		if (rop != APM_RSP_DATA_BUFFER_DONE_V2) {
++		if (w16 != APM_RSP_DATA_BUFFER_DONE_V2 &&
++		    rop != APM_RSP_DATA_BUFFER_DONE_V2) {
+ 			if (dbg++ < 4) {
+-				printf("MARBLE GLINK: data_buffer: dst=%#x rsp "
+-				    "op=%#x w24=%#x w28=%#x w32=%#x w36=%#x\n",
+-				    dst_port, rop, w24, w28, w32, w36);
++				printf("MARBLE GLINK: data_buffer: dst=%#x w16=%#x "
++				    "w20=%#x w24=%#x w28=%#x w32=%#x w36=%#x\n",
++				    dst_port, w16, rop, w24, w28, w32, w36);
+ 				marble_log_sync();
+ 			}
+ 			return -1;
+@@ -1540,9 +1542,9 @@
+ static void
+ g_audio_tone(uint32_t src_port, uint32_t dst_port)
+ {
+-	/* The PCM buffers live inside the mapped region; map it from the
+-	 * same client port before the first write. */
+-	if (g_apm_shm_map(src_port) != 0 || g_shm_va == 0 || g_shm_pa == 0) {
++	/* The vendor maps the PCM region from 0x2002 and feeds buffers from
++	 * the stream port 0x2011; graph commands stay on 0x2010. */
++	if (g_apm_shm_map(0x2002u) != 0 || g_shm_va == 0 || g_shm_pa == 0) {
+ 		printf("MARBLE GLINK: pcm: no shared memory, tone skipped\n");
+ 		marble_log_sync();
+ 		return;
+@@ -1560,7 +1562,7 @@
+ 		};
+ 
+ 		for (int i = 0; i < 4; i++) {
+-			int r = g_apm_data_buffer(src_port, cand[i],
++			int r = g_apm_data_buffer(0x2011u, cand[i],
+ 			    G_PCM_OFF_A, G_PCM_BYTES, 0x40u + (uint32_t)i);
+ 
+ 			printf("MARBLE GLINK: buffer probe dst=%#x -> %d\n",
+@@ -1577,7 +1579,7 @@
+ 	for (int n = 0; n < 2000; n++) {
+ 		uint32_t off = (n & 1) ? G_PCM_OFF_B : G_PCM_OFF_A;
+ 
+-		if (g_apm_data_buffer(src_port, dst_port, off, G_PCM_BYTES,
++		if (g_apm_data_buffer(0x2011u, dst_port, off, G_PCM_BYTES,
+ 		    (uint32_t)(n & 1)) != 0) {
+ 			printf("MARBLE GLINK: pcm buffer %d not consumed\n", n);
+ 			return;

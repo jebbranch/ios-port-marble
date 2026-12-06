@@ -14,12 +14,12 @@ builder.IMAGE = ROOT / "images" / (builder.LABEL + ".img")
 builder.OUT = ROOT / "out" / builder.LABEL
 builder.MARKERS = tuple(
     marker for marker in builder.MARKERS
-    if not marker.startswith("SWEET MARK: halstream teardown v1 ")
+    if not marker.startswith("MARBLE MARK: halstream teardown v1 ")
 ) + (
-    "SWEET MARK: halstream teardown v2 open=%d stop=%d close=%d "
+    "MARBLE MARK: halstream teardown v2 open=%d stop=%d close=%d "
     "tdmrel=%d unmap=%d",
-    "SWEET MARK: listen tdmclk v2 request rc=%d",
-    "SWEET MARK: listen tdmclk v2 release rc=%d",
+    "MARBLE MARK: listen tdmclk v2 request rc=%d",
+    "MARBLE MARK: listen tdmclk v2 release rc=%d",
 )
 
 if __name__ == "__main__":

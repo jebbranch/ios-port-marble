@@ -3,17 +3,17 @@
 either was booted (commit b4e6de4).
 
 Both rounds are register-self-proving, which is the whole point of 0272+0273:
-  K4 sweetmfc=4  - the vendor's four-word / declared-14 MFC output record.  The
+  K4 marblemfc=4  - the vendor's four-word / declared-14 MFC output record.  The
                    primary read is the post-set line's WIDTH: 24 means the
                    vendor's container got stored, 32 means it is still K2's own
                    value, and rate=-1 means the 14-byte record was refused where
                    0273's 12-byte one was accepted - a real negative.
-  K5 sweettdmvendor bit3 - the TDM endpoint's MF_CFG second word 0x00030020 ->
+  K5 marbletdmvendor bit3 - the TDM endpoint's MF_CFG second word 0x00030020 ->
                    0x00030018, read back from the module K1 proved readable.
 The WR slot is printed as the known E2 (that module declines GET) and is never
 treated as evidence in either direction.
 
-  tools/score_k45.py k4 logs/ring-k4-*.txt <sweettime> [image.img]
+  tools/score_k45.py k4 logs/ring-k4-*.txt <marbletime> [image.img]
 """
 import re
 import sys
@@ -23,18 +23,18 @@ import score_k1 as K
 
 def main():
     if len(sys.argv) < 4:
-        sys.exit("usage: score_k45.py <k4|k5> <ring> <sweettime> [image]")
+        sys.exit("usage: score_k45.py <k4|k5> <ring> <marbletime> [image]")
     mode, ring, want = sys.argv[1], sys.argv[2], sys.argv[3]
     img = sys.argv[4] if len(sys.argv) > 4 else None
     if mode not in ("k4", "k5"):
         sys.exit("mode must be k4 or k5")
 
     print(f"=== {mode.upper()}-0 identity ===")
-    if K.count(ring, f"sweettime={want}") == 0:
-        sys.exit(f"  FAIL: no sweettime={want} in {ring} - wrong ring, nothing scored")
-    print(f"  sweettime={want} hits={K.count(ring, want)}")
+    if K.count(ring, f"marbletime={want}") == 0:
+        sys.exit(f"  FAIL: no marbletime={want} in {ring} - wrong ring, nothing scored")
+    print(f"  marbletime={want} hits={K.count(ring, want)}")
     if img:
-        for pat, minimum in (("SWEET MARK: tdmmf v1 ", 1), ("mfcget v4 ", 5),
+        for pat, minimum in (("MARBLE MARK: tdmmf v1 ", 1), ("mfcget v4 ", 5),
                              ("mfcget v3 ", 0)):
             n = int(K.sh(f"LC_ALL=C grep -ao -F '{pat}' {img} | wc -l").strip() or 0)
             ok = n >= minimum if minimum else n == 0
@@ -73,7 +73,7 @@ def main():
         bw = (post or {}).get("bw")
         rate = (post or {}).get("rate")
         if post is None:
-            print("  MISSING: no post-set line - sweetmfcget gate or the write did "
+            print("  MISSING: no post-set line - marblemfcget gate or the write did "
                   "not run; instrument reading, not a module answer")
         elif rate == -1:
             print("  REFUSED-14: the vendor's 14-byte/four-word record is NOT accepted "
@@ -129,7 +129,7 @@ def main():
           f"no rsp: {K.count(ring, 'no rsp')}  panic: {K.count(ring, 'panic')}")
     print(f"  done/PSCI: {K.count(ring, '===== done =====')} / "
           f"{K.count(ring, 'PSCI SYSTEM_RESET')}")
-    print("  ear gate: sweetvol=6 = -14.5 dBFS; the reading belongs to the human, "
+    print("  ear gate: marblevol=6 = -14.5 dBFS; the reading belongs to the human, "
           "and both tables make it secondary to the register gate above.")
 
 

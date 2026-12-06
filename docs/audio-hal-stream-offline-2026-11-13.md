@@ -2,7 +2,7 @@
 
 ## 当前结论
 
-第69枪的有效 ring：total=144841、seq=252、sweettime=1794493381。
+第69枪的有效 ring：total=144841、seq=252、marbletime=1794493381。
 独立评分器的身份、完整 marker、ADSP disabled、硬件隔离、node open、
 非静音递增数据和无 kernel panic 门全部通过。最后快照：
 
@@ -19,7 +19,7 @@ queued=65536 overwritten=458752
 现有用户态槽位，安装器每项读回相等；恢复备份使用独立目录
 `out/hal-capture-0292-20261112/hfs-retain-boot69/`，保留之前恢复记录。
 这是文件级持久化，不是启动分区flash，也不是“声音已通”。
-配套运行需要0292内核及`sweethalbridge=1`；旧0291没有这个节点。
+配套运行需要0292内核及`marblehalbridge=1`；旧0291没有这个节点。
 
 11月13日再次尝试独立读取时设备已不在adb，未将该失败读取当作已验证的新证据。
 此前安装器的逐项读回结果仍有效；没有再boot，预算仍 **69/120**。

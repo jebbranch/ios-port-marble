@@ -7,38 +7,38 @@
 -mt_pins(vm_offset_t gpio)
 +bb_delay(void)
  {
--	printf("SWEET MARBLE TOUCH: TLMM %#x read in 1s\n", MARBLE_TLMM_PA);
+-	printf("MARBLE MARBLE TOUCH: TLMM %#x read in 1s\n", MARBLE_TLMM_PA);
 -	mt_wait(1000);
 -	for (unsigned pin = 16; pin <= 21; ++pin) {
--		printf("SWEET MARBLE TOUCH: gpio%u cfg=%#x io=%#x\n", pin,
+-		printf("MARBLE MARBLE TOUCH: gpio%u cfg=%#x io=%#x\n", pin,
 -		    mt_rd(gpio, GPIO_CFG(pin)), mt_rd(gpio, GPIO_IO(pin)));
 -		mt_wait(500);
 -	}
 -
--	printf("SWEET MARBLE TOUCH: writing SPI pins in 1s\n");
+-	printf("MARBLE MARBLE TOUCH: writing SPI pins in 1s\n");
 -	mt_wait(1000);
 -	for (unsigned pin = 16; pin <= 19; ++pin) {
 -		mt_gpio(gpio, pin, 1, 0, 2, false, false);
 +	for (volatile unsigned i = 0; i < 32; ++i) {
  	}
--	printf("SWEET MARBLE TOUCH: spi cfg16..19=%#x/%#x/%#x/%#x\n",
+-	printf("MARBLE MARBLE TOUCH: spi cfg16..19=%#x/%#x/%#x/%#x\n",
 -	    mt_rd(gpio, GPIO_CFG(16)), mt_rd(gpio, GPIO_CFG(17)),
 -	    mt_rd(gpio, GPIO_CFG(18)), mt_rd(gpio, GPIO_CFG(19)));
 -	mt_wait(1000);
 -
--	printf("SWEET MARBLE TOUCH: reset low in 1s\n");
+-	printf("MARBLE MARBLE TOUCH: reset low in 1s\n");
 -	mt_wait(1000);
 -	mt_gpio(gpio, 20, 0, 3, 3, true, false);
 -	mt_gpio(gpio, 21, 0, 3, 3, false, false);
 -	mt_wait(10);
--	printf("SWEET MARBLE TOUCH: reset low gpio20 io=%#x cfg=%#x gpio21 io=%#x cfg=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: reset low gpio20 io=%#x cfg=%#x gpio21 io=%#x cfg=%#x\n",
 -	    mt_rd(gpio, GPIO_IO(20)), mt_rd(gpio, GPIO_CFG(20)),
 -	    mt_rd(gpio, GPIO_IO(21)), mt_rd(gpio, GPIO_CFG(21)));
 -	mt_wait(1000);
 -
 -	mt_gpio(gpio, 20, 0, 3, 3, true, true);
 -	mt_wait(100);
--	printf("SWEET MARBLE TOUCH: reset high gpio20 io=%#x gpio21 io=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: reset high gpio20 io=%#x gpio21 io=%#x\n",
 -	    mt_rd(gpio, GPIO_IO(20)), mt_rd(gpio, GPIO_IO(21)));
 -	mt_wait(1000);
 +	__asm__ volatile("dmb osh" ::: "memory");
@@ -51,20 +51,20 @@
 -	vm_offset_t rsc = ml_io_map(MARBLE_RSC_PA, 0x10000);
 -	vm_offset_t tcs = ml_io_map(MARBLE_TCS_PA, 0x3000);
 -	if (!rsc || !tcs) {
--		printf("SWEET MARBLE TOUCH: RPMH map failed rsc=%#lx tcs=%#lx\n",
+-		printf("MARBLE MARBLE TOUCH: RPMH map failed rsc=%#lx tcs=%#lx\n",
 -		    (unsigned long)rsc, (unsigned long)tcs);
 -		return;
 -	}
--	printf("SWEET MARBLE TOUCH: RPMH read in 2s\n");
+-	printf("MARBLE MARBLE TOUCH: RPMH read in 2s\n");
 -	mt_wait(2000);
 -	uint32_t id = mt_rd(rsc, 0);
 -	uint32_t cfg = mt_rd(rsc, 0x0c);
--	printf("SWEET MARBLE TOUCH: RPMH id=%#x major=%u minor=%u cfg=%#x tcs_drv2=%u ncpt=%u\n",
+-	printf("MARBLE MARBLE TOUCH: RPMH id=%#x major=%u minor=%u cfg=%#x tcs_drv2=%u ncpt=%u\n",
 -	    id, (id >> 16) & 0xffu, (id >> 8) & 0xffu, cfg,
 -	    (cfg >> 12) & 0x3fu, (cfg >> 27) & 0x1fu);
 -	for (unsigned t = 0; t < 3; ++t) {
 -		uint32_t b = t * 0x2a0u;
--		printf("SWEET MARBLE TOUCH: tcs%u regs:", t);
+-		printf("MARBLE MARBLE TOUCH: tcs%u regs:", t);
 -		for (unsigned off = 0; off < 0x30; off += 4) {
 -			printf(" %#x", mt_rd(tcs, b + off));
 -		}
@@ -82,7 +82,7 @@
  {
 -	uint32_t fw = mt_rd(se, SE_FW);
 -	uint32_t dis = mt_rd(se, SE_IF_DISABLE);
--	printf("SWEET MARBLE TOUCH: SPI init fw=%#x proto=%u if_dis=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: SPI init fw=%#x proto=%u if_dis=%#x\n",
 -	    fw, (fw >> 8) & 0xffu, dis);
 -	mt_wait(1000);
 +	mt_gpio(gpio, 19, 0, 0, 3, true, true);      /* CS high */
@@ -121,7 +121,7 @@
 -	mt_wr(se, SE_M_IRQ_CLEAR, 0xffffffffu);
 -	mt_wr(se, SE_S_IRQ_CLEAR, 0xffffffffu);
 -	mt_wait(1000);
--	printf("SWEET MARBLE TOUCH: SPI init done mclk=%#x word=%#x pack=%#x/%#x/%#x/%#x gran=%#x status=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: SPI init done mclk=%#x word=%#x pack=%#x/%#x/%#x/%#x gran=%#x status=%#x\n",
 -	    mt_rd(se, SE_M_CLK_CFG), mt_rd(se, SE_SPI_WORD_LEN),
 -	    mt_rd(se, GENI_TX_PACK_CFG0), mt_rd(se, GENI_TX_PACK_CFG1),
 -	    mt_rd(se, GENI_RX_PACK_CFG0), mt_rd(se, GENI_RX_PACK_CFG1),
@@ -171,7 +171,7 @@
 -	mt_wr(se, SE_SPI_TX_LEN, len);
 -	mt_wr(se, SE_SPI_RX_LEN, len);
 -	mt_wr(se, SE_M_IRQ_CLEAR, 0xffffffffu);
--	printf("SWEET MARBLE TOUCH: SPI %s start len=%u status=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: SPI %s start len=%u status=%#x\n",
 -	    tag, len, mt_rd(se, SE_STATUS));
 -	mt_wait(500);
 -	/* Start the command first; the engine waits while the FIFO is filled. */
@@ -183,7 +183,7 @@
 -		}
 -		mt_wr(se, SE_TX_FIFO, word);
 -	}
--	printf("SWEET MARBLE TOUCH: SPI %s txfilled=%#x status=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: SPI %s txfilled=%#x status=%#x\n",
 -	    tag, mt_rd(se, SE_TX_COUNT), mt_rd(se, SE_STATUS));
 -	uint32_t irq = 0;
 -	bool done = false;
@@ -209,10 +209,10 @@
 -			rx[got++] = (uint8_t)(word >> (8u * j));
 -		}
 -	}
--	printf("SWEET MARBLE TOUCH: SPI %s done=%d irq=%#x rxcount=%u got=%u status=%#x txc=%#x\n",
+-	printf("MARBLE MARBLE TOUCH: SPI %s done=%d irq=%#x rxcount=%u got=%u status=%#x txc=%#x\n",
 -	    tag, done ? 1 : 0, irq, count, got, mt_rd(se, SE_STATUS),
 -	    mt_rd(se, SE_TX_COUNT));
--	printf("SWEET MARBLE TOUCH: SPI %s rx:", tag);
+-	printf("MARBLE MARBLE TOUCH: SPI %s rx:", tag);
 -	for (unsigned i = 0; i < got; ++i) {
 -		printf(" %02x", rx[i]);
 -	}
@@ -267,11 +267,11 @@
  
  static void
 @@ -482,7 +362,7 @@
- 		printf("SWEET MARBLE TOUCH: disabled (marble_touch=0)\n");
+ 		printf("MARBLE MARBLE TOUCH: disabled (marble_touch=0)\n");
  		goto out;
  	}
--	printf("SWEET MARBLE TOUCH: stage-4 start in 15s\n");
-+	printf("SWEET MARBLE TOUCH: stage-5 start in 15s\n");
+-	printf("MARBLE MARBLE TOUCH: stage-4 start in 15s\n");
++	printf("MARBLE MARBLE TOUCH: stage-5 start in 15s\n");
  	mt_wait(15000);
  
  	gcc = ml_io_map(MARBLE_GCC_PA, MARBLE_GCC_SIZE);
@@ -291,16 +291,16 @@
 -	mt_spi_xfer(se, tx, rx, sizeof(tx), "test");
 -	mt_wait(1000);
 -
- 	printf("SWEET MARBLE TOUCH: rails in 1s\n");
+ 	printf("MARBLE MARBLE TOUCH: rails in 1s\n");
  	mt_wait(1000);
- 	int e2 = sweet_rpmh_vreg_enable("ldoc2", 1800);
+ 	int e2 = marble_rpmh_vreg_enable("ldoc2", 1800);
 @@ -521,34 +390,62 @@
  	mt_ic_reset(gpio);
  	mt_wait(50);
  
 -	uint8_t buf[32] = {0};
 -	mt_goodix_read_bra(se, 0x00010000u, buf, 8, "confirm");
--	printf("SWEET MARBLE TOUCH: confirm:");
+-	printf("MARBLE MARBLE TOUCH: confirm:");
 -	for (unsigned i = 0; i < 8; ++i) {
 -		printf(" %02x", buf[i]);
 +	static const struct {
@@ -323,7 +323,7 @@
 +		    0x00001068u, v, sizeof(v));
 +		bb_read(gpio, maps[m].clk, maps[m].mosi, maps[m].miso,
 +		    0x00010000u, c, sizeof(c));
-+		printf("SWEET MARBLE TOUCH: BB %s 1068:", maps[m].name);
++		printf("MARBLE MARBLE TOUCH: BB %s 1068:", maps[m].name);
 +		for (unsigned i = 0; i < sizeof(v); ++i) {
 +			printf(" %02x", v[i]);
 +		}
@@ -349,7 +349,7 @@
 +			mt_wait(10);
 +			bb_read(gpio, maps[m].clk, maps[m].mosi, maps[m].miso,
 +			    0x00010000u, c2, sizeof(c2));
-+			printf("SWEET MARBLE TOUCH: BB %s confirm2:", maps[m].name);
++			printf("MARBLE MARBLE TOUCH: BB %s confirm2:", maps[m].name);
 +			for (unsigned i = 0; i < sizeof(c2); ++i) {
 +				printf(" %02x", c2[i]);
 +			}
@@ -359,14 +359,14 @@
  	}
 -	printf("\n");
 -	mt_wait(500);
-+	printf("SWEET MARBLE TOUCH: stage-5 done\n");
++	printf("MARBLE MARBLE TOUCH: stage-5 done\n");
  
 -	uint8_t lb[2] = {0};
 -	mt_goodix_read_bra(se, 0x00001068u, lb, 2, "verlen");
 -	unsigned vle = (unsigned)lb[0] | ((unsigned)lb[1] << 8);
 -	unsigned vbe = ((unsigned)lb[0] << 8) | lb[1];
 -	unsigned vlen = (vle != 0 && vle <= 64) ? vle : vbe;
--	printf("SWEET MARBLE TOUCH: verlen le=%u be=%u bytes %02x %02x\n",
+-	printf("MARBLE MARBLE TOUCH: verlen le=%u be=%u bytes %02x %02x\n",
 -	    vle, vbe, lb[0], lb[1]);
 -	unsigned n = vlen;
 -	if (n == 0 || n > 32) {
@@ -374,12 +374,12 @@
 -	}
 -	uint8_t vb[32] = {0};
 -	mt_goodix_read_bra(se, 0x00001068u, vb, n, "verinfo");
--	printf("SWEET MARBLE TOUCH: verinfo:");
+-	printf("MARBLE MARBLE TOUCH: verinfo:");
 -	for (unsigned i = 0; i < n; ++i) {
 -		printf(" %02x", vb[i]);
 -	}
 -	printf("\n");
--	printf("SWEET MARBLE TOUCH: stage-4 done\n");
+-	printf("MARBLE MARBLE TOUCH: stage-4 done\n");
  
  out:
  	(void)thread_terminate(current_thread());

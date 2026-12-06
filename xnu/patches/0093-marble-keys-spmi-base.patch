@@ -1,8 +1,8 @@
---- a/bsd/dev/sweet_keys.c
-+++ b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/marble_keys.c
++++ b/bsd/dev/marble_keys.c
 @@ -17,9 +17,9 @@
- extern void sweet_hid_key(int key, int down);
- void sweet_keys_init(void);
+ extern void marble_hid_key(int key, int down);
+ void marble_keys_init(void);
  
 -#define KEYS_CORE_PA     0x0c440000u
 -#define KEYS_OBS_PA      0x0e600000u

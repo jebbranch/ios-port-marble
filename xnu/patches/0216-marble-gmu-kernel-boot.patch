@@ -1,0 +1,805 @@
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -40,6 +40,7 @@
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ extern int marble_spmi_init(void);
+ extern int marble_spmi_read(unsigned sid, unsigned addr, uint8_t *out);
++extern int marble_spmi_read_any(unsigned sid, unsigned addr, uint8_t *out);
+ extern int marble_spmi_read_block(unsigned sid, unsigned addr, uint8_t *buf,
+     unsigned len);
+ extern int marble_spmi_write(unsigned sid, unsigned addr, const uint8_t *buf,
+@@ -225,6 +226,24 @@
+ 	return g_win_map(w, pa, size);
+ }
+ 
++/* Same, with an explicit WIMG attribute (e.g. VM_WIMG_POSTED). */
++static vm_offset_t
++g_map_win_wimg(uint64_t pa, vm_size_t size, unsigned int wimg)
++{
++	uint64_t base = pa & ~(uint64_t)G_PFN_MASK;
++	uint32_t off = (uint32_t)(pa - base);
++	vm_size_t span = (off + size + G_PFN_MASK) & ~G_PFN_MASK;
++	vm_offset_t w = g_win_alloc(span);
++
++	if (w == 0) {
++		return 0;
++	}
++	pmap_remove(kernel_pmap, w, w + span);
++	pmap_map(w, (vm_offset_t)base, (vm_offset_t)(base + span),
++	    VM_PROT_READ | VM_PROT_WRITE, wimg);
++	return w + off;
++}
++
+ static void
+ g_win_free(vm_offset_t win, vm_size_t size)
+ {
+@@ -2513,8 +2532,14 @@
+ {
+ 	int rb = 0, gl = 1;
+ 
++	int gm = 0;
++
+ 	(void)PE_parse_boot_argn("marblereboot", &rb, sizeof(rb));
+ 	(void)PE_parse_boot_argn("marbleglink", &gl, sizeof(gl));
++	(void)PE_parse_boot_argn("marblegmuboot", &gm, sizeof(gm));
++	if (gm) {
++		return;	/* the gmu boot resets when it is done */
++	}
+ 	if (rb && !gl) {
+ 		printf("MARBLE GPU: PSCI SYSTEM_RESET\n");
+ 		marble_log_sync();
+@@ -2610,6 +2635,738 @@
+ 	}
+ 	marble_log_sync();
+ 	g_gpu_maybe_reset();
++}
++
++/*
++ * ---- RPMh cmd-db dump (marbledb=1) ----
++ *
++ * Plain DDR, safe at any time.  Every entry is {name[8], prio[2x u32],
++ * address}, grouped under per-slave headers at table+8.  Print names and
++ * addresses so the GPU BCM/ARC resources can be voted by name instead of
++ * by guessing offsets.
++ */
++static uint32_t gm_rd(vm_offset_t b, uint32_t o);
++
++static void
++g_cmddb_dump(void)
++{
++	int en = 0;
++	vm_offset_t db;
++	unsigned i, j, shown = 0;
++
++	(void)PE_parse_boot_argn("marbledb", &en, sizeof(en));
++	if (!en) {
++		return;
++	}
++	db = g_map_win(0x80860000ull, 0x20000u);
++	if (!db) {
++		printf("MARBLE DB: map failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE DB: ver=%#x magic=%#x\n", gm_rd(db, 0u), gm_rd(db, 4u));
++	for (i = 0; i < 8u; i++) {
++		uint32_t h = 8u + 16u * i;
++		uint32_t hw = gm_rd(db, h), hw2 = gm_rd(db, h + 4u);
++		uint32_t ents = 144u + ((hw >> 16) & 0xffffu);
++		unsigned slave = hw & 0xffffu;
++		unsigned count = (hw2 >> 16) & 0xffffu;
++
++		if (!slave || !count || count > 256u) {
++			continue;
++		}
++		printf("MARBLE DB: slave%u count=%u\n", slave, count);
++		marble_log_sync();
++		for (j = 0; j < count && shown < 120u; j++) {
++			uint32_t e = ents + 24u * j;
++			uint32_t a = gm_rd(db, e + 16u);
++			char n[9];
++			unsigned k;
++
++			for (k = 0; k < 8u; k++) {
++				uint32_t w = gm_rd(db, e + 4u * (k / 4u));
++				n[k] = (char)((w >> (8u * (k % 4u))) & 0xffu);
++			}
++			n[8] = 0;
++			printf("MARBLE DB:  %s = %#x\n", n, a);
++			++shown;
++		}
++		marble_log_sync();
++	}
++	printf("MARBLE DB: done entries=%u\n", shown);
++	marble_log_sync();
++}
++
++/*
++ * ---- GPU state snapshot (marblegsnap=1) ----
++ *
++ * Read-only dump of everything we are about to touch, taken before any GPU
++ * write.  Every later experiment is compared against these ABL-handover
++ * values; without it a changed bit cannot be attributed to a step we took.
++ */
++static uint32_t gm_rd(vm_offset_t b, uint32_t o);
++
++static void
++g_gpu_snapshot(void)
++{
++	int en = 0;
++	vm_offset_t gc, kg, sm, gm;
++
++	(void)PE_parse_boot_argn("marblegsnap", &en, sizeof(en));
++	if (!en) {
++		return;
++	}
++	printf("MARBLE SNAP: start level=%d\n", en);
++	marble_log_sync();
++	sm = g_map_win(0x3da0000ull, 0x20000u);
++	if (!sm) {
++		printf("MARBLE SNAP: smmu window alloc failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE SNAP: smmu id0=%#x id1=%#x s2cr0=%#x s2cr1=%#x "
++	    "s2cr5=%#x\n", gm_rd(sm, 0x0u), gm_rd(sm, 0x4u),
++	    gm_rd(sm, 0xc00u), gm_rd(sm, 0xc04u), gm_rd(sm, 0xc14u));
++	marble_log_sync();
++	kg = g_map_win(0x3d00000ull, 0x40000u);
++	if (!kg) {
++		printf("MARBLE SNAP: kgsl window alloc failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE SNAP: rbbm_ident=%#x rbbm_status=%#x\n",
++	    gm_rd(kg, 0x0u), gm_rd(kg, 0x840u));
++	marble_log_sync();
++	gc = g_map_win(0x3d90000ull, 0x10000u);
++	if (!gc) {
++		printf("MARBLE SNAP: gpucc window alloc failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE SNAP: cx_gdscr=%#x cfg=%#x gx_gdscr=%#x gx_cfg=%#x\n",
++	    gm_rd(gc, 0x9108u), gm_rd(gc, 0x910cu), gm_rd(gc, 0x905cu),
++	    gm_rd(gc, 0x9060u));
++	marble_log_sync();
++	printf("MARBLE SNAP: ahb=%#x cxgmu=%#x hub=%#x smmuv=%#x "
++	    "memnoc=%#x bcr=%#x\n", gm_rd(gc, 0x911cu), gm_rd(gc, 0x913cu),
++	    gm_rd(gc, 0x9148u), gm_rd(gc, 0x7000u), gm_rd(gc, 0x9150u),
++	    gm_rd(gc, 0x9314u));
++	printf("MARBLE SNAP: gmu_rcg=%#x/%#x hub_rcg=%#x/%#x hub_div=%#x\n",
++	    gm_rd(gc, 0x9318u), gm_rd(gc, 0x931cu), gm_rd(gc, 0x93ecu),
++	    gm_rd(gc, 0x93f0u), gm_rd(gc, 0x9430u));
++	marble_log_sync();
++	if (en < 2) {
++		printf("MARBLE SNAP: gmu skipped (level 1)\n");
++		marble_log_sync();
++		return;
++	}
++	gm = g_map_win(0x3d68000ull, 0x10000u);
++	if (!gm) {
++		printf("MARBLE SNAP: gmu window alloc failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE SNAP: gmu (last group)\n");
++	printf("MARBLE SNAP: cm3_reset=%#x fw_init=%#x hfi_cs=%#x hfi_ci=%#x "
++	    "itcm0=%#x dtcm0=%#x\n", gm_rd(gm, 0x16000u), gm_rd(gm, 0x16070u),
++	    gm_rd(gm, 0x16600u), gm_rd(gm, 0x16618u), gm_rd(gm, 0x5000u),
++	    gm_rd(gm, 0x9000u));
++	marble_log_sync();
++}
++
++/*
++ * ---- SPMI rail probe (marblerail=1) ----
++ *
++ * The GPU rails are PM8350C S6 (CX, expected SID 2 base 0x1900) and PM8350
++ * S5 (gfx, SID 1 base 0x1800), but a wrong SID or block base looks exactly
++ * like a dead rail.  So sweep every PMIC/block and print only the blocks
++ * that answer: a live SMPS has a 0..7 mode at +0x45 and EN bit 7 at +0x46,
++ * with the voltage setpoint at +0x40.
++ */
++extern int marble_spmi_init(void);
++extern int marble_spmi_read_any(unsigned sid, unsigned addr, uint8_t *out);
++
++static void
++g_rail_probe(void)
++{
++	int en = 0, mode;
++	unsigned sid, base, seen = 0;
++
++	(void)PE_parse_boot_argn("marblerail", &en, sizeof(en));
++	if (!en) {
++		return;
++	}
++	mode = en;	/* 1 = the two suspected rails only, 2 = full sweep */
++	if (marble_spmi_init() != 0) {
++		printf("MARBLE RAIL: spmi init failed\n");
++		marble_log_sync();
++		return;
++	}
++	printf("MARBLE RAIL: start mode=%d\n", mode);
++	marble_log_sync();
++	for (sid = 0; sid <= 3u; sid++) {
++		if (mode < 2 && sid != 1u && sid != 2u) {
++			continue;
++		}
++		printf("MARBLE RAIL: sid%u scanning\n", sid);
++		marble_log_sync();
++		for (base = 0x1400u; base <= 0x1f00u; base += 0x100u) {
++			uint8_t vo = 0xff, md = 0xff, eb = 0xff, v2 = 0xff;
++			int r0, r1, r2, r3;
++
++			if (mode < 2 && base != 0x1900u && base != 0x1800u) {
++				continue;
++			}
++			r0 = marble_spmi_read_any(sid, base + 0x40u, &vo);
++			r1 = marble_spmi_read_any(sid, base + 0x45u, &md);
++			r2 = marble_spmi_read_any(sid, base + 0x46u, &eb);
++			r3 = marble_spmi_read_any(sid, base + 0x47u, &v2);
++			if (r0 && r1 && r2) {
++				continue;	/* nothing backs this block */
++			}
++			++seen;
++			printf("MARBLE RAIL: sid%u b%04x vo=%02x md=%02x "
++			    "en=%02x v2=%02x r=%d%d%d%d\n",
++			    sid, base, vo, md, eb, v2, r0, r1, r2, r3);
++			marble_log_sync();
++		}
++	}
++	printf("MARBLE RAIL: done blocks=%u\n", seen);
++	marble_log_sync();
++}
++
++/*
++ * ---- kernel-side GMU bring-up (marblegmuboot=1) ----
++ *
++ * The shim stages the firmware and its buffers at fixed physical addresses
++ * just past the probe page:
++ *   0xa2e10000 firmware   0xa2e20000 gmu cache   0xa2e30000 hfi queues
++ *   0xa2e40000 page tables
++ * Doing the boot here instead of in the shim means XNU is already running
++ * when the CM3 starts, so every step lands in the MARBLELOG ring.
++ */
++#define GMU_FW_PA	0xa2e10000ull
++#define GMU_CACHE_PA	0xa2e20000ull
++#define GMU_HFI_PA	0xa2e30000ull
++#define GMU_TBL_PA	0xa2e40000ull
++#define GMU_HDR_PA	0xa2e0f000ull
++#define GMU_STAGE_MAGIC	0x474d5546u	/* "GMUF" */
++
++#define GPUCC_PA	0x3d90000ull
++#define GMUREG_PA	0x3d68000ull
++#define KGSMMU_PA	0x3da0000ull
++#define KGSL_PA		0x3d00000ull
++
++/* gen7 register word offset -> byte offset in the gmu block */
++#define GMU_OFF(w)	((uint32_t)(((w) - 0x1a000u) << 2))
++
++static uint32_t
++gm_rd(vm_offset_t b, uint32_t o)
++{
++	uint32_t v = *(volatile uint32_t *)(b + o);
++
++	__asm__ volatile("dsb sy" ::: "memory");
++	return v;
++}
++
++static void
++gm_wr(vm_offset_t b, uint32_t o, uint32_t v)
++{
++	*(volatile uint32_t *)(b + o) = v;
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static uint32_t
++gm_fw_ld32(const uint8_t *p)
++{
++	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
++	    ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
++}
++
++static void
++g_gmu_boot(void)
++{
++	int en = 0;
++	vm_offset_t hdr, gc, gm, sm, fwp, cache, hfi, tbl, kg;
++	const uint8_t *fw;
++	uint32_t size, v, w;
++	unsigned i, k;
++	uint64_t fw_end, p;
++
++	(void)PE_parse_boot_argn("marblegmuboot", &en, sizeof(en));
++	if (!en) {
++		return;
++	}
++	hdr = g_map_win(GMU_HDR_PA, 0x1000);
++	gc = g_map_win(GPUCC_PA, 0x10000);
++	gm = g_map_win_wimg(GMUREG_PA, 0x40000, VM_WIMG_POSTED);
++	sm = g_map_win(KGSMMU_PA, 0x40000);
++	kg = g_map_win(KGSL_PA, 0x40000);
++	fwp = g_map_win(GMU_FW_PA, 0x10000);
++	cache = g_map_win(GMU_CACHE_PA, 0x10000);
++	hfi = g_map_win(GMU_HFI_PA, 0x10000);
++	tbl = g_map_win(GMU_TBL_PA, 0x10000);
++	if (!hdr || !gc || !gm || !sm || !kg || !fwp || !cache || !hfi ||
++	    !tbl) {
++		printf("MARBLE GMU: window alloc failed\n");
++		marble_log_sync();
++		return;
++	}
++	if (*(volatile uint32_t *)(hdr + 0xf00) != GMU_STAGE_MAGIC) {
++		printf("MARBLE GMU: no staged firmware\n");
++		marble_log_sync();
++		return;
++	}
++	size = *(volatile uint32_t *)(hdr + 0xf04);
++	printf("MARBLE GMU: staged fw %u bytes\n", size);
++	marble_log_sync();
++
++	/*
++	 * 1. CX power.  Match the value the vendor writes (0x228800): besides
++	 * clearing SW_COLLAPSE it sets CLK_DIS_WAIT=8 and RETAIN_FF_ENABLE
++	 * (bit 11).  Without retention the CX-domain flops -- including the
++	 * branch enables we write next -- do not survive.
++	 */
++	v = gm_rd(gc, 0x9108);
++	{
++		uint32_t base = v & ~0xf000u;
++
++		base |= 0x8000u;		/* CLK_DIS_WAIT = 8 */
++		base |= 1u << 11;		/* RETAIN_FF_ENABLE */
++		base |= (1u << 21) | (1u << 17);
++
++		/*
++		 * No collapse/power cycle: even with the rail votes moved to
++		 * the WAKE TCS group (state=2, as the vendor's rpmh_write
++		 * shows) the domain does not come back.  Stay on the state
++		 * ABL left until the power path is really understood.
++		 */
++		gm_wr(gc, 0x9108, base);
++		g_wait(2);
++	}
++	printf("MARBLE GMU: cx gdscr=%#x\n", gm_rd(gc, 0x9108));
++	marble_log_sync();
++
++	/*
++	 * 1b. GX power, before the clocks.  The vendor's power-on enables
++	 * three regulators here (its gdsc-regulator path), and its GX switch
++	 * only closes once the mxc rail has been voted -- which the shim does.
++	 * Sequence mirrors gdsc-regulator: BLK_ARES pulse, GMEM_RESET pulse,
++	 * release GMEM_CLAMP_IO, then clear SW_COLLAPSE and poll PWR_ON.
++	 */
++	{
++		static const uint32_t srst[3] = { 0x9058u, 0x9358u, 0x958cu };
++		uint32_t gx = 0x905cu, dom = 0x9504u;
++
++		v = gm_rd(gc, gx);
++		if (!(v & (1u << 31))) {
++			if (v & 2u) {
++				gm_wr(gc, gx, v & ~2u);
++			}
++			for (i = 0; i < 3u; i++) {
++				gm_wr(gc, srst[i], gm_rd(gc, srst[i]) | 1u);
++			}
++			g_wait(1);
++			for (i = 0; i < 3u; i++) {
++				gm_wr(gc, srst[i], gm_rd(gc, srst[i]) & ~1u);
++			}
++			v = gm_rd(gc, dom);
++			gm_wr(gc, dom, v | (1u << 4));	/* GMEM_RESET */
++			g_wait(1);
++			gm_wr(gc, dom, (v & ~(1u << 4)) & ~1u);	/* clamp off */
++			v = gm_rd(gc, gx);
++			gm_wr(gc, gx, v & ~1u);		/* SW_COLLAPSE off */
++			g_wait(3);
++		}
++		printf("MARBLE GMU: gx gdscr=%#x dom=%#x\n", gm_rd(gc, gx),
++		    gm_rd(gc, dom));
++		marble_log_sync();
++	}
++
++	/*
++	 * 2. clocks, exactly the sequence the vendor kernel performs (captured
++	 * with kprobes on regmap_update_bits_base):
++	 *   hub RCG: CMD.ROOT_EN=1, CFG = HW_CLK_CTRL|div=1|src=tcxo,
++	 *            CMD.UPDATE=1, CMD.ROOT_EN=0
++	 *   smmu vote, GCC memnoc, then gpu_cc_ahb = 1
++	 * The HF_CLK_CTRL bit and the divider are what we were missing: a
++	 * branch cannot latch while its parent RCG is not running that way.
++	 */
++	{
++		static const uint32_t rcg[2] = { 0x93ecu, 0x9318u };
++		uintptr_t gg = g_map_win(0x100000ull, 0x100000u);
++
++		for (i = 0; i < 2u; i++) {
++			uint32_t c = rcg[i], f = c + 4u;
++
++			gm_wr(gc, c, gm_rd(gc, c) | 0x2u);	/* ROOT_EN */
++			gm_wr(gc, f, (gm_rd(gc, f) & ~0x10371fu) |
++			    0x100001u);				/* HW_CLK_CTRL|div 1 */
++			gm_wr(gc, c, (gm_rd(gc, c) & ~1u) | 1u); /* UPDATE */
++			/*
++			 * Leave ROOT_EN on: clearing it (as an earlier version
++			 * did) gates the root back off, and every branch below
++			 * -- hub_ahb_div, gpu_cc_ahb -- stays dead.
++			 */
++		}
++		gm_wr(gc, 0x93e8u, gm_rd(gc, 0x93e8u) | 1u);	/* hub_aon */
++		gm_wr(gc, 0x7000u, gm_rd(gc, 0x7000u) | 1u);	/* smmu vote */
++		if (gg) {
++			gm_wr(gg, 0x81010u, gm_rd(gg, 0x81010u) | 1u);
++			gm_wr(gg, 0x81018u, gm_rd(gg, 0x81018u) | 1u);
++		}
++		gm_wr(gc, 0x9148u, gm_rd(gc, 0x9148u) | 1u);	/* hub_cx_int */
++		gm_wr(gc, 0x913cu, gm_rd(gc, 0x913cu) | 1u);	/* cx_gmu */
++		gm_wr(gc, 0x9144u, gm_rd(gc, 0x9144u) | 1u);	/* cxo */
++		gm_wr(gc, 0x911cu, gm_rd(gc, 0x911cu) | 1u);	/* gpu_cc_ahb */
++		printf("MARBLE GMU: rootkeep hub cmd=%#x cfg=%#x ahb=%#x gmu=%#x\n",
++		    gm_rd(gc, 0x93ecu), gm_rd(gc, 0x93f0u), gm_rd(gc, 0x911cu),
++		    gm_rd(gc, 0x9318u));
++		marble_log_sync();
++	}
++
++	/* 3. firmware: blocks are {addr, size, 0xdeadbeef, 0xdeadbeef} */
++	fw = (const uint8_t *)fwp;
++	fw_end = (uint64_t)fw + size;
++	for (p = (uint64_t)fw; p + 16 <= fw_end; ) {
++		const uint8_t *q = (const uint8_t *)p;
++		uint32_t addr, bsize;
++
++		if (!(q[8] == 0xde && q[9] == 0xad && q[10] == 0xbe &&
++		    q[11] == 0xef && q[12] == 0xde && q[13] == 0xad &&
++		    q[14] == 0xbe && q[15] == 0xef)) {
++			p += 4;
++			continue;
++		}
++		addr = gm_fw_ld32(q);
++		bsize = gm_fw_ld32(q + 4);
++		p += 16;
++		if (bsize == 0 || p + bsize > fw_end) {
++			break;
++		}
++		if (addr < 0x4000u) {
++			for (i = 0; i < bsize; i += 4u) {
++				gm_wr(gm, GMU_OFF(0x1b400u) + addr + i,
++				    gm_fw_ld32((const uint8_t *)(p + i)));
++			}
++		} else if (addr >= 0x10000000u) {
++			for (i = 0; i < bsize; i += 4u) {
++				gm_wr(gm, GMU_OFF(0x1c400u) +
++				    (addr - 0x10004000u) + i,
++				    gm_fw_ld32((const uint8_t *)(p + i)));
++			}
++		} else {
++			for (i = 0; i + 4u <= bsize; i += 4u) {
++				gm_wr(cache, (addr - 0x4000u) + i,
++				    gm_fw_ld32((const uint8_t *)(p + i)));
++			}
++		}
++		p += bsize;
++	}
++	printf("MARBLE GMU: fw loaded, itcm0=%#x\n",
++	    gm_rd(gm, GMU_OFF(0x1b400u)));
++	marble_log_sync();
++
++	/* 4. HFI queue table (adreno_hfi.h init_queues) */
++	{
++		static const uint32_t qt[3] = { 0x0a00u, 0x0a01u, 0x2802u };
++
++		/* Device memory: 32-bit stores only, no NEON striding. */
++		gm_wr(hfi, 0u, 0u);
++		gm_wr(hfi, 4u, 42u);
++		gm_wr(hfi, 8u, 6u);
++		gm_wr(hfi, 12u, 12u);
++		gm_wr(hfi, 16u, 3u);
++		gm_wr(hfi, 20u, 3u);
++		for (i = 0; i < 3u; i++) {
++			uint32_t o = (6u + i * 12u) * 4u;
++
++			gm_wr(hfi, o + 0u, 1u);
++			gm_wr(hfi, o + 4u,
++			    (uint32_t)GMU_HFI_PA + 176u + i * 4096u);
++			gm_wr(hfi, o + 8u, qt[i]);
++			gm_wr(hfi, o + 12u, 1024u);
++		}
++	}
++
++	/* 5. SID-5 context bank 1: cache at 0x4000, hfi at 0x60000000 */
++	{
++		uint32_t tpa = (uint32_t)GMU_TBL_PA;
++		vm_offset_t cb = sm + 0x21000u;	/* CB1 */
++
++		/* Tables live in Device memory too: 32-bit stores only. */
++		for (i = 0; i < 512u * 5u; i++) {
++			gm_wr(tbl, i * 4u, 0u);
++		}
++		gm_wr(tbl, 0x0000u, (tpa + 0x1000u) | 3u);	/* L1[0] */
++		gm_wr(tbl, 0x0004u, 0u);
++		gm_wr(tbl, 0x1000u, (tpa + 0x2000u) | 3u);	/* L2[0] */
++		gm_wr(tbl, 0x1004u, 0u);
++		for (i = 4; i < 20u; i++) {			/* L3: cache */
++			gm_wr(tbl, 0x2000u + i * 8u,
++			    ((uint32_t)GMU_CACHE_PA + (i - 4u) * 0x1000u) |
++			    0x703u);
++			gm_wr(tbl, 0x2004u + i * 8u, 0u);
++		}
++		gm_wr(tbl, 0x0008u, (tpa + 0x3000u) | 3u);	/* L1[1] */
++		gm_wr(tbl, 0x000cu, 0u);
++		gm_wr(tbl, 0x3000u, (tpa + 0x4000u) | 3u);	/* H2[0] */
++		gm_wr(tbl, 0x3004u, 0u);
++		for (i = 0; i < 16u; i++) {			/* H3: hfi */
++			gm_wr(tbl, 0x4000u + i * 8u,
++			    ((uint32_t)GMU_HFI_PA + i * 0x1000u) | 0x703u);
++			gm_wr(tbl, 0x4004u + i * 8u, 0u);
++		}
++		__asm__ volatile("dsb sy" ::: "memory");
++
++		gm_wr(cb, 0x00u, 0u);
++		gm_wr(sm, 0x1004u, 0x1f000u);		/* CBAR(1) */
++		gm_wr(sm, 0x1804u, 1u);			/* CBA2R(1) */
++		gm_wr(cb, 0x20u, (uint32_t)(GMU_TBL_PA));
++		gm_wr(cb, 0x24u, (uint32_t)(GMU_TBL_PA >> 32));
++		gm_wr(cb, 0x10u, 0u);			/* TCR2 */
++		gm_wr(cb, 0x30u, 0x3520u);		/* TCR */
++		gm_wr(cb, 0x38u, 0xffu);		/* MAIR0 */
++		gm_wr(cb, 0x00u, 0x1u);			/* enable */
++		gm_wr(sm, 0x804u, 0x80000005u);		/* SMR(1) SID 5 */
++		gm_wr(sm, 0xc04u, 0x1u);		/* S2CR(1) */
++		gm_wr(sm, 0x68u, 0u);			/* TLBIALLNSNH */
++		gm_wr(sm, 0x70u, 0u);			/* sTLBGSYNC */
++		printf("MARBLE GMU: smmu smr1=%#x s2cr1=%#x cb1=%#x\n",
++		    gm_rd(sm, 0x804u), gm_rd(sm, 0xc04u), gm_rd(cb, 0x00u));
++		marble_log_sync();
++	}
++
++	/* 6. vendor pre-boot register configuration */
++	{
++		static const struct { uint32_t w, v; } cfg[] = {
++			{ 0x1f8f1u, 0x1u }, { 0x1f8f0u, 0x1u },
++			{ 0x1f81cu, 0x0u }, { 0x1f801u, 0x2u },
++			{ 0x1f985u, (uint32_t)GMU_HFI_PA },
++			{ 0x1f984u, 0x1u },
++			{ 0x1f82du, 0x4052u },
++			{ 0x1f9ceu, 0x0u }, { 0x1f9cfu, 0x7030200u },
++			{ 0x1f9cdu, 0x60002003u },
++			{ 0x1f40fu, 0x1u }, { 0x1f400u, 0x1u },
++			{ 0x1f401u, 0x1u },
++			{ 0x1f991u, 0xffffffffu }, { 0x1f993u, 0xffff7ff9u },
++			{ 0x23b11u, 0x80c808a0u },
++		};
++
++		for (i = 0; i < sizeof(cfg) / sizeof(cfg[0]); i++) {
++			gm_wr(gm, GMU_OFF(cfg[i].w), cfg[i].v);
++		}
++		gm_wr(gc, 0xe000u + 0x39u * 4u, 1u);	/* TCM retention */
++		gm_wr(kg, 0x3c45u * 4u, 0u);		/* GBIF halt off */
++	}
++	printf("MARBLE GMU: pre-boot cfg done\n");
++	marble_log_sync();
++
++	/*
++	 * 7. Release the CM3.  From here on never touch a GMU register: once
++	 * the CM3 runs, the AP's access to the block stalls (the AHB is the
++	 * GMU's now).  The HFI queues live in our own DRAM, so poll those.
++	 */
++	{
++		int rel = 0;
++
++		(void)PE_parse_boot_argn("marblegmurel", &rel, sizeof(rel));
++		if (rel) {
++			/*
++			 * The shim's secondary CPU releases the CM3 (the core
++			 * that does it is lost).  GPUCC stays reachable, so
++			 * watch GX_GDSCR: the GMU powers GX as soon as its
++			 * firmware runs.
++			 */
++			printf("MARBLE GMU: release delegated to shim cpu\n");
++			marble_log_sync();
++			uint32_t r0, w0, r1, w1;
++
++			/*
++			 * Hand-off: the shim core releases CM3 when it sees this.
++			 * The page must be uncached -- the shim polls it with the
++			 * MMU off, so a cached store would never become visible.
++			 */
++			vm_offset_t ho = g_map_win_wimg(0xa2e0f000ull, 0x1000u,
++			    VM_WIMG_IO);
++
++			if (ho) {
++				*(volatile uint32_t *)(ho + 0xf08) = 0x47505552u;
++				__asm__ volatile("dsb sy" ::: "memory");
++			}
++			g_wait(2000);
++			printf("MARBLE GMU: shim marks pre=%#x post=%#x beat=%u\n",
++			    ho ? *(volatile uint32_t *)(ho + 0xf08) : 0xffffffffu,
++			    ho ? *(volatile uint32_t *)(ho + 0xf0c) : 0xffffffffu,
++			    ho ? *(volatile uint32_t *)(ho + 0xf10) : 0xffffffffu);
++			marble_log_sync();
++			v = gm_rd(gc, 0x905cu);
++			r0 = *(volatile uint32_t *)(hfi + (6u + 10u) * 4u);
++			w0 = *(volatile uint32_t *)(hfi + (6u + 11u) * 4u);
++			r1 = *(volatile uint32_t *)(hfi + (18u + 10u) * 4u);
++			w1 = *(volatile uint32_t *)(hfi + (18u + 11u) * 4u);
++			printf("MARBLE GMU: gx gdscr=%#x pwr_on=%u cmd r/w=%u/%u "
++			    "msg r/w=%u/%u\n", v, (v >> 31) & 1u, r0, w0, r1, w1);
++			printf("MARBLE GMU: smmu gfsr=%#x fsynr0=%#x fsynr1=%#x "
++			    "fsynr2=%#x\n", gm_rd(sm, 0x48u), gm_rd(sm, 0x50u),
++			    gm_rd(sm, 0x54u), gm_rd(sm, 0x58u));
++			{
++				vm_offset_t ao = g_map_win(0x3d40000ull, 0x1000u);
++
++				if (ao) {
++					printf("MARBLE GMU: ao %#x %#x %#x %#x\n",
++					    gm_rd(ao, 0x0u), gm_rd(ao, 0x4u),
++					    gm_rd(ao, 0x8u), gm_rd(ao, 0x10u));
++				}
++			}
++			marble_log_sync();
++			goto gmu_done;
++		}
++	}
++	printf("MARBLE GMU: releasing cm3 (posted window)\n");
++	marble_log_sync();
++	/*
++	 * The CM3 raises its GMU/HFI SPIs (304/305 in the live DT) the
++	 * moment it runs.  They are level-sensitive and nothing in XNU has
++	 * masked them, so the releasing CPU drowns in interrupts and every
++	 * probe print after the release disappears.  Mask and clear them.
++	 */
++	{
++		vm_offset_t gd = g_map_win_wimg(0x17100000ull, 0x2000u,
++		    VM_WIMG_IO);
++
++		if (gd) {
++			uint32_t b = (1u << 16) | (1u << 17);
++
++			gm_wr(gd, 0x1a4u, b);	/* GICD_ICENABLER9 */
++			gm_wr(gd, 0x2a4u, b);	/* GICD_ICPENDR9 */
++			__asm__ volatile("dsb sy" ::: "memory");
++			printf("MARBLE GMU: gic masked en=%#x pend=%#x\n",
++			    gm_rd(gd, 0x1a4u), gm_rd(gd, 0x2a4u));
++			marble_log_sync();
++		}
++	}
++	/*
++	 * Put the GMU AO AHB fence in ALLOW mode and clear any latched
++	 * fence status before the CM3 runs.  gen7_gmu_pwrctrl_suspend does
++	 * exactly these two writes; without them the firmware can leave the
++	 * fence armed, and from that point *every* AP access to GPUCC, the
++	 * GMU, the SMMU and RSCC wedges the core.
++	 */
++	gm_wr(gm, GMU_OFF(0x23b14u), 0x7u);	/* AHB_FENCE_STATUS_CLR */
++	gm_wr(gm, GMU_OFF(0x23b10u), 0u);	/* AO_AHB_FENCE_CTRL: allow */
++	printf("MARBLE GMU: fence ctrl=%#x status=%#x\n",
++	    gm_rd(gm, GMU_OFF(0x23b10u)), gm_rd(gm, GMU_OFF(0x23b14u)));
++	marble_log_sync();
++	/*
++	 * Vendor order: gpu_cc_ahb is enabled immediately *before* the
++	 * release, not seconds earlier.  It self-gates when idle, so doing
++	 * it with the clocks and then staging firmware leaves it closed by
++	 * the time the CM3 starts.
++	 */
++	printf("MARBLE GMU: ahb pre-release=%#x\n", gm_rd(gc, 0x911cu));
++	gm_wr(gc, 0x911cu, gm_rd(gc, 0x911cu) | 1u);
++	printf("MARBLE GMU: ahb armed=%#x\n", gm_rd(gc, 0x911cu));
++	marble_log_sync();
++	gm_wr(gm, GMU_OFF(0x1f800u), 0u);
++	/*
++	 * Do not touch the GMU window after the release: once the CM3 owns
++	 * the AHB, an AP read there is what wedges this core.  Everything we
++	 * still want (GPUCC, the AO block, the HFI queues in DDR) lives
++	 * outside that window.
++	 */
++	printf("MARBLE GMU: release written, gmu read skipped\n");
++	marble_log_sync();
++	g_wait(50);
++	/*
++	 * RSCC sits outside the GPU AHB: its TCS DRV0 status words are what
++	 * the vendor polls to decide whether the GMU is healthy.  Word
++	 * offsets from gen7_reg.h, 32-bit registers (offset << 2).
++	 */
++	{
++		vm_offset_t rs = g_map_win_wimg(0x3d50000ull, 0x2000u,
++		    VM_WIMG_IO);
++
++		if (rs) {
++			printf("MARBLE GMU: rscc tcs=%#x %#x %#x %#x\n",
++			    gm_rd(rs, 0xd18u), gm_rd(rs, 0xfb8u),
++			    gm_rd(rs, 0x1258u), gm_rd(rs, 0x14f8u));
++			marble_log_sync();
++		} else {
++			printf("MARBLE GMU: rscc map failed\n");
++			marble_log_sync();
++		}
++	}
++	g_wait(250);
++	{
++		vm_offset_t ao = g_map_win_wimg(0x3d40000ull, 0x1000u,
++		    VM_WIMG_IO);
++
++		/*
++		 * GPUCC is behind the GMU's AHB once the CM3 runs: reading it
++		 * after the release is what wedges the core.  Only the SMMU
++		 * (separate block), DDR (HFI queues) and the AO block stay
++		 * reachable from here, so those are all we touch.
++		 */
++		printf("MARBLE GMU: after rel hfi=%u/%u msg=%u/%u\n",
++		    *(volatile uint32_t *)(hfi + 0x40u),
++		    *(volatile uint32_t *)(hfi + 0x44u),
++		    *(volatile uint32_t *)(hfi + 0x70u),
++		    *(volatile uint32_t *)(hfi + 0x74u));
++		marble_log_sync();
++		g_wait(200);
++		printf("MARBLE GMU: hfi later=%u/%u msg=%u/%u\n",
++		    *(volatile uint32_t *)(hfi + 0x40u),
++		    *(volatile uint32_t *)(hfi + 0x44u),
++		    *(volatile uint32_t *)(hfi + 0x70u),
++		    *(volatile uint32_t *)(hfi + 0x74u));
++		marble_log_sync();
++		if (ao) {
++			printf("MARBLE GMU: ao=%#x %#x %#x\n", gm_rd(ao, 0x0u),
++			    gm_rd(ao, 0x4u), gm_rd(ao, 0x8u));
++			marble_log_sync();
++		}
++		/* The SMMU is the last block we dare touch. */
++		printf("MARBLE GMU: smmu gfsr=%#x fsynr1=%#x\n",
++		    gm_rd(sm, 0x48u), gm_rd(sm, 0x54u));
++		marble_log_sync();
++	}
++	v = 0;
++	if (0) {
++		gm_wr(gm, GMU_OFF(0x1f986u), 1u);
++		for (k = 0; k < 200u; k++) {
++			v = gm_rd(gm, GMU_OFF(0x1f980u));
++			if (v & 1u) {
++				break;
++			}
++			g_wait(1);
++		}
++		printf("MARBLE GMU: hfi status=%#x after %u ms\n", v, k);
++		marble_log_sync();
++	}
++
++gmu_done:
++	/* Done: reset so the ring can be pulled from Android/TWRP. */
++	{
++		int rb = 0, gl = 1;
++
++		(void)PE_parse_boot_argn("marblereboot", &rb, sizeof(rb));
++		(void)PE_parse_boot_argn("marbleglink", &gl, sizeof(gl));
++		if (rb && !gl) {
++			printf("MARBLE GMU: PSCI SYSTEM_RESET\n");
++			marble_log_sync();
++			{
++				register uint64_t x0 __asm("x0") = 0x84000009ull;
++
++				__asm volatile("dsb sy" ::: "memory");
++				__asm volatile("smc #0" : "+r"(x0) ::
++				    "x1", "x2", "x3", "memory");
++			}
++			for (;;) {
++				delay(1000);
++			}
++		}
++	}
+ }
+ 
+ /* The ADSP reaches DDR through the platform's apps-smmu (SMMU-500 at
+@@ -5387,8 +6144,15 @@
+ 	int enabled = 0;
+ 	int rc;
+ 
++	g_cmddb_dump();
++	/* Snapshot first: everything after this may write. */
++	g_gpu_snapshot();
++	/* SPMI rail probe next: g_gpu_probe resets the SoC when it is done. */
++	g_rail_probe();
+ 	/* Independent of the audio stack; gated by marblegpu=1. */
+ 	g_gpu_probe();
++	/* Kernel-side GMU bring-up; gated by marblegmuboot=1. */
++	g_gmu_boot();
+ 	/* Independent too: gated by marblesmp=1. */
+ 	marble_smp_start();
+ 

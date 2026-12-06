@@ -1,0 +1,238 @@
+diff --git a/bsd/dev/marble_wifi.c b/bsd/dev/marble_wifi.c
+index 533403a..41a9405 100644
+--- a/bsd/dev/marble_wifi.c
++++ b/bsd/dev/marble_wifi.c
+@@ -15,6 +15,18 @@
+ #include <pexpert/pexpert.h>
+ #include "marble_wifi_phy.h"
+ 
++#ifndef MARBLE_WIFI_EMBEDDED
++#define MARBLE_WIFI_EMBEDDED 0
++#endif
++#if MARBLE_WIFI_EMBEDDED
++#include <kern/thread.h>
++#include <kern/sched_prim.h>
++extern kern_return_t thread_terminate(thread_t);
++extern void marble_wifi_runtime_configure(uint32_t, uint32_t, uint32_t);
++extern void marble_wifi_runtime_set_net(const void *, int, uint32_t);
++extern int marble_wifi_runtime_start(uint32_t, uint32_t, uint32_t, uint32_t);
++#endif
++
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ extern void marble_log_sync(void);
+ /* Exact C declarations from XNU 8796 IOKit/IOLib.h. */
+@@ -45,6 +57,8 @@ extern void IODelay(unsigned microseconds);
+ 	"MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x"
+ #define SW_WIFI_PCIE_MARKER \
+ 	"MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x"
++#define SW_WIFI_RUNTIME_MARKER \
++	"MARBLE MARK: wifi runtime v1 embedded=%d admitted=%d"
+ 
+ #define SW_WIFI_RSC_TCS       0u
+ #define SW_WIFI_TCS_STRIDE    0x2a0u
+@@ -166,6 +180,24 @@ sw_wifi_wait(uint32_t pa, uint32_t mask, uint32_t value, unsigned ms,
+ 	return *ok && (sw_wifi_read(pa, ok) & mask) == value;
+ }
+ 
++static const void *sw_wifi_host;
++
++void marble_wifi_register_net(const void *host);
++void
++marble_wifi_register_net(const void *host)
++{
++	__atomic_store_n(&sw_wifi_host, host, __ATOMIC_RELEASE);
++}
++
++static int sw_wifi_rpmh_state;
++
++int marble_wifi_rpmh_settled(void);
++int
++marble_wifi_rpmh_settled(void)
++{
++	return __atomic_load_n(&sw_wifi_rpmh_state, __ATOMIC_ACQUIRE);
++}
++
+ static void
+ sw_wifi_set(uint32_t pa, uint32_t mask, bool *ok)
+ {
+@@ -480,6 +512,7 @@ sw_wifi_phase2(int stage)
+ 	bool ok = true;
+ 	uint32_t id = 0, subsystem = 0, bar = 0, bytes = 0, soc = 0, sub = 0;
+ 	int error = sw_wifi_power();
++	__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 	if (error) return error;
+ 	sw_wifi_milestone = 1; /* all 28 resource votes acknowledged */
+ 	printf("MARBLE WIFI: phase2 milestone=%u\n", sw_wifi_milestone);
+@@ -575,9 +608,109 @@ sw_wifi_phase2(int stage)
+ 	printf(SW_WIFI_PCIE_MARKER "\n",
+ 	    stage, id, subsystem, bar, bytes, soc, sub);
+ 	marble_log_sync();
++#if MARBLE_WIFI_EMBEDDED
++	if (stage == 3) {
++		int fw_mode = 3, mhi_sec = 30, drv_level = 4;
++		int net_en = 0, reside_sec = 0;
++		const void *host = NULL;
++		if (subsystem != 0x010817cbu || soc != 0x400c1211u ||
++		    sub != 0x1016d0e1u) return ENXIO;
++		(void)PE_parse_boot_argn("marblewififw", &fw_mode, sizeof(fw_mode));
++		(void)PE_parse_boot_argn("marblewifimhi", &mhi_sec, sizeof(mhi_sec));
++		(void)PE_parse_boot_argn("marblewifidrv", &drv_level, sizeof(drv_level));
++		(void)PE_parse_boot_argn("marblewifinet", &net_en, sizeof(net_en));
++		(void)PE_parse_boot_argn("marblewifireside", &reside_sec,
++		    sizeof(reside_sec));
++		if (fw_mode < 0 || fw_mode > 3) fw_mode = 3;
++		if (mhi_sec < 1 || mhi_sec > 180) mhi_sec = 30;
++		if (drv_level < 0 || drv_level > 7) drv_level = 4;
++		net_en = net_en != 0;
++		if (reside_sec < 0) reside_sec = 0;
++		if (reside_sec > 3600) reside_sec = 3600;
++		if (net_en) {
++			for (unsigned w = 0; w < 500u; ++w) {
++				host = __atomic_load_n(&sw_wifi_host,
++				    __ATOMIC_ACQUIRE);
++				if (host) break;
++				IOSleep(10);
++			}
++		}
++		printf("MARBLE WIFI: cfg fw=%d mhi=%ds drv=%d net=%d reside=%ds\n",
++		    fw_mode, mhi_sec, drv_level, net_en, reside_sec);
++		marble_log_sync();
++		marble_wifi_runtime_configure((uint32_t)fw_mode,
++		    (uint32_t)mhi_sec * 1000u, (uint32_t)drv_level);
++		marble_wifi_runtime_set_net(host, net_en,
++		    (uint32_t)reside_sec * 1000u);
++		return marble_wifi_runtime_start(SW_WIFI_CFG_PA, SW_WIFI_DBI_PA,
++		    bar & ~15u, bytes);
++	}
++#endif
+ 	return 0;
+ }
+ 
++#if MARBLE_WIFI_EMBEDDED
++static bool
++sw_wifi_isolated(void)
++{
++	int allow_touch = 0;
++	(void)PE_parse_boot_argn("marblewifitouch", &allow_touch,
++	    sizeof(allow_touch));
++	static const char *const off[] = {
++		"marbletouch", "marble_touch", "marbleadsp", "marbleglink", "marblegpu"
++	};
++	for (unsigned i = 0; i < sizeof(off) / sizeof(off[0]); ++i) {
++		if (allow_touch == 1 && strcmp(off[i], "marble_touch") == 0) {
++			continue;
++		}
++		int value = -1;
++		if (!PE_parse_boot_argn(off[i], &value, sizeof(value)) || value != 0)
++			return false;
++	}
++	int gmu = 0;
++	(void)PE_parse_boot_argn("marblegmuboot", &gmu, sizeof(gmu));
++	return gmu == 0;
++}
++
++static void
++sw_wifi_runtime_thread(void *arg, wait_result_t wr)
++{
++	int rb = 0;
++
++	(void)arg;
++	(void)wr;
++	int error = sw_wifi_phase2(3);
++	printf("MARBLE WIFI: runtime exit errno=%d milestone=%u\n",
++	    error, sw_wifi_milestone);
++	marble_log_sync();
++	(void)PE_parse_boot_argn("marblereboot", &rb, sizeof(rb));
++	if (rb) {
++		int reset_sec = 15;
++		/* Give launchd time to flush boot-args/marbletime into MARBLELOG
++		 * before resetting the SoC when ADSP/GLINK/GPU probes are off. */
++		(void)PE_parse_boot_argn("marblewifireset", &reset_sec,
++		    sizeof(reset_sec));
++		if (reset_sec < 0) reset_sec = 15;
++		if (reset_sec > 120) reset_sec = 120;
++		if (reset_sec > 0) IOSleep((unsigned)reset_sec * 1000u);
++		printf("MARBLE WIFI: PSCI SYSTEM_RESET\n");
++		marble_log_sync();
++		{
++			register uint64_t x0 __asm("x0") = 0x84000009ull;
++
++			__asm volatile("dsb sy" ::: "memory");
++			__asm volatile("smc #0" : "+r"(x0) ::
++			    "x1", "x2", "x3", "memory");
++		}
++		for (;;) {
++			IODelay(1000);
++		}
++	}
++	(void)thread_terminate(current_thread());
++	thread_block(THREAD_CONTINUE_NULL);
++}
++#endif
++
+ void
+ marble_wifi_init(void)
+ {
+@@ -587,11 +720,13 @@ marble_wifi_init(void)
+ 
+ 	(void)PE_parse_boot_argn("marblewifi", &stage, sizeof(stage));
+ 	if (stage == 0) {
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 		return;
+ 	}
+-	if (stage < 0 || stage > 2) {
++	if (stage < 0 || stage > 3) {
+ 		printf("MARBLE WIFI: invalid phase %d\n", stage);
+ 		marble_log_sync();
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 		return;
+ 	}
+ 	if (sw_wifi_started_once) {
+@@ -599,6 +734,30 @@ marble_wifi_init(void)
+ 		return;
+ 	}
+ 	sw_wifi_started_once = true;
++	if (stage == 3) {
++		bool admitted = false;
++#if MARBLE_WIFI_EMBEDDED
++		admitted = sw_wifi_isolated();
++#endif
++		printf(SW_WIFI_RUNTIME_MARKER "\n", MARBLE_WIFI_EMBEDDED, admitted);
++		marble_log_sync();
++		if (!admitted) {
++			__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
++			return;
++		}
++#if MARBLE_WIFI_EMBEDDED
++		thread_t thread;
++		kern_return_t kr = kernel_thread_start(sw_wifi_runtime_thread, NULL, &thread);
++		if (kr == KERN_SUCCESS) {
++			thread_deallocate(thread);
++		} else {
++			printf("MARBLE WIFI: worker start failed kr=%d\n", kr);
++			marble_log_sync();
++			__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
++		}
++#endif
++		return;
++	}
+ 	gdsc = sw_wifi_read(SW_WIFI_GCC_PA + SW_WIFI_GDSC, &ok);
+ 	halted = sw_wifi_halted(&ok);
+ 	wlan = sw_wifi_read(SW_WIFI_TLMM_PA +
+@@ -608,6 +767,7 @@ marble_wifi_init(void)
+ 	if (!ok) {
+ 		printf("MARBLE WIFI: readonly page mapping failed\n");
+ 		marble_log_sync();
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 		return;
+ 	}
+ 	printf(SW_WIFI_MARKER "\n", stage, gdsc, halted, wlan, perst);
+@@ -619,6 +779,8 @@ marble_wifi_init(void)
+ 			    error, sw_wifi_rpmh_poisoned, sw_wifi_milestone);
+ 			marble_log_sync();
+ 		}
++	} else {
++		__atomic_store_n(&sw_wifi_rpmh_state, 1, __ATOMIC_RELEASE);
+ 	}
+ }
+ #endif /* ARM64_BOARD_CONFIG_MARBLE */

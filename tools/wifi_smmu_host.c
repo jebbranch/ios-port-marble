@@ -1,5 +1,5 @@
 /* Exercise the production transaction with fixed, independent register offsets. */
-#include "sweet_wifi_smmu.h"
+#include "marble_wifi_smmu.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
@@ -235,21 +235,21 @@ test(enum failure failure, int expected, unsigned retain, unsigned translations)
 	if (failure == ACTIVE_FIRST) registers[0xca000 / 4] = 1;
 	static const unsigned candidates[] = {74, BANK};
 	int multiple = failure >= OCCUPIED_FIRST && failure <= UNREADABLE_FIRST;
-	const struct sweet_wifi_smmu_io io = {
+	const struct marble_wifi_smmu_io io = {
 		.arg = &model, .read32 = read32, .write32 = write32, .write64 = write64,
 		.sync_tables = sync_tables, .delay_us = delay_us,
 		.can_translate = can_translate,
 		.translate = failure == MISSING_ATS_HOOK || atosns ? NULL : translate,
 		.checkpoint = checkpoint,
 	};
-	const struct sweet_wifi_smmu_grant grant = {
+	const struct marble_wifi_smmu_grant grant = {
 		.bank = BANK, .owns = owns, .endpoint_blocked = endpoint_blocked,
 		.allows_dma_diagnostic = allows_dma_diagnostic,
 		.candidates = multiple ? candidates : NULL,
 		.candidate_count = multiple ? 2 : 0,
 	};
-	struct sweet_wifi_smmu_result result;
-	int rc = sweet_wifi_smmu_commit(&io, &grant, l1, l2, L1_PA, L2_PA, ARENA_PA, &result);
+	struct marble_wifi_smmu_result result;
+	int rc = marble_wifi_smmu_commit(&io, &grant, l1, l2, L1_PA, L2_PA, ARENA_PA, &result);
 	assert(rc == expected && result.configured == (expected == 0));
 	assert(result.retain_backing == (int)retain && result.translations == translations);
 	assert(result.ats_verified == (translations == 129));

@@ -6,9 +6,9 @@
 #
 # RAM-only, same as the other sweeps.
 #
-# h round: dropping the WR SET_CFG (sweetwrmf=0) stopped the SoC from dying -
+# h round: dropping the WR SET_CFG (marblewrmf=0) stopped the SoC from dying -
 # a DATA_BUFFER to the real WR now completes.  But the DSP replies nothing, so
-# the tone loop never ran.  sweetnowait=1 fires buffers without waiting.
+# the tone loop never ran.  marblenowait=1 fires buffers without waiting.
 #
 # v70 also makes the audio real: the shim embeds a 48 kHz/24-bit/stereo PCM
 # clip (PCM_SRC=<file> at image-build time, else a 1 kHz sine) and the kernel
@@ -20,7 +20,7 @@
 #
 # The pass criterion is AUDIBLE SOUND.  Logs only tell us it ran.
 #
-# BASE is identical to the b-sweep except nothing extra: sweetpcm=1 is
+# BASE is identical to the b-sweep except nothing extra: marblepcm=1 is
 # mandatory or nothing below "graph started" ever runs.
 set -uo pipefail
 
@@ -35,13 +35,13 @@ SERIAL="${SERIAL:-2aa26095}"
 #
 # The remaining question for a single buffer is whether DATA_BUFFER_DONE is
 # merely late (the sink starts pulling only once the TDM is up) or never
-# comes.  Our wait was 100 ms; sweetrspwait widens it, and successful replies
+# comes.  Our wait was 100 ms; marblerspwait widens it, and successful replies
 # are now printed too (they used to be silent).
 #
 #   n1  one buffer, wait 2000 ms
 #   n2  one buffer, wait 100 ms (control, previously silent)
 #
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marblenolpass=1"
 
 MARKER="build v76"
 OUTDIR="$ROOT/images/sweep"
@@ -56,8 +56,8 @@ fi
 
 # label | extra boot args | what it answers
 RUNS=(
-  "n1-wait2s|sweets1attr=1 sweetwrmf=0 sweetdspcheck=1 sweetrspwait=2000 sweets1va=0x1FFE8000|one buffer, 2 s window"
-  "n2-wait100|sweets1attr=1 sweetwrmf=0 sweetdspcheck=1 sweetrspwait=100 sweets1va=0x1FFE8000|one buffer, 100 ms (control)"
+  "n1-wait2s|marbles1attr=1 marblewrmf=0 marbledspcheck=1 marblerspwait=2000 marbles1va=0x1FFE8000|one buffer, 2 s window"
+  "n2-wait100|marbles1attr=1 marblewrmf=0 marbledspcheck=1 marblerspwait=100 marbles1va=0x1FFE8000|one buffer, 100 ms (control)"
 )
 ENV_n1_wait2s="PCM_BYTES=0x5000"
 ENV_n2_wait100="PCM_BYTES=0x5000"
@@ -132,7 +132,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

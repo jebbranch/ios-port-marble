@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Score K6a and K7 against the tables committed before either booted.
 
-  tools/score_k6.py k6a logs/ring-k6a-*.txt <sweettime> [image]
-  tools/score_k6.py k7  logs/ring-k7-*.txt  <sweettime> [image]
+  tools/score_k6.py k6a logs/ring-k6a-*.txt <marbletime> [image]
+  tools/score_k6.py k7  logs/ring-k7-*.txt  <marbletime> [image]
 
-K6a (sweetvgraph=4, NO sweetmfc in the cmdline): the primary read is the PRE-set
+K6a (marblevgraph=4, NO marblemfc in the cmdline): the primary read is the PRE-set
 answer - whether a vendor-shaped container handed the converter a format before
 we wrote a single byte.  Note two things this scorer must not get wrong:
   * graph_open/vp-wr is EXPECTED to be absent, because this round does not open
     our own container; an absent line we predicted is not a regression;
   * if no module in the foreign container consumes DATA_BUFFER_V2, the ear is
     NOT TESTED - which is not the same sentence as "silent".
-K7 (our graph, sweetdbb=4096 sweetvol=16): everything K4 proved must still hold;
+K7 (our graph, marbledbb=4096 marblevol=16): everything K4 proved must still hold;
 the product of this round is the ear, so the hard gate is that the ring tail
 survives in-window at all.
 """
@@ -32,9 +32,9 @@ def main():
         sys.exit("mode must be k6a or k7")
 
     print(f"=== {mode}-0 identity ===")
-    if K.count(ring, f"sweettime={want}") == 0:
-        sys.exit(f"  FAIL: no sweettime={want} in {ring}")
-    print(f"  sweettime hits={K.count(ring, want)}")
+    if K.count(ring, f"marbletime={want}") == 0:
+        sys.exit(f"  FAIL: no marbletime={want} in {ring}")
+    print(f"  marbletime hits={K.count(ring, want)}")
     if img:
         for pat in ("vginl v1 ", "dbb v1 ", "tdmmf v1 ", "mfcget v4 ", "mfcget v3 "):
             n = int(K.sh(f"LC_ALL=C grep -ao -F '{pat}' {img} | wc -l").strip() or 0)
@@ -44,7 +44,7 @@ def main():
     label = re.sub(r"^.*?ring-", "", ring).replace(".txt", "")
     print(K.sh(f"python3 tools/ring_window.py {label} 2>&1 | tail -6"))
 
-    # K7 writes the MFC (sweetmfc=4), so its read set is K2/K4/K5's nine-line
+    # K7 writes the MFC (marblemfc=4), so its read set is K2/K4/K5's nine-line
     # ORDER_K2; K6a must not, or the round has no answer about its own graph.
     got, problems = K.parse(ring, K.ORDER_K2 if mode == "k7" else K.ORDER)
     print(f"=== {mode}-1 witnesses and the 8 read lines ===")
@@ -59,7 +59,7 @@ def main():
             n += 1
             print(f"  {phase:13s} {f['line'][:188]}")
     print(f"  GET lines: {n} ({8 if mode == chr(107)+chr(54)+chr(97) else 9} expected; "
-          "9 only when sweetmfc is present, which K6a must not have)")
+          "9 only when marblemfc is present, which K6a must not have)")
 
     def slot(phase, iid):
         return got.get(phase, {}).get(iid)

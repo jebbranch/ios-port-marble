@@ -26,7 +26,7 @@ import re
 import struct
 import sys
 
-SRC = "../chain-tree/bsd/dev/sweet_glink.c"
+SRC = "../chain-tree/bsd/dev/marble_glink.c"
 OUT = "docs/data/h1p-graph-body-patched-vp-wr.txt"
 PCM_DEC, IID_DEC = 0x07001005, 0x40BF
 PCM_CNV, IID_CNV = 0x07001003, 0x40C0

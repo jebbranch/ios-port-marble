@@ -3,7 +3,7 @@
 # the base revision the way dxb does (git apply --check, then git apply, skipping on
 # failure), and require the result to equal the chain-tree HEAD byte-for-byte.
 #
-#   tools/ci_replay.sh                       # base e33e15e vs HEAD, sweet_glink.c
+#   tools/ci_replay.sh                       # base e33e15e vs HEAD, marble_glink.c
 #   BASE=<rev> HEAD_REV=<rev> FILE=... tools/ci_replay.sh
 #
 # This is the test that would have caught run 387 before pushing: a patch whose context
@@ -16,7 +16,7 @@ ROOT="$(cd "$HERE/.." && pwd)"                       # work/xnu-gh
 CHAIN="${CHAIN:-$ROOT/../chain-tree}"
 BASE="${BASE:-e33e15e}"                              # "base" commit of the chain tree
 HEAD_REV="${HEAD_REV:-HEAD}"
-FILE="${FILE:-bsd/dev/sweet_glink.c}"
+FILE="${FILE:-bsd/dev/marble_glink.c}"
 WORK="${WORK:-/tmp/ci-replay-$$}"
 
 [ -d "$CHAIN/.git" ] || { echo "missing chain tree at $CHAIN" >&2; exit 1; }

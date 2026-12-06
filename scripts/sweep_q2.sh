@@ -18,10 +18,10 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 SERIAL="${SERIAL:-2aa26095}"
-# sweetpcm=1 is mandatory: the whole data-plane probe (incl. sweetnolpass)
+# marblepcm=1 is mandatory: the whole data-plane probe (incl. marblenolpass)
 # is behind it, and without it the run stops at "graph started" and resets
 # cleanly without ever sending DATA_BUFFER.
-BASE="sweetpcm=1 sweets1=1 sweetiova=1 sweets1va=0x1FFE8000 sweetnolpass=1"
+BASE="marblepcm=1 marbles1=1 marbleiova=1 marbles1va=0x1FFE8000 marblenolpass=1"
 MARKER="build v80"
 OUTDIR="$ROOT/images/sweep"
 
@@ -37,7 +37,7 @@ fi
 # label | extra boot args
 RUNS=(
   "q1-gr1-8000|"
-  "q2-gr1-2000|sweetgr1=0x15002000"
+  "q2-gr1-2000|marblegr1=0x15002000"
 )
 
 say() { printf '\n=== %s ===\n' "$*"; }
@@ -102,7 +102,7 @@ if ! grep -aq "$MARKER" out/kernel.adsp; then
   echo "   The CI build for v61 is probably not published yet - wait and rerun." >&2
   exit 1
 fi
-echo "ok: $(grep -ao 'SWEET AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
+echo "ok: $(grep -ao 'MARBLE AUDIO: build v[0-9]*[^"]*' out/kernel.adsp | head -1)"
 
 # ---------------------------------------------------------------- 2. images
 mkdir -p "$OUTDIR"

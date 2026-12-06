@@ -24,7 +24,7 @@
 2. 不开启 TDM，不操作 I2C，不启动功放，不操作听筒。
 3. volume ioctl 只记录；衰减量夹在 0..720 个 1/8 dB，永远不转换成硬件写入。
 4. 后续硬件阶段禁止任何正增益；第一轮 PCM 峰值不得高于既有
-   `sweetvol=16` 的 16384（约 -6.02 dBFS）。
+   `marblevol=16` 的 16384（约 -6.02 dBFS）。
 5. 扬声器与听筒必须使用各自的拓扑、profile 和安全门，不得共用或互套。
 6. 任何 ACF/profile 都先用本机资产离线解析，不能把 mayfly 的 AW88261 表写进 marble。
 
@@ -62,13 +62,13 @@ Xcode 15 / iPhoneOS 17 SDK 以 deployment target iOS 16.0 构建，产物是 arm
 
 ### 内核
 
-`0292-sweet-hal-pcm-capture.patch` 新增 `sweet_audio_bridge.c`：
+`0292-marble-hal-pcm-capture.patch` 新增 `marble_audio_bridge.c`：
 
-- `sweethalbridge=1` 才创建 `/dev/marble-audio`；
+- `marblehalbridge=1` 才创建 `/dev/marble-audio`；
 - 65536 frame（约 1.37 s）S16 stereo ring；
 - 写入永不等待 DSP；满时覆盖最旧帧并明确计数；
 - 统计 open/close/write/frame/non-silent/peak/overwritten/queued；
-- 首 8 次及每 256 次写入直写 SWEETLOG，确保 userland 后期事件可见；
+- 首 8 次及每 256 次写入直写 MARBLELOG，确保 userland 后期事件可见；
 - 提供尚无人调用的 consume API，缺帧只补零，不做增益；
 - volume ioctl 只记录并夹紧，不连接硬件。
 
@@ -98,15 +98,15 @@ Xcode 15 / iPhoneOS 17 SDK 以 deployment target iOS 16.0 构建，产物是 arm
 - bridge 真实函数抽取测试 + ASan/UBSan 通过；
 - 三文件 patch 在纯基线 `git apply --check`、apply、逐字节 post-image 对照通过；
 - workflow 必须检查完整唯一 marker：
-  `SWEET MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only`；
+  `MARBLE MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only`；
 - 完整 XNU CI、kernel digest/CNTP、最终镜像 cmdline 和 HFS live plan 尚待完成。
 
 ## 首轮设备判据（完整构建后、开机前另行冻结）
 
 首轮只允许：
 
-- 新内核 + `sweethalbridge=1`；
-- 不带 `sweetpcm`、`sweetvgraph*`、`sweeteos`、功放听测或 GPU 参数；
+- 新内核 + `marblehalbridge=1`；
+- 不带 `marblepcm`、`marblevgraph*`、`marbleeos`、功放听测或 GPU 参数；
 - 保留日志，触发一个明确的系统短音/应用短音；
 - 只判断 HAL marker、node open、PCM write、frame rate、sound frame 和 peak；
 - 无任何 DSP/TDM/功放/听筒动作；

@@ -1,0 +1,31 @@
+diff --git a/bsd/dev/marble_touch.c b/bsd/dev/marble_touch.c
+--- a/bsd/dev/marble_touch.c
++++ b/bsd/dev/marble_touch.c
+@@ -25,6 +25,7 @@
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ extern kern_return_t thread_terminate(thread_t);
+ extern int marble_rpmh_vreg_enable(const char *res, unsigned mv);
++extern int marble_wifi_rpmh_settled(void);
+ extern void marble_hid_touch(int finger, int down, int x, int y);
+ extern void marble_log_sync(void);
+ void marble_touch_init(void);
+@@ -759,6 +760,19 @@
+ 
+ 	printf("MARBLE MARBLE TOUCH: rails in 1s\n");
+ 	mt_wait(1000);
++	int wifi_stage = 0, wifi_touch = 0;
++	(void)PE_parse_boot_argn("marblewifi", &wifi_stage, sizeof(wifi_stage));
++	(void)PE_parse_boot_argn("marblewifitouch", &wifi_touch, sizeof(wifi_touch));
++	if (wifi_stage == 3 && wifi_touch == 1) {
++		unsigned waited = 0;
++		while (!marble_wifi_rpmh_settled() && waited < 10000u) {
++			mt_wait(10);
++			waited += 10u;
++		}
++		printf("MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums\n",
++		    marble_wifi_rpmh_settled(), waited);
++		marble_log_sync();
++	}
+ 	int e2 = marble_rpmh_vreg_enable("ldoc2", 1800);
+ 	printf("MARBLE MARBLE TOUCH: ldoc2 err=%d\n", e2);
+ 	mt_wait(3);

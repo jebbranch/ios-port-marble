@@ -4,8 +4,8 @@
 #   ./scripts/boot_interactive.sh [image]
 #
 # Default: the tested 8-core / KEEPALIVE / debug baseline.
-# This is for KEEPALIVE builds (no sweetreboot=1): it does not wait for a
-# reset and does not pull SWEETLOG.  Nothing is written to the phone's
+# This is for KEEPALIVE builds (no marblereboot=1): it does not wait for a
+# reset and does not pull MARBLELOG.  Nothing is written to the phone's
 # partitions; the only device operation is `fastboot boot`.
 set -uo pipefail
 
@@ -20,8 +20,8 @@ IMG="${1:-images/daily-v97g.img}"
 [ "$(wc -c < "$IMG")" -gt 10000000 ] || {
 	echo "!! $IMG looks too small to be a boot image" >&2; exit 1; }
 
-if LC_ALL=C grep -aq "sweetreboot=1" "$IMG"; then
-	echo "!! $IMG still contains sweetreboot=1 (not a KEEPALIVE image)" >&2
+if LC_ALL=C grep -aq "marblereboot=1" "$IMG"; then
+	echo "!! $IMG still contains marblereboot=1 (not a KEEPALIVE image)" >&2
 	echo "   build with KEEPALIVE=1, or use scripts/boot_one.sh for log runs" >&2
 	exit 1
 fi

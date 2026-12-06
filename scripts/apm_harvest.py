@@ -37,7 +37,7 @@ OPS = {0x01001006: "SET_CFG", 0x0100100C: "SHM_MAP", 0x0100100D: "SHM_UNMAP",
 GRAPH_SIG = struct.pack("<III", 1, 0x08001001, 0x30)
 PROPS_ID = 0x08001001
 # Payload sizes the vendor's GRAPH_OPEN declares: 0x1f0 stream graph, 0xb38 device
-# graph (work/sweet-audio/traces/trace_ui.txt).  The container on disk/heap is 12 B
+# graph (work/marble-audio/traces/trace_ui.txt).  The container on disk/heap is 12 B
 # longer than the declared payload - container = {total,count} + per subgraph
 # {52 B preamble + blob}, and the wire drops the first 12 bytes (tools/
 # acdb_graph_rebuild.py derives it from g_graph_vendor4: 8 + 4*52 + 2508 = 2724

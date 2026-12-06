@@ -40,7 +40,7 @@ static uint8_t pointer_reg, last_tx[3];
 static unsigned calls, last_nt, last_nr;
 static int last_stretch, force_error;
 static void delay(int us) { (void)us; }
-void sweet_log_sync(void) {}
+void marble_log_sync(void) {}
 static int se15_msg(uint8_t addr, const uint8_t *tx, unsigned nt,
     uint8_t *rx, unsigned nr, bool stretch) {
     (void)addr; calls++; last_nt=nt; last_nr=nr; last_stretch=stretch;
@@ -102,8 +102,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
-    new = (CHAIN / 'bsd/dev/sweet_i2c.c').read_text()
-    old = subprocess.check_output(['git', '-C', str(CHAIN), 'show', BASE + ':bsd/dev/sweet_i2c.c'], text=True)
+    new = (CHAIN / 'bsd/dev/marble_i2c.c').read_text()
+    old = subprocess.check_output(['git', '-C', str(CHAIN), 'show', BASE + ':bsd/dev/marble_i2c.c'], text=True)
     with tempfile.TemporaryDirectory(prefix='ampwrite-test-') as name:
         folder = Path(name)
         nc, nl, nr = execute(new, folder, 'new')

@@ -18,28 +18,28 @@ IMAGE = ROOT / "images" / (LABEL + ".img")
 OUT = ROOT / "out" / LABEL
 NDK = Path("/opt/homebrew/Caskroom/android-ndk/28/AndroidNDK13004108.app/Contents/NDK")
 MARKERS = (
-    "SWEET MARK: halstream v2 periods=4 bytes=4096 divisor=%u ceiling=%u cap=30 listen=%u",
-    "SWEET MARK: listen v1 awcfg-sent=1",
-    "SWEET MARK: listen v1 started=1 peak-limit=16384 volume-reg=0x05a9",
-    "SWEET MARK: listen v1 stopped=1",
-    "SWEET MARK: halstream amp-bypass v1 before MMIO",
-    "SWEET MARK: halstream awcfg-bypass v1",
-    "SWEET MARK: halstream guard v2 pass=%d s1ap=%d",
-    "SWEET MARK: halstream graph v1 bytes=%u off=%#x",
-    "SWEET MARK: halstream ctrl v1 %s op=%#x status=%#x",
-    "SWEET MARK: halstream teardown v1 open=%d stop=%d close=%d unmap=%d",
+    "MARBLE MARK: halstream v2 periods=4 bytes=4096 divisor=%u ceiling=%u cap=30 listen=%u",
+    "MARBLE MARK: listen v1 awcfg-sent=1",
+    "MARBLE MARK: listen v1 started=1 peak-limit=16384 volume-reg=0x05a9",
+    "MARBLE MARK: listen v1 stopped=1",
+    "MARBLE MARK: halstream amp-bypass v1 before MMIO",
+    "MARBLE MARK: halstream awcfg-bypass v1",
+    "MARBLE MARK: halstream guard v2 pass=%d s1ap=%d",
+    "MARBLE MARK: halstream graph v1 bytes=%u off=%#x",
+    "MARBLE MARK: halstream ctrl v1 %s op=%#x status=%#x",
+    "MARBLE MARK: halstream teardown v1 open=%d stop=%d close=%d unmap=%d",
 )
 BASE_ARGS = (
     "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 "
     "ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 "
-    "ufsrw=1 rootrw=1 wdt=-1 sweetusb=2 marbleusb=1 ufslogsecs=1 "
-    "sweetsample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
-    "sweettouch=0 marble_touch=1 sweetfb_noconsole=1 sweetiolog=- "
-    "sweetadsp=1 gicrstride=0x40000 sweetbatt=0 sweetglink=1 "
-    "sweethalbridge=1 sweethalstream=1 sweetpcm=1 sweetdescsep=1 "
-    "sweets1=1 sweets1ap=3 sweetiova=1 sweets1va=0x1FFE8000 "
-    "sweetshmhi=1 sweettdmvendor=7 sweeti2c=0 sweetamp=0 "
-    "sweetgpu=0 sweetlog=1 sweetlisten=1"
+    "ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 "
+    "marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 "
+    "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- "
+    "marbleadsp=1 gicrstride=0x40000 marblebatt=0 marbleglink=1 "
+    "marblehalbridge=1 marblehalstream=1 marblepcm=1 marbledescsep=1 "
+    "marbles1=1 marbles1ap=3 marbleiova=1 marbles1va=0x1FFE8000 "
+    "marbleshmhi=1 marbletdmvendor=7 marblei2c=0 marbleamp=0 "
+    "marblegpu=0 marblelog=1 marblelisten=1"
 )
 
 
@@ -64,25 +64,25 @@ def flags(command):
     assert len(result) == len(pairs), "duplicate boot argument"
     assert len(command.encode()) <= 590, "boot argument budget exceeded"
     expected = {
-        "cpus": "8", "sweetadsp": "1", "sweetbatt": "0",
-        "sweetglink": "1", "sweethalbridge": "1", "sweethalstream": "1",
-        "sweetpcm": "1", "sweetdescsep": "1", "sweets1": "1",
-        "sweets1ap": "3", "sweetiova": "1", "sweets1va": "0x1FFE8000",
-        "sweetshmhi": "1", "sweettdmvendor": "7", "sweeti2c": "0",
-        "sweetamp": "0", "sweetgpu": "0", "sweetlog": "1", "sweetlisten": "1",
-        "sweetiolog": "-", "marble_touch": "1",
+        "cpus": "8", "marbleadsp": "1", "marblebatt": "0",
+        "marbleglink": "1", "marblehalbridge": "1", "marblehalstream": "1",
+        "marblepcm": "1", "marbledescsep": "1", "marbles1": "1",
+        "marbles1ap": "3", "marbleiova": "1", "marbles1va": "0x1FFE8000",
+        "marbleshmhi": "1", "marbletdmvendor": "7", "marblei2c": "0",
+        "marbleamp": "0", "marblegpu": "0", "marblelog": "1", "marblelisten": "1",
+        "marbleiolog": "-", "marble_touch": "1",
     }
     assert all(result.get(key) == value for key, value in expected.items())
     forbidden = {
-        "sweetreboot", "sweetnowait", "sweetampfirst", "sweetampverify",
-        "sweetvol", "sweetbufs", "sweetdbb", "sweetexp", "sweetgmuboot",
-        "sweethap", "sweetsmp", "sweetmfc", "sweetmfcget", "sweetvcfg2",
-        "sweetep4308", "sweettdmclk", "sweetvgraph", "sweetvgraph7",
-        "sweetvgraph8", "sweetshmgraph", "sweetshmsize",
+        "marblereboot", "marblenowait", "marbleampfirst", "marbleampverify",
+        "marblevol", "marblebufs", "marbledbb", "marbleexp", "marblegmuboot",
+        "marblehap", "marblesmp", "marblemfc", "marblemfcget", "marblevcfg2",
+        "marbleep4308", "marbletdmclk", "marblevgraph", "marblevgraph7",
+        "marblevgraph8", "marbleshmgraph", "marbleshmsize",
     }
     assert not forbidden & result.keys()
     # Omitted intentionally: implementation and guard both default to flag 4.
-    assert "sweetshmflag" not in result
+    assert "marbleshmflag" not in result
     return result
 
 
@@ -123,8 +123,8 @@ def main():
     assert sha(raw) == args.raw_sha
     assert all(raw.count(marker.encode()) == 1 for marker in MARKERS)
     workflow = (ROOT / ".github/workflows/xnu.yml").read_text()
-    marker_loop = workflow.split('for s in "SWEET: halt:', 1)[1].split("; do", 1)[0]
-    cumulative = ["SWEET: halt:" + marker_loop.split('"', 1)[0]]
+    marker_loop = workflow.split('for s in "MARBLE: halt:', 1)[1].split("; do", 1)[0]
+    cumulative = ["MARBLE: halt:" + marker_loop.split('"', 1)[0]]
     cumulative += re.findall(r'"([^"]+)"', marker_loop.split('"', 1)[1])
     assert all(marker.encode() in raw for marker in cumulative)
     original = bytes.fromhex("28e21bd5")
@@ -139,14 +139,14 @@ def main():
         str(NDK / "toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm"),
         "-n", str(kernel_path)], text=True)
     symbols = (
-        "_sweet_audio_bridge_init", "_sweet_audio_bridge_consume",
-        "_sweet_audio_bridge_muted", "_sweet_audio_stream_run",
-        "_sweet_audio_stream_rx", "_sweet_audio_stream_finish",
-        "_sweet_audio_stream_faulted", "_sweet_audio_stream_tick",
+        "_marble_audio_bridge_init", "_marble_audio_bridge_consume",
+        "_marble_audio_bridge_muted", "_marble_audio_stream_run",
+        "_marble_audio_stream_rx", "_marble_audio_stream_finish",
+        "_marble_audio_stream_faulted", "_marble_audio_stream_tick",
         "_marble_pcm_init", "_marble_pcm_stage", "_marble_pcm_packet",
         "_marble_pcm_done", "_marble_pcm_expire", "_marble_pcm_abort",
-        "_marble_pcm_output", "_sweet_i2c_listen_start",
-        "_sweet_i2c_listen_stop",
+        "_marble_pcm_output", "_marble_i2c_listen_start",
+        "_marble_i2c_listen_stop",
     )
     assert all(re.search(r"^\S+\s+\w\s+" + re.escape(name) + r"$", nm, re.M)
                for name in symbols)
@@ -154,7 +154,7 @@ def main():
         "\n".join(line for line in nm.splitlines()
                   if any(line.endswith(" " + symbol) for symbol in symbols)) + "\n")
 
-    command = BASE_ARGS + " sweettime=" + str(int(time.time()))
+    command = BASE_ARGS + " marbletime=" + str(int(time.time()))
     flags(command)
     adt = OUT / "marble.adt"
     firmware = OUT / "adsp2.fwblob"
@@ -183,7 +183,7 @@ def main():
     payload_data = payload.read_bytes()
     body = (shim / "out-xnu/Image").read_bytes()
     assert image[:8] == b"ANDROID!" and image[4096:4096 + len(body)] == body
-    assert body.endswith(payload_data) and payload_data[:8] == b"SWEETXNU"
+    assert body.endswith(payload_data) and payload_data[:8] == b"MARBLEXNU"
     actual = payload_data[0x48:0x2a8].split(b"\0", 1)[0].decode()
     assert actual == command
     flags(actual)
@@ -211,7 +211,7 @@ def main():
         "image_sha256": sha(image), "raw_sha256": args.raw_sha,
         "kernel_sha256": sha(patched), "cntp_nop_offset": hex(offset),
         "cmdline": actual, "cmdline_bytes": len(actual.encode()),
-        "sweettime": int(flags(actual)["sweettime"]),
+        "marbletime": int(flags(actual)["marbletime"]),
         "cpu_count": len(mpidrs), "mpidrs": mpidrs,
         "workflow_markers_checked": len(cumulative),
         "symbols": list(symbols), "kernel_rebases": rebases,

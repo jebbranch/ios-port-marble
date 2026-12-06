@@ -27,13 +27,13 @@ MID_MEM_SIZE = int(__import__("os").environ.get("MIDSIZE", "0x200000000"), 16)
 SOC_BASE = 0x01000000
 
 # GICv3: GICD 0x17100000 / GICR 0x17180000, 8 redistributors, stride 0x40000.
-# (XNU's GICR_PE_SIZE is still 0x20000 in the sweet patch; X1 boots with
+# (XNU's GICR_PE_SIZE is still 0x20000 in the marble patch; X1 boots with
 # cpus=1, which only uses redistributor 0 at offset 0. Patch before 8 CPUs.)
 GICD, GICD_SIZE = 0x17100000, 0x10000
 GICR, GICR_SIZE = 0x17180000, 0x200000
 # cont_splash_region left lit by ABL
 FB, FB_SIZE = 0xb8000000, 0x2b00000
-SWEET_ECID = 0x4d4152424c450001  # 'MARBLE' + 1, synthetic
+MARBLE_ECID = 0x4d4152424c450001  # 'MARBLE' + 1, synthetic
 FB_W, FB_H, FB_STRIDE = 1080, 2400, 1080 * 4
 # Internal UFS host (ufshc@1d84000 "ufs_mem"); QEMU virt has none
 UFS, UFS_SIZE = 0x1d84000, 0x3000
@@ -121,7 +121,7 @@ def node(name, props=(), children=()):
 
 
 def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
-    """qemu=True: same tree, but with QEMU virt's GIC addresses and CNTFRQ (tools/qemu-sweet.py)."""
+    """qemu=True: same tree, but with QEMU virt's GIC addresses and CNTFRQ (tools/qemu-marble.py)."""
     phys_base, mem_size = ((MID_PHYS_BASE, MID_MEM_SIZE) if midmem else
                            (HIGH_PHYS_BASE, HIGH_MEM_SIZE) if highmem else (PHYS_BASE, MEM_SIZE))
     gicd, gicr, timebase = (QEMU_GICD, QEMU_GICR, QEMU_TIMEBASE) if qemu else (GICD, GICR, TIMEBASE)
@@ -154,7 +154,7 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
         # files), so e.g. DataMigration never records LastSystemVersion and
         # migrates on every boot. Synthetic ECID (not the phone's); chip-id
         # of the A11 that the iPhone X userland expects.
-        ('unique-chip-id', struct.pack('<Q', SWEET_ECID)),
+        ('unique-chip-id', struct.pack('<Q', MARBLE_ECID)),
         ('chip-id', u32(0x8015)),
         # Security status as on a dev-fused, undemoted board (tuple 0,0,1,1):
         # MobileGestalt reads these from /chosen, and mobileactivationd's
@@ -176,11 +176,11 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
 
     # MARBLE SMP: all eight cores. MPIDRs come straight from the stock DTB
     # (cpu@0..cpu@700): four A510 at 0x000-0x300, three A710 at 0x400-0x600,
-    # one X2 at 0x700.  SWEET builds with MAX_CPU_CLUSTERS=1, so every core
+    # one X2 at 0x700.  MARBLE builds with MAX_CPU_CLUSTERS=1, so every core
     # stays CLUSTER_TYPE_SMP (cluster-id 0); set cluster to 'E'/'P' only
     # together with a MAX_CPU_CLUSTERS=2 patch.  clock-frequency is the real
     # per-core max, which the scheduler uses as a capacity hint even in SMP.
-    # Keep qcom,kryo470: the SweetCPU IONameMatch (0018) uses it.
+    # Keep qcom,kryo470: the MarbleCPU IONameMatch (0018) uses it.
     # QEMU retains its original single-CPU tree.
     if qemu:
         cpu_table = [(0, 1804800000)]  # (MPIDR, max kHz * 1000)
@@ -230,7 +230,7 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
         node('wdt', [ph(), ('no-pmu', u32(1))]),
         # Main display: IOMobileFramebuffer.framework counts /arm-io children
         # with this device_type and reads the canvas size from the node
-        # (the presented iPhone X size, see SweetFramebuffer.cpp);
+        # (the presented iPhone X size, see MarbleFramebuffer.cpp);
         # the kernel's AppleCLCD matches the compatible string.
         # launchd starts wifid only when the device tree has a "wlan" node
         # (com.apple.wifid _LimitLoadToDeviceTree = wlan, marconi-wifi)
@@ -244,15 +244,15 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
         node('disp0', [
             ph(),
             ('device_type', cstr('display-subsystem')),
-            ('compatible', cstr('sweet,display')),
+            ('compatible', cstr('marble,display')),
             # --native: present the real 1080x2400 panel (needed for direct MDP scanout,
-            # which must match the canvas: sweetfb_native=1 with a 1125x2436 canvas makes
+            # which must match the canvas: marblefb_native=1 with a 1125x2436 canvas makes
             # backboardd ask for a hardware scaler that does not exist)
             ('canvas-width', u32(1080 if native else 1125)),
             ('canvas-height', u32(2400 if native else 2436)),
         ])]
     # Apple's Callan haptics driver matches the device-tree provider by this
-    # interface node.  The Redmi's HAP is bridged by SweetHaptics, but without
+    # interface node.  The Redmi's HAP is bridged by MarbleHaptics, but without
     # the node Haptics.framework never reaches the user client.
     haptics_support_props = d22ap_arm_io_child('haptics-support-interface')
     if haptics_support_props is not None:
@@ -260,14 +260,14 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
                                     [ph()] + haptics_support_props))
     arm_io = node('arm-io', [
         ph(),
-        ('device_type', cstr('sweet-io')),
-        ('compatible', cstr('sweet-io') + cstr('arm-io')),
+        ('device_type', cstr('marble-io')),
+        ('compatible', cstr('marble-io') + cstr('arm-io')),
         ('#address-cells', u32(2)),
         ('#size-cells', u32(2)),
         ('ranges', u64(0, SOC_BASE, 0x100000000 - SOC_BASE)),
     ], arm_io_children)
 
-    fbcon = node('sweet-fbcon', [
+    fbcon = node('marble-fbcon', [
         ph(),
         ('reg', u64(FB, FB_SIZE)),
         ('width', u32(FB_W)),
@@ -275,8 +275,8 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
         ('stride', u32(FB_STRIDE)),
     ])
 
-    # bsd/dev/sweet_ufs.c: the UFS host ABL leaves running (absolute physical reg).
-    ufs = node('sweet-ufs', [
+    # bsd/dev/marble_ufs.c: the UFS host ABL leaves running (absolute physical reg).
+    ufs = node('marble-ufs', [
         ph(),
         ('compatible', cstr('qcom,ufshc')),
         ('reg', u64(UFS, UFS_SIZE)),
@@ -315,7 +315,7 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
             product_children.append(node('haptics', [ph()] + haptic_props))
     # /product/audio, added because of a measurement rather than a guess: with
     # the 0049 userspace-query tracer switched on for the first time (it had
-    # always been off, sweetiolog=-), mediaserverd resolves
+    # always been off, marbleiolog=-), mediaserverd resolves
     #   IODeviceTree:/product        -> IOPlatformDevice   (294 times)
     #   IODeviceTree:/product/audio  -> none               (3 times)
     # in ring-ep2.txt/ring-ep3.txt, and the real D22AP tree does have that child:
@@ -337,8 +337,8 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
 
     # Identity of the iPhone X whose userland runs here: compatible[0] is
     # hw.model/hw.target (D22AP), model is hw.machine/hw.product
-    # (iPhone10,3). 'xiaomi,sweet' and qcom,kryo470 stay because the
-    # SweetPlatformExpert and CPU IONameMatch still use them.
+    # (iPhone10,3). 'xiaomi,marble' and qcom,kryo470 stay because the
+    # MarblePlatformExpert and CPU IONameMatch still use them.
     # IOPlatformExpert publishes IOPlatformSerialNumber from these two
     # strings; iOS reads them for "About this iPhone".  Do NOT put a real
     # iPhone's serial in the repo: override at build time with
@@ -347,7 +347,7 @@ def build(seed=None, qemu=False, highmem=False, native=False, midmem=False):
     mlb = os.environ.get('D22AP_MLB', 'C07W9K3M5P8T')
     return node('device-tree', [
         ph(),
-        ('compatible', cstr('D22AP') + cstr('iPhone10,3') + cstr('xiaomi,marble') + cstr('xiaomi,sweet') + cstr('qcom,sm7475') + cstr('AppleARM')),
+        ('compatible', cstr('D22AP') + cstr('iPhone10,3') + cstr('xiaomi,marble') + cstr('xiaomi,marble') + cstr('qcom,sm7475') + cstr('AppleARM')),
         ('model', cstr('iPhone10,3')),
         ('target-type', cstr('D22')),
         ('target-sub-type', cstr('D22AP')),

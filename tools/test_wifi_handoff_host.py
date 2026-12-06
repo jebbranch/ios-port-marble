@@ -7,15 +7,15 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT.parent / "chain-tree-wifi/bsd/dev/sweet_wifi.c"
-PHY = ROOT.parent / "chain-tree-wifi/bsd/dev/sweet_wifi_phy.h"
+SOURCE = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi.c"
+PHY = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi_phy.h"
 
 
 def body(text):
     lines = []
     for line in text.splitlines():
-        if line.startswith(("#include", "#if defined(ARM64_BOARD_CONFIG_SWEET)")) or \
-                line == "#endif /* ARM64_BOARD_CONFIG_SWEET */":
+        if line.startswith(("#include", "#if defined(ARM64_BOARD_CONFIG_MARBLE)")) or \
+                line == "#endif /* ARM64_BOARD_CONFIG_MARBLE */":
             continue
         lines.append(line)
     return "\n".join(lines)
@@ -47,7 +47,7 @@ static int test_printf(const char *format,...) {
 }
 #define printf test_printf
 static int PE_parse_boot_argn(const char *name,void *value,int bytes) {
- assert(!strcmp(name,"sweetwifi") && bytes==4);
+ assert(!strcmp(name,"marblewifi") && bytes==4);
  memcpy(value,&boot_stage,4);return boot_stage!=0;
 }
 static vm_offset_t ml_io_map(vm_offset_t physical,vm_size_t bytes) {
@@ -59,7 +59,7 @@ static vm_offset_t ml_io_map(vm_offset_t physical,vm_size_t bytes) {
   return (vm_offset_t)(uintptr_t)((uint8_t *)tlmm_words+physical-0x0f100000u);
  assert(0);return 0;
 }
-static void sweet_log_sync(void){log_syncs++;}
+static void marble_log_sync(void){log_syncs++;}
 void IOSleep(unsigned ms){(void)ms;}
 void IODelay(unsigned us){(void)us;}
 static void delay(unsigned us){(void)us;}
@@ -74,7 +74,7 @@ static void reset_case(int stage) {
  boot_stage=stage;map_failure=map_calls=log_syncs=0;output_at=0;output[0]=0;
 }
 int main(void) {
- reset_case(0);sweet_wifi_init();
+ reset_case(0);marble_wifi_init();
  assert(map_calls==0 && log_syncs==0 && output_at==0);
 
  reset_case(1);
@@ -83,23 +83,23 @@ int main(void) {
  gcc_words[sw_wifi_branches[3]/4]=1u<<31;
  tlmm_words[(SW_WIFI_WLAN_GPIO*SW_WIFI_GPIO_STRIDE+SW_WIFI_GPIO_IO)/4]=2;
  tlmm_words[(SW_WIFI_PERST_GPIO*SW_WIFI_GPIO_STRIDE+SW_WIFI_GPIO_IO)/4]=0;
- sweet_wifi_init();
+ marble_wifi_init();
  assert(map_calls==4 && log_syncs==1);
  assert(strstr(output,"readonly=1 stage=1")!=NULL);
  assert(strstr(output,"gdsc=0xf81f0001")!=NULL);
  assert(strstr(output,"halted=0x9")!=NULL);
  assert(strstr(output,"wlan=0x2 perst=0")!=NULL);
 
- reset_case(3);sweet_wifi_init();
+ reset_case(3);marble_wifi_init();
  assert(map_calls==0 && log_syncs==1);
  assert(strstr(output,"wifi runtime v1 embedded=0 admitted=0")!=NULL);
 
- reset_case(1);map_failure=1;sweet_wifi_init();
+ reset_case(1);map_failure=1;marble_wifi_init();
  assert(map_calls>=1 && log_syncs==1);
  assert(strstr(output,"readonly page mapping failed")!=NULL);
 
  printf("{\"passed\":true,\"cases\":4,\"readonly\":true,"
-        "\"source\":\"actual sweet_wifi.c\",\"device_access\":false}\n");
+        "\"source\":\"actual marble_wifi.c\",\"device_access\":false}\n");
  fputs(output,stdout);
  return 0;
 }
@@ -110,13 +110,13 @@ def main():
     source = SOURCE.read_text()
     readonly_prefix = source.split("static void\nsw_wifi_write", 1)[0]
     forbidden = (
-        "sw_wifi_write", "sweet_rpmh_vreg_enable", "kmem_alloc",
+        "sw_wifi_write", "marble_rpmh_vreg_enable", "kmem_alloc",
         "kmem_alloc_contig", "kernel_thread_start",
     )
     if any(item in readonly_prefix for item in forbidden):
         raise ValueError("read-only phase contains a mutation/allocation entry")
     marker = (
-        "SWEET MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x "
+        "MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x "
         "halted=%#x wlan=%#x perst=%#x"
     )
     if source.count(marker) != 1:

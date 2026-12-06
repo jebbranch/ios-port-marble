@@ -479,14 +479,14 @@ static void sheng_deinit(void *priv)
  * Runs after the daemon has a working control port, retries while DHCP is
  * still settling, and stops after a few rounds.
  */
-#define SWEET_NETPROBE_ROUNDS 8
-#define SWEET_NETPROBE_POLL_MS 3000
-#define SWEET_NETPROBE_FILE "/usr/libexec/.sweetnetprobe"
-#define SWEET_USERPROBE_FILE "/private/var/tmp/.sweetuserprobe"
-static const char *sweet_netprobe_path = SWEET_NETPROBE_FILE;
-static unsigned sweet_netprobe_round;
-static int sweet_netprobe_file_started;
-static int sweet_userprobe_started;
+#define MARBLE_NETPROBE_ROUNDS 8
+#define MARBLE_NETPROBE_POLL_MS 3000
+#define MARBLE_NETPROBE_FILE "/usr/libexec/.marblenetprobe"
+#define MARBLE_USERPROBE_FILE "/private/var/tmp/.marbleuserprobe"
+static const char *marble_netprobe_path = MARBLE_NETPROBE_FILE;
+static unsigned marble_netprobe_round;
+static int marble_netprobe_file_started;
+static int marble_userprobe_started;
 
 extern kern_return_t bootstrap_look_up(mach_port_t, const char *,
     mach_port_t *);
@@ -495,7 +495,7 @@ extern kern_return_t bootstrap_look_up(mach_port_t, const char *,
  * terminal to flush it. Write the probe result to a file as well, so the
  * answer survives a silent console and a reboot. */
 static void
-sweet_netprobe_line(const char *format, ...)
+marble_netprobe_line(const char *format, ...)
 {
 	char line[320];
 	int flags, fd;
@@ -507,19 +507,19 @@ sweet_netprobe_line(const char *format, ...)
 	wpa_printf(MSG_INFO, "%s", line);
 	fflush(stdout);
 	flags = O_WRONLY | O_CREAT |
-	    (sweet_netprobe_file_started ? O_APPEND : O_TRUNC);
-	fd = open(sweet_netprobe_path, flags, 0644);
+	    (marble_netprobe_file_started ? O_APPEND : O_TRUNC);
+	fd = open(marble_netprobe_path, flags, 0644);
 	if (fd >= 0) {
 		(void)write(fd, line, strlen(line));
 		(void)write(fd, "\n", 1);
 		(void)fsync(fd);
 		close(fd);
 	}
-	sweet_netprobe_file_started = 1;
+	marble_netprobe_file_started = 1;
 }
 
 static int
-sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
+marble_netprobe_tcp(const struct sockaddr *address, socklen_t length)
 {
 	int fd, flags, result, error = 0;
 	socklen_t error_length = sizeof(error);
@@ -541,7 +541,7 @@ sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
 		pollfd.fd = fd;
 		pollfd.events = POLLOUT;
 		pollfd.revents = 0;
-		result = poll(&pollfd, 1, SWEET_NETPROBE_POLL_MS);
+		result = poll(&pollfd, 1, MARBLE_NETPROBE_POLL_MS);
 		if (result == 0) {
 			close(fd);
 			return -ETIMEDOUT;
@@ -560,12 +560,12 @@ sweet_netprobe_tcp(const struct sockaddr *address, socklen_t length)
 }
 
 static void
-sweet_netprobe_interfaces(void)
+marble_netprobe_interfaces(void)
 {
 	struct ifaddrs *list, *entry;
 
 	if (getifaddrs(&list) != 0) {
-		sweet_netprobe_line("SWEET NETPROBE: getifaddrs rc=%d", errno);
+		marble_netprobe_line("MARBLE NETPROBE: getifaddrs rc=%d", errno);
 		return;
 	}
 	for (entry = list; entry; entry = entry->ifa_next) {
@@ -599,34 +599,34 @@ sweet_netprobe_interfaces(void)
 				(void)inet_ntop(AF_INET6, &m->sin6_addr, mask,
 				    sizeof(mask));
 		}
-		sweet_netprobe_line(
-		    "SWEET NETPROBE: if %s family=%d flags=0x%x addr=%s mask=%s",
+		marble_netprobe_line(
+		    "MARBLE NETPROBE: if %s family=%d flags=0x%x addr=%s mask=%s",
 		    entry->ifa_name, family, entry->ifa_flags, address, mask);
 	}
 	freeifaddrs(list);
 }
 
 static void
-sweet_netprobe_service(const char *name)
+marble_netprobe_service(const char *name)
 {
 	mach_port_t bootstrap = MACH_PORT_NULL, port = MACH_PORT_NULL;
 	kern_return_t status;
 
 	status = task_get_bootstrap_port(mach_task_self(), &bootstrap);
 	if (status != KERN_SUCCESS) {
-		sweet_netprobe_line(
-		    "SWEET NETPROBE: service %s bootstrap rc=%d", name, status);
+		marble_netprobe_line(
+		    "MARBLE NETPROBE: service %s bootstrap rc=%d", name, status);
 		return;
 	}
 	status = bootstrap_look_up(bootstrap, name, &port);
-	sweet_netprobe_line("SWEET NETPROBE: service %s rc=%d port=%u", name,
+	marble_netprobe_line("MARBLE NETPROBE: service %s rc=%d port=%u", name,
 	    status, port);
 	if (status == KERN_SUCCESS)
 		(void)mach_port_deallocate(mach_task_self(), port);
 }
 
 static void
-sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
+marble_netprobe(void *eloop_ctx, void *timeout_ctx)
 {
 	static const struct {
 		const char *host;
@@ -635,32 +635,32 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 		{ "captive.apple.com", "80" },
 		{ "www.apple.com", "443" },
 	};
-	unsigned round = ++sweet_netprobe_round;
+	unsigned round = ++marble_netprobe_round;
 	unsigned reachable = 0, resolved = 0;
 
 	(void)eloop_ctx;
 	(void)timeout_ctx;
-	sweet_netprobe_interfaces();
-	sweet_netprobe_service("com.apple.wifi.manager");
-	sweet_netprobe_service("com.apple.wifi-xpc");
+	marble_netprobe_interfaces();
+	marble_netprobe_service("com.apple.wifi.manager");
+	marble_netprobe_service("com.apple.wifi-xpc");
 	/* The daemon runs in the boot/system domain. Fork a child, drop to the
 	 * mobile uid, and repeat the same probes there: the user session may see
 	 * en0 and the user bootstrap services that this process cannot. */
-	if (!sweet_userprobe_started && round >= 3 && geteuid() == 0) {
+	if (!marble_userprobe_started && round >= 3 && geteuid() == 0) {
 		pid_t pid;
 
-		sweet_userprobe_started = 1;
+		marble_userprobe_started = 1;
 		pid = fork();
 		if (pid == 0) {
-			sweet_netprobe_path = SWEET_USERPROBE_FILE;
+			marble_netprobe_path = MARBLE_USERPROBE_FILE;
 			(void)setgid(20);
 			(void)setuid(501);
-			sweet_netprobe_line(
-			    "SWEET USERPROBE: uid=%u euid=%u round=%u",
+			marble_netprobe_line(
+			    "MARBLE USERPROBE: uid=%u euid=%u round=%u",
 			    getuid(), geteuid(), round);
-			sweet_netprobe_interfaces();
-			sweet_netprobe_service("com.apple.wifi.manager");
-			sweet_netprobe_service("com.apple.wifi-xpc");
+			marble_netprobe_interfaces();
+			marble_netprobe_service("com.apple.wifi.manager");
+			marble_netprobe_service("com.apple.wifi-xpc");
 			_exit(0);
 		}
 	}
@@ -674,8 +674,8 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 		error = getaddrinfo(targets[i].host, targets[i].port, &hints,
 		    &results);
 		if (error) {
-			sweet_netprobe_line(
-			    "SWEET NETPROBE: dns %s round=%u rc=%d (%s)",
+			marble_netprobe_line(
+			    "MARBLE NETPROBE: dns %s round=%u rc=%d (%s)",
 			    targets[i].host, round, error, gai_strerror(error));
 			continue;
 		}
@@ -688,10 +688,10 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 
 			(void)inet_ntop(AF_INET, &address->sin_addr, text,
 			    sizeof(text));
-			tcp = sweet_netprobe_tcp(result->ai_addr,
+			tcp = marble_netprobe_tcp(result->ai_addr,
 			    result->ai_addrlen);
-			sweet_netprobe_line(
-			    "SWEET NETPROBE: tcp %s:%s ip=%s round=%u rc=%d",
+			marble_netprobe_line(
+			    "MARBLE NETPROBE: tcp %s:%s ip=%s round=%u rc=%d",
 			    targets[i].host, targets[i].port, text, round,
 			    tcp ? -tcp : 0);
 			if (tcp == 0)
@@ -708,19 +708,19 @@ sweet_netprobe(void *eloop_ctx, void *timeout_ctx)
 		address.sin_family = AF_INET;
 		address.sin_port = htons(443);
 		address.sin_addr.s_addr = htonl(0x01010101);   /* 1.1.1.1 */
-		tcp = sweet_netprobe_tcp((const struct sockaddr *)&address,
+		tcp = marble_netprobe_tcp((const struct sockaddr *)&address,
 		    sizeof(address));
-		sweet_netprobe_line(
-		    "SWEET NETPROBE: tcp 1.1.1.1:443 round=%u rc=%d", round,
+		marble_netprobe_line(
+		    "MARBLE NETPROBE: tcp 1.1.1.1:443 round=%u rc=%d", round,
 		    tcp ? -tcp : 0);
 		if (tcp == 0)
 			reachable++;
 	}
-	sweet_netprobe_line(
-	    "SWEET NETPROBE: summary round=%u resolved=%u reachable=%u",
+	marble_netprobe_line(
+	    "MARBLE NETPROBE: summary round=%u resolved=%u reachable=%u",
 	    round, resolved, reachable);
-	if (round < SWEET_NETPROBE_ROUNDS && (!resolved || !reachable))
-		(void)eloop_register_timeout(15, 0, sweet_netprobe, NULL, NULL);
+	if (round < MARBLE_NETPROBE_ROUNDS && (!resolved || !reachable))
+		(void)eloop_register_timeout(15, 0, marble_netprobe, NULL, NULL);
 }
 
 static void *sheng_init(void *context, const char *ifname)
@@ -788,7 +788,7 @@ static void *sheng_init(void *context, const char *ifname)
     goto fail;
   }
   /* Give DHCP a moment, then test DNS and TCP. */
-  (void)eloop_register_timeout(10, 0, sweet_netprobe, NULL, NULL);
+  (void)eloop_register_timeout(10, 0, marble_netprobe, NULL, NULL);
   return driver;
 fail:
   eloop_cancel_timeout(sheng_drain, driver, NULL);
