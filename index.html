@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="iOS 16 内核跑在 Redmi Note 12 Turbo 上">
-<meta property="og:description" content="XNU 8796 + iPhone X 用户态，自写 shim，纯 RAM 启动，不写分区。能进 SpringBoard；Wi-Fi 已能连网（开放与 WPA2-PSK），音频暂停，GPU 第二优先。">
+<meta property="og:description" content="XNU 8796 + iPhone X 用户态，自写 shim，纯 RAM 启动，不写分区。能进 SpringBoard；Wi-Fi 已能连网（开放与 WPA2-PSK），音频暂停，GPU 到 kext 加载边界。">
 <link rel="alternate" hreflang="zh-Hans" href="./">
 <link rel="alternate" hreflang="zh-Hant" href="zh-hant/">
 <link rel="alternate" hreflang="en" href="en/">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">把 iOS 16 的内核，<br>开机到一台<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple 开源的 XNU（iOS 16 那一代）跑在小米这颗 Snapdragon 7+ Gen 2 上，上面是 iPhone X 的 iOS 16.7.16 用户态：launchd、系统守护进程、backboardd、SpringBoard、自带 App。引导链是自己写的裸机 shim，从 fastboot 直接把镜像推进内存跑，<strong>不刷 boot、不写 userdata、不动分区表</strong>。</p>
-    <p class="lede lede-flat">它是研究项目，不是一台能用的手机。现在能进主屏幕、能触摸、能用硬件按键，Wi-Fi 能连上真实热点并拿到地址；音频暂停在 73/120，GPU 是下一站。缺的东西比列出来的多。</p>
+    <p class="lede lede-flat">它是研究项目，不是一台能用的手机。现在能进主屏幕、能触摸、能用硬件按键，Wi-Fi 能连上真实热点并拿到地址；音频暂停在 73/120。GPU 已越过硬件初始化，走到 kext 加载边界。缺的东西比列出来的多。</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">从 <code>docs/START-HERE.md</code> 接手</a>
@@ -119,7 +119,7 @@ clock set from sweettime=<span class="dim">1794588906</span>
         <tr><th scope="row">关机</th><td><span class="s-ok">√</span></td><td>userland 里的关机会真正执行断电。10-27 那次 <code>CPU 1 caller Halt/Restart</code> 看门狗超时是当时还没收口的状态。</td></tr>
         <tr><th scope="row">震动</th><td><span class="s-warn">○</span></td><td>AP 侧 SPMI 直驱 PMIC HAP520 真的能震（44/44 次有震感）；UIKit / CoreHaptics 的请求被 <code>backboardd</code> 的用户态 gate 拦下，内核侧看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>当前显示时间来自启动参数。PMK8350 的 RTC 归 ADSP 所有，AP 写入被拒。</td></tr>
-        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>第二优先。旧 XNU 8796 线仍冻结；FoXLinne 的上游 iOS 18 实现可参考，但 iOS 16 适配尚未开始。绝不主动 collapse GPU。</td></tr>
+        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>到 kext 加载边界。GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全过，SPI 中断已接。卡在 <code>OSKextLoadKextWithIdentifier</code> 返回 <code>0xdc008011</code>（<code>kOSKextReturnDeferred</code>：内核没有 kext 索引，转给不存在的 kextd），不是 ABI 拒绝。iPhone X 20H392 的 kernelcache 已取得，13 个 kext 的 prelink 闭包确认；<code>xnu_target=ios</code> 内核已编出并启动到 <code>bsd_init</code>。绝不主动 collapse GPU。</td></tr>
         <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>第 106 次开机连上真机热点：扫描列出 6 个 AP，<code>authenticate → associate status=0</code>，DHCP 拿到 <code>10.212.125.48</code> 与 <code>192.168.179.48</code>，<code>configd</code> 把地址挂到 <code>en0</code>。开放网络与 WPA2-PSK 都通过（四次握手由用户态守护进程完成）。</td></tr>
         <tr><th scope="row">蓝牙</th><td><span class="s-bad">×</span></td><td>没有做。无线共用同一颗 QCA6490，但 BT 的固件/传输层还没碰。</td></tr>
         <tr><th scope="row">基带</th><td><span class="s-bad">×</span></td><td>还没做过实机实验。先决门是 306 MB 的 <code>mpss_region</code> 在我们 XNU 启动时能否持有；真正的墙是 iOS 16 的 telephony 用户态。</td></tr>

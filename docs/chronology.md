@@ -568,3 +568,93 @@
 6. 设备自动重置回 Android/TWRP，`pull_logs.sh` 取 ring 后再分析。
 
 预算：**112/300**（本次开机后）。
+
+
+## 43. 2026-12-06 · GPU 越过 panic：checkpoint 22/23 与 GMU 固件回读通过，卡在 CM3 初始化
+
+- **boot #353（镜像 `shim-iosroot-adsp-353-gpu.img`，SHA-256 `6c46ef62…`）**：
+  - 根因确认为低物理地址 `0x478a0000` 进入 `flush_dcache(pa, TRUE)`；
+    backtrace：`IOGeneralMemoryDescriptor::initWithOptions → memoryReferenceCreate →
+    mach_make_memory_entry_internal → vm_object_change_wimg_mode →
+    pmap_set_cache_attributes_internal → flush_dcache → phystokv_range`。
+  - `flush_dcache/clean_dcache` 补上 `isphysmem()` 守卫后，**不再 panic**，
+    系统正常进 iOS；GPU 到 checkpoint 22，`loadFirmware()` 返回 -5（回读失败）。
+- **boot #354（镜像 `shim-iosroot-adsp-354-gpu.img`，SHA-256 `2fe95974…`，run `47591794135`）**：
+  - 固件 plan：15 blocks / 57,272 B / version `40000007`，**readback=passed**；
+  - checkpoint 21/22/23 全部到达：
+    ```
+    mem alloc 16 MiB pa=0x8476a0000
+    mem alloc 76 KiB pa=0x84869c000
+    mem alloc 128 KiB pa=0x8486b0000
+    GMU tables status=0 pages=13 root=8486b0000 bank=21 slot=0
+    GMU SMMU status=0 phase=5 context=35000 SCTLR=67
+    GMU route SMR=84000005 S2CR=15
+    GMU firmware blocks=15 bytes=57272 version=40000007 readback=passed
+    HFI interrupt lifecycle v1 AO=0 CM3=8000
+    checkpoint=23
+    GMU init=0 elapsed=100 AO=0 CM3=8000 FSR=400
+    GMU initialization result=-110
+    ```
+  - 对比参考项目 `refs/FoXLinne-UniXNU_marble/records/gmu_*_live.log` 的同位置：
+    `GMU init=100 elapsed=1 AO=0 CM3=0 FSR=400`；GX 冷态、SMMU、固件 plan 均一致。
+    唯一差异是 **CM3 读数为 0x8000**（参考为 0/1），说明 CM3 在复位释放后没有进入
+    “写 FW_INIT_RESULT=0x100”的状态。
+  - 系统随后正常进 userspace（MacinTalkAUSP 用户态 crash 与 GPU 无关），设备重置回 recovery。
+- 预算：按操作者口径，PC/LR 复测那次不计；#351/#352 两次诊断 + #353/#354 四次有效开机，
+  当前约 **116/300**。下一次 #117。
+- 下一步：加 `CM3_SYSRESET / FW_BUSY / GMU2HOST_INTR_INFO` 在 reset assert/release 前后的
+  追踪，确认是热启动残留、复位未释放，还是 CM3 faulted；必要时延长复位 assert 或冷启动。
+
+## 2026-12-06 GPU：GMU → GX → CP → ZAP（#358–#368）
+
+参考项目 `refs/FoXLinne-UniXNU_marble` 的完整实现（Adreno740 全套 + `MarbleAdreno.cpp`
+前端）已接入 0312 patch；SQE/ZAP/GMU 微码全部走 SWEETFW1 RAMDisk，不进仓库。
+
+- **#124/#125（CI #358/#359）**：GMU 固件回读失败定位为 70 s 后 16 MB 连续分配落在
+  不可回读的高位页；改为 boot hook 早期预分配 GMU 缓冲、板级电源就绪后再启动。
+  实机 checkpoint 10–26 全部 status=0：CX、GMU init=100、HFI、ARC/BCM 投票、
+  **HFI command=30 status=0、GX OOB、RBBM status=1 secure=1、GMU initialization result=0**。
+- **#360–#365**：接入完整 CP 栈（context/SQE/ring/submit/registers/publish/UserClient）。
+  CI 逐轮修掉：preemption 接口版本不匹配、AdrenoPM4 头、NativeAdrenoCpu 缺失、
+  trace 重复定义、GOP/pmap/boot-log 未定义符号（stub）。
+- **#126/#127**：`sweetadspdelay` 让 ADSP 3 s 启动、GPU 20 s 启动；CP context 在
+  Allocate 返回 `kIOReturnUnsupported`，现场 `CPU state page=16384 map=16384 tcr=226511a511`。
+- **#128（CI #366/#367）**：确认本 port 为 16K VM 页 + 16K granule（TG0=2/TG1=1），
+  放宽 4K guard 后 **checkpoint 31–37 全 0**（`status=0 step=7 routes=4 output_bits=36`）。
+- **#129（CI #367）**：configure 全通——41/42、70–77、43/78/79、44 全 0；
+  **`CP init=0 fence=1 seen=1 RBBM=1 fault=0`**；
+  **`CP write=0 fence=2 seen=2 scratch=a7257475`**（GPU 实际执行了 ring 命令并回写 DDR）。
+- **#130（同内核 + 本地重建 `a730_zap.mbn`）**：checkpoint 46=0、
+  **ZAP PAS command=1/2/5 status=0**、checkpoint 47=0、secure exit fence=3=0、
+  checkpoint 50=0（Publish 入口）；随后在 `pmap_remove_options` panic：
+  4 KiB 解除映射范围违反 16K leaf 掩码。根因是 `dramPage/dramWord` 的
+  `ml_io_map_unmappable(...,0x1000)/ml_io_unmap(...,0x1000)`。
+- **#368（CI #368）**：临时 IO 映射改为按 `PAGE_SIZE` 对齐（探测块映射两页），待实机验证。
+- 预算：**131/300**。GMU/GX/CP/ZAP 内核路径已达成；剩余为 Publish/UserClient 的
+  16K 适配与 Metal 用户态（需要 Apple IOGPUFamily/IOAccelerator，当前自建内核未携带）。
+- **#131（CI #368）**：pmap 修复生效，无 panic。`coherence dirty=64/64 attempts=1
+  read=1024/0 write=1024/1024 status=0`（CPU↔GPU 一致性探测通过）；publishService 停在
+  `armcpu_spi_attach` stub（kIOReturnUnsupported=-536870201）。GPU 服务前的 CP/ZAP/secure
+  路径全部完成；剩余内核项为 GIC SPI 中断接入，用户态 Metal 还需 Apple IOGPUFamily/
+  IOAccelerator 与 Metal 插件 addon。
+- **#132（CI #369）**：`SPI 332 attached edge=0 slot=0`，checkpoint 51=0（Family）。
+  随后 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回
+  `0xdc008011`（自建内核没有 kext summary / Apple GPU kext），publishService 到此为止。
+  GPU 内核驱动侧的公开边界：GMU → GX → Context → Ring → CP → ZAP → secure exit →
+  一致性探测 → 服务 publish → SPI 中断接入 → Apple IOGPUFamily。
+  预算 132/300。下一步是 Metal/Apple kext 工程，量级为多日。
+- **#133（ios-target 第一次开机）**：这一轮换掉的是**内核目标**，不是启动参数——
+  `-DXNU_TARGET_OS_OSX` 换成 `-DXNU_TARGET_OS_IOS`，SDK、链接地址、内存布局一律不动。
+  三跳补丁后编出内核：`0314` 给 `vm_compressor` 的 app-swap 路径补 `CONFIG_JETSAM` 门
+  （那两处只在 iOS 目标下才会编译），`0315` 让 `kextsymboltool` 允许导出内核里没有的名字
+  （macOS 导出清单里有 `_mountroot_post_hook` 这类 iOS 内核没有的符号），`0316` 把
+  内置 MAC 策略的注册从 `bsd_init` 提前到 `machine_lockdown` 之前。
+  实机：内核启动到 `bsd_init` 后 panic，`Unexpected fault in kernel static region`，
+  `pc=mac_policy_register+0x338`，写 `mac_policy_list.staticmax`（`0xfffffe00072a2fe4`）。
+  该变量在 `#if !XNU_TARGET_OS_OSX` 下是 `SECURITY_READ_ONLY_LATE`，落在 `__DATA_CONST`；
+  macOS 目标是普通可写数据。`0316` 修的正是这个顺序，待下次开机验证。
+  同日测度：iOS 目标内核的 IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 20H392 内核一致；
+  20H392 kernelcache（`xnu-8796.142.1.703.8`）239 个 kext、IOGPUFamily 65.60.1、闭包 13 个真 kext、
+  5,873 条带地址的导出符号。预算 **133/300**。
+- 诊断提醒：`pull_logs` 读的是设备上**持久 ring**，panic 前没落盘时拿到的是上一次开机的日志。
+  判断归属要看 ring 里的 `boot-args … sweettime=`，不要看文件时间。
