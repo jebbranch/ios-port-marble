@@ -156,13 +156,14 @@
  ######################################################################
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,501 @@
+@@ -0,0 +1,507 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
 +#include <IOKit/IOService.h>
 +#include <IOKit/IOBufferMemoryDescriptor.h>
 +#include <IOKit/IOMemoryDescriptor.h>
++#include <pexpert/pexpert.h>
 +#include "ArmSmmu4K.h"
 +#include "ArmSmmu4KMmio.h"
 +#include "ArmSmmu4KProgram.h"
@@ -383,6 +384,11 @@
 +    }
 +    int powerGpu() {
 +        native_marble_gpu_checkpoint(MarbleGpuGx);
++        unsigned gxDelay = 0;
++        if (PE_parse_boot_argn("sweetgxdelay", &gxDelay, sizeof(gxDelay)) && gxDelay) {
++            IOLog("MarbleGPU: GX power waiting %u ms for board power\n", gxDelay);
++            IOSleep(gxDelay);
++        }
 +        // KGSL gen7: blocking DCVS vote, OOB GPU request, then HFI START.
 +        const uint32_t vote[] = {1, 7, 11}; // DT pwrlevel 0: 580 MHz and DDR table level 11.
 +        int result = exchange(30, vote, 3);
