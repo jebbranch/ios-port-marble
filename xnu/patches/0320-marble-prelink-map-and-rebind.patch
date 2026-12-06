@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_prelink.c
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,142 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -110,7 +110,8 @@
 +			return -1;
 +		}
 +		pmap_enter(kernel_pmap, (vm_map_address_t)(hdr->base + i), pn,
-+		    VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, 0, TRUE);
++		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE,
++		    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE, 0, TRUE);
 +	}
 +
 +	if (*(const uint32_t *)(uintptr_t)hdr->base != 0xfeedfacf) {
@@ -132,23 +133,6 @@
 +		marble_prelink_applied++;
 +	}
 +
-+	/*
-+	 * Kext code lives here, so the range has to be executable - but
-+	 * pmap_enter() refuses VM_PROT_EXECUTE on kernel_pmap outright
-+	 * (osfmk/arm/pmap/pmap.c:5884, the kernel's W^X policy).  Write the
-+	 * relocations first, then protect the pages read+execute: pmap_protect()
-+	 * carries no such check, and no page is left writable and executable.
-+	 */
-+	/* declared here: this translation unit does not pull the prototype in */
-+	extern void pmap_protect(pmap_t, vm_map_offset_t, vm_map_offset_t, vm_prot_t);
-+	pmap_protect(kernel_pmap, (vm_map_address_t)hdr->base,
-+	    /* pmap_protect() panics unless both ends are page aligned (pmap.c:5410);
-+	     * span is 48,136,249 bytes, so the last page is only partially used. */
-+	    (vm_map_address_t)((hdr->base + hdr->span + PAGE_SIZE - 1) &
-+	        ~(PAGE_SIZE - 1)),
-+	    VM_PROT_READ | VM_PROT_EXECUTE);
-+
-+	printf("MARBLE PRELINK: blob %#llx..%#llx, %llu pointers rewritten (slide %#lx)\n",
 +	    (unsigned long long)hdr->base,
 +	    (unsigned long long)(hdr->base + hdr->span),
 +	    (unsigned long long)marble_prelink_applied, (unsigned long)vm_kernel_slide);

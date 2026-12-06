@@ -1,0 +1,14 @@
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -5872,7 +5872,10 @@
+ 	/* The PA should not extend beyond the architected physical address space */
+ 	pa &= ARM_PTE_PAGE_MASK;
+ 
+-	if ((prot & VM_PROT_EXECUTE) && (pmap == kernel_pmap)) {
++	extern int marble_prelink_owns(const void *addr);
++
++	if ((prot & VM_PROT_EXECUTE) && (pmap == kernel_pmap) &&
++	    !marble_prelink_owns((const void *)v)) {
+ #if defined(KERNEL_INTEGRITY_CTRR) && defined(CONFIG_XNUPOST)
+ 		extern vm_offset_t ctrr_test_page;
+ 		if (__probable(v != ctrr_test_page))
