@@ -727,3 +727,14 @@
 
 教训：全局改名脚本必须在替换后检查"目标路径是否重复"，并把**符号重名**（不只是文件名）
 一起查；两次都是先由链接器/补丁器报错才发现。
+
+### prelink 第一阶段通过（#141，21:05）
+
+`MARBLE PRELINK: blob 0xfffffe0004004000..0xfffffe0006dec039, 18599 pointers rewritten (slide 0)`
+——48 MB 的 kext 镜像**成功映射进 `__PRELINK_TEXT` 与 `__TEXT` 之间的洞**，
+`0xfeedfacf` 在基址读到，18,599 条指向内核的指针按离线表改写完成，slide=0，
+全程无 panic，系统照常进用户态。
+
+这条路走通意味着：**不需要重新链接内核、不需要改页面大小**，kext 镜像可以跟
+ADSP 固件一样从 RAMDisk 进来。剩下的问题是让 OSKext 认这份数据（`__PRELINK_INFO`
+目前是 size 0 的占位段）。
