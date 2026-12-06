@@ -116,3 +116,15 @@
  	parsedXML = OSUnserializeXML((const char *)infoPlistSection->addr, errorString);
  	if (parsedXML) {
  		infoDict = OSDynamicCast(OSDictionary, parsedXML.get());
+@@ -329,6 +357,11 @@
+ 			return;
+ 		}
+ 
++		#if defined(ARM64_BOARD_CONFIG_MARBLE)
++		printf("MARBLE PRELINK: mfree text vmaddr=%p vmsize=%llu\n",
++		    (void *)prelinkTextSegment->vmaddr,
++		    (unsigned long long)prelinkTextSegment->vmsize);
++		#endif
+ 		ml_static_mfree((vm_offset_t)prelinkTextSegment->vmaddr, prelinkTextSegment->vmsize);
+ 	}
+ #endif /* CONFIG_KEXT_BASEMENT */
