@@ -213,50 +213,33 @@ def main():
     kmin = min(s.vmaddr for s in kernel_segs)
     kmax = max(s.vmaddr + s.vmsize for s in kernel_segs)
 
+    # Sweep the whole blob, 8-byte aligned, instead of walking kext sections.
+    # Section walking misses arm64 literal pools that live inside __TEXT_EXEC -
+    # exactly where boot143/#144 kept finding an Apple address (far 0x4dfc498).
+    # Every stored absolute address has to move: kernel ones are re-resolved by
+    # symbol name, in-region ones just ride the same delta.
     patches = []
     bad_value = bad_name = 0
     region_shifted = outside_blob = 0
-    for k in kexts:
-        for s in k["segs"]:
-            if s.vmsize == 0 or s.name in ("__TEXT_EXEC", "__LINKEDIT"):
+    for at in range(0, len(blob) - 8, 8):
+        val = struct.unpack_from("<Q", blob, at)[0]
+        if kmin <= val < kmax:
+            j = bisect.bisect_right(apple_addrs, val) - 1
+            if j < 0 or val != apple[j][0]:
+                bad_value += 1
                 continue
-            _, seg_off = locate(s.vmaddr)
-            for sectname, addr, size, _ in s.sections:
-                if size < 8 or size % 8 or sectname in rb.__dict__.get("SKIP", ()):
-                    continue
-                sfoff = locate(addr)[1]
-                if sfoff is None:
-                    continue
-                for i in range(size // 8):
-                    val = struct.unpack_from("<Q", kc, sfoff + i * 8)[0]
-                    at = (addr + delta) - BLOB_BASE + i * 8
-                    # Apple's kernel __TEXT sits directly above the prelink region,
-                    # so the kernel test has to come first or every kernel
-                    # pointer would be "shifted" as if it were a kext pointer.
-                    if not (kmin <= val < kmax):
-                        if lo <= val < hi:
-                            target = val + delta
-                            if not (BLOB_BASE <= target < BLOB_BASE + span):
-                                outside_blob += 1
-                                continue
-                            assert 0 <= at < len(blob) - 8, "region pointer outside blob"
-                            assert struct.unpack_from("<Q", blob, at)[0] == val
-                            region_shifted += 1
-                            patches.append((at, target))
-                        continue
-                    j = bisect.bisect_right(apple_addrs, val) - 1
-                    if j < 0 or val != apple[j][0]:
-                        bad_value += 1
-                        continue
-                    name = apple[j][1]
-                    new = our.get(name)
-                    if new is None:
-                        bad_name += 1
-                        continue
-                    at = (addr + delta) - BLOB_BASE + i * 8
-                    assert 0 <= at < len(blob) - 8
-                    assert struct.unpack_from("<Q", blob, at)[0] == val
-                    patches.append((at, new))
+            new = our.get(apple[j][1])
+            if new is None:
+                bad_name += 1
+                continue
+            patches.append((at, new))
+        elif lo <= val < hi:
+            target = val + delta
+            if not (BLOB_BASE <= target < BLOB_BASE + span):
+                outside_blob += 1
+                continue
+            patches.append((at, target))
+            region_shifted += 1
 
     print(f"patches {len(patches)} (uncatchable {bad_value}, no symbol in our kernel {bad_name}, "
           f"in-region shifted {region_shifted}, target outside blob {outside_blob})")
