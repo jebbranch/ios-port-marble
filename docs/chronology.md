@@ -24,8 +24,10 @@
 | 2026-11-15 | 定位到功放没有 TDM 时钟；声音仍未证明 |
 | 2026-11-20 | 引入 FoXLinne marble 参考；Wi-Fi 优先，GPU 第二 |
 | 2026-11-20 23:12 | Wi-Fi 第 74 轮只读 handoff 通过：QCA6490/PCIe0 交接后保持关闭；未验证端点 |
-| 2026-11-23 18:58 | Wi-Fi 第 75 轮镜像冻结（未执行）；0302/0303 随后改为整机集成路线 |
-| 2026-11-28 | 0302/0303 把无线栈、固件、DMA/SMMU 核心离线接进同一个对象；尚未整机启动 |
+| 2026-11-23 18:58 | 0301 仅 PCIe 镜像冻结；后来取消，未执行第 75 轮 |
+| 2026-11-28 | 0302/0303 接入 Wi-Fi 板级诊断启动路径；完整内核与实机运行待完成 |
+| 2026-12-01 | Wi-Fi 构建改到本地受控入口，公共 CI 只出普通内核 |
+| 2026-12-03 | 第 78 轮诊断确认 QCA6490 MSI 为 32-bit（`raw=0x10a7005`），定位并移除多余的 `msi-32bit` 拦截 |
 
 ---
 
@@ -238,16 +240,456 @@
 - bundle 增加受 owner 约束的 SMMU 配置流程和 DMA arena：19 个场景与 1024 次
   allocator 迭代通过。参考联网记录证实 `ATOSNS=1` 不等于 DMA 不可用；
   ATS 不支持与 ATS 自检失败分别处理。
-- 0303 增加 runtime boot hook，但**还未进入 XNU 的实际启动路径**；尚未给板级 worker
-  装真实 SMMU 授权、wired/无缓存 DMA backing 与 MSI/MHI。没有新镜像或设备操作，
-  仍 74/120。详见 [Wi-Fi 移植记录](wifi-foxlinne-port.md)。
+- 0303 在源码接入 runtime boot hook，并加入 wired DMA、SMMU 路由检查、MSI
+  状态轮询及 MHI 固件启动代码。候选取 `IDR1` 合法范围与本启动路径准入列表的交集
+  （目前只准 CB74），被占用则停止，不扫描陌生 bank。固件传输的完成记录与配置读回
+  分开。提交 `f38b80a` 收录源码；0303d 对象早于最后的 SMMU 固定位读回修正，
+  尚无完整内核、镜像或设备操作，仍 74/120。详见
+  [Wi-Fi 移植记录](wifi-foxlinne-port.md) 与
+  [构建与交接](wifi-ci-handoff.md)。
 
 ## 20. 当前仍未解决的（2026-11-28）
 
 - 声音：末端渲染从未被证明；音频暂停在 73/120，0298 只完成离线验证。
-- Wi-Fi：端点识别已通过，但 0302/0303 还未进入 XNU 的实际启动路径；SMMU 授权、DMA backing、MSI/MHI 均未接通。
+- Wi-Fi：端点识别仅有主机模型证据；0303 已接入诊断启动源码，仍待完整构建及实机验证，不代表 SMMU、DMA、固件或联网已通。
 - 图形：每个像素仍是 CPU 算的；FoXLinne 的上游 GPU 实现可参考，但 iOS 16 适配未开始。
 - 触感：按键直驱能震，系统层面（UIKit / CoreHaptics → backboardd）未接入。
 - 用户态：缺 preboot 卷、独立数据卷、SEP、前台会话；部分 App 看门狗超时；空密码仍要求输入。
 - 存储：f2fs 与尾部 root 的重叠没有界定，研究机仍要开 Android，写满会覆盖 root。
 - 基带：未开实验，先决门是 306 MB `mpss_region`。
+
+## 21. 2026-12-01 · Wi-Fi 构建改到本地受控入口
+
+- **切换起点：2026-12-01（第 75 次设备轮之前）**。从这天起，含 Wi-Fi/厂商固件的完整内核不再经公共 Actions 编译或分发，改走本机受控入口；普通内核 CI 仍保留。
+- 撤下尚未推送的公共 `wifi` job，`xnu.yml` 仍只出普通内核。原 job 会在第二遍
+  DXB 重跑 staging 时被 `0019` 拒绝；`nm | grep -q` 在 `pipefail` 下可误判符号缺失；
+  若 job 跑通会把含固件的内核放进公共仓的 artifact（不是私有分发）。
+- 改为受控本地入口 `scripts/build_wifi_dxb.sh <plain-kernel> <new-out-dir>`：复用入参
+  的普通 XNU 8796 SWEET 内核做符号审计，单遍 DXB 在补丁应用后、编内核前 stage，
+  读完 `nm` 全量输出再判符号，产物是 `<new-output-dir>/kernel.wifi`（原始 Mach-O，
+  不是启动镜像）。
+- 本轮只收尾源码、构建入口和文档：没有完整链接、没有设备操作；
+  仍 74/120，第 75 次未用。
+  细节见 [Wi-Fi 构建与交接](wifi-ci-handoff.md)。
+
+## 22. 2026-12-01 · Wi-Fi 完整 XNU 内核本地链接完成
+
+- 使用当前源码通过 `scripts/build_wifi_dxb.sh` 完成单遍 DXB 构建。复用已有的
+  XNU `8796.141.3` tag 浅克隆作为本地只读克隆源，避免再次下载完整历史；链接树最终
+  checkout 为 `1b191cb58250d0705d8a51287127505aa4bc0789`，DXB revision 为
+  `663906528d1cd5ea8fde7de6f16de73db9511549`。
+- 构建环境：NDK Clang 19.0.1、KDK 13.5（22G74）、macOS SDK 14.0。最终
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-03/kernel.wifi` 为
+  31,368,664-byte arm64 Mach-O；构建门确认三个 Wi-Fi 入口符号及 runtime/handoff/
+  PCIe/SMMU marker。过时的 `0172-sweet-shm-plain-physical.patch` 按既有例外规则跳过，
+  已由后续 Glink 补丁取代；未见其他项目补丁跳过。
+- 该产物仍是 raw kernel，不是启动镜像。本轮没有 CNTP 修补、镜像打包、回归、设备访问
+  或推送；开机预算仍 74/120，第 75 次未使用。下一步是对内核副本修 CNTP、打包并完成
+  本地开机门，之后再考虑设备验证。
+
+## 23. 2026-12-01 · Wi-Fi 0303 镜像完成并执行第 75 次
+
+- 对本地链接的 `kernel.wifi` 副本执行 CNTP_CTL_EL0 唯一指令修补：原始内核中
+  `28e21bd5` 恰好 1 处，候选副本中为 0 处，修补偏移 `0x10be348`。
+- 使用当前 ADT、ADSP 固件 blob 和 shim 生成
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-0303-candidate-20261201/wifi-0303-20261201.img`，
+  产物为 65,122,304-byte Android boot image。payload 中 boot-args 435 bytes，
+  `sweettime=1796120360`、`sweetwifi=3`；触摸、ADSP、GLINK、GPU 均关闭，
+  `sweetreboot=1` 保留用于日志轮。
+- 镜像开机前静态门确认 payload 尾部逐字节匹配、Wi-Fi runtime/handoff/PCIe/SMMU markers
+  在位，三个 Wi-Fi 入口符号存在。随后只执行一次 `fastboot boot`（第 75 次）：设备无内核
+  panic 并启动到用户态；触摸按隔离配置关闭，Wi-Fi 识别出 QCA6490/PCIe 端点后，在旧 MSI
+  32-vector 预检处以 `errno=45`（`ENOTSUP`）退出，尚未进入 SMMU 配置或 DMA。
+- 第 75 次后预算为 **75/120**。镜像不再是新候选；未继续启动，也未推送。详见下节的 MSI
+  fallback 修正及新内核链接记录。
+
+## 24. 2026-12-02 · MSI fallback 修正后的完整内核链接
+
+- 第 75 次旧 0303 镜像（2026-12-01）识别 QCA6490/PCIe 端点且没有内核 panic；runtime
+  因本地 32-vector MSI 预检错误拒绝端点，`errno=45`（`ENOTSUP`），停止在 SMMU/DMA 前。
+- `sweet_wifi_runtime.c` 改为检查合法的 64-bit MSI capability、记录 `msi-cap`，让 ath11k
+  后端自行尝试 32-vector → 单 vector fallback。改动的 `-Werror -fsyntax-only` 通过。
+- 使用普通 0301 kernel（SHA-256 与前次已通过的 bundle report 一致）作符号审计输入；
+  bundle 109 对象、缺失导入/重复定义/XNU 符号冲突均为 0。通过受控入口完成单遍 DXB/XNU
+  链接，XNU `8796.141.3` commit `1b191cb58250d0705d8a51287127505aa4bc0789`，DXB
+  `663906528d1cd5ea8fde7de6f16de73db9511549`，Clang 19.0.1、KDK 13.5、SDK 14.0。
+- 新 raw kernel 为
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/dxb-build-08/kernel.wifi`，31,352,280 bytes，
+  arm64 Mach-O，SHA-256 `ff17c1087de6c3c9c5423cc154cf8b8db89a9057576a8da4859dac531b2c646d`；
+  三个 Wi-Fi 入口符号及 runtime/handoff/PCIe/MSI marker 均在位。旧镜像含修正前 MSI 逻辑，
+  已于第 75 次使用，不能复用；新镜像尚未生成。
+- 本轮未连接设备、未启动新内核、未推送；预算保持 **75/120**。下一步只做新 raw kernel 的
+  CNTP 副本修补、镜像打包及本地静态门；完成后再请用户连接设备。
+
+## 25. 2026-12-02 · MSI fallback 新候选镜像静态封装完成
+
+- 使用 `dxb-build-08/kernel.wifi` 的独立副本制作候选。raw kernel 中 CNTP 原指令
+  `28e21bd5` 恰好 1 处，偏移 `0x10be348`；副本仅将该 4 字节改为 NOP，修补后 SHA-256
+  `b6d9d2f9287afd1973b622e0552d47c9774b2739632bb8c391f6a687278dd370`。
+- 新镜像只留在本地构建卷：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-candidate-20261202/wifi-0303-msi-20261202.img`，
+  Android boot image，65,122,304 bytes，SHA-256
+  `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`。boot-args 434 bytes，
+  `sweettime=1796182798`、`sweetwifi=3`；触摸、ADSP、GLINK、GPU 关闭，shim `GPU_PROBE_LEVEL=0`。
+- 本地静态门通过：payload 重建字节相等，Android v4 kernel body 与 shim Image 一致且 shim Image 以该 payload 结尾；
+  93 个累计 workflow markers、runtime/handoff/PCIe/MSI 字串及 `_sweet_wifi_runtime_start`、
+  `_nw_wifi_start`、`_sweet_wifi_smmu_commit`、`_sweet_wifi_init` 均在位。109 个 bundle 对象审计无缺失导入、
+  重复定义或 XNU 冲突；五个 adapter 重编对象逐字节相同于 bundle，bundle 总对象与 staged link input 一致。
+  XNU hook verifier、0299/0300 replay、handoff 4 场景和 PCIe embedded 23 场景通过，runtime 严格语法检查通过。
+- 这只证明构建与静态封装一致，不证明实际 MSI vector fallback、SMMU ownership/DMA、固件启动或 Wi-Fi 可用。
+  本轮未接设备、未启动、未推送；预算保持 **75/120**。下一步需要第 76 次设备验证，启动前需另建并提交冻结判据。
+
+## 26. 2026-12-02 · 第 76 次在 launchd 平台检查处 panic
+
+- 依冻结判据只执行一次第 76 次 `fastboot boot`，使用 MSI fallback 候选
+  `wifi-0303-msi-20261202.img`（SHA-256
+  `50a4f0b319b3ef9b0fccf45d552d889e613351b4d1178b10b158ee4d18dfadc1`）。fastboot 返回
+  `Sending ... OKAY`、`Booting OKAY`；用户报告 XNU panic `unexpected SIGKILL of launchd`，随后已重启。
+- 根因证据：候选镜像完整 cmdline 实际含 `unentitled_ios_simulator=1`，但 XNU 源码 tunable
+  名为 `unentitled_ios_sim_launch`（`dxb-build-08/dxb/xnu/bsd/kern/kern_exec.c`）。候选是在
+  `DEVELOPMENT_ARM64_SWEET`、`XNU_TARGET_OS_OSX` 配置构建；`reason.h` 定义 namespace 9 为
+  `OS_REASON_EXEC`、code 14 为 `EXEC_EXIT_REASON_WRONG_PLATFORM`。exec 平台检查在 iOS binary
+  没有 spawn platform 时，依赖 entitlement 或正确 boot-arg bypass；否则以 EACCES 和该 reason
+  拒绝。`kern_sig.c` 对 initproc/launchd 收到带 reason 的 SIGKILL 会直接 panic。因此候选参数拼写错是
+  本轮 panic 最可能的直接、可修复原因；尚不能排除同一 reason 的错误 spawn-platform 分支。Wi-Fi/MSI 代码尚未得到设备验证。
+- ring 拉取结果：raw `logs/raw/ring-wifi-boot76-20261202.bin` 为 4,198,400 bytes，SHA-256
+  `614f1e654a276e14171f764b6089567be099ce1e60d59aeae0011911ca678938`；解码窗口仅 11,470 bytes，
+  SWEETLOG `total=11470`、`seq=2`，无 `sweettime=1796182798`。仅有 runtime admitted marker 和
+  `phase2 milestone=1`，无 `msi-cap`、PCIe stage 3、SMMU 或传输 witness，身份门失败，不对 Wi-Fi 阶段打分。
+- `handshake structure not initialized` 与此 panic 文案分开看：项目旧记录将同句定位到
+  `out_shmem.c:499` 的 KDP 崩溃日志共享槽未初始化提示，而非 panic 原因；本轮无完整屏摄/报告，不能把它当额外根因证据。
+- boot76 判据保持冻结；预算更新为 **76/120**。不要重用本候选或自动重启。下一步是正确拼写并核验打包后的完整 cmdline、加强静态 preflight、为第 77 轮另写并提交判据；之后等待新的启动授权。
+
+## 27. 2026-12-02 · 修正 boot-args 并准备 boot77（未启动）
+
+- 新增本地工具 `tools/build_wifi_msi_image.py`：固定审核过的 fallback kernel SHA，生成新 payload 和 shim/Android v4 镜像；检查启动参数集合、无重复键、590-byte 上限、正确的
+  `unentitled_ios_sim_launch=1` 恰好一次、拒绝错拼 `unentitled_ios_simulator`；并验证 10 个 kernel segments、shim/image body 与 payload。
+- 用同一个已审计的修补 kernel（SHA-256 `b6d9d2f9287afd1973b622e0552d47c9774b2739632bb8c391f6a687278dd370`）重新封装；输出仅在本地构建卷：
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，65,122,304 bytes，SHA-256 `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`；`sweettime=1796193033`，boot-args 435 bytes。正向参数测试通过，旧错拼的负向测试被拒。
+- 创建并冻结 `verify/wifi-msi-boot77-plan/criteria.md`。新判据要求先明确授权、确认设备 serial/product、重读 HFSX 和保存新 pre-boot ring，再仅执行一次 RAM-only boot；MSI、PCIe、SMMU 与传输判据延续其证据门。
+- `adb devices -l` 和 `fastboot devices -l` 当前均没有枚举设备。未执行 boot、未推送镜像、未写入设备；预算保持 **76/120**。下一步等设备连接后先做只读 preflight，再由操作者明确放行本次启动。
+
+## 28. 2026-12-02 · 第 77 次已执行，用户态运行，MSI capability 门仍拒绝
+
+- 提交 `9d91bdd` 已冻结 boot77 判据并推送功能分支。连接后完成只读设备身份、HFSX 与 pre-ring 核验：
+  HFSX `HX`、allocation block 4096、total blocks 4194304、free blocks 745827；pre-ring total=11470、seq=2。
+  preflight 是授权前快照，后续状态由本节及独立 result 承接。
+- 用户明确说「直接启动吧」后，仅执行一次 RAM-only `fastboot boot`：最终候选
+  `wifi-msi-boot77-candidate-20261202-final/wifi-0303-msi-boot77.img`，SHA-256
+  `c27ca14a258b84aa87a6bace41d2ba1b4afdc8bf5053b0d31a7bebc4f3a47854`，
+  `sweettime=1796193033`。Sending OKAY 1.497 s、Booting OKAY 0.107 s，总计 1.643 s。
+  **预算变为 77/120**，没有第二次启动；17:22:07 ADB/fastboot 均无枚举，不能据此判断挂死。
+- 17:25:31 设备在 recovery 枚举；只读拉取 `wifi-boot77-20261202`。raw 4198400 bytes，SWEETLOG v1，
+  total=106288、seq=52，SHA-256 `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`；
+  解码 106288 bytes，SHA-256 `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。
+  新 sweettime 匹配，计数前进且窗口未绕回；这次可以评分，不能再当 boot76 的旧 ring。
+- 正确 `unentitled_ios_sim_launch=1` 已在运行 cmdline 中读到。launchd、SpringBoard/backboardd 有运行记录；
+  当前窗口无 launchd WRONG_PLATFORM panic。没有用户屏幕报告，也不知道返回 recovery 的原因，不能外推窗口后的状态。
+- Wi-Fi runtime admitted；stage3 端点 id/subsystem/SoC 匹配。原始 BAR 为 `0x60400004`，runtime 掩码后为
+  `0x60400000`；冻结判据要求前者字面等于 `0x60400000`，本轮照实记不满足，不改判据。
+  只有 `map-pcie`，随后 `runtime exit errno=45 milestone=5`；没有 `msi-cap`、`map-smmu`、BHI/BHIE 或 teardown witness。
+- 本地 runtime 的 `capabilities()` 中剩余 ENOTSUP guard 在记录 `msi-cap` 前，检查重复 MSI、offset > `0xf0`
+  或缺 64-bit 位；另一处 SMMU ID 检查在 `map-smmu` 后，因此本轮证据指向 capability 拒绝。
+  未记录实际 offset/dword，不能判定具体条件，也不能把它说成 ath11k fallback、SMMU 或 DMA 失败。
+- 独立结果见 `verify/wifi-msi-boot77-plan/result.md`。原判据未改；不重复 boot77 或自动 boot78。
+  后续先本地调查拒绝点，任何新设备轮需新产物、本地门、独立冻结判据和新的明确授权。
+
+## 29. 2026-12-02 · MSI 拒绝诊断补齐，下一候选完整链接并封装（未启动）
+
+- 复核固定 FoXLinne commit `7a0d68fff2557f12be9f8c47f618fd332b7a3e67`：参考板级 walker
+  只找 MSI/PCIe capability，没有本地的 64-bit 要求；导入 `nw_pci.c` 未按 MMC 限制 vector。
+  ath11k 的 retry caller 确实存在，但不能据此证明本地 allocator 契约正确。boot77 在该分配器之前退出，
+  且没有 raw 值，仍不认定具体 guard 条件。
+- 仅给 runtime capability 的各个拒绝分支加同步日志：`SWEET WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d`。
+  不改变原 guard、errno、allocator、SMMU/CB74 或 BME 条件；不增加配置寄存器读写。
+  16 个生产 walker 主机场景与 ASan/UBSan 通过，含所有拒绝类型与一/32-vector 接受对照。
+- 构建入口加入固定 tag/commit 核验后的本地 XNU 浅克隆，用新目录 `dxb-build-09-caps` 单遍构建。
+  109 个无线对象，missing imports/duplicate definitions/XNU collisions 均为 0；完整 raw kernel
+  31,368,696 bytes，SHA-256 `2b59927ecb54202336427281703063ea8ad89bf991df9456169fc536556cf77e`。
+  0302/0303 post-image、staging/make 选择、六个 host witness 和真实 XNU hook 绑定通过。
+- 镜像工具保留旧默认，新增显式输入 SHA、planned attempt、raw CNTP 副本和诊断 marker 强制门。
+  新镜像位于 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`，
+  65,122,304 bytes，SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，
+  `sweettime=1796204471`、435-byte cmdline。CNTP 仅在 `0x10be348` 副本 NOP，patched SHA-256
+  `6fbcc497f46fe8da42254cb511d5f7cf43b9392209d7d9059c064efe71ea567f`。
+- 93 累计 workflow marker + 新完整 marker、逐字节 staged bundle、10 个 kernel segments、
+  shim/image/payload、启动参数与 GPU=0 门通过；旧 kernel 缺诊断时会在输出目录建立前被拒。
+  本地证据和复现见 `verify/wifi-caps-local-20261202/result.md`，新判据在
+  `verify/wifi-caps-boot78-plan/criteria.md`。本轮未访问设备、未开机、未推送；预算仍 **77/120**。
+
+## 30. 2026-12-03 · boot78 授权但 HFSX 安全门失败，未启动
+
+- 用户明确授权「连了，可以开机」。ADB 只读身份通过：serial `2aa26095`，device/product `marble`，
+  model `PKG110`，SoC `SM7475`，board `taro`。设备仍在 Android；没有切换 fastboot。
+- userdata 只读几何仍为 start `24858624` sectors、size `240734154752` bytes、`470183896` sectors。
+  预期 userdata-relative HFSX block `53529600`（absolute `0x3603600`）读取 4096 个零字节，
+  SHA-256 `ec78293ed7e47b4ba4c714a9977c636fd41b038b710cca45f380781ade86620d`；不是 `HX`。
+  邻块 `53529599` 为零、`53529601` 为全 `0xff`。HFSX gate 未通过，按 boot78 冻结判据停止；没有
+  fastboot boot、flash、erase、format、set_active 或 raw partition write，预算保持 **77/120**。
+- 为保留只读证据，拉取 `wifi-caps-boot78-aborted-pre-20261203`：SWEETLOG v1，total `106288`、seq `52`，
+  raw SHA `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`，decoded SHA
+  `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。它是 boot77 的旧身份，
+  不能当 boot78 结果。
+- 独立记录见 `verify/wifi-caps-boot78-plan/preflight-20261203.md`。当前不判断 root 是被覆盖还是位置变化，
+  不修复、不写分区、不猜新 offset；先做独立只读定位。任何后续 boot 需重新评估存储安全并另冻判据。
+
+## 31. 2026-12-03 · 修正 HFSX 卷头偏移，boot78 前置门恢复通过
+
+- 复核 `tools/install_marble_audio.py` 的同一解析器后发现 HFS/HFSX 卷头位于
+  4KiB 读取块的 **+1024** 字节；此前只看块首两字节是错误的。对同一 raw block 重读并按正确偏移解析：
+  signature `HX`、file_count `196586`、folder_count `148222`、allocation block `4096`、
+  total blocks `4194304`、free blocks `744539`。原始 4KiB block SHA-256
+  `ec78293ed7e47b4ba4c714a9977c636fd41b038b710cca45f380781ade86620d`，解析 header SHA-256
+  `e337434de70237d7e089a769827c24041917f04b874e48c903fc6895555f9baf`。
+- 因此前节的“全零 HFSX 安全门失败”是读取偏移误判，不是设备数据结论；保留原文件作审计轨迹，
+  明确由 `verify/wifi-caps-boot78-plan/preflight-20261203-corrected.md` supersede。没有任何分区写入。
+- 重新保存 fresh pre-ring `wifi-caps-boot78-pre-20261203-corrected`：SWEETLOG v1，total `106288`、seq `52`，
+  raw SHA `e831e90083b33e2bac52153b994a57a2c1ee08eec9df41dda1f9ddbc01f11a87`，decoded SHA
+  `178e32a883e2f34056c412429447025957b8b14154995e866f752403206ec9b6`。其旧 `sweettime=1796193033` 仅是
+  启动前基线，不当作 boot78 结果。
+- serial/product/最大下载尺寸在 fastboot 中再次匹配：`2aa26095` / `marble` / `805306368`。候选
+  `wifi-0303-msi-boot78.img` 尚未发送；预算仍 **77/120**。用户的启动授权仍有效，下一步只执行一次 `fastboot boot`。
+
+## 32. 2026-12-03 · 第 78 次实机捕获 `msi-32bit` 真因（预算 78/120）
+
+- 依冻结判据执行第 78 次 `fastboot boot`（`boot-wifi-caps-boot78-20261203.log`），随后拉取新身份 ring `logs/ring-wifi-caps-boot78-20261203.txt`（`sweettime=1796204471`、`total=104660`、`seq=58`）。
+- 第 364 行捕获决定性拒绝记录：`SWEET WIFI CAPS: reject=msi-32bit offset=0x50 raw=0x10a7005 errno=45`。证实 QCA6490/WCN6855 在 `0x50` 报告的是 32-bit 32-vector MSI capability（Message Control `0x010a`，bit 23=0），此前 boot77/boot78 均卡在人为新增的 64-bit MSI 硬门（FoXLinne 参考与 `nw_pci.c` 均支持 32-bit MSI）。
+- 预算更新为 **78/120**，结果记录于 `verify/wifi-caps-boot78-plan/result.md`。随后移除 `msi-32bit` 检查，并将 Wi-Fi 固件拆至 `RAMDisk` (`SWEETFW1`) 以恢复 GitHub Actions 编译链路。
+
+## 33. 2026-12-03 · 第 79 次实机通过 32-bit MSI 与 128 MiB DMA 分配，停在 `CB74` SMMU 检查（预算 79/120）
+
+- 通过 GitHub Actions run `47030393475` 构建无专有固件的 `kernel.wifi`，本地 `fetch_wifi_kernel.sh` 仅修补唯一 `CNTP_CTL_EL0` 站点 `0x4ce348`，`mkimage.sh` 将 WCN6855 四件套与 ADSP 固件一同打包进 `RAMDisk SWEETFW1`（31 项 / 35,215,550 B），冻结判据于提交 `f1c7c63`。另外提交 `d6f7019` 为 `.github/workflows/xnu.yml` 加上默认 `#308` 的工作流标题模板。
+- ADB 只读 HFSX 前置检查（`signature=HX`、`total_blocks=4194304`、`free_blocks=743294`）与 fastboot `2aa26095` / `marble` 身份核验通过后，执行第 79 次单次 `fastboot boot`；机器正常复位回 Android，拉取新身份 ring `logs/ring-wifi-msi-boot79-20261203.txt`（`sweettime=1796271084`、`total=115569`、`seq=0`）。
+- 实机日志推进至：`msi-cap a=0x50 b=0x5`、`map-smmu a=0x15000000 b=0x4000`、`smmu-banks a=0x4b b=0x1`、`wired-alloc a=0x8000000 b=0x4000`、`map-dma-wc a=0x8 b=0x49400000`、`smmu a=0x1 b=0x4a0080`、`smmu a=0x2 b=0x4a0006`、`smmu-rejected a=0x10 b=0x2`、`runtime exit errno=16 milestone=5`。证明 32-bit MSI 与 128 MiB 连续 DMA 内存均可建立，且 SMMU 规划选中空闲流槽 `slot=6` 与 `CB74`，在 `SW_WIFI_SMMU_CONTEXT_CHECK` 因 `CB74` 的 `SCTLR != 0` 报 `EBUSY (16)` 停止（`sweet_wifi_smmu.c` 要求 `status == 0` 而非 `!(status & 1)`，且未打印 `CB74` 原值）。预算更新为 **79/120**，详见 `verify/wifi-msi-boot79-plan/result.md`。
+
+## 34. 2026-12-03 · 第 80 次实机全通 `CB74` SMMU 与 BME，停在 `nw_wifi_start` stage 0（`-16`，预算 80/120）
+
+- 修正 `sweet_wifi_smmu.c` 使用 `!(status & 1u)` 判定空闲 context bank 并在失败时转储寄存器；Actions `#308`（run `47041830680`）构建成功，本地 `CNTP_CTL_EL0` 补丁、打包校验与 `boot80` 冻结判据（提交 `3966f4d`）全部通过。
+- recovery HFSX 只读预检（`signature=HX`、`free_blocks=739162`）、pre-ring（`seq=130`）及 fastboot 身份校验通过后执行第 80 次单次 `fastboot boot`，拉取新身份 ring `logs/ring-wifi-smmu-boot80-20261203.txt`（`sweettime=1796276452`、`total=122234`）。
+- 实机日志推进至：`smmu a=0x1 b=0x4a0080` → `a=0x2 b=0x4a0006` → `a=0x3` → `a=0x5` → `a=0x6` → `a=0x7 b=0x4a0006`（`CB74`/`slot=6` 配置完成）、`msi-poll-setup a=0x50 b=0x70`、`bhi-state a=0 b=0`、`bme-enable a=0x4a b=0x6`、`mhi-start a=0 b=0`，随后 `driver-start-failed a=0xfffffff0 b=0`、`transport-stop a=0x5 b=0`、`transport-retained a=0x5 b=0x6`、`runtime exit errno=5 milestone=5`。
+- 根因精确锁定：`nw_wifi_stats.stage == 0` 且 `-16` 来自 `nl80211_init()` → `nw_wifi_control_bind()`，因 `sweet_wifi_runtime.c` 尚未调用 `nw_wifi_control_transport_set()` 安装 `nw_control_transport`（`transport.send == NULL` 时返回 `NW_CONTROL_NOT_READY` 并转为 `-EBUSY`）。预算更新为 **80/120**，详见 `verify/wifi-smmu-boot80-plan/result.md`。
+
+## 35. 2026-12-03 · 第 81 次实机进入 MHI 固件加载与自动复位，卡在 `SWEETFW1` 固件读取 `-2`（预算 81/120）
+
+- 绑定 `nw_wifi_control_transport_set()`、放开 `SWEET WIFI DRV:` 错误日志并在 `0303` 接入 `sweetreboot=1` PSCI 自动复位；Actions `#309`（run `47047041325`）编译通过，冻结 `boot81` 判据（`6e854a0`）与前置检查后单次 `fastboot boot`。
+- 设备约 2.5 分钟后通过第 1236 行 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位回 recovery，拉取新身份 ring `logs/ring-wifi-mhi-boot81-20261203.txt`（`sweettime=1796279143`、`total=55566`）。
+- 第 413–422 行确认：`nw_wifi_start` 成功跨过 stage 0 进入 `ath11k_pci_init()` → `mhi_fw_load_handler()`，但因 `sweet_wifi_firmware_get()` 未借出任何固件返回非零导致 `SWEET WIFI DRV: 3 Error loading firmware: -2`、`failed to power up mhi: -110`（`stage=1`、`driver-start-failed a=0xffffff92`）。预算更新为 **81/120**，详见 `verify/wifi-mhi-boot81-plan/result.md`。
+
+## 36. 2026-12-03 · 第 82 次实机参数化构建并精确定位 `SecureDT kSuccess = 1` 根因（预算 82/120）
+
+- 结合 `sweetwififw`/`sweetwifimhi`/`sweetwifidrv`/`sweetwifireset` 参数化选项及 `FWDIAG`/`FWFAIL`/`MHI1`/`MHI2` 诊断触发 Actions `#310`（run `47065825241`，commit `8a40fd5`），本地 `CNTP_CTL_EL0` 补丁、镜像打包与 `boot82` 冻结判据（提交 `ef93c16`）全部通过。
+- Android ADB HFSX 只读预检（`sig=HX`、`free_blks=756333`）、pre-ring（`total=55566`、`seq=35`）与 fastboot `2aa26095` / `marble` 校验后执行第 82 次单次 `fastboot boot`，约 2 分 10 秒后自动复位返回，拉取新身份 ring `logs/ring-wifi-fw-boot82-20261203.txt`（`sweettime=1796287283`、`total=56299`、`seq=43`）。
+- 第 363、380、381 行确认：`SWEET WIFI: cfg fw=3 mhi=30s drv=4` 与 `fw-inv a=0 b=0x3` 后直接打出 `SWEET WIFI FWDIAG: pre m=3 s=1 dt=1/0(0)`。核对 `pexpert/pexpert/device_tree.h` 与 `_SecureDTLookupEntry` 反汇编证实 XNU `SecureDTLookupEntry` / `SecureDTGetProperty` 成功返回 `kSuccess = 1`（错误才返回 `-1`），而 `sweet_wifi_firmware.c` 错误检查 `!= 0` 导致将合法返回 `1` 误判为 `-ENOENT`。预算更新为 **82/120**，详见 `verify/wifi-fw-boot82-plan/result.md`。
+
+## 37. 2026-12-03 · 第 83 次实机打通 WCN6855 固件 DMA、MSI 中断与 `ath11k` `stage=4`（`errno=0`，预算 83/120）
+
+- 修复 `sweet_wifi_firmware.c` 中 `SecureDTLookupEntry()` 与 `SecureDTGetProperty()` 成功返回值比较为 `XNU_DT_SUCCESS`（`1`），触发 Actions `#311`（run `47071590638`，commit `20ca00a`）构建通过；本地 `CNTP_CTL_EL0` 补丁、镜像打包与 `boot83` 冻结判据（提交 `38f0877`）全部完成。
+- ADB HFSX 只读预检（`sig=HX`、`free_blks=756340`）、pre-ring（`total=56299`、`seq=43`）及 fastboot `2aa26095` / `marble` 核验通过后执行第 83 次单次 `fastboot boot`，约 2 分 20 秒后经 `SWEET WIFI: PSCI SYSTEM_RESET` 自动复位返回，拉取新身份 ring `logs/ring-wifi-fw-boot83-20261203.txt`（`sweettime=1796289586`、`total=57276`、`seq=42`）。
+- 实机日志全通：`fw-inv a=0x2fbf b=0x3` 与 `SWEET WIFI FWDIAG: pre m=3 s=7 dt=1/1(16) w=6 pa=0x8426a8000` 确认扫描到全部 `SWEETFW1` 固件、`firmware-borrow` 借出 `amss.bin`（`0x4c2000`）、`board-2.bin`（`0x6e6f10`）与 `m3.bin`（`0x411bc`），`bhi-transfer a=0x80000` 完成首段 512 KiB SBL DMA，`msi-observed a=0x1` 收到真实 MSI 中断，`bhi-state a=0x2` 进入 Mission Mode，最终 `firmware-and-stack-ready a=0x4 b=0x2d`（`stage=4`、累计 45 次 MSI）、`transport-stop a=0 b=0x4`、`transport-retained a=0 b=0x6`、`runtime exit errno=0 milestone=5`。预算更新为 **83/120**，详见 `verify/wifi-fw-boot83-plan/result.md`。
+
+## 38. 2026-12-03 · 第 84–87 轮接通 `en0` / `IO80211` / `wifid` 与真机空扫 AP（Milestone 1 通过，预算 87/120）
+
+- 接入 `0304-sweet-wifi-net-interface.patch`（`SweetWifiNet` + `en0` `IFNET_SUBFAMILY_WIFI` + `IO80211Interface` + `Apple80211` ioctl + `org.unixnu.wifi.control` + `kern_event.c` cluster mbuf）与 `sweetwifinet=1` / `sweetwifireside=60` 常驻模式：
+  - **boot84**（`#313` `47088394286`，`sweettime=1796296932`）：`en0`（`00:03:7f:12:6c:51`）与 `wifid`（133 条 `Apple80211` ioctl）稳态运行 60s；退出调用 `net_set_events_op(NULL)` 传入 `NULL` 给 `_nw_wifi_set_events()` 触发空指针 panic（`0xfffffe0007b0d528`），且无 supplicant 时 `scans=0`。预算 **84/120**，`verify/wifi-net-boot84-plan/result.md`。
+  - **boot85**（`#314` `47097699341`，`sweettime=1796299153`）：修好空指针后 `runtime exit errno=0 milestone=5` 并清洁 `PSCI SYSTEM_RESET`；`self_scan_sess` 自驱 `NW_CONTROL_SCAN` 因未带 `NW_CONTROL_ATTR_SCAN_SSIDS` 命中 `cfg80211/rdev-ops.h:463` 返回 `-EINVAL`（`self-scan-finish a=0x1`）。预算 **85/120**，`verify/wifi-net-boot85-plan/result.md`。
+  - **boot86**（`#315` `47102273194`，`sweettime=1796302400`）：补 33B 通配 SSID 后**首次真机射频空扫发现热点 `SWEET WIFI AP: 2e:bb:ac:af:cb:07 ch=6 rssi=-23 ssid=CMCC-EDU`（`scan-complete a=0x1 b=0x1`）**；扫完紧接 `nw_wifi_control_detach` + `nw_wifi_power(1)` 触发 `halt()` panic。预算 **86/120**，`verify/wifi-net-boot86-plan/result.md`。
+  - **boot87**（`#316` `47111129443`，`sweettime=1796304218`）：取消扫完立刻 `detach`，全 60 秒常驻零崩溃：`en0 is up mac=00:03:7f:12:c9:15`，`scan-complete a=0x1 b=0x1`，发现 `SWEET WIFI AP: 64:db:8b:ec:bd:69 ch=1 rssi=-60 ssid=NVRE17289249`，`wifid` 发出 149 条 `Apple80211` ioctl，`net-reside-done a=0x1 b=0x1`，干净退栈 `runtime exit errno=0 milestone=5` 并通过 `PSCI SYSTEM_RESET` 自动回 Android。预算更新为 **87/120**，详见 `verify/wifi-net-boot87-plan/result.md`。
+
+
+## 39. 2026-12-05 · boot107–109：Wi-Fi 关联/DHCP 已通，卡在 SystemConfiguration 绑定；GPU m2v 路线的 GMU 层编译通过
+
+- 预算：操作者把总开机上限从 150 提到 **300**（Wi-Fi + GPU 共用）；本轮已用 **109/300**，下一次是第 110 次。
+- **boot107（#340，`sweettime=1796479158`）**：沙箱网络特权族 10000–10017 放行后，`WebKit.Networking`/`mDNSResponder` 的 `privilege 10001 denied` 消失；WPA2 两次 `result=0`；`kCurrentNetwork` 返回 0、`kAssocOk=1`、`kState=4`。Safari 仍白屏（WebKit GPU 进程没有可用的 graphics backend，属于 GPU 线）；状态栏无 Wi-Fi 图标；网络/密码不跨开机保留。
+- **boot108（#341，`sweettime=1796480416`）**：纯探针轮，加 `SWEET BOOT: canary` 与请求方名字。结果 `previous=0 next=1 write=0`；`type 353/386` 的调用方是 **wifid**，不是 SpringBoard；关联状态 `103=0`、`13=4`、`21=1`。Wi-Fi 图标问题不能归到这两个未实现 ioctl。
+- **离线读 live HFS（不额外开机）**：boot108 写入的 `/usr/libexec/.sweetboot` 内容为 `1`，boot109 后为 `2` ⇒ **HFS 用户态写入确实跨开机持久化**。`com.apple.wifi.known-networks.plist` 保留 CMCC-EDU 与两个 OWE 热点；但 `/private/var/Keychains/keychain-2.db` 在 checkpoint 后 **`genp=0 / inet=0`**，密码从未写入 keychain。设置页再次要求输入密码是 keychain 为空，不是卷丢数据；密码保存问题暂时挂起。
+- **boot109（#342，`sweettime=1796484129`）**：join `result=0`，DHCP ACK `yiaddr 192.168.179.247`、**`dns=192.168.179.230`**；`configd en0 add address 192.168.179.247`；默认路由 `0.0.0.0 gw 192.168.179.230`；ARP `192.168.179.230 -> 192.168.179.247` 双向成功。但操作者看到 设置 → Wi-Fi → (i) 的 **IPv4、DNS、路由器全空**，App Store 转圈、软件更新说“尚未接入互联网”。
+- **boot109 的 launchd 日志**显示 `configd[37]`、`apsd[101]`、`mDNSResponder[135]`、`UserEventAgent[25]` 等在启动早期全部：
+  `failed lookup: name = com.apple.wifi.manager, error = 3: No such process`。
+  `wifid` 的 entitlement 明确含 `com.apple.security.exception.mach-register.global-name = ["com.apple.wifi.manager"]` 与 `com.apple.wifi.manager-access`，所以问题指向 **wifid 的服务注册/发现时序**：configd 在 Wi-Fi 起来前查不到服务，之后没有重试，SystemConfiguration 里 Wi-Fi 服务没有 Active 状态，用户态框架因此认为没有 IPv4/DNS/网关。
+- **探针输出问题**：boot109 的 ring 没有 `SWEET NETPROBE`。长驻的第二个 `sweetwpa` stdout 是字符设备，libc 全缓冲，日志没有落地；第一个实例退出时反而刷出。`#343` 加 `setvbuf(stdout, ..., _IONBF)` 并把每条探针结果写 `/usr/libexec/.sweetnetprobe` + `fsync`；`#343` 已取消，`#344`（commit `a1ae30f`）进一步加 `getifaddrs()` 和 `bootstrap_look_up("com.apple.wifi.manager")`/`"com.apple.wifi-xpc"`，用来区分“内核没有地址”与“SystemConfiguration/wifid 服务缺失”。#344 CI run `47537125024` 已成功；镜像 `images/shim-iosroot-adsp-344.img`（66,056,192 B，SHA-256 `e37ebc4a48c2ae876fd3ac652dd0f9dbce4eee568cbd5afe8d83c176078b53ce`，`sweettime=1796486202`）已备好，下一次开机第 110 次。
+- **GPU 路线**：操作者选择 **m2v**（`AdrenoMetal` + `metal2vulkan` + Turnip），不采用上游新的 `NativeMetal`（它是 A740/sheng/macOS 27 的原生 Metal 驱动，A725/iOS 16 需要另一条移植线）。本地 `work/gpu-port/` 已把参考项目的 `MarbleGpu.cpp`、`MarbleGmu.cpp`、`ArmSmmu4K`、`AdrenoFirmware/AdrenoHfi/AdrenoHfiVotes` 用 **XNU 8796 头文件**编译并 `ld -r` 成 `out/gmu-partial.o`（约 104 KiB 代码/数据 + 57 KiB GMU 固件；只有整数宽度 warning）。下一步是把 GMU 层接进 `SweetGpu` + `files.arm64`，把 `gmu_gen70000.bin` 放进 SWEETFW1 RAMDisk，做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。**当前内核和镜像里没有 GPU 代码**，`sweetgpu=0`。
+- 设备状态：boot109 后已回 TWRP/recovery；`logs/ring-wifi-netprobe-boot109-20261205.txt` 已保存，`total=215702 seq=241`，`sweettime=1796484129`。
+
+
+## 40. 2026-12-06 · boot110：探针跑在错误的网络 namespace；IPv6 已配置，IPv4 仍未进 SC
+
+- 镜像 `images/shim-iosroot-adsp-344.img`（`#344`，`sweettime=1796486202`）单次 KEEPALIVE 启动，操作者连 CMCC-EDU 后回 TWRP。读 live HFS 的 `/usr/libexec/.sweetnetprobe`：
+  - 8 轮 `getifaddrs()` 只看到 `lo0`（127.0.0.1）和 `ue0`（192.168.7.2），**完全没有 en0**；
+  - `bootstrap_look_up("com.apple.wifi.manager")` 和 `"com.apple.wifi-xpc"` 都返回 `rc=268435459`（0x10000003，`BOOTSTRAP_NO_SUCH_SERVICE`）；
+  - `getaddrinfo` 两个域名都 `rc=8`（`EAI_NONAME`），`1.1.1.1:443` 返回 `rc=51`（`ENETUNREACH`）。
+- 但操作者的截图显示：设置 → Wi-Fi → CMCC-EDU → (i) 里 **IPv6 有 2 个地址、路由器 `fe80::2cbb:acff:feaf:cb07`**；IPv4、DNS、路由器仍空。说明 en0 在 **用户/501 的 namespace** 里存在且 IPv6 已配置，`sweetwpa` 探针所在的 system/boot namespace 看不到 en0；探针的“没有 IP”不能外推到 Settings/App。
+- 重新判断：链路、DHCPv4（boot109 ACK `192.168.179.247` + DNS `192.168.179.230` + ARP）都在；当前缺口是 **IPv4 DHCP lease 没有进入用户侧 SystemConfiguration**（IPv6 SLAAC 能显示，IPv4 显示为空），以及 configd 在用户域仍然查不到 `com.apple.wifi.manager`。`wifid` entitlement 允许 `mach-register` 该名字。
+- 下一步优先做 **用户域诊断**，不再用 system 域的 sweetwpa 探针：
+  1. 给 `nw_station_shim` 加 `--probe` 模式，或加一个独立 `sweetprobe`，用 `launchctl asuser 501`（若 iOS 有 launchctl）跑 `getifaddrs`/`bootstrap_look_up`/SC dynamic store 读取；
+  2. 或在 `in_control(SIOCAIFADDR)` 后打印 `in_ifinit` 返回值和接口地址表，确认 IPv4 到底有没有真的加到 en0；
+  3. 若 IPv4 地址在、只是 SC 没有发布，就在 join/DHCP 后重启 configd（或修 wifid 的 `com.apple.wifi.manager` 注册时序），让 SC 把 Wi-Fi 标成 Active。
+- 预算：**已用 110/300**，下一次是第 111 次。
+
+
+## 41. 2026-12-06 · boot111：手动加 IPv4 DNS 后真正上网；设置页 IPv4/网关仍空，但已是显示问题
+
+- 操作者在 boot111 的 设置 → Wi-Fi → CMCC-EDU → 配置 DNS 里手动加入两个 IPv4 DNS 地址后，**Safari 成功打开百度并显示“百度一下，你就知道”，HTTPS/SSL 也通过**。这确认了此前“没网”的唯一实际缺口是 **解析器没有拿到 DNS**；IPv4 地址、默认路由和 ARP 一直在，数据面可用。
+- 设置 → Wi-Fi → (i) 仍然不显示 IPv4 地址、子网掩码、路由器；这是 SystemConfiguration 的 service state 没有写全，属于**显示/绑定层**，不影响实际联网。`com.apple.wifi.manager` 在 configd 的用户域仍查不到；手动配置 DNS 能绕过它让 mDNSResponder/CFNetwork 工作。
+- boot111 的用户域探针（`setuid(501)` 子进程）仍然只看到 `lo0`、`ue0`、`utun0–2`，**没有 en0**，`bootstrap_look_up` 对两个 Wi-Fi 服务仍返回 `0x10000003`。setuid 不会切换 network/bootstrap namespace；这个探针不能代表 Settings/App 的域。实际用户测试（Safari 出标题、SSL 通过）比探针更有说服力。
+- 读 boot111 后的 live HFS：`preferences.plist` 里 Wi-Fi 服务仍是 `DNS: {}`、`IPv4: {ConfigMethod: DHCP}`；手动 DNS 没有写进这个持久化文件，可能只在当前会话的 dynamic store 里。**下次开机大概率需要重新手填 DNS**。canary 已到 `4`，卷持久化正常。
+- 结论：Wi-Fi 功能上已经打通（扫描/关联/WPA2/DHCP/DNS 手动/HTTPS），剩余是 **DNS 自动下发（或持久化）** 和 **设置页 IPv4/网关显示** 两个收尾项；它们不再阻塞“能不能上网”。操作者明确要把重点转到 GPU/UI。
+- GPU：m2v 路线；本地 GMU 层已用 XNU 8796 编译并 `ld -r` 通过。下一步接 `SweetGpu` + `files.arm64` + SWEETFW1 GPU 固件，先做 `sweetgpu=2 marble-adreno=0` 的 GMU/HFI/GX 单次开机。
+
+
+## 42. 2026-12-06 · GPU GMU 接入内核：CI #349 全绿，准备第 112 次开机（sweetgpu=2）
+
+- `xnu/patches/0312-sweet-gpu-gmu-start.patch` 把 GMU-first 栈接进 XNU 8796：
+  - `iokit/Kernel/arm/SweetGpu/`：`SweetGpu.cpp`（boot hook）、`MarbleGpu.cpp`、
+    `MarbleGmu.cpp`、`stub_adreno.cpp`、`ArmSmmu4K/*`、`AdrenoFirmware/*`；
+  - `bsd_init` 在 `sweet_patch_ios_cache()` 前调用 `sweet_gpu_boot_hook()`；
+  - `sweetgpu=2` 才启动 GPU 线程，其它值只打一行 `SWEET GPU: sweetgpu=%u, hardware left alone`；
+  - `gmu_gen70000.bin` **不进内核**：`sweet_wifi_firmware.c` 增加该槽位，
+    `mkfwblob.py --gpu-fw` / `mkimage.sh`（`sweetgpu=2` 时）把它放进 SWEETFW1 RAMDisk。
+- 平内核（`SWEET_WIFI_EMBEDDED` 未定义）用文件内静态固件桩，避免与 Wi-Fi bundle 的
+  强符号冲突；只有 Wi-Fi 构建引用 `sweet_wifi_firmware_get`。
+- CI 迭代：#347 因 `Makefile.arm64` 空行上下文不匹配跳过 0312；#348 补丁已应用，
+  但平内核 marker 检查找了只存在于嵌入构建的成功日志（`-O2` 把常量桩后的死代码折叠）；
+  **#349（commit `f1edd62`，run `47546496892`）build + wifi 两个 job 全绿**，
+  GPU 符号 `_sweet_gpu_boot_hook`/`_native_marble_gpu_start`/`_native_marble_gmu_load`
+  与 `MarbleGPU: GMU firmware blocks=%lu bytes=%lu version=%x readback=passed` 都在 Wi-Fi 内核里。
+- 镜像：`images/shim-iosroot-adsp-349-gpu.img`，66,166,784 B，
+  SHA-256 `3c15d7f93b09f55e0e0ff1860c7b0f855b64101573e4118bde3ee1cdd2a19055`，
+  `sweettime=1796492099`，cmdline 含 `sweetgpu=2 marble-adreno=0`，
+  blob 32 项，`gmu_gen70000.bin` 57,272 B（SHA-256 `b2d3f0e2…`）。
+
+**第 112 次开机判据（先冻结）：**
+
+1. ring 出现 `SWEET GPU: hook sweetgpu=2`；
+2. 按序出现 `MarbleGPU: checkpoint=10`（CX）、`20`（GMU）、`21`（GmuMemory）、
+   `22`（GmuFirmware）、`23`（GmuBoot）、`24`（Hfi）、`25`（Votes）、`26`（Gx）；
+3. 出现 `MarbleGPU: GMU firmware blocks=… readback=passed`（证明 RAMDisk 固件通路）；
+4. 出现 `MarbleGPU: GX OOB response=…` 且无 panic；
+5. 若停在某个 checkpoint，记录最后阶段与 `status`，不尝试第二次开机；
+6. 设备自动重置回 Android/TWRP，`pull_logs.sh` 取 ring 后再分析。
+
+预算：**112/300**（本次开机后）。
+
+
+## 43. 2026-12-06 · GPU 越过 panic：checkpoint 22/23 与 GMU 固件回读通过，卡在 CM3 初始化
+
+- **boot #353（镜像 `shim-iosroot-adsp-353-gpu.img`，SHA-256 `6c46ef62…`）**：
+  - 根因确认为低物理地址 `0x478a0000` 进入 `flush_dcache(pa, TRUE)`；
+    backtrace：`IOGeneralMemoryDescriptor::initWithOptions → memoryReferenceCreate →
+    mach_make_memory_entry_internal → vm_object_change_wimg_mode →
+    pmap_set_cache_attributes_internal → flush_dcache → phystokv_range`。
+  - `flush_dcache/clean_dcache` 补上 `isphysmem()` 守卫后，**不再 panic**，
+    系统正常进 iOS；GPU 到 checkpoint 22，`loadFirmware()` 返回 -5（回读失败）。
+- **boot #354（镜像 `shim-iosroot-adsp-354-gpu.img`，SHA-256 `2fe95974…`，run `47591794135`）**：
+  - 固件 plan：15 blocks / 57,272 B / version `40000007`，**readback=passed**；
+  - checkpoint 21/22/23 全部到达：
+    ```
+    mem alloc 16 MiB pa=0x8476a0000
+    mem alloc 76 KiB pa=0x84869c000
+    mem alloc 128 KiB pa=0x8486b0000
+    GMU tables status=0 pages=13 root=8486b0000 bank=21 slot=0
+    GMU SMMU status=0 phase=5 context=35000 SCTLR=67
+    GMU route SMR=84000005 S2CR=15
+    GMU firmware blocks=15 bytes=57272 version=40000007 readback=passed
+    HFI interrupt lifecycle v1 AO=0 CM3=8000
+    checkpoint=23
+    GMU init=0 elapsed=100 AO=0 CM3=8000 FSR=400
+    GMU initialization result=-110
+    ```
+  - 对比参考项目 `refs/FoXLinne-UniXNU_marble/records/gmu_*_live.log` 的同位置：
+    `GMU init=100 elapsed=1 AO=0 CM3=0 FSR=400`；GX 冷态、SMMU、固件 plan 均一致。
+    唯一差异是 **CM3 读数为 0x8000**（参考为 0/1），说明 CM3 在复位释放后没有进入
+    “写 FW_INIT_RESULT=0x100”的状态。
+  - 系统随后正常进 userspace（MacinTalkAUSP 用户态 crash 与 GPU 无关），设备重置回 recovery。
+- 预算：按操作者口径，PC/LR 复测那次不计；#351/#352 两次诊断 + #353/#354 四次有效开机，
+  当前约 **116/300**。下一次 #117。
+- 下一步：加 `CM3_SYSRESET / FW_BUSY / GMU2HOST_INTR_INFO` 在 reset assert/release 前后的
+  追踪，确认是热启动残留、复位未释放，还是 CM3 faulted；必要时延长复位 assert 或冷启动。
+
+## 2026-12-06 GPU：GMU → GX → CP → ZAP（#358–#368）
+
+参考项目 `refs/FoXLinne-UniXNU_marble` 的完整实现（Adreno740 全套 + `MarbleAdreno.cpp`
+前端）已接入 0312 patch；SQE/ZAP/GMU 微码全部走 SWEETFW1 RAMDisk，不进仓库。
+
+- **#124/#125（CI #358/#359）**：GMU 固件回读失败定位为 70 s 后 16 MB 连续分配落在
+  不可回读的高位页；改为 boot hook 早期预分配 GMU 缓冲、板级电源就绪后再启动。
+  实机 checkpoint 10–26 全部 status=0：CX、GMU init=100、HFI、ARC/BCM 投票、
+  **HFI command=30 status=0、GX OOB、RBBM status=1 secure=1、GMU initialization result=0**。
+- **#360–#365**：接入完整 CP 栈（context/SQE/ring/submit/registers/publish/UserClient）。
+  CI 逐轮修掉：preemption 接口版本不匹配、AdrenoPM4 头、NativeAdrenoCpu 缺失、
+  trace 重复定义、GOP/pmap/boot-log 未定义符号（stub）。
+- **#126/#127**：`sweetadspdelay` 让 ADSP 3 s 启动、GPU 20 s 启动；CP context 在
+  Allocate 返回 `kIOReturnUnsupported`，现场 `CPU state page=16384 map=16384 tcr=226511a511`。
+- **#128（CI #366/#367）**：确认本 port 为 16K VM 页 + 16K granule（TG0=2/TG1=1），
+  放宽 4K guard 后 **checkpoint 31–37 全 0**（`status=0 step=7 routes=4 output_bits=36`）。
+- **#129（CI #367）**：configure 全通——41/42、70–77、43/78/79、44 全 0；
+  **`CP init=0 fence=1 seen=1 RBBM=1 fault=0`**；
+  **`CP write=0 fence=2 seen=2 scratch=a7257475`**（GPU 实际执行了 ring 命令并回写 DDR）。
+- **#130（同内核 + 本地重建 `a730_zap.mbn`）**：checkpoint 46=0、
+  **ZAP PAS command=1/2/5 status=0**、checkpoint 47=0、secure exit fence=3=0、
+  checkpoint 50=0（Publish 入口）；随后在 `pmap_remove_options` panic：
+  4 KiB 解除映射范围违反 16K leaf 掩码。根因是 `dramPage/dramWord` 的
+  `ml_io_map_unmappable(...,0x1000)/ml_io_unmap(...,0x1000)`。
+- **#368（CI #368）**：临时 IO 映射改为按 `PAGE_SIZE` 对齐（探测块映射两页），待实机验证。
+- 预算：**131/300**。GMU/GX/CP/ZAP 内核路径已达成；剩余为 Publish/UserClient 的
+  16K 适配与 Metal 用户态（需要 Apple IOGPUFamily/IOAccelerator，当前自建内核未携带）。
+- **#131（CI #368）**：pmap 修复生效，无 panic。`coherence dirty=64/64 attempts=1
+  read=1024/0 write=1024/1024 status=0`（CPU↔GPU 一致性探测通过）；publishService 停在
+  `armcpu_spi_attach` stub（kIOReturnUnsupported=-536870201）。GPU 服务前的 CP/ZAP/secure
+  路径全部完成；剩余内核项为 GIC SPI 中断接入，用户态 Metal 还需 Apple IOGPUFamily/
+  IOAccelerator 与 Metal 插件 addon。
+- **#132（CI #369）**：`SPI 332 attached edge=0 slot=0`，checkpoint 51=0（Family）。
+  随后 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回
+  `0xdc008011`（自建内核没有 kext summary / Apple GPU kext），publishService 到此为止。
+  GPU 内核驱动侧的公开边界：GMU → GX → Context → Ring → CP → ZAP → secure exit →
+  一致性探测 → 服务 publish → SPI 中断接入 → Apple IOGPUFamily。
+  预算 132/300。下一步是 Metal/Apple kext 工程，量级为多日。
+- **#133（ios-target 第一次开机）**：这一轮换掉的是**内核目标**，不是启动参数——
+  `-DXNU_TARGET_OS_OSX` 换成 `-DXNU_TARGET_OS_IOS`，SDK、链接地址、内存布局一律不动。
+  三跳补丁后编出内核：`0314` 给 `vm_compressor` 的 app-swap 路径补 `CONFIG_JETSAM` 门
+  （那两处只在 iOS 目标下才会编译），`0315` 让 `kextsymboltool` 允许导出内核里没有的名字
+  （macOS 导出清单里有 `_mountroot_post_hook` 这类 iOS 内核没有的符号），`0316` 把
+  内置 MAC 策略的注册从 `bsd_init` 提前到 `machine_lockdown` 之前。
+  实机：内核启动到 `bsd_init` 后 panic，`Unexpected fault in kernel static region`，
+  `pc=mac_policy_register+0x338`，写 `mac_policy_list.staticmax`（`0xfffffe00072a2fe4`）。
+  该变量在 `#if !XNU_TARGET_OS_OSX` 下是 `SECURITY_READ_ONLY_LATE`，落在 `__DATA_CONST`；
+  macOS 目标是普通可写数据。`0316` 修的正是这个顺序，待下次开机验证。
+  同日测度：iOS 目标内核的 IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 20H392 内核一致；
+  20H392 kernelcache（`xnu-8796.142.1.703.8`）239 个 kext、IOGPUFamily 65.60.1、闭包 13 个真 kext、
+  5,873 条带地址的导出符号。预算 **133/300**。
+- 诊断提醒：`pull_logs` 读的是设备上**持久 ring**，panic 前没落盘时拿到的是上一次开机的日志。
+  判断归属要看 ring 里的 `boot-args … sweettime=`，不要看文件时间。
+- **#136（iOS 目标进系统）**：`0318` 放行 uid 99 的 dyld 共享缓存后，内核第一次走完
+  `launchd → backboardd → SpringBoard` 全链路。证据：110 行之后的
+  `SWEET SR: dyld cache 'dyld_shared_cache_arm64' owned by uid=99; unsealed root, continuing`、
+  `libignition: hello from launchd.1`、50 条 `backboardd` 输出、130 KB ring 里 **0 条 panic**。
+  这一步的意义不是"能开机"，而是 **IOKit 的 ABI 已经换成 iOS 那套**：`_RESERVED*` vtable
+  占位槽 455 → 0，和 Apple 原版 20H392 内核一致。GPU kext 仍然加载不了——它不在内核里，
+  与 ABI 无关；下一步是把 13 个 kext 的 prelink 做进这个内核。
+
+### iOS 目标：从"换宏"到"进系统"（2026-12-06，时间见下）
+
+时间线。这一节是给接手的人看的"什么时候做了什么、哪一次成的"，
+不写进 README，也不上网页。
+
+| 时间 | 事件 |
+|---|---|
+| 15:50 | 提交 `959ebc9`：给 xnu workflow 加 `xnu_target` 变体，**只换 `-DXNU_TARGET_OS_OSX` → `-DXNU_TARGET_OS_IOS`**，SDK、链接地址、内存布局一律不动。这一步的目标不是开机，是量一个数：IOKit 的 vtable 会不会因此对齐 Apple 的 iOS kext ABI |
+| 16:29 | `#370` 首次 ios 构建，16:38 失败于 `vm_compressor.c`（`memorystatus_swap_all_apps` 未声明——只在 iOS 分支编译的代码用了 jetsam-only 变量） |
+| 16:42 | 提交 `574efc5`（`0314`）：按 `CONFIG_JETSAM` 加门 |
+| 16:44 | `#371` 失败，但诊断被 `wild:` 噪声占满（`wild: ` 含 `ld: ` 子串，被错误过滤器当成链接错误）。这一步白跑 |
+| 16:54 | 提交 `9604eb6`：修错误提取器（排除 `wild:`、补 `Target not remade`、加"失败目标前 40 行"），并把日志尾 400 行传成 `build-tail.txt` |
+| 17:08 | 提交 `95dfa39`（`0315`）：`kextsymboltool` 加 `-allow-missing-imports`，只对 ios 变体生效 |
+| ~17:19 | **`#373` 成功**：iOS 目标内核**第一次编出来**。当日测度结果——`_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 20H392 原版一致；`_mountroot_post_hook` 等 macOS-only 符号消失。**编译器层面的 ABI 问题到此结束** |
+| 17:30 | 第一次用该内核开机（`#134`）：panic 于 `mac_policy_register`，写 `mac_policy_list.staticmax` —— 该变量在 `!XNU_TARGET_OS_OSX` 下是 `SECURITY_READ_ONLY_LATE`，注册晚于 `machine_lockdown` |
+| 17:35 | 提交 `143b205`（`0316`）：注册提前到 `mac_policy_initmach()` 之后 |
+| 17:44 | `#375` 编号之前是 `#374`（`0316`）成功 |
+| 17:54 | 第二次开机：panic 于 `vm_map_store_rb` hole 列表，`MACH_VM_MAX_ADDRESS` 用的是 `XNU_PLATFORM_MacOSX` 门（macOS SDK 恒定义）→ 128 TB vs iOS 67.6 GB 不一致 |
+| 18:00 | 提交 `cced8fd`（`0317`）：把 `XNU_TARGET_OS_IOS` 从 macOS 分支排除 |
+| 18:15 | 第三次开机：`initproc failed to start`，`/sbin/launchd` 找不到 `libSystem`。真因是 `shared_region` 拒绝映射共享缓存：**文件属主 uid 99 ≠ 0** |
+| 18:27 | 提交 `7b19af3`（`0318`）：SWEET 构建放行并打印；正解仍是构建期 `chown 0:0` |
+| 18:43 | `#376` 内核制镜 |
+| **18:45** | **`#136` 进系统**：`SWEET SR: … continuing` → `libignition: hello from launchd.1` → `backboardd` 起、SpringBoard 起；130 KB ring，**0 条 panic** |
+
+一句话总结这 3 小时：**在 macOS SDK 上实现 iOS 语义，凡是"按平台区分"的判断都可能用错依据**
+（`XNU_PLATFORM_*` 还是 `XNU_TARGET_OS_*`），或者那段代码只在 macOS 下成立。
+五跳（0314–0318）把这五类扫完了；`docs/GPU-AUDIT-2026-12-06.md` 有静态审查的结论。
