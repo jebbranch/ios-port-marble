@@ -2109,7 +2109,7 @@
 +}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/stub_adreno.cpp
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,52 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Symbols the Adreno stack references but this kernel image does not carry. */
 +#include <IOKit/IOService.h>
@@ -2148,6 +2148,20 @@
 +	return nullptr;
 +}
 +extern "C" void native_gop_handoff_close(task_t) {}
++
++/* Optional in the reference kernel: the forward-mapping audit and the boot
++ * log export. Both are guarded by null checks at their call sites; the
++ * static kernel link still needs a definition. */
++extern "C" unsigned int native_pmap_user_mappings(ppnum_t, void **,
++    uint64_t *, char *)
++{
++	return 0;
++}
++extern "C" int boot_log_export_put(uint32_t, uint32_t, uint32_t, const void *,
++    uint32_t)
++{
++	return -1;
++}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/Adreno740/NativeAdrenoABI.h
 @@ -0,0 +1,204 @@
