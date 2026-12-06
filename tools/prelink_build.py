@@ -218,27 +218,52 @@ def main():
     # exactly where boot143/#144 kept finding an Apple address (far 0x4dfc498).
     # Every stored absolute address has to move: kernel ones are re-resolved by
     # symbol name, in-region ones just ride the same delta.
+    # Sweep the blob at 4-byte alignment, not 8.
+    # kmod_info_t is #pragma pack(4) and its `address` field sits at offset
+    # 156 - a pointer that is 4-byte but not 8-byte aligned.  boot143..#145 all
+    # aborted in OSKext::isInFileset() dereferencing exactly that field
+    # (kmod_info->address == 0xfffffff004dfc480), because the 8-byte sweep
+    # could only see the two halves of it.
+    # A 4-byte offset is only considered when neither neighbouring 8-byte
+    # window already yielded a pointer: that keeps one patch from landing on
+    # top of another.
     patches = []
     bad_value = bad_name = 0
     region_shifted = outside_blob = 0
-    for at in range(0, len(blob) - 8, 8):
-        val = struct.unpack_from("<Q", blob, at)[0]
+    claimed = set()
+
+    def classify(val):
+        """-> ('k', new_addr) / ('r', shifted) / (None, 0)"""
+        nonlocal bad_value, bad_name, outside_blob
         if kmin <= val < kmax:
             j = bisect.bisect_right(apple_addrs, val) - 1
             if j < 0 or val != apple[j][0]:
                 bad_value += 1
-                continue
+                return None, 0
             new = our.get(apple[j][1])
             if new is None:
                 bad_name += 1
-                continue
-            patches.append((at, new))
-        elif lo <= val < hi:
+                return None, 0
+            return "k", new
+        if lo <= val < hi:
             target = val + delta
             if not (BLOB_BASE <= target < BLOB_BASE + span):
                 outside_blob += 1
+                return None, 0
+            return "r", target
+        return None, 0
+
+    for at in range(0, len(blob) - 8, 4):
+        if at % 8:
+            if (at - 4) in claimed or (at + 4) in claimed:
                 continue
-            patches.append((at, target))
+        val = struct.unpack_from("<Q", blob, at)[0]
+        kind, newval = classify(val)
+        if kind is None:
+            continue
+        patches.append((at, newval))
+        claimed.add(at)
+        if kind == "r":
             region_shifted += 1
 
     print(f"patches {len(patches)} (uncatchable {bad_value}, no symbol in our kernel {bad_name}, "
