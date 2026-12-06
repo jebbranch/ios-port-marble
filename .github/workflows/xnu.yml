@@ -357,8 +357,13 @@ jobs:
             # exits non-zero leaves only "Target ... not remade" behind, and the
             # two ios-target runs so far produced exactly that with no matching
             # line in the section above.
-            grep -nE 'Target .* not remade|Error [0-9]+|No such file|command not found|Segmentation|Assertion|Abort trap|abort\(\)|cannot ' \
+            grep -nE 'Target .* not remade|No rule to make|Error [0-9]+|No such file|command not found|not found|Segmentation|Assertion|Abort trap|abort\(\)|undefined reference|cannot ' \
               /tmp/build.log | grep -viE 'unifdef|--- ERROR ---|Skipping patch' | head -80 || true
+            echo
+            echo "=== last failing target, with context ==="
+            # The lines before a failing target say which sub-make died and what
+            # it was doing; without them "not remade" is unattributable.
+            grep -n -B40 'not remade because of errors' /tmp/build.log | tail -60 || true
             echo
             echo "=== skip detail ==="
             # dxb prints git apply's own complaint inside the same line that our
