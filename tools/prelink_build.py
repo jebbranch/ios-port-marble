@@ -151,6 +151,42 @@ def main():
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    # ---- prelink.plist: Apple's __PRELINK_INFO with the addresses moved ----
+    # Kext addresses shift by delta; anything that points into Apple's kernel
+    # is remapped through the symbol table instead, because the two kernels
+    # place the same code at different addresses.
+    plist_off, plist_size = pi.sections(macho, "<")[("__PRELINK_INFO", "__info")]
+    plist = kc[plist_off:plist_off + plist_size].decode("utf-8", "replace")
+    kext_ranges = [(k["lo"], k["hi"]) for k in kexts]
+    kc_hi = hi
+    our = {name: addr for addr, name in rb.nm_symbols(args.our_kernel)}
+
+    # 软下限：伪 kext（com.apple.kpi.*）的 load addr 比 13 个真 kext 还低一点。
+    region_lo = 0xfffffff003000000
+
+    def remap(match):
+        value = int(match.group(1).decode(), 16)
+        # 先看是不是内核符号：两个内核把同样的代码放在不同地址，只能按名字查。
+        j = bisect.bisect_right(apple_addrs, value) - 1
+        if j >= 0 and value == apple[j][0] and apple[j][1] in our:
+            return b"0x%x" % our[apple[j][1]]
+        # 其余落在 prelink 区内的，整体平移。区间上界放宽到整片区域：
+        # kmod_info 之类的结构体没有符号，落在 13 个 kext 之外但仍在 prelink 区。
+        if value >= region_lo:
+            return b"0x%x" % (value + delta)
+        plist_unresolved.append(value)
+        return match.group(0)
+
+    def val_in_kernel(v):
+        return kmin <= v < kmax
+
+    plist_unresolved = []
+    import re as _re
+    body = _re.sub(rb"0x(fffffff[0-9a-f]+)", remap, plist.encode("utf-8"))
+    (out / "prelink.plist").write_bytes(body)
+    print(f"wrote {out/'prelink.plist'} ({len(body)} B, "
+          f"{len(plist_unresolved)} addresses left alone)")
+
     (out / "prelink.bin").write_bytes(blob)
     head = struct.pack("<8sQQQ", MAGIC, BLOB_BASE, span, len(patches))
     rel = bytearray(head)

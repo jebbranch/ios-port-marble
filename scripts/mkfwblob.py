@@ -78,7 +78,7 @@ def main():
     if a.wifi_fw:
         paths.extend(collect_wifi(a.wifi_fw))
     if a.prelink:
-        for n in ('prelink.bin', 'prelink.rel'):
+        for n in ('prelink.bin', 'prelink.rel', 'prelink.plist'):
             f = os.path.join(a.prelink, n)
             if not os.path.isfile(f):
                 sys.exit('error: prelink entry missing: %s' % f)
