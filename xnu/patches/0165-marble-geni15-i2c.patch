@@ -10,7 +10,7 @@
 + * Android drives both AW882xx amps through this QUP SE, and ABL leaves the
 + * I2C microcode loaded (fw 0x303, proto 3).  The hardware controller avoids
 + * every bit-bang timing unknown, so use it when it is present.  Register
-+ * map and packing follow marble_touch.c (same QUP block, different SE).
++ * map and packing follow marble_touch_i2c.c (same QUP block, different SE).
 + */
 +#define SW_SE15_PA   0x00880000u
 +#define SE_STATUS    0x040u

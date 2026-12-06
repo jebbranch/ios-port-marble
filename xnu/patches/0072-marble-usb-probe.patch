@@ -1,7 +1,7 @@
 --- a/bsd/conf/files
 +++ b/bsd/conf/files
 @@ -110,6 +110,7 @@
- bsd/dev/marble_touch.c			standard
+ bsd/dev/marble_touch_i2c.c			standard
  bsd/dev/marble_rpmh.c			standard
  bsd/dev/marble_spmi.c			standard
 +bsd/dev/marble_usb.c			standard
@@ -13,7 +13,7 @@
 @@ -52,6 +52,7 @@
  extern void marble_sample_start(void);
  extern void marble_keys_init(void);
- extern void marble_touch_init(void);
+ extern void marble_touch_i2c_init(void);
 +extern void marble_usb_probe(void);
  
  #define REG_CAP         0x00
@@ -21,7 +21,7 @@
 @@ -658,6 +659,7 @@
  	/* Input drivers (HID services in iokit/Kernel/arm/hid/MarbleHID.cpp). */
  	marble_keys_init();
- 	marble_touch_init();
+ 	marble_touch_i2c_init();
 +	marble_usb_probe();
  	return 0;
  }

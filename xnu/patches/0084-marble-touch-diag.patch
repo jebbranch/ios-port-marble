@@ -113,7 +113,7 @@
 @@ -108,6 +108,7 @@
  bsd/dev/marble_sample.c			standard
  bsd/dev/marble_keys.c			standard
- bsd/dev/marble_touch.c			standard
+ bsd/dev/marble_touch_i2c.c			standard
 +bsd/dev/marble_touch.c			standard
  bsd/dev/marble_rpmh.c			standard
  bsd/dev/marble_spmi.c			standard

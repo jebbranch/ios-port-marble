@@ -1,5 +1,5 @@
---- a/bsd/dev/marble_touch.c
-+++ b/bsd/dev/marble_touch.c
+--- a/bsd/dev/marble_touch_i2c.c
++++ b/bsd/dev/marble_touch_i2c.c
 @@ -3,7 +3,7 @@
   * Call once after the scheduler is running; all work runs on one thread.
   * Requires ABL-loaded GENI I2C firmware; votes L11C through marble_rpmh.c.

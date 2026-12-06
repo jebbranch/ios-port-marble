@@ -715,3 +715,15 @@
 - **未改**：`verify/` 下历次实验的源码快照——那是归档记录，改写等于篡改证据。
 - 说明：`docs/` 中引用的历史日志因此被统一规范化成 `MARBLE` 前缀，原文里的 `SWEET` 已不存在；
   若与早期日志逐字对不上，以本条为准。
+
+### 改名撞车：两类，都已修
+
+机械替换 `sweet`→`marble` 会撞上**项目里本来就叫 marble 的东西**。全量检测出两组：
+
+| 撞车 | 说明 | 处理 |
+|---|---|---|
+| `SweetGpu/SweetGpu.cpp` vs `SweetGpu/MarbleGpu.cpp` | 前者是 bring-up 主体，后者是 GPU 类；改名后同路径，链接报 `_native_marble_gpu_start` undefined | 前者改名 `MarbleGpuBringup.cpp` |
+| `sweet_touch.c` vs `marble_touch.c` | 前者是 **I2C** GT9896/Focaltech（568 行），后者是 **SPI** GT9916R 诊断（107 行）；两者都定义 `*_touch_init` | 前者整体改 `marble_touch_i2c.*`（文件 + 符号，7 个补丁） |
+
+教训：全局改名脚本必须在替换后检查"目标路径是否重复"，并把**符号重名**（不只是文件名）
+一起查；两次都是先由链接器/补丁器报错才发现。

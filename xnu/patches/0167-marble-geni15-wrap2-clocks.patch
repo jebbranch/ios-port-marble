@@ -1,7 +1,7 @@
 --- a/bsd/dev/marble_i2c.c
 +++ b/bsd/dev/marble_i2c.c
 @@ -337,6 +337,13 @@
-  * map and packing follow marble_touch.c (same QUP block, different SE).
+  * map and packing follow marble_touch_i2c.c (same QUP block, different SE).
   */
  #define SW_SE15_PA   0x00880000u
 +/* QUP wrapper2 branch votes (gcc-waipio layout, DT clock ids 120/138/139).
@@ -21,7 +21,7 @@
 +}
 +
 +/* Bring the wrapper2 leaves out of their cold state.  XO/1 (19.2 MHz) keeps
-+ * the RCG away from PLL and regulator changes, matching marble_touch. */
++ * the RCG away from PLL and regulator changes, matching marble_touch_i2c. */
 +static bool
 +se15_clocks(void)
 +{

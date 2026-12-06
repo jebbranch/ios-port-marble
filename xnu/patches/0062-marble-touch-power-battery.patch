@@ -3,14 +3,14 @@
 @@ -108,6 +108,8 @@
  bsd/dev/marble_sample.c			standard
  bsd/dev/marble_keys.c			standard
- bsd/dev/marble_touch.c			standard
+ bsd/dev/marble_touch_i2c.c			standard
 +bsd/dev/marble_rpmh.c			standard
 +bsd/dev/marble_spmi.c			standard
  bsd/dev/mem.c				standard
  bsd/dev/munge.c 			optional config_requires_u32_munging
  bsd/dev/unix_startup.c			standard
---- a/bsd/dev/marble_touch.c
-+++ b/bsd/dev/marble_touch.c
+--- a/bsd/dev/marble_touch_i2c.c
++++ b/bsd/dev/marble_touch_i2c.c
 @@ -1,8 +1,8 @@
  /*
   * MARBLE SE7 FIFO I2C / GT9896 Yellowstone / Focaltech 54:52 bring-up.
@@ -28,7 +28,7 @@
  extern kern_return_t thread_terminate(thread_t);
 +extern int marble_rpmh_vreg_enable(const char *res, unsigned mv);
  extern void marble_hid_touch(int finger, int down, int x, int y);
- void marble_touch_init(void);
+ void marble_touch_i2c_init(void);
  
 @@ -105,14 +106,14 @@
  }

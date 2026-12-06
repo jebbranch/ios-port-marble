@@ -5,7 +5,7 @@
  bsd/dev/marble_ufs.c			standard
  bsd/dev/marble_sample.c			standard
 +bsd/dev/marble_keys.c			standard
-+bsd/dev/marble_touch.c			standard
++bsd/dev/marble_touch_i2c.c			standard
  bsd/dev/mem.c				standard
  bsd/dev/munge.c 			optional config_requires_u32_munging
  bsd/dev/unix_startup.c			standard
@@ -16,7 +16,7 @@
  static void marble_log_start(void);
  extern void marble_sample_start(void);
 +extern void marble_keys_init(void);
-+extern void marble_touch_init(void);
++extern void marble_touch_i2c_init(void);
  
  #define REG_CAP         0x00
  #define REG_IS          0x20
@@ -26,7 +26,7 @@
  	marble_sample_start();
 +	/* Input drivers (HID services in iokit/Kernel/arm/hid/MarbleHID.cpp). */
 +	marble_keys_init();
-+	marble_touch_init();
++	marble_touch_i2c_init();
  	return 0;
  }
  
@@ -216,7 +216,7 @@
 +}
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 --- /dev/null
-+++ b/bsd/dev/marble_touch.c
++++ b/bsd/dev/marble_touch_i2c.c
 @@ -0,0 +1,568 @@
 +/*
 + * MARBLE SE7 FIFO I2C / GT9896 Yellowstone / Focaltech 54:52 bring-up.
@@ -239,7 +239,7 @@
 +/* Mach MIG declaration is not included by BSD's exported thread.h. */
 +extern kern_return_t thread_terminate(thread_t);
 +extern void marble_hid_touch(int finger, int down, int x, int y);
-+void marble_touch_init(void);
++void marble_touch_i2c_init(void);
 +
 +#define TOUCH_SE_PA      0x00a84000u
 +#define TOUCH_GCC_PA     0x00100000u
@@ -764,7 +764,7 @@
 +}
 +
 +void
-+marble_touch_init(void)
++marble_touch_i2c_init(void)
 +{
 +	int enabled = 1;
 +	thread_t thread;

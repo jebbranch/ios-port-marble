@@ -73,7 +73,7 @@
 +	*(volatile uint32_t *)(sw_i2c_gpio + off) = val;
 +}
 +
-+/* pull: 0 none, 3 pull-up (same encoding marble_touch.c uses). */
++/* pull: 0 none, 3 pull-up (same encoding marble_touch_i2c.c uses). */
 +static void
 +sw_gpio_cfg(unsigned pin, uint32_t pull, bool out)
 +{
