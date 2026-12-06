@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/sweet_prelink.c
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,142 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -29,6 +29,16 @@
 +
 +extern int sweet_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
 +extern vm_offset_t vm_kernel_slide;
++
++/*
++ * The arm pmap prototypes live in osfmk/arm/pmap/pmap.h and reach osfmk through
++ * <machine/pmap.h>.  A bsd/ translation unit does not see that path, and the
++ * build rejects implicit declarations, so declare the two we use.  They must
++ * match pmap.c exactly.
++ */
++extern ppnum_t pmap_find_phys(pmap_t map, addr64_t va);
++extern kern_return_t pmap_enter(pmap_t pmap, vm_map_address_t v, ppnum_t pn,
++    vm_prot_t prot, vm_prot_t fault_type, unsigned int flags, boolean_t wired);
 +
 +#define SWEET_PRELINK_MAGIC "SWPKR1\0\0"
 +
@@ -133,8 +143,8 @@
 +	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
 +	return 0;
 +}
---- a/bsd/kern/bsd_init.c	2026-12-06 19:37:57
-+++ b/bsd/kern/bsd_init.c	2026-12-06 19:37:57
+--- a/bsd/kern/bsd_init.c	2026-12-06 19:45:28
++++ b/bsd/kern/bsd_init.c	2026-12-06 19:45:28
 @@ -486,6 +486,13 @@
  	boolean_t       netboot = FALSE;
  #endif
@@ -149,8 +159,8 @@
  #if (DEVELOPMENT || DEBUG)
  	platform_stall_panic_or_spin(PLATFORM_STALL_XNU_LOCATION_BSD_INIT);
  #endif
---- a/bsd/conf/files.arm64	2026-12-06 19:37:57
-+++ b/bsd/conf/files.arm64	2026-12-06 19:37:57
+--- a/bsd/conf/files.arm64	2026-12-06 19:45:28
++++ b/bsd/conf/files.arm64	2026-12-06 19:45:28
 @@ -24,3 +24,4 @@
  
  bsd/kern/bsd_stubs.c		standard
