@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_prelink.c
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +/*
 + * Runtime half of the kext prelink (route A).
 + *
@@ -142,7 +142,10 @@
 +	/* declared here: this translation unit does not pull the prototype in */
 +	extern void pmap_protect(pmap_t, vm_map_offset_t, vm_map_offset_t, vm_prot_t);
 +	pmap_protect(kernel_pmap, (vm_map_address_t)hdr->base,
-+	    (vm_map_address_t)(hdr->base + hdr->span),
++	    /* pmap_protect() panics unless both ends are page aligned (pmap.c:5410);
++	     * span is 48,136,249 bytes, so the last page is only partially used. */
++	    (vm_map_address_t)((hdr->base + hdr->span + PAGE_SIZE - 1) &
++	        ~(PAGE_SIZE - 1)),
 +	    VM_PROT_READ | VM_PROT_EXECUTE);
 +
 +	printf("MARBLE PRELINK: blob %#llx..%#llx, %llu pointers rewritten (slide %#lx)\n",
