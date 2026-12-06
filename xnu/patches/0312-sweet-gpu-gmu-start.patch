@@ -236,7 +236,7 @@
  ######################################################################
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleAdreno.cpp
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,679 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// SM7475 gen7_4_0 setup follows Qualcomm KGSL adreno_gen7.c.
 +#include <IOKit/IOLib.h>
@@ -690,18 +690,27 @@
 +        const auto opened = call(0x42000c1bu, 4, 0xffff0000u | 20u, 0xffffffffu, 0xffffffffu, 0xffffffffu);
 +        native_adreno_cp_aperture[1] = uint32_t(opened.status);
 +    }
++    /* Kernel page alignment: this port runs 16 KiB pages (and a 16 KiB
++     * granule), so a 4 KiB temporary IO mapping makes pmap_remove_options
++     * reject the unmap range. Map whole kernel pages instead. */
 +    static bool dramPage(uint64_t pa, uint32_t *out) {
-+        const vm_offset_t page = ml_io_map_unmappable(vm_offset_t(pa), 0x1000, 0x7 /* VM_WIMG_IO */);
++        const uint64_t pageBytes = PAGE_SIZE;
++        const uint64_t base = pa & ~(pageBytes - 1);
++        const vm_size_t bytes = pageBytes * 2;   /* a 4 KiB block may straddle it */
++        const vm_offset_t page = ml_io_map_unmappable(vm_offset_t(base), bytes, 0x7 /* VM_WIMG_IO */);
 +        if (!page) return false;
-+        for (unsigned i = 0; i < 1024; ++i) out[i] = reinterpret_cast<const volatile uint32_t *>(page)[i];
-+        ml_io_unmap(page, 0x1000);
++        const volatile uint32_t *at = reinterpret_cast<const volatile uint32_t *>(page + (pa - base));
++        for (unsigned i = 0; i < 1024; ++i) out[i] = at[i];
++        ml_io_unmap(page, bytes);
 +        return true;
 +    }
 +    static int dramWord(uint64_t physical, uint32_t *out) {
-+        const vm_offset_t page=ml_io_map_unmappable(vm_offset_t(physical&~0xfffULL),0x1000,0x7);
++        const uint64_t pageBytes = PAGE_SIZE;
++        const uint64_t base = physical & ~(pageBytes - 1);
++        const vm_offset_t page=ml_io_map_unmappable(vm_offset_t(base), pageBytes, 0x7);
 +        if (!page) return -1;
-+        *out=reinterpret_cast<const volatile uint32_t *>(page)[(physical&0xfff)/4];
-+        ml_io_unmap(page,0x1000);
++        *out=reinterpret_cast<const volatile uint32_t *>(page + (physical - base))[0];
++        ml_io_unmap(page, pageBytes);
 +        return 0;
 +    }
 +    bool gpuCopyPage(uint64_t src, uint64_t dst) {
