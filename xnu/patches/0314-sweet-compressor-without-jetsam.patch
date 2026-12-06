@@ -1,0 +1,45 @@
+--- a/osfmk/vm/vm_compressor.c	2026-12-06 16:41:12
++++ b/osfmk/vm/vm_compressor.c	2026-12-06 16:41:12
+@@ -3212,12 +3212,25 @@
+ #if XNU_TARGET_OS_OSX
+ 	special_swappedin_list_head = &c_early_swappedin_list_head;
+ #else /* XNU_TARGET_OS_OSX */
++#if CONFIG_JETSAM
+ 	if (memorystatus_swap_all_apps) {
+ 		special_swappedin_list_head = &c_late_swappedin_list_head;
+ 	} else {
+ 		/* called on unsupported config*/
+ 		return;
+ 	}
++#else /* !CONFIG_JETSAM */
++	/*
++	 * App swap exists so jetsam can choose which applications to swap out.
++	 * A kernel built without jetsam has no such notion, so the late-swappedin
++	 * list does not exist and this pass must not run.  This is the same outcome
++	 * the runtime check above produces when memorystatus_swap_all_apps is
++	 * false, but it has to be decided at compile time because the tunable is
++	 * only declared under CONFIG_JETSAM.
++	 */
++	special_swappedin_list_head = NULL;
++	return;
++#endif /* CONFIG_JETSAM */
+ #endif /* XNU_TARGET_OS_OSX */
+ 
+ 	yield_after_considered_per_pass = MAX(min_csegs_per_major_compaction, DELAYED_COMPACTIONS_PER_PASS);
+@@ -4129,11 +4142,16 @@
+ #if XNU_TARGET_OS_OSX
+ 			donate_queue_head = (c_segment_t*) &(pgo_iothread_internal_state[i].current_early_swapout_chead);
+ #else /* XNU_TARGET_OS_OSX */
++#if CONFIG_JETSAM
+ 			if (memorystatus_swap_all_apps) {
+ 				donate_queue_head = (c_segment_t*) &(pgo_iothread_internal_state[i].current_late_swapout_chead);
+ 			} else {
+ 				donate_queue_head = NULL;
+ 			}
++#else /* !CONFIG_JETSAM */
++			/* No jetsam: there is no late-swapout queue to donate reclaimed pages to. */
++			donate_queue_head = NULL;
++#endif /* CONFIG_JETSAM */
+ #endif /* XNU_TARGET_OS_OSX */
+ 
+ 			if (current_chead == donate_queue_head) {
