@@ -418,7 +418,7 @@
 +}
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleAdreno.cpp
-@@ -0,0 +1,679 @@
+@@ -0,0 +1,675 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// SM7475 gen7_4_0 setup follows Qualcomm KGSL adreno_gen7.c.
 +#include <IOKit/IOLib.h>
@@ -446,11 +446,7 @@
 +extern "C" vm_offset_t ml_io_map_unmappable(vm_offset_t, vm_size_t, unsigned int);
 +extern "C" void ml_io_unmap(vm_offset_t, vm_size_t);
 +extern "C" int native_marble_zap_load(void);
-+#if defined(SWEET_WIFI_EMBEDDED)
-+extern "C" int sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size);
-+#else
-+static int sweet_wifi_firmware_get(const char *, const uint8_t **, size_t *) { return -2; }
-+#endif
++extern "C" int sweet_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
 +extern "C" IOReturn native_adreno_publish(NativeAdrenoVm *, NativeAdrenoSubmit *, NativeAdrenoRing *,
 +    const NativeAdrenoRingClock *, const NativeAdrenoTimer *, const NativeAdrenoAbiDeviceInfo *, uint32_t, uint32_t);
 +extern "C" void native_adreno_accelerator_static_init(void);
@@ -711,7 +707,7 @@
 +        // RAMDisk like the GMU microcode, never in the kernel image.
 +        const uint8_t *sqe = nullptr;
 +        size_t sqeSize = 0;
-+        if (sweet_wifi_firmware_get("a730_sqe.fw", &sqe, &sqeSize) || !sqe || sqeSize < 8) {
++        if (sweet_kernel_firmware_get("a730_sqe.fw", &sqe, &sqeSize) || !sqe || sqeSize < 8) {
 +            IOLog("MarbleGPU: SQE firmware a730_sqe.fw unavailable\n");
 +            return -22;
 +        }
@@ -1331,7 +1327,7 @@
 +};
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleGmu.cpp
-@@ -0,0 +1,532 @@
+@@ -0,0 +1,520 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// SM7475 register and firmware layout: MiCode marble-s-oss KGSL gen7.
 +#include <IOKit/IOLib.h>
@@ -1348,22 +1344,10 @@
 +#include "MarbleGpu.h"
 +
 +/* The GMU microcode is Qualcomm binary data: it is packed into the SWEETFW1
-+ * RAMDisk by the image build and copied in by the firmware provider.  The
-+ * provider lives in the Wi-Fi bundle, so only that build references it; the
-+ * plain kernel keeps a file-local stub instead of exporting a symbol that
-+ * the bundle's collision audit would reject. */
-+#if defined(SWEET_WIFI_EMBEDDED)
-+extern "C" int sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size);
-+#else
-+static int
-+sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size)
-+{
-+    (void)path;
-+    (void)data;
-+    (void)size;
-+    return -2; /* ENOENT: no RAMDisk provider in this build */
-+}
-+#endif
++ * RAMDisk by the image build and copied in by the firmware provider, which is
++ * built into the kernel itself (bsd/dev/sweet_kernel_firmware.c) so that the
++ * GPU path works in a kernel without the Wi-Fi bundle. */
++extern "C" int sweet_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
 +extern "C" { volatile uint32_t native_gpu_dcvs[15] = {0, 7}; }
 +
 +namespace {
@@ -1685,7 +1669,7 @@
 +    int loadFirmware() {
 +        const uint8_t *firmware = nullptr;
 +        size_t firmwareSize = 0;
-+        if (sweet_wifi_firmware_get("gmu_gen70000.bin", &firmware, &firmwareSize) ||
++        if (sweet_kernel_firmware_get("gmu_gen70000.bin", &firmware, &firmwareSize) ||
 +            !firmware || !firmwareSize) {
 +            IOLog("MarbleGPU: GMU firmware gmu_gen70000.bin unavailable\n");
 +            return -2;
@@ -2145,7 +2129,7 @@
 +extern "C" bool native_marble_gmu_ready(void);
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/MarbleZap.cpp
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,88 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// Qualcomm MDT/PAS sequence and marble's gpu_microcode_region from the vendor device tree.
 +#include <IOKit/IOLib.h>
@@ -2153,11 +2137,7 @@
 +#include <IOKit/IODeviceMemory.h>
 +#include "NativeAdrenoMemory.h"
 +
-+#if defined(SWEET_WIFI_EMBEDDED)
-+extern "C" int sweet_wifi_firmware_get(const char *path, const uint8_t **data, size_t *size);
-+#else
-+static int sweet_wifi_firmware_get(const char *, const uint8_t **, size_t *) { return -2; }
-+#endif
++extern "C" int sweet_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
 +extern "C" int native_marble_zap_load(void);
 +
 +namespace {
@@ -2187,7 +2167,7 @@
 +    // ZAP is vendor firmware and travels in the SWEETFW1 RAMDisk.
 +    const uint8_t *firmware = nullptr;
 +    size_t size = 0;
-+    if (sweet_wifi_firmware_get("a730_zap.mbn", &firmware, &size) ||
++    if (sweet_kernel_firmware_get("a730_zap.mbn", &firmware, &size) ||
 +        !firmware || !size) {
 +        IOLog("MarbleGPU: ZAP firmware a730_zap.mbn unavailable\n");
 +        return -2;
