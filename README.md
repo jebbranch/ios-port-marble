@@ -13,7 +13,7 @@
 **GPU 越过内核与硬件初始化（2026-12-06）：GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全部通过，
 SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐，剩下的门槛是 GPU kext 本身。**
 
-蓝牙未做；音频暂停在 73/120。总开机 133/300（Wi-Fi + GPU 共用）。
+蓝牙未做；音频暂停在 73/120。总开机 139/300（Wi-Fi + GPU 共用）。
 按时间的记录看 [`docs/chronology.md`](docs/chronology.md)，当前状态看
 [`docs/STATUS.md`](docs/STATUS.md)，可复现配方看 [`docs/START-HERE.md`](docs/START-HERE.md)。
 

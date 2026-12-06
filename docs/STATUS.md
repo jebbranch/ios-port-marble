@@ -9,7 +9,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
 **Wi-Fi 功能已可用**：第 111 次开机手动加 IPv4 DNS 后 Safari 打开百度、HTTPS/SSL 通过；
 设置页 IPv4/网关仍空，属于 SystemConfiguration 显示问题；手动 DNS 尚未持久化。
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **136/300**，下一次是 #137。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **139/300**，下一次是 #140。
 GPU 从"第二优先"走到 **kext 加载边界**：`0312` 的 GMU-first 栈在实机上跑通 GMU/GX/CP/ZAP/secure exit/
 CPU↔GPU 一致性（`scratch=a7257475`），SPI 332 中断接入。
 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回 `0xdc008011`，按源码解码是
@@ -94,7 +94,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **136/300**（操作者把上限从 150 提到 300，Wi-Fi + GPU 共用）；Wi-Fi 第 106 轮已达成扫描 → 关联 → 四次握手 → DHCP，第 109 轮确认 DHCP/DNS/默认路由/ARP 都在，当前卡在 SystemConfiguration 对 `com.apple.wifi.manager` 的绑定；音频暂停在 73。
+- 总开机预算 **139/300**（操作者把上限从 150 提到 300，Wi-Fi + GPU 共用）；Wi-Fi 第 106 轮已达成扫描 → 关联 → 四次握手 → DHCP，第 109 轮确认 DHCP/DNS/默认路由/ARP 都在，当前卡在 SystemConfiguration 对 `com.apple.wifi.manager` 的绑定；音频暂停在 73。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
