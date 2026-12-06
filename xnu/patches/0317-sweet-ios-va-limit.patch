@@ -1,0 +1,21 @@
+--- a/osfmk/mach/arm/vm_param.h	2026-12-06 17:59:46
++++ b/osfmk/mach/arm/vm_param.h	2026-12-06 17:59:46
+@@ -133,7 +133,17 @@
+ 
+ /* system-wide values */
+ #define MACH_VM_MIN_ADDRESS_RAW 0x0ULL
+-#if defined(XNU_PLATFORM_MacOSX) || defined(XNU_PLATFORM_DriverKit)
++/*
++ * The limit follows the userspace being served, not the SDK the kernel was
++ * built with.  This port builds with the macOS SDK (its Kernel.framework
++ * headers are the only ones available) but runs iOS userspace, and the two
++ * disagree by a factor of two thousand: 128 TB for macOS, 0xFC0000000 (67.6 GB)
++ * for iOS.  Taking the macOS limit here makes the kernel hand out and accept
++ * addresses iOS userspace considers out of range, and the map's hole list ends
++ * up describing ranges that no longer match its entries
++ * (vm_map_store_rb.c: "Illegal action").
++ */
++#if (defined(XNU_PLATFORM_MacOSX) || defined(XNU_PLATFORM_DriverKit)) && !XNU_TARGET_OS_IOS
+ #define MACH_VM_MAX_ADDRESS_RAW 0x00007FFFFE000000ULL
+ #else
+ #define MACH_VM_MAX_ADDRESS_RAW 0x0000000FC0000000ULL
