@@ -658,3 +658,10 @@
   5,873 条带地址的导出符号。预算 **133/300**。
 - 诊断提醒：`pull_logs` 读的是设备上**持久 ring**，panic 前没落盘时拿到的是上一次开机的日志。
   判断归属要看 ring 里的 `boot-args … sweettime=`，不要看文件时间。
+- **#136（iOS 目标进系统）**：`0318` 放行 uid 99 的 dyld 共享缓存后，内核第一次走完
+  `launchd → backboardd → SpringBoard` 全链路。证据：110 行之后的
+  `SWEET SR: dyld cache 'dyld_shared_cache_arm64' owned by uid=99; unsealed root, continuing`、
+  `libignition: hello from launchd.1`、50 条 `backboardd` 输出、130 KB ring 里 **0 条 panic**。
+  这一步的意义不是"能开机"，而是 **IOKit 的 ABI 已经换成 iOS 那套**：`_RESERVED*` vtable
+  占位槽 455 → 0，和 Apple 原版 20H392 内核一致。GPU kext 仍然加载不了——它不在内核里，
+  与 ABI 无关；下一步是把 13 个 kext 的 prelink 做进这个内核。

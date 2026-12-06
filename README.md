@@ -11,7 +11,8 @@
 **Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
 
 **GPU 越过内核与硬件初始化（2026-12-06）：GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全部通过，
-SPI 332 中断接入；`-DXNU_TARGET_OS_IOS` 内核已能编译并启动到 `bsd_init`（vtable 占位槽 455 → 0，与 Apple 原版对齐）。**
+SPI 332 中断接入；`-DXNU_TARGET_OS_IOS` 内核实机启动到 iOS 用户态（launchd / backboardd / SpringBoard 全部起来），
+IOKit vtable 占位槽 455 → 0，与 Apple 原版内核一致。**
 
 蓝牙未做；音频暂停在 73/120。总开机 133/300（Wi-Fi + GPU 共用）。
 按时间的记录看 [`docs/chronology.md`](docs/chronology.md)，当前状态看

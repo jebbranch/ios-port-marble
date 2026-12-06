@@ -9,7 +9,7 @@ iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动�
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
 **Wi-Fi 功能已可用**：第 111 次开机手动加 IPv4 DNS 后 Safari 打开百度、HTTPS/SSL 通过；
 设置页 IPv4/网关仍空，属于 SystemConfiguration 显示问题；手动 DNS 尚未持久化。
-预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **133/300**，下一次是 #134。
+预算上限已由操作者提到 **300**（Wi-Fi + GPU 共用），已用 **136/300**，下一次是 #137。
 GPU 从"第二优先"走到 **kext 加载边界**：`0312` 的 GMU-first 栈在实机上跑通 GMU/GX/CP/ZAP/secure exit/
 CPU↔GPU 一致性（`scratch=a7257475`），SPI 332 中断接入。
 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回 `0xdc008011`，按源码解码是
@@ -18,8 +18,11 @@ iOS 上没有 kextd 来接。**它不是 ABI 拒绝，vtable 问题要等 kext �
 已取得 iPhone X **20H392** 的 kernelcache（`xnu-8796.142.1.703.8`，与本仓库同代）：
 239 个 prelink kext，IOGPUFamily 65.60.1，闭包 20（**13 个真 kext** + 7 个 kpi），
 导出符号表完整（5,873 条带地址）。
-`xnu_target=ios` 构建变体（只换 `-DXNU_TARGET_OS_OSX` → `-DXNU_TARGET_OS_IOS`）**已编出并启动到 `bsd_init`**：
+`xnu_target=ios` 构建变体（只换 `-DXNU_TARGET_OS_OSX` → `-DXNU_TARGET_OS_IOS`）**已实机启动到 iOS 用户态**：
+launchd → backboardd → SpringBoard 全部起来，130 KB ring 日志无一条 panic，
 IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核一致。
+沿途按顺序修掉五类 macOS-only 假设（0314 jetsam 编译门、0315 符号集、0316 MAC 策略注册早于
+`machine_lockdown`、0317 `MACH_VM_MAX_ADDRESS` 用错平台宏、0318 共享缓存属主 uid 99）。
 下一步：把 13 个 kext 的 prelink 做进内核（按符号重绑定，不需要反汇编），再验 `MTLCreateSystemDefaultDevice`。
 
 ## 子系统
@@ -39,7 +42,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
-| GPU | 🚧 到 kext 加载边界 | `sweetgpu=2`：GMU/GX/CP/ZAP/secure exit/CPU↔GPU 一致性全通过，`CP write=0 fence=2 scratch=a7257475`，SPI 332 attach 成功，checkpoint 51=0。唯一卡点是 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` → `0xdc008011` = `kOSKextReturnDeferred`：kext 不在内核索引里，请求被转给不存在的 kextd。20H392 kernelcache 已到手（8796.142.1.703.8），13 个真 kext 的闭包确认，符号表 5,873 条可用于重绑定。`xnu_target=ios` 内核已编出并启动到 `bsd_init`。 |
+| GPU | 🚧 到 kext 加载边界 | `sweetgpu=2`：GMU/GX/CP/ZAP/secure exit/一致性全通过，SPI 332 attach。卡点 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` → `0xdc008011` = `kOSKextReturnDeferred`（不是 ABI 拒绝）。**iOS 目标内核已能进系统**（0314–0318 五跳修完），vtable 占位槽 455→0；20H392 kernelcache 的 13 个 kext 闭包与 5,873 条符号已备好，下一步做 prelink。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
 ## 音频：停在哪儿
@@ -91,7 +94,7 @@ Android 写满就会吃掉 root。研究机日常还要开 Android，因此这�
 
 ## 预算与纪律
 
-- 总开机预算 **133/300**（操作者把上限从 150 提到 300，Wi-Fi + GPU 共用）；Wi-Fi 第 106 轮已达成扫描 → 关联 → 四次握手 → DHCP，第 109 轮确认 DHCP/DNS/默认路由/ARP 都在，当前卡在 SystemConfiguration 对 `com.apple.wifi.manager` 的绑定；音频暂停在 73。
+- 总开机预算 **136/300**（操作者把上限从 150 提到 300，Wi-Fi + GPU 共用）；Wi-Fi 第 106 轮已达成扫描 → 关联 → 四次握手 → DHCP，第 109 轮确认 DHCP/DNS/默认路由/ARP 都在，当前卡在 SystemConfiguration 对 `com.apple.wifi.manager` 的绑定；音频暂停在 73。
 - 只允许 `fastboot boot`；禁止 flash / erase / format / set_active / oem 写命令。
 - 一次开机一个会话；每次开机前完成本地验证；判据表先写死再开机。
 - 不主动 collapse GPU；没有用户明确许可不开 GPU 枪。
