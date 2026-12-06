@@ -2478,9 +2478,10 @@
 +#endif
 --- /dev/null
 +++ b/iokit/Kernel/arm/SweetGpu/Adreno740/NativeAdrenoCpu.cpp
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,180 @@
 +/* SPDX-License-Identifier: MIT */
 +#include "NativeAdrenoMemory.h"
++#include <IOKit/IOLib.h>
 +#include <kern/cpu_data.h>
 +#include <vm/vm_map.h>
 +#include <mach/vm_param.h>
@@ -2536,9 +2537,17 @@
 +    out->kernel_page_bytes=page_size;
 +    out->kernel_map_page_bytes=vm_map_page_size(kernel_map);
 +    enable_preemption();
-+    bool native=PAGE_SIZE==4096 && out->kernel_page_bytes==4096 && out->kernel_map_page_bytes==4096 &&
++    /* The reference kernel runs with 4 KiB VM pages.  This port keeps the
++     * Apple rule (16 KiB VM pages above 1 GiB) while the MMU granule stays
++     * 4 KiB (TCR.TG0 == 0, TG1 == 2); every buffer below is still described
++     * in 4 KiB physical spans, so accept either VM page size. */
++    bool native=(out->kernel_page_bytes==4096 || out->kernel_page_bytes==16384) &&
++        PAGE_SIZE==out->kernel_page_bytes && out->kernel_map_page_bytes==out->kernel_page_bytes &&
 +        ((out->tcr>>14)&3)==0 && ((out->tcr>>30)&3)==2 &&
 +        (out->sctlr&1) && (out->ttbr1&UINT64_C(0x0000fffffffff000));
++    if(!native)IOLog("MarbleGPU: CPU state page=%lu map=%lu tcr=%llx sctlr=%llx\n",
++        (unsigned long)out->kernel_page_bytes,(unsigned long)out->kernel_map_page_bytes,
++        (unsigned long long)out->tcr,(unsigned long long)out->sctlr);
 +    return native?kIOReturnSuccess:kIOReturnUnsupported;
 +}
 +static IOReturn maintainOwnedPages(void *mapping,size_t bytes,NativeAdrenoCacheOperation op)
