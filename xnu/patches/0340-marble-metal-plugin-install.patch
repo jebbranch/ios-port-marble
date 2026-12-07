@@ -194,8 +194,8 @@
  		 * leaves the GPU exactly as the bootloader handed it over. */
  		marble_gpu_boot_hook();
  		marble_patch_ios_cache();
-+		/* Put the Metal plugin bundle where Metal's discovery looks for
-+		 * it; the root is writable here and launchd has not started yet. */
++		/* Stage the Metal plugin bundle: the root is writable here and
++		 * launchd has not started yet. */
 +		marble_metal_install();
  		marble_reset_mg_cache();
  	}
