@@ -19,7 +19,28 @@
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
+
+static FILE *marble_result;
+
+/* Console is the stream this machine records; the file survives a truncated
+ * console, so every line goes to both. */
+static void
+emit(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vprintf(fmt, ap);
+	va_end(ap);
+	if (marble_result) {
+		va_start(ap, fmt);
+		vfprintf(marble_result, fmt, ap);
+		va_end(ap);
+		fflush(marble_result);
+	}
+}
 
 static void
 probe_service(const char *name)
@@ -28,7 +49,7 @@ probe_service(const char *name)
 
 	service = IOServiceGetMatchingService(kIOMainPortDefault,
 	    IOServiceMatching(name));
-	printf("marblemetalprobe: match %-18s -> %#x\n", name, (unsigned)service);
+	emit("marblemetalprobe: match %-18s -> %#x\n", name, (unsigned)service);
 	if (service) {
 		CFTypeRef plugin = IORegistryEntryCreateCFProperty(service,
 		    CFSTR("MetalPluginName"), kCFAllocatorDefault, 0);
@@ -36,7 +57,7 @@ probe_service(const char *name)
 			char text[64] = {0};
 			CFStringGetCString((CFStringRef)plugin, text, sizeof(text),
 			    kCFStringEncodingUTF8);
-			printf("marblemetalprobe:   MetalPluginName = %s\n", text);
+			emit("marblemetalprobe:   MetalPluginName = %s\n", text);
 			CFRelease(plugin);
 		}
 		IOObjectRelease(service);
@@ -49,10 +70,8 @@ main(void)
 	id<MTLDevice> device;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
-	/* Console output is the primary channel; the file is a fallback for a
-	 * boot whose console is truncated early. */
-	(void)freopen("/tmp/marblemetal.txt", "w", stdout);
-	printf("marblemetalprobe: start pid=%d\n", (int)getpid());
+	marble_result = fopen("/tmp/marblemetal.txt", "w");
+	emit("marblemetalprobe: start pid=%d\n", (int)getpid());
 
 	probe_service("IOAcceleratorES");
 	probe_service("IOAccelerator");
@@ -61,11 +80,14 @@ main(void)
 	device = MTLCreateSystemDefaultDevice();
 	/* Report the registry ID rather than a pointer: ARC forbids casting the
 	 * object out, and the ID is what a reader can correlate with IORegistry. */
-	printf("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s reg=%llu\n",
+	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s reg=%llu\n",
 	    device ? "device" : "nil",
 	    device ? [[device name] UTF8String] : "-",
 	    device ? (unsigned long long)[device registryID] : 0ULL);
 
 	fflush(stdout);
+	if (marble_result) {
+		fclose(marble_result);
+	}
 	return 0;
 }
