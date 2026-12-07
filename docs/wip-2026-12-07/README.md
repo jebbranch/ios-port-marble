@@ -30,3 +30,16 @@ IOSurfaceRoot    absent     （IOSurface 已从闭包剔除）
 说明 `IOGPUFamily` 是**库 kext**（二进制里没有任何 `IOProviderClass`/`IOPropertyClass`
 匹配键，macOS 版也一样），Apple 那边是靠 AGX 驱动 kext 作为依赖把它带起来的；
 我们的闭包没有 AGX，所以它不会被 start。
+
+## 追加：GPU 路径对照（boot191–195）
+
+- boot191/192（prelink + `marblegpu=2`）：GMU 固件能加载，但 `GMU init=0 elapsed=500` 超时 → -110。
+- boot193（**关掉 prelink**，只跑 GPU）：`GMU init=100 elapsed=2`，随后 `GMU initialization result=-5`。
+- boot194（prelink + GPU，补上 IO 映射打印）：同样是 `init=100 elapsed=2` + `-5`。
+
+结论：**prelink 不影响 GMU 初始化**（193 与 194 表现一致）；先前 192 的 -110 是我打包时漏了
+`--gpu-extra a730_sqe.fw / a730_zap.mbn`（`scripts/mkimage.sh` 会带这两个）。
+`-5` 是 GPU 路径自身的下一个失败点，尚未定性。
+
+boot195（带齐微代码）镜像已生成（`images/diag-gpufw195.img`），但 fastboot 传输失败、
+设备回到 Android，**尚未实机跑到**。
