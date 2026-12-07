@@ -22,6 +22,7 @@ import argparse
 import bisect
 import struct
 import subprocess
+import re
 import sys
 from pathlib import Path
 
@@ -84,7 +85,14 @@ CODELESS_LOAD_ADDR = 0x7fffffffffffffff   # kOSKextCodelessKextLoadAddr
 # dependency resolve against the builtin copy.
 DROP_BUILTIN = {
     "com.apple.iokit.IOSurface",
+    # Security kexts: AppleImage4 panics on a policy this kernel's MARBLE AMFI
+    # does not have, and AppleMobileFileIntegrity is its dependent.  Dropping
+    # both keeps IOGPUFamily loadable; its AMFI calls resolve to kernel exports.
+    "com.apple.security.AppleImage4",
+    "com.apple.driver.AppleMobileFileIntegrity",
 }
+
+DROP_LIBS = set(DROP_BUILTIN)   # dependency edges that no longer have an entry
 
 
 def _as_codeless(entry):
@@ -104,6 +112,14 @@ def _as_codeless(entry):
                        ("_PrelinkKmodInfo", "0x0")):
         pat = r"(<key>%s</key><integer>)[^<]*(</integer>)" % key
         entry = re.sub(pat, lambda m: m.group(1) + value + m.group(2), entry, count=1)
+    return entry
+
+
+def _strip_libs(entry, ids):
+    """Remove OSBundleLibraries edges to kexts we deliberately do not ship."""
+    for ident in ids:
+        pat = (r"<key>%s</key>\s*<string>[^<]*</string>" % re.escape(ident))
+        entry = re.sub(pat, "", entry)
     return entry
 
 
@@ -156,6 +172,7 @@ def keep_entries(text, keep):
         ident = re.search(r"<key>CFBundleIdentifier</key><string>([^<]*)</string>", e)
         name = ident.group(1) if ident else "?"
         if name in keep:
+            e = _strip_libs(e, DROP_LIBS)
             if name in DROP_BUILTIN:
                 dropped.append(name)      # builtin already; see DROP_BUILTIN
             else:
