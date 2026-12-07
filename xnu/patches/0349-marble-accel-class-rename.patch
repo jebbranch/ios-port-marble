@@ -69,7 +69,7 @@
  native_adreno_accelerator_allocate(void)
  {
 -	NativeAdrenoAccelerator *accelerator = new NativeAdrenoAccelerator;
-+	IOAcceleratorES *accelerator = new NativeAdrenoAccelerator;
++	IOAcceleratorES *accelerator = new IOAcceleratorES;
  	if (!accelerator) {
  		return NULL;
  	}
