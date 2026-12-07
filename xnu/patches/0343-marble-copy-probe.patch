@@ -1,0 +1,17 @@
+--- a/bsd/dev/marble_prelink.c
++++ b/bsd/dev/marble_prelink.c
+@@ -156,6 +156,14 @@
+ 		marble_prelink_copy = copy;
+ 		printf("MARBLE PRELINK: blob copied to kernel memory at %p (%llu bytes)\n",
+ 		    (void *)copy, (unsigned long long)hdr->span);
++		/* Compare the copy against the alias at an offset that is inside a
++		 * kext header: base[0] is right but the DIAG read 0x34480 back as
++		 * text, so find where the two diverge. */
++		printf("MARBLE PRELINK: probe off 0x34480 copy=%#x %#x base=%#x %#x\n",
++		    *(const uint32_t *)(const void *)((const uint8_t *)copy + 0x34480),
++		    *(const uint32_t *)(const void *)((const uint8_t *)copy + 0x34484),
++		    *(const uint32_t *)(uintptr_t)(hdr->base + 0x34480),
++		    *(const uint32_t *)(uintptr_t)(hdr->base + 0x34484));
+ 	}
+ 	bin = (const uint8_t *)marble_prelink_copy;
+ 

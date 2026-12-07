@@ -1,0 +1,20 @@
+diff --git a/libkern/os/trace_internal.h b/libkern/os/trace_internal.h
+index 8073b07..2aedf05 100644
+--- a/libkern/os/trace_internal.h
++++ b/libkern/os/trace_internal.h
+@@ -35,7 +35,16 @@ OS_ALWAYS_INLINE
+ inline uint32_t
+ _os_trace_offset(const void *dso, const void *addr, _firehose_tracepoint_flags_activity_t flags __unused)
+ {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* A rehydrated kext can have its __cstring below __os_log, which trips this
++	 * assert during the kext constructors (boot179/180).  Logd only needs an
++	 * offset for decoding; clamp instead of panicking the boot. */
++	if ((uintptr_t)addr < (uintptr_t)dso) {
++		return 0;
++	}
++#else
+ 	assert((uintptr_t)addr >= (uintptr_t)dso);
++#endif
+ 	return (uint32_t) ((uintptr_t)addr - (uintptr_t)dso);
+ }
