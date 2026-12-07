@@ -73,8 +73,13 @@ main(void)
 	marble_result = fopen("/tmp/marblemetal.txt", "w");
 	emit("marblemetalprobe: start pid=%d\n", (int)getpid());
 
+	/* Own class name first: if this one also fails, the service is not in the
+	 * registry at all, and the discovery names are irrelevant. */
+	probe_service("NativeAdrenoAccelerator");
 	probe_service("IOAcceleratorES");
 	probe_service("IOAccelerator");
+	probe_service("IOGPU");
+	probe_service("IOService");
 
 	fflush(stdout);
 	device = MTLCreateSystemDefaultDevice();
