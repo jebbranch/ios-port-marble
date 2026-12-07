@@ -70,6 +70,7 @@ def main():
     ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
     ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
     ap.add_argument('--prelink', help='directory with prelink.bin/prelink.rel (route A)')
+    ap.add_argument('--metal', help='directory with metal.bin/metal.plist (the Metal plugin bundle)')
     ap.add_argument('--gpu-extra', action='append', default=[],
                     help='additional GPU microcode (a730_sqe.fw, a730_zap.mbn)')
     a = ap.parse_args()
@@ -82,6 +83,12 @@ def main():
             f = os.path.join(a.prelink, n)
             if not os.path.isfile(f):
                 sys.exit('error: prelink entry missing: %s' % f)
+            paths.append(f)
+    if a.metal:
+        for n in ('metal.bin', 'metal.plist'):
+            f = os.path.join(a.metal, n)
+            if not os.path.isfile(f):
+                sys.exit('error: metal payload missing: %s' % f)
             paths.append(f)
     if a.gpu_fw:
         if not os.path.isfile(a.gpu_fw):

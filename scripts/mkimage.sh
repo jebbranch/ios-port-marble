@@ -145,8 +145,16 @@ if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1'; then
     echo "missing $OUT/prelink/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
   PRE_ARGS=(--prelink "$OUT/prelink")
 fi
+# The Metal plugin bundle rides in the blob too, so replacing it never needs a
+# kernel rebuild.  Missing bundle is not fatal: the kernel logs one line and
+# the discovery simply finds no plugin, which is exactly what earlier images did.
+METAL_ARGS=()
+if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1' &&
+   [ -f "$ROOT/userland/metal/out/metal.bin" ]; then
+  METAL_ARGS=(--metal "$ROOT/userland/metal/out")
+fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
-  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"}
+  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"}
 python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
   "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
   --ramdisk "$OUT/adsp2.fwblob" | tail -2

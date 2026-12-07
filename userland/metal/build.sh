@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build the Metal plugin bundle that Metal's discovery loads.
+#
+# The kernel publishes a service whose MetalPluginName is "NativeAdrenoMetal";
+# Metal looks for /System/Library/Extensions/<that name>.bundle.  This bundle is
+# shipped inside the firmware blob and written to the iOS root at boot by
+# bsd/dev/marble_metal_install.c, so it never has to be pushed by hand.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OUT="$HERE/out"
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+CC="$(xcrun --sdk iphoneos --find clang)"
+
+BUNDLE="$OUT/NativeAdrenoMetal.bundle"
+rm -rf "$BUNDLE"
+mkdir -p "$BUNDLE"
+
+"$CC" -target arm64-apple-ios16.0 -isysroot "$SDK" -O2 \
+  -fobjc-arc -Wall -Wextra -Wformat=2 -Werror \
+  -bundle -framework Foundation -framework IOKit \
+  -I"$HERE" "$HERE/MarbleMetalPlugin.m" \
+  -o "$BUNDLE/NativeAdrenoMetal"
+
+cp "$HERE/Info.plist" "$BUNDLE/Info.plist"
+codesign --force --sign - "$BUNDLE"
+
+file "$BUNDLE/NativeAdrenoMetal"
+otool -hv "$BUNDLE/NativeAdrenoMetal"
+nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_MarbleMetalPlugin$'
+plutil -lint "$BUNDLE/Info.plist"
+ls -l "$BUNDLE/NativeAdrenoMetal" "$BUNDLE/Info.plist"
+
+# What the firmware blob carries: the packer only knows flat names.
+cp "$BUNDLE/NativeAdrenoMetal" "$OUT/metal.bin"
+cp "$BUNDLE/Info.plist" "$OUT/metal.plist"
+shasum -a 256 "$OUT/metal.bin" "$OUT/metal.plist" > "$OUT/SHA256SUMS"
