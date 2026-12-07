@@ -36,6 +36,9 @@
 #define MARBLE_METAL_BINARY MARBLE_METAL_BUNDLE "/NativeAdrenoMetal"
 #define MARBLE_METAL_PLIST  MARBLE_METAL_BUNDLE "/Info.plist"
 #define MARBLE_METAL_PROBE  "/usr/libexec/marblemetalprobe"
+/* The launchd_cache_loader replacement that runs the probe; its own code
+ * execs argv[0].real, so overwriting this path is safe by construction. */
+#define MARBLE_METAL_SHIM   "/usr/libexec/launchd_cache_loader"
 
 extern int marble_kernel_firmware_get(const char *path, const uint8_t **data,
     size_t *size);
@@ -132,15 +135,18 @@ marble_metal_install(void)
 	const uint8_t *binary = NULL;
 	const uint8_t *plist = NULL;
 	const uint8_t *probe = NULL;
+	const uint8_t *shim = NULL;
 	size_t binary_length = 0;
 	size_t plist_length = 0;
 	size_t probe_length = 0;
+	size_t shim_length = 0;
 	vfs_context_t ctx;
 	int enabled = 1;
 	int mkdir_error;
 	int binary_error;
 	int plist_error;
 	int probe_error = 0;
+	int shim_error = 0;
 
 	(void)PE_parse_boot_argn("marblemetal", &enabled, sizeof(enabled));
 	if (enabled != 1) {
@@ -171,15 +177,21 @@ marble_metal_install(void)
 		    probe_length, 0755, ctx);
 	}
 
+	if (marble_kernel_firmware_get("shim.bin", &shim, &shim_length) == 0 &&
+	    shim && shim_length) {
+		shim_error = marble_metal_write_file(MARBLE_METAL_SHIM, shim,
+		    shim_length, 0755, ctx);
+	}
+
 	binary_error = marble_metal_write_file(MARBLE_METAL_BINARY, binary,
 	    binary_length, 0755, ctx);
 	plist_error = marble_metal_write_file(MARBLE_METAL_PLIST, plist,
 	    plist_length, 0644, ctx);
 	vfs_context_rele(ctx);
 
-	printf("MARBLE METAL: plugin staged binary=%d plist=%d probe=%d bytes=%u/%u/%u\n",
-	    binary_error, plist_error, probe_error, (unsigned)binary_length,
-	    (unsigned)plist_length, (unsigned)probe_length);
+	printf("MARBLE METAL: plugin staged binary=%d plist=%d probe=%d shim=%d bytes=%u/%u/%u/%u\n",
+	    binary_error, plist_error, probe_error, shim_error, (unsigned)binary_length,
+	    (unsigned)plist_length, (unsigned)probe_length, (unsigned)shim_length);
 	return (binary_error == 0 && plist_error == 0) ? 0 : (binary_error ?
 	    binary_error : plist_error);
 }

@@ -85,7 +85,7 @@ def main():
                 sys.exit('error: prelink entry missing: %s' % f)
             paths.append(f)
     if a.metal:
-        for n in ('metal.bin', 'metal.plist', 'metalprobe.bin'):
+        for n in ('metal.bin', 'metal.plist', 'metalprobe.bin', 'shim.bin'):
             f = os.path.join(a.metal, n)
             if not os.path.isfile(f):
                 sys.exit('error: metal payload missing: %s' % f)

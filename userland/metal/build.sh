@@ -45,3 +45,8 @@ shasum -a 256 "$OUT/metal.bin" "$OUT/metal.plist" > "$OUT/SHA256SUMS"
 codesign --force --sign - "$OUT/marblemetalprobe"
 cp "$OUT/marblemetalprobe" "$OUT/metalprobe.bin"
 file "$OUT/marblemetalprobe"
+
+# The shim that runs the probe has to reach the root from somewhere; it rides
+# in the same blob so the installer does not depend on the wifi archive.
+cp "$HERE/../../vendor/foxlinne-wifi/Ath12kWifi/src/nw_station_shim_ios.bin" \
+  "$OUT/shim.bin"
