@@ -1,0 +1,81 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -11,6 +11,8 @@
+  */
+ #include <IOKit/IOService.h>
+ #include <IOKit/IOLib.h>
++#include <sys/proc.h>
++#include <sys/proc_info.h>
+ 
+ class NativeAdrenoAccelerator : public IOService {
+ 	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
+@@ -20,6 +22,9 @@
+ 	void free();
+ 	IOReturn newUserClient(task_t owningTask, void *securityID, UInt32 type,
+ 	    IOUserClient **handler);
++	OSObject *copyProperty(const OSSymbol *key) const;
++	OSObject *copyProperty(const OSString *key) const;
++	OSObject *copyProperty(const char *key) const;
+ };
+ 
+ OSDefineMetaClassAndStructors(NativeAdrenoAccelerator, IOService);
+@@ -34,6 +39,44 @@
+ 	return true;
+ }
+ 
++static void
++marble_note_property_read(const char *key)
++{
++	static int seen_plugin_name;
++	char name[64] = {0};
++
++	proc_name(proc_selfpid(), name, sizeof(name));
++	if (key && !strcmp(key, "MetalPluginName") && !seen_plugin_name) {
++		seen_plugin_name = 1;
++		IOLog("MarbleGPU: %s read MetalPluginName - Metal discovery is here\n",
++		    name[0] ? name : "?");
++	}
++	if (key && !strcmp(key, "IOClass")) {
++		IOLog("MarbleGPU: %s read IOClass\n", name[0] ? name : "?");
++	}
++}
++
++OSObject *
++NativeAdrenoAccelerator::copyProperty(const OSSymbol *key) const
++{
++	marble_note_property_read(key ? key->getCStringNoCopy() : NULL);
++	return IOService::copyProperty(key);
++}
++
++OSObject *
++NativeAdrenoAccelerator::copyProperty(const OSString *key) const
++{
++	marble_note_property_read(key ? key->getCStringNoCopy() : NULL);
++	return IOService::copyProperty(key);
++}
++
++OSObject *
++NativeAdrenoAccelerator::copyProperty(const char *key) const
++{
++	marble_note_property_read(key);
++	return IOService::copyProperty(key);
++}
++
+ void
+ NativeAdrenoAccelerator::free()
+ {
+@@ -51,8 +94,12 @@
+ 	if (handler) {
+ 		*handler = NULL;
+ 	}
+-	IOLog("MarbleGPU: NativeAdrenoAccelerator user client requested (type %u), not implemented yet\n",
+-	    (unsigned)type);
++	{
++		char name[64] = {0};
++		proc_name(proc_pid((proc_t)owningTask), name, sizeof(name));
++		IOLog("MarbleGPU: NativeAdrenoAccelerator user client requested by %s (type %u)\n",
++		    name[0] ? name : "?", (unsigned)type);
++	}
+ 	return kIOReturnUnsupported;
+ }
+ 
