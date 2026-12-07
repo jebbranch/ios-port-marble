@@ -1,6 +1,14 @@
 --- a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
 +++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
-@@ -607,6 +607,22 @@
+@@ -17,6 +17,7 @@
+ #include "AdrenoPM4.h"
+ #include "MarbleAdrenoRegisters.h"
+ #include "MarbleGpu.h"
++#include <pexpert/pexpert.h>
+ #include "NativeGpuTrace.h"
+ 
+ extern "C" volatile uint32_t native_adreno_io_coherent;
+@@ -607,6 +608,21 @@
          if (!accelerator->attach(IOService::getPlatform())) return kIOReturnNotAttached;
          native_marble_gpu_checkpoint(MarbleGpuRegister);
          accelerator->registerService();
@@ -8,7 +16,6 @@
 +            /* registerService() stamps IOClass from the metaclass, which
 +             * overwrites the name the discovery matches on.  Put it back now
 +             * that the registry entry exists, and report what it landed on. */
-+            extern "C" boolean_t PE_parse_boot_argn(const char *, void *, int);
 +            unsigned pick = 0;
 +            const char *name;
 +            OSObject *value;
