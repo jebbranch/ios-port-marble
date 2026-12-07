@@ -1,0 +1,33 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -11,6 +11,7 @@
+  */
+ #include <IOKit/IOService.h>
+ #include <IOKit/IOLib.h>
++#include <pexpert/pexpert.h>
+ #include <sys/proc.h>
+ #include <sys/proc_info.h>
+ 
+@@ -32,10 +33,21 @@
+ bool
+ NativeAdrenoAccelerator::init()
+ {
++	/* iOS 16's Metal predates IOAcceleratorES; the accelerator it knows is an
++	 * IOAccelerator (IOGraphicsFamily base).  marbleaccelclass=1 publishes that
++	 * name instead, so one boot can say which key the discovery matches. */
++	static const char *names[] = { "IOAcceleratorES", "IOAccelerator" };
++	unsigned pick = 0;
++
+ 	if (!IOService::init()) {
+ 		return false;
+ 	}
+-	setProperty("IOClass", "IOAcceleratorES");
++	PE_parse_boot_argn("marbleaccelclass", &pick, sizeof(pick));
++	if (pick >= sizeof(names) / sizeof(names[0])) {
++		pick = 0;
++	}
++	setProperty("IOClass", names[pick]);
++	printf("MarbleGPU: accelerator service publishes IOClass=%s\n", names[pick]);
+ 	return true;
+ }
+ 
