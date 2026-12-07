@@ -1,0 +1,18 @@
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -398,7 +398,15 @@
+ register_and_init_prng(struct cckprng_ctx *ctx, const struct cckprng_funcs *funcs)
+ {
+ 	assert(cpu_number() == master_cpu);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* The rehydrated corecrypto kext registers the PRNG again on start; the
++	 * kernel already did it during bsd_init.  Keep the first registration. */
++	if (prng_ready) {
++		return;
++	}
++#else
+ 	assert(!prng_ready);
++#endif
+ 
+ 	entropy_init();
+ 
