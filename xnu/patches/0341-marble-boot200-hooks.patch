@@ -1,0 +1,319 @@
+--- /dev/null
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -0,0 +1,77 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/*
++ * The Metal discovery anchor.
++ *
++ * Metal matches services by the IOClass property "IOAcceleratorES" (which is
++ * also a kernel symbol name, not a kext class - declaring a class by that name
++ * panics in OSMetaClass as a duplicate, boot197).  So this is our own service
++ * whose IOClass property carries the name Metal looks for; MarbleAdreno then
++ * sets MetalPluginName / MetalPluginClassName, attaches it to the platform node
++ * and registers it.
++ */
++#include <IOKit/IOService.h>
++#include <IOKit/IOLib.h>
++
++class NativeAdrenoAccelerator : public IOService {
++	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
++
++public:
++	bool init();
++	void free();
++	IOReturn newUserClient(task_t owningTask, void *securityID, UInt32 type,
++	    IOUserClient **handler);
++};
++
++OSDefineMetaClassAndStructors(NativeAdrenoAccelerator, IOService);
++
++bool
++NativeAdrenoAccelerator::init()
++{
++	if (!IOService::init()) {
++		return false;
++	}
++	setProperty("IOClass", "IOAcceleratorES");
++	return true;
++}
++
++void
++NativeAdrenoAccelerator::free()
++{
++	IOService::free();
++}
++
++IOReturn
++NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt32 type,
++    IOUserClient **handler)
++{
++	/* The ABI-bound user client lands with the Metal plugin work; fail cleanly. */
++	(void)owningTask;
++	(void)securityID;
++	(void)type;
++	if (handler) {
++		*handler = NULL;
++	}
++	IOLog("MarbleGPU: NativeAdrenoAccelerator user client requested (type %u), not implemented yet\n",
++	    (unsigned)type);
++	return kIOReturnUnsupported;
++}
++
++extern "C" void
++native_adreno_accelerator_static_init(void)
++{
++	/* The class lives in the kernel image; nothing to construct. */
++}
++
++extern "C" IOService *
++native_adreno_accelerator_allocate(void)
++{
++	NativeAdrenoAccelerator *accelerator = new NativeAdrenoAccelerator;
++	if (!accelerator) {
++		return NULL;
++	}
++	if (!accelerator->init()) {
++		accelerator->free();
++		return NULL;
++	}
++	return accelerator;
++}
+
+--- a/bsd/dev/marble_prelink.c
++++ b/bsd/dev/marble_prelink.c
+@@ -28,6 +28,7 @@
+ extern int marble_kernel_firmware_get(const char *path, const uint8_t **data, size_t *size);
+ extern void marble_log_sync(void);
+ extern vm_offset_t vm_kernel_slide;
++#include <vm/vm_kern.h>
+ 
+ /*
+  * The arm pmap prototypes live in osfmk/arm/pmap/pmap.h and reach osfmk through
+@@ -53,9 +54,45 @@
+ 	uint64_t value;
+ };
+ 
++
++static vm_offset_t marble_prelink_copy;   /* our own wired copy of the blob */
++static const struct marble_prelink_hdr *marble_prelink_hdr;
++static const struct marble_prelink_reloc *marble_prelink_reloc_tab;
+ static uint64_t marble_prelink_applied;
+ 
++int marble_prelink_reapply(void);
++const uint8_t *marble_prelink_copy_base(void);
++
++/*
++ * Re-apply the table.  Between the shim's setup and OSKext's validate pass some
++ * words we relocated come back as zero (boot174-178: the segment vmaddr fields,
++ * while vmsize and the rest of the blob stay intact).  Re-running the table at
++ * the check makes the kext load regardless, and tells us the write really was
++ * lost rather than the check being wrong.
++ */
+ int
++marble_prelink_reapply(void)
++{
++	uint64_t i;
++
++	if (marble_prelink_hdr == NULL || marble_prelink_reloc_tab == NULL) {
++		return -1;
++	}
++	for (i = 0; i < marble_prelink_hdr->count; i++) {
++		*(uint64_t *)(uintptr_t)(marble_prelink_hdr->base + marble_prelink_reloc_tab[i].offset) =
++		    marble_prelink_reloc_tab[i].value + vm_kernel_slide;
++	}
++	return 0;
++}
++
++const uint8_t *
++marble_prelink_copy_base(void)
++{
++	return (const uint8_t *)(uintptr_t)marble_prelink_copy;
++}
++
++
++int
+ marble_prelink_setup(void)
+ {
+ 	int on = 0;
+@@ -99,8 +136,29 @@
+ 		return -1;
+ 	}
+ 
+-	/* Map the blob at the base the table was built for.  The provider's
+-	 * mapping already owns the physical pages, so this only re-points them. */
++	/*
++	 * The blob has to live at hdr->base - every relocated pointer inside it
++	 * names that address - but the pages must not stay provider-backed: the
++	 * RAMDisk buffer is transient, and once it is released (boot173) the kext
++	 * headers read back as zeros between this call and the kext checks.
++	 * So take our own wired copy, then alias that copy at the fixed base.
++	 */
++	if (marble_prelink_copy == NULL) {
++		vm_offset_t copy = 0;
++		kern_return_t kr = kmem_alloc(kernel_map, &copy, hdr->span,
++		    KMA_NONE, VM_KERN_MEMORY_BSD);
++		if (kr != KERN_SUCCESS || copy == 0) {
++			printf("MARBLE PRELINK: cannot allocate %llu bytes for the blob copy\n",
++			    (unsigned long long)hdr->span);
++			return -1;
++		}
++		memcpy((void *)copy, (const void *)bin, hdr->span);
++		marble_prelink_copy = copy;
++		printf("MARBLE PRELINK: blob copied to kernel memory at %p (%llu bytes)\n",
++		    (void *)copy, (unsigned long long)hdr->span);
++	}
++	bin = (const uint8_t *)marble_prelink_copy;
++
+ 	for (i = 0; i < hdr->span; i += PAGE_SIZE) {
+ 		ppnum_t pn = pmap_find_phys(kernel_pmap, (vm_address_t)(bin + i));
+ 		if (pn == 0) {
+@@ -120,7 +178,10 @@
+ 		return -1;
+ 	}
+ 
+-	reloc = (const struct marble_prelink_reloc *)(const void *)(rel + sizeof(*hdr));
++	marble_prelink_applied++;
++	marble_prelink_hdr = hdr;
++	marble_prelink_reloc_tab = (const struct marble_prelink_reloc *)(const void *)(rel + sizeof(*hdr));
++	reloc = marble_prelink_reloc_tab;
+ 	for (i = 0; i < hdr->count; i++) {
+ 		uint64_t at = reloc[i].offset;
+ 		if (at + sizeof(uint64_t) > hdr->span) {
+@@ -141,7 +202,28 @@
+ 	printf("MARBLE PRELINK: first word at base %#x, patched sample %#llx\n",
+ 	    *(const uint32_t *)(uintptr_t)hdr->base,
+ 	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
++	/* Two fields of corecrypto's header (__TEXT vmaddr / __TEXT_EXEC vmaddr).
++	 * Offsets are blob-relative for delta = BLOB_BASE - 0xfffffff004dc8000.
++	 * Expected after the loop: 0x4038480 and 0x48cc000. */
++	/*
++	 * The kernel's boot tables cover this range with a large block mapping, so
++	 * a CPU that never ran pmap_enter keeps the old translation cached and
++	 * reads zeros where we just wrote the kext headers (boot174: the validate
++	 * check ran on cpu 1 and saw vmaddr 0).  Full flush on all cores.
++	 */
++	__asm__ volatile("dsb sy" ::: "memory");
++	__asm__ volatile("tlbi vmalle1is" ::: "memory");
++	__asm__ volatile("dsb sy" ::: "memory");
++	__asm__ volatile("isb" ::: "memory");
+ 
++	if (marble_prelink_applied >= 2) {
++		extern void marble_class_probe(void);
++		marble_class_probe();
++	}
++	printf("MARBLE PRELINK: probe text=%#llx exec=%#llx\n",
++	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x344b8),
++	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x345f0));
++
+ 	/*
+ 	 * DIAG: report exactly what this mapping looks like at setup time, and
+ 	 * what the firmware provider thinks the plist is.  Printed twice (the
+
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -73,6 +73,10 @@
+ 
+ #include <libkern/OSKextLibPrivate.h>
+ #include <libkern/c++/OSKext.h>
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++extern "C" const uint8_t *marble_prelink_copy_base(void);
++extern "C" int marble_prelink_reapply(void);
++#endif
+ #include <libkern/c++/OSLib.h>
+ 
+ #include <IOKit/IOLib.h>
+@@ -572,6 +576,33 @@
+ 
+ extern "C" int marble_prelink_owns(const void *addr);
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++/* Start the library kext no personality pulls in, and report which classes
++ * actually registered (boot185-186: this is what makes IOGPU reachable). */
++extern "C" void
++marble_class_probe(void)
++{
++	static const char *names[] = {
++		"IOGPUDevice", "IOGPUMemory", "IOGPUChannel", "IOGPUResource",
++		"IOSurfaceRoot", "IOReportHub", "IOAcceleratorES", "IOAccelerator",
++	};
++	{
++		OSReturn r = OSKext::loadKextWithIdentifier("com.apple.iokit.IOGPUFamily",
++		    false, false, kOSKextExcludeNone, kOSKextExcludeAll);
++		auto gpu = OSKext::lookupKextWithIdentifier("com.apple.iokit.IOGPUFamily");
++		printf("MARBLE CLASS: IOGPUFamily load+start -> %#x, present=%d started=%d\n",
++		    r, gpu ? 1 : 0, (gpu && gpu->isStarted()) ? 1 : 0);
++	}
++	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
++		OSObject *obj = OSMetaClass::allocClassWithName(names[i]);
++		printf("MARBLE CLASS: %-20s %s\n", names[i], obj ? "present" : "absent");
++		if (obj) {
++			obj->release();
++		}
++	}
++}
++#endif
++
+ void
+ osdata_phys_free(void * ptr, unsigned int length)
+ {
+@@ -7288,6 +7319,14 @@
+ 		goto finish;
+ 	}
+ #endif
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (kmod_info == NULL) {
++		OSKextLog(this, kOSKextLogErrorLevel | kOSKextLogLoadFlag,
++		    "Kext %s has no kmod_info; refusing to register it.", getIdentifierCString());
++		result = kOSKextReturnInvalidArgument;
++		goto finish;
++	}
++#endif
+ 	kmod_info->id = loadTag = sNextLoadTag++;
+ 	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
+ 
+@@ -8266,6 +8305,7 @@
+ 		goto finish;
+ 	}
+ 
++	marble_prelink_reapply();
+ 	result = validateKextMapping(/* start? */ true);
+ 	if (result != kOSReturnSuccess) {
+ 		goto finish;
+@@ -8326,7 +8366,12 @@
+ 	flags.starting = 1;
+ 
+ 	// Drop a log message so logd can grab the needed information to decode this kext
+-	OSKextLogKextInfo(this, kmod_info->address, kmod_info->size, firehose_tracepoint_code_load);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (!marble_prelink_owns((const void *)(uintptr_t)kmod_info->address))
++#endif
++	{
++		OSKextLogKextInfo(this, kmod_info->address, kmod_info->size, firehose_tracepoint_code_load);
++	}
+ 	result = OSRuntimeInitializeCPP(this);
+ 	if (result == KERN_SUCCESS) {
+ 		result = startfunc(kmod_info, kmodStartData);
+
+--- a/iokit/conf/files.arm64
++++ b/iokit/conf/files.arm64
+@@ -33,6 +33,7 @@
+ iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp                       optional iokitcpp
+ iokit/Kernel/arm/MarbleGpu/MarbleZap.cpp                          optional iokitcpp
+ iokit/Kernel/arm/MarbleGpu/stub_adreno.cpp                        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp                 optional iokitcpp
+ iokit/Kernel/arm/MarbleGpu/AdrenoPM4/AdrenoPM4.c                  optional iokitcpp
+ iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoCpInit.cpp        optional iokitcpp
+ iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoCpu.cpp           optional iokitcpp
+
+--- a/iokit/Kernel/arm/MarbleGpu/stub_adreno.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/stub_adreno.cpp
+@@ -12,8 +12,7 @@
+ 
+ /* The Metal accelerator is an ABI binding to Apple's IOAccelerator class,
+  * which this kernel does not link; the CP milestone stops before it. */
+-extern "C" void native_adreno_accelerator_static_init(void) {}
+-extern "C" IOService *native_adreno_accelerator_allocate(void) { return nullptr; }
++/* provided by MarbleAcceleratorES.cpp */
+ 
+ /* The framebuffer handoff user client belongs to the GOP display component.
+  * This kernel keeps the boot framebuffer path; the GPU user client's
