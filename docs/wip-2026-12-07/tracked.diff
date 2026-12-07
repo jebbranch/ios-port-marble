@@ -1,5 +1,5 @@
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
-index 82661cf..e20f8c1 100644
+index 82661cf..29676de 100644
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
 @@ -73,6 +73,10 @@ extern "C" {
@@ -13,7 +13,7 @@ index 82661cf..e20f8c1 100644
  #include <libkern/c++/OSLib.h>
  
  #include <IOKit/IOLib.h>
-@@ -570,9 +574,40 @@ osdata_kmem_free(void * ptr, unsigned int length)
+@@ -570,9 +574,53 @@ osdata_kmem_free(void * ptr, unsigned int length)
  	return;
  }
  
@@ -28,6 +28,19 @@ index 82661cf..e20f8c1 100644
 +		"IOGPU", "IOGPUDevice", "IOAccelerator", "IOReportHub",
 +		"IOSurfaceRoot", "IOStorage", "AppleARMPlatform",
 +	};
++
++	/* IOGPUFamily is a library kext with no personalities; on Apple's device an
++	 * AGX driver pulls it in as a dependency.  Start it ourselves so its classes
++	 * get registered, then see whether IOGPU shows up. */
++	{
++		OSReturn r = OSKext::loadKextWithIdentifier("com.apple.iokit.IOGPUFamily",
++		    /* allowDefer */ false, /* delayAutounload */ false,
++		    /* startOpt */ kOSKextExcludeNone,
++		    /* startMatchingOpt */ kOSKextExcludeAll);
++		auto gpu = OSKext::lookupKextWithIdentifier("com.apple.iokit.IOGPUFamily");
++		printf("MARBLE CLASS: IOGPUFamily load+start -> %#x, present=%d started=%d\n",
++		    r, gpu ? 1 : 0, (gpu && gpu->isStarted()) ? 1 : 0);
++	}
 +	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
 +		OSObject *obj = OSMetaClass::allocClassWithName(names[i]);
 +		printf("MARBLE CLASS: %-20s %s\n", names[i], obj ? "present" : "absent");
@@ -54,7 +67,7 @@ index 82661cf..e20f8c1 100644
  	ml_static_mfree((vm_offset_t)ptr, length);
  	return;
  }
-@@ -6996,6 +7031,7 @@ OSReturn
+@@ -6996,6 +7044,7 @@ OSReturn
  OSKext::loadExecutable()
  {
  	OSReturn              result             = kOSReturnError;
@@ -62,7 +75,7 @@ index 82661cf..e20f8c1 100644
  	OSSharedPtr<OSArray>  linkDependencies;
  	uint32_t              num_kmod_refs      = 0;
  	OSData              * theExecutable      = NULL;        // do not release
-@@ -7263,6 +7299,20 @@ register_kmod:
+@@ -7263,6 +7312,20 @@ register_kmod:
  		interfaceUUID = copyUUID();
  	}
  
@@ -83,7 +96,7 @@ index 82661cf..e20f8c1 100644
  	kmod_info->id = loadTag = sNextLoadTag++;
  	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
  
-@@ -8017,6 +8067,31 @@ OSKext::validateKextMapping(bool startFlag)
+@@ -8017,6 +8080,31 @@ OSKext::validateKextMapping(bool startFlag)
  		}
  
  		if (!seg) {
@@ -115,7 +128,7 @@ index 82661cf..e20f8c1 100644
  			OSKextLog(this,
  			    kOSKextLogErrorLevel |
  			    kOSKextLogLoadFlag,
-@@ -8226,11 +8301,16 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8226,11 +8314,16 @@ OSKext::start(bool startDependenciesFlag)
  		goto finish;
  	}
  
@@ -132,7 +145,7 @@ index 82661cf..e20f8c1 100644
  	startfunc = kmod_info->start;
  
  	count = getNumDependencies();
-@@ -8280,7 +8360,14 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8280,7 +8373,14 @@ OSKext::start(bool startDependenciesFlag)
  	flags.starting = 1;
  
  	// Drop a log message so logd can grab the needed information to decode this kext
