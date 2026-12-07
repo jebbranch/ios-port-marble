@@ -178,6 +178,7 @@ marble_prelink_setup(void)
 		return -1;
 	}
 
+	marble_prelink_applied++;
 	marble_prelink_hdr = hdr;
 	marble_prelink_reloc_tab = (const struct marble_prelink_reloc *)(const void *)(rel + sizeof(*hdr));
 	reloc = marble_prelink_reloc_tab;
@@ -215,6 +216,10 @@ marble_prelink_setup(void)
 	__asm__ volatile("dsb sy" ::: "memory");
 	__asm__ volatile("isb" ::: "memory");
 
+	if (marble_prelink_applied >= 2) {
+		extern void marble_class_probe(void);
+		marble_class_probe();
+	}
 	printf("MARBLE PRELINK: probe text=%#llx exec=%#llx\n",
 	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x344b8),
 	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x345f0));

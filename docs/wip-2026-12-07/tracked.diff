@@ -1,5 +1,5 @@
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
-index 82661cf..990c5ca 100644
+index 82661cf..e20f8c1 100644
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
 @@ -73,6 +73,10 @@ extern "C" {
@@ -13,11 +13,31 @@ index 82661cf..990c5ca 100644
  #include <libkern/c++/OSLib.h>
  
  #include <IOKit/IOLib.h>
-@@ -570,9 +574,20 @@ osdata_kmem_free(void * ptr, unsigned int length)
+@@ -570,9 +574,40 @@ osdata_kmem_free(void * ptr, unsigned int length)
  	return;
  }
  
 +extern "C" int marble_prelink_owns(const void *addr);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++/* Called once the prelinked kexts have been started: does the closure actually
++ * register the classes we care about, and can they be instantiated? */
++extern "C" void
++marble_class_probe(void)
++{
++	static const char *names[] = {
++		"IOGPU", "IOGPUDevice", "IOAccelerator", "IOReportHub",
++		"IOSurfaceRoot", "IOStorage", "AppleARMPlatform",
++	};
++	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
++		OSObject *obj = OSMetaClass::allocClassWithName(names[i]);
++		printf("MARBLE CLASS: %-20s %s\n", names[i], obj ? "present" : "absent");
++		if (obj) {
++			obj->release();
++		}
++	}
++}
++#endif
++
 +
  void
  osdata_phys_free(void * ptr, unsigned int length)
@@ -34,7 +54,7 @@ index 82661cf..990c5ca 100644
  	ml_static_mfree((vm_offset_t)ptr, length);
  	return;
  }
-@@ -6996,6 +7011,7 @@ OSReturn
+@@ -6996,6 +7031,7 @@ OSReturn
  OSKext::loadExecutable()
  {
  	OSReturn              result             = kOSReturnError;
@@ -42,7 +62,7 @@ index 82661cf..990c5ca 100644
  	OSSharedPtr<OSArray>  linkDependencies;
  	uint32_t              num_kmod_refs      = 0;
  	OSData              * theExecutable      = NULL;        // do not release
-@@ -7263,6 +7279,20 @@ register_kmod:
+@@ -7263,6 +7299,20 @@ register_kmod:
  		interfaceUUID = copyUUID();
  	}
  
@@ -63,7 +83,7 @@ index 82661cf..990c5ca 100644
  	kmod_info->id = loadTag = sNextLoadTag++;
  	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
  
-@@ -8017,6 +8047,31 @@ OSKext::validateKextMapping(bool startFlag)
+@@ -8017,6 +8067,31 @@ OSKext::validateKextMapping(bool startFlag)
  		}
  
  		if (!seg) {
@@ -95,7 +115,7 @@ index 82661cf..990c5ca 100644
  			OSKextLog(this,
  			    kOSKextLogErrorLevel |
  			    kOSKextLogLoadFlag,
-@@ -8226,11 +8281,18 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8226,11 +8301,16 @@ OSKext::start(bool startDependenciesFlag)
  		goto finish;
  	}
  
@@ -106,15 +126,13 @@ index 82661cf..990c5ca 100644
  	}
  
 +#if defined(ARM64_BOARD_CONFIG_MARBLE)
-+	if (!strncmp(getIdentifierCString(), "com.apple.iokit.IOReportFamily", 31)) {
-+		printf("MARBLE KEXT: OK %s validate passed, startfunc=%p\n",
-+		    getIdentifierCString(), (void *)kmod_info->start);
-+	}
++	printf("MARBLE KEXT: OK %s validate passed, startfunc=%p\n",
++	    getIdentifierCString(), (void *)kmod_info->start);
 +#endif
  	startfunc = kmod_info->start;
  
  	count = getNumDependencies();
-@@ -8280,7 +8342,14 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8280,7 +8360,14 @@ OSKext::start(bool startDependenciesFlag)
  	flags.starting = 1;
  
  	// Drop a log message so logd can grab the needed information to decode this kext

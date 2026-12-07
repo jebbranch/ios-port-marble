@@ -15,3 +15,18 @@
 3. boot181：`prng_random.c:401 assert !prng_ready`（corecrypto kext 二次注册 PRNG）→ 改幂等。
 
 这些都还没定案；等 boot182 结果后决定哪些进正式补丁（0328+），哪些回退。
+
+## 追加：类探测（boot185）
+
+在 `bsd_init` 的第二次 setup 里按名字实例化探测（`marble_class_probe()`）：
+
+```
+IOReportHub      present    ← IOReportFamily start 过，类注册了
+IOGPU            absent     ← IOGPUFamily 没 start
+IOAccelerator    absent
+IOSurfaceRoot    absent     （IOSurface 已从闭包剔除）
+```
+
+说明 `IOGPUFamily` 是**库 kext**（二进制里没有任何 `IOProviderClass`/`IOPropertyClass`
+匹配键，macOS 版也一样），Apple 那边是靠 AGX 驱动 kext 作为依赖把它带起来的；
+我们的闭包没有 AGX，所以它不会被 start。
