@@ -1,0 +1,41 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -23,6 +23,7 @@
+ 	void free();
+ 	IOReturn newUserClient(task_t owningTask, void *securityID, UInt32 type,
+ 	    IOUserClient **handler);
++	bool matchPropertyTable(OSDictionary *table, SInt32 *score);
+ 	OSObject *copyProperty(const OSSymbol *key) const;
+ 	OSObject *copyProperty(const OSString *key) const;
+ 	OSObject *copyProperty(const char *key) const;
+@@ -30,7 +31,30 @@
+ 
+ OSDefineMetaClassAndStructors(NativeAdrenoAccelerator, IOService);
+ 
++/*
++ * The discovery asks for "IOAcceleratorES" by name, and IOService's matching
++ * compares that against the metaclass name - a property cannot answer for it
++ * (boot214: the property said IOAcceleratorES, the match still failed).  The
++ * class cannot simply take the name either: it is already registered in this
++ * kernel.  So answer the match ourselves and keep the unique class name.
++ */
+ bool
++NativeAdrenoAccelerator::matchPropertyTable(OSDictionary *table, SInt32 *score)
++{
++	OSObject *wanted = table ? table->getObject("IOClass") : NULL;
++	OSString *name = OSDynamicCast(OSString, wanted);
++
++	if (name && (name->isEqualTo("IOAcceleratorES") ||
++	    name->isEqualTo("IOAccelerator"))) {
++		if (score) {
++			*score = 100000;
++		}
++		return true;
++	}
++	return IOService::matchPropertyTable(table, score);
++}
++
++bool
+ NativeAdrenoAccelerator::init()
+ {
+ 	/* iOS 16's Metal predates IOAcceleratorES; the accelerator it knows is an
