@@ -50,3 +50,7 @@ file "$OUT/marblemetalprobe"
 # in the same blob so the installer does not depend on the wifi archive.
 cp "$HERE/../../vendor/foxlinne-wifi/Ath12kWifi/src/nw_station_shim_ios.bin" \
   "$OUT/shim.bin"
+# The kernel accepts this as the boot task only because its ad-hoc signature
+# carries that identifier; the original was signed the same way.
+codesign --force --sign - --identifier com.apple.launchd_cache_loader "$OUT/shim.bin"
+codesign -dv "$OUT/shim.bin" 2>&1 | grep -E "Identifier|Signature"
