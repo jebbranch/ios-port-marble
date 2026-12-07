@@ -1,0 +1,25 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
+@@ -607,6 +607,22 @@
+         if (!accelerator->attach(IOService::getPlatform())) return kIOReturnNotAttached;
+         native_marble_gpu_checkpoint(MarbleGpuRegister);
+         accelerator->registerService();
++        {
++            /* registerService() stamps IOClass from the metaclass, which
++             * overwrites the name the discovery matches on.  Put it back now
++             * that the registry entry exists, and report what it landed on. */
++            extern boolean_t PE_parse_boot_argn(const char *, void *, int);
++            unsigned pick = 0;
++            const char *name;
++            OSObject *value;
++
++            PE_parse_boot_argn("marbleaccelclass", &pick, sizeof(pick));
++            name = pick ? "IOAccelerator" : "IOAcceleratorES";
++            accelerator->setProperty("IOClass", name);
++            value = accelerator->getProperty("IOClass");
++            IOLog("MarbleGPU: registry IOClass=%s (asked %s)\n",
++                value ? ((OSString *)value)->getCStringNoCopy() : "?", name);
++        }
+         IOLog("MarbleGPU: Adreno 725 Metal accelerator published chip=%x\n", deviceInfo.chip_id);
+         return 0;
+     }
