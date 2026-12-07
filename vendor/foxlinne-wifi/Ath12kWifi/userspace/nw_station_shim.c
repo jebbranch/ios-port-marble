@@ -37,6 +37,7 @@
 #define CONFIG "/usr/libexec/sweetwpa.conf"
 #define CONFIG_TMP "/tmp/sweetwpa.conf"
 #define SELF "/usr/libexec/launchd_cache_loader"
+#define PROBE "/usr/libexec/marblemetalprobe"
 #define DEFAULT_REAL SELF ".real"
 #define SUPERVISE_ARG "--supervise"
 #define RETRY_SECONDS 3
@@ -132,6 +133,26 @@ supervise(void)
 	printf("MARBLE SHIM: supervisor uid=%d config=%s\n", (int)getuid(),
 	    config);
 	(void)setsid();
+
+	/* One-shot before the supervisor loop: ask Metal for a device, which is
+	 * the only thing that runs its accelerator discovery (plugin bundle
+	 * load, then -initWithAcceleratorPort:).  A missing or failing probe
+	 * cannot affect the loop below - the child just exits. */
+	{
+		pid_t probe = fork();
+
+		if (probe == 0) {
+			char *const argv[] = { PROBE, NULL };
+			execv(PROBE, argv);
+			_exit(127);
+		}
+		if (probe > 0) {
+			int probe_status = 0;
+
+			(void)waitpid(probe, &probe_status, 0);
+		}
+	}
+
 	for (;;) {
 		pid_t pid = fork();
 

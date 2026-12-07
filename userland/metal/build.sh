@@ -35,3 +35,13 @@ ls -l "$BUNDLE/NativeAdrenoMetal" "$BUNDLE/Info.plist"
 cp "$BUNDLE/NativeAdrenoMetal" "$OUT/metal.bin"
 cp "$BUNDLE/Info.plist" "$OUT/metal.plist"
 shasum -a 256 "$OUT/metal.bin" "$OUT/metal.plist" > "$OUT/SHA256SUMS"
+
+# The probe forces Metal's discovery once per boot; the kernel installs it next
+# to the bundle.  Same target as the bundle so it links the same Metal.
+"$CC" -target arm64-apple-ios16.0 -isysroot "$SDK" -O2 \
+  -fobjc-arc -Wall -Wextra -Werror \
+  -framework Foundation -framework Metal -framework IOKit \
+  -I"$HERE" "$HERE/metalprobe.m" -o "$OUT/marblemetalprobe"
+codesign --force --sign - "$OUT/marblemetalprobe"
+cp "$OUT/marblemetalprobe" "$OUT/metalprobe.bin"
+file "$OUT/marblemetalprobe"

@@ -1,0 +1,54 @@
+--- a/bsd/dev/marble_metal_install.c
++++ b/bsd/dev/marble_metal_install.c
+@@ -35,6 +35,7 @@
+ 	"/System/Library/Extensions/NativeAdrenoMetal.bundle"
+ #define MARBLE_METAL_BINARY MARBLE_METAL_BUNDLE "/NativeAdrenoMetal"
+ #define MARBLE_METAL_PLIST  MARBLE_METAL_BUNDLE "/Info.plist"
++#define MARBLE_METAL_PROBE  "/usr/libexec/marblemetalprobe"
+ 
+ extern int marble_kernel_firmware_get(const char *path, const uint8_t **data,
+     size_t *size);
+@@ -130,13 +131,16 @@
+ {
+ 	const uint8_t *binary = NULL;
+ 	const uint8_t *plist = NULL;
++	const uint8_t *probe = NULL;
+ 	size_t binary_length = 0;
+ 	size_t plist_length = 0;
++	size_t probe_length = 0;
+ 	vfs_context_t ctx;
+ 	int enabled = 1;
+ 	int mkdir_error;
+ 	int binary_error;
+ 	int plist_error;
++	int probe_error = 0;
+ 
+ 	(void)PE_parse_boot_argn("marblemetal", &enabled, sizeof(enabled));
+ 	if (enabled != 1) {
+@@ -159,15 +163,23 @@
+ 		return mkdir_error;
+ 	}
+ 
++	/* The probe asks Metal for a device once per boot; without it nothing in
++	 * this system ever starts the accelerator discovery. */
++	if (marble_kernel_firmware_get("metalprobe.bin", &probe, &probe_length) == 0 &&
++	    probe && probe_length) {
++		probe_error = marble_metal_write_file(MARBLE_METAL_PROBE, probe,
++		    probe_length, 0755, ctx);
++	}
++
+ 	binary_error = marble_metal_write_file(MARBLE_METAL_BINARY, binary,
+ 	    binary_length, 0755, ctx);
+ 	plist_error = marble_metal_write_file(MARBLE_METAL_PLIST, plist,
+ 	    plist_length, 0644, ctx);
+ 	vfs_context_rele(ctx);
+ 
+-	printf("MARBLE METAL: plugin staged binary=%d plist=%d bytes=%u/%u\n",
+-	    binary_error, plist_error, (unsigned)binary_length,
+-	    (unsigned)plist_length);
++	printf("MARBLE METAL: plugin staged binary=%d plist=%d probe=%d bytes=%u/%u/%u\n",
++	    binary_error, plist_error, probe_error, (unsigned)binary_length,
++	    (unsigned)plist_length, (unsigned)probe_length);
+ 	return (binary_error == 0 && plist_error == 0) ? 0 : (binary_error ?
+ 	    binary_error : plist_error);
+ }
