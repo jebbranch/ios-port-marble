@@ -1,0 +1,17 @@
+# 2026-12-07 实验快照（boot170–182）
+
+不是可应用的补丁，是当轮构建树里三处改动的**原文快照**，用于回溯：
+
+| 文件 | 内容 |
+|---|---|
+| `marble_prelink.c` | blob 改内核自有副本（kmem_alloc + pmap_enter）、全核 TLB 刷新、`marble_prelink_reapply()`、`marble_prelink_copy_base()` |
+| `tracked.diff` | `osfmk/prng/prng_random.c`（PRNG 注册幂等）、`libkern/os/trace_internal.h`（trace 断言软处理）、`libkern/c++/OSKext.cpp`（校验前重放、ktrace 跳过、诊断打印）|
+
+观察链（见 `docs/PRELINK-2026-12-07.md`）：
+
+1. boot174–178：第一遍校验读到段 `vmaddr=0`（`magic`/`ncmds`/`vmsize` 正常）→ 用"校验前重放 reloc"绕过。
+2. boot179/180：`trace_internal.h:38 assert addr >= dso` → 跳过 blob 地址的 `OSKextLogKextInfo`，
+   并把 `_os_trace_offset` 改为软处理。
+3. boot181：`prng_random.c:401 assert !prng_ready`（corecrypto kext 二次注册 PRNG）→ 改幂等。
+
+这些都还没定案；等 boot182 结果后决定哪些进正式补丁（0328+），哪些回退。

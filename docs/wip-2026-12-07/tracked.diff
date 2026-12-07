@@ -1,0 +1,337 @@
+diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
+index 82661cf..990c5ca 100644
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -73,6 +73,10 @@ extern "C" {
+ 
+ #include <libkern/OSKextLibPrivate.h>
+ #include <libkern/c++/OSKext.h>
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++extern "C" const uint8_t *marble_prelink_copy_base(void);
++extern "C" int marble_prelink_reapply(void);
++#endif
+ #include <libkern/c++/OSLib.h>
+ 
+ #include <IOKit/IOLib.h>
+@@ -570,9 +574,20 @@ osdata_kmem_free(void * ptr, unsigned int length)
+ 	return;
+ }
+ 
++extern "C" int marble_prelink_owns(const void *addr);
++
+ void
+ osdata_phys_free(void * ptr, unsigned int length)
+ {
++	/*
++	 * A prelinked kext that came from our RAMDisk blob is backed by the
++	 * firmware provider, not by static kernel memory.  Handing it to the VM
++	 * asserts on the unaligned address (the kexts are shifted by a delta) and
++	 * would return pages that are still mapped.
++	 */
++	if (marble_prelink_owns(ptr)) {
++		return;
++	}
+ 	ml_static_mfree((vm_offset_t)ptr, length);
+ 	return;
+ }
+@@ -6996,6 +7011,7 @@ OSReturn
+ OSKext::loadExecutable()
+ {
+ 	OSReturn              result             = kOSReturnError;
++
+ 	OSSharedPtr<OSArray>  linkDependencies;
+ 	uint32_t              num_kmod_refs      = 0;
+ 	OSData              * theExecutable      = NULL;        // do not release
+@@ -7263,6 +7279,20 @@ register_kmod:
+ 		interfaceUUID = copyUUID();
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* Interface kexts just got a synthetic kmod_info above; anything else that
++	 * still has none has no executable mapped, and this write would fault in
++	 * register_kmod (boot170: a userspace-triggered "Loading FileSet KC(s)"
++	 * panicked the boot that had already reached launchd). */
++	if (kmod_info == NULL) {
++		OSKextLog(this,
++		    kOSKextLogErrorLevel | kOSKextLogLoadFlag,
++		    "Kext %s has no kmod_info; refusing to register it.",
++		    getIdentifierCString());
++		result = kOSKextReturnInvalidArgument;
++		goto finish;
++	}
++#endif
+ 	kmod_info->id = loadTag = sNextLoadTag++;
+ 	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
+ 
+@@ -8017,6 +8047,31 @@ OSKext::validateKextMapping(bool startFlag)
+ 		}
+ 
+ 		if (!seg) {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			{
++				kernel_segment_command_t *dseg;
++				printf("MARBLE KEXT: FAIL %s start=%p addr=%p\n",
++				    getIdentifierCString(), (void *)address,
++				    (void *)kmod_info->address);
++				{
++					const uint8_t *hd = (const uint8_t *)(uintptr_t)kmod_info->address;
++					const uint8_t *cp = marble_prelink_copy_base();
++					printf("MARBLE KEXT: probe hdr=%#llx vsz=%#llx far2M=%#llx far32M=%#llx far46M=%#llx\n",
++					    cp ? (unsigned long long)*(const uint64_t *)(const void *)(cp + 0x344b8) : 0ULL,
++					    cp ? (unsigned long long)*(const uint64_t *)(const void *)(cp + 0x344c0) : 0ULL,
++					    cp ? (unsigned long long)*(const uint64_t *)(const void *)(cp + 0x200000) : 0ULL,
++					    cp ? (unsigned long long)*(const uint64_t *)(const void *)(cp + 0x2000000) : 0ULL,
++					    cp ? (unsigned long long)*(const uint64_t *)(const void *)(cp + 0x2D00000) : 0ULL);
++				}
++				for (dseg = firstsegfromheader((kernel_mach_header_t *)kmod_info->address);
++				    dseg != NULL;
++				    dseg = nextsegfromheader((kernel_mach_header_t *)kmod_info->address, dseg)) {
++					printf("MARBLE KEXT:   seg %#llx %#llx\n",
++					    (unsigned long long)dseg->vmaddr,
++					    (unsigned long long)dseg->vmsize);
++				}
++			}
++#endif
+ 			OSKextLog(this,
+ 			    kOSKextLogErrorLevel |
+ 			    kOSKextLogLoadFlag,
+@@ -8226,11 +8281,18 @@ OSKext::start(bool startDependenciesFlag)
+ 		goto finish;
+ 	}
+ 
++	marble_prelink_reapply();
+ 	result = validateKextMapping(/* start? */ true);
+ 	if (result != kOSReturnSuccess) {
+ 		goto finish;
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (!strncmp(getIdentifierCString(), "com.apple.iokit.IOReportFamily", 31)) {
++		printf("MARBLE KEXT: OK %s validate passed, startfunc=%p\n",
++		    getIdentifierCString(), (void *)kmod_info->start);
++	}
++#endif
+ 	startfunc = kmod_info->start;
+ 
+ 	count = getNumDependencies();
+@@ -8280,7 +8342,14 @@ OSKext::start(bool startDependenciesFlag)
+ 	flags.starting = 1;
+ 
+ 	// Drop a log message so logd can grab the needed information to decode this kext
+-	OSKextLogKextInfo(this, kmod_info->address, kmod_info->size, firehose_tracepoint_code_load);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* ktrace asserts addr >= dso; a prelinked kext from our blob sits below the
++	 * kernel's dso range (boot179: trace_internal.h:38).  Skip the tag. */
++	if (!marble_prelink_owns((const void *)(uintptr_t)kmod_info->address))
++#endif
++	{
++		OSKextLogKextInfo(this, kmod_info->address, kmod_info->size, firehose_tracepoint_code_load);
++	}
+ 	result = OSRuntimeInitializeCPP(this);
+ 	if (result == KERN_SUCCESS) {
+ 		result = startfunc(kmod_info, kmodStartData);
+diff --git a/libkern/os/trace_internal.h b/libkern/os/trace_internal.h
+index 8073b07..2aedf05 100644
+--- a/libkern/os/trace_internal.h
++++ b/libkern/os/trace_internal.h
+@@ -35,7 +35,16 @@ OS_ALWAYS_INLINE
+ inline uint32_t
+ _os_trace_offset(const void *dso, const void *addr, _firehose_tracepoint_flags_activity_t flags __unused)
+ {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* A rehydrated kext can have its __cstring below __os_log, which trips this
++	 * assert during the kext constructors (boot179/180).  Logd only needs an
++	 * offset for decoding; clamp instead of panicking the boot. */
++	if ((uintptr_t)addr < (uintptr_t)dso) {
++		return 0;
++	}
++#else
+ 	assert((uintptr_t)addr >= (uintptr_t)dso);
++#endif
+ 	return (uint32_t) ((uintptr_t)addr - (uintptr_t)dso);
+ }
+ 
+diff --git a/osfmk/prng/prng_random.c b/osfmk/prng/prng_random.c
+index c52f0ab..99325ba 100644
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -145,6 +145,140 @@ static struct {
+ 		     .strictFIPS = 0,
+ 	     }};
+ 
++#if defined(MARBLE)
++/*
++ * The corecrypto kext normally installs the kernel PRNG. MARBLE has no such
++ * kext: use the built-in HMAC-SHA256 DRBG, just as early_random does. A
++ * single mutex serializes generation and reseeding across all CPUs. This
++ * favors a small, auditable bring-up implementation over per-CPU scaling.
++ * This registers only the PRNG, not the unrelated g_crypto_funcs table.
++ */
++#include <kern/startup.h>
++
++static LCK_GRP_DECLARE(marble_prng_group, "marble-prng");
++static LCK_MTX_DECLARE(marble_prng_lock, &marble_prng_group);
++static struct cckprng_ctx marble_prng_ctx;
++static const struct ccdrbg_nisthmac_custom marble_prng_custom = {
++	.di = &ccsha256_ltc_di,
++	.strictFIPS = 0,
++};
++static cckprng_getentropy marble_getentropy;
++static void *marble_getentropy_arg;
++static unsigned marble_max_ngens;
++static bool marble_generators[MAX_CPUS];
++
++static struct ccdrbg_state *
++marble_prng_state(struct cckprng_ctx *ctx)
++{
++	return (struct ccdrbg_state *)ctx->drbg_state;
++}
++
++static void
++marble_prng_check(int status)
++{
++	if (status != CCDRBG_STATUS_OK) {
++		panic("MARBLE HMAC DRBG error %d", status);
++	}
++}
++
++static void
++marble_prng_init_with_getentropy(struct cckprng_ctx *ctx, unsigned max_ngens,
++    size_t seed_nbytes, const void *seed, size_t nonce_nbytes, const void *nonce,
++    cckprng_getentropy getentropy, void *getentropy_arg)
++{
++	assert(max_ngens > 0 && max_ngens <= MAX_CPUS);
++	ccdrbg_factory_nisthmac(&ctx->drbg_info, &marble_prng_custom);
++	assert(ctx->drbg_info.size <= sizeof(ctx->drbg_state));
++	const char ps[] = "xnu marble kernel random";
++	marble_prng_check(ccdrbg_init(&ctx->drbg_info, marble_prng_state(ctx),
++	    seed_nbytes, seed, nonce_nbytes, nonce, sizeof(ps) - 1, ps));
++	marble_getentropy = getentropy;
++	marble_getentropy_arg = getentropy_arg;
++	marble_max_ngens = max_ngens;
++}
++
++static void
++marble_prng_init(struct cckprng_ctx *ctx, size_t seed_nbytes, const void *seed,
++    size_t nonce_nbytes, const void *nonce, cckprng_getentropy getentropy,
++    void *getentropy_arg)
++{
++	marble_prng_init_with_getentropy(ctx, MAX_CPUS, seed_nbytes, seed,
++	    nonce_nbytes, nonce, getentropy, getentropy_arg);
++}
++
++static void
++marble_prng_initgen(__unused struct cckprng_ctx *ctx, unsigned gen_idx)
++{
++	lck_mtx_lock(&marble_prng_lock);
++	assert(gen_idx < marble_max_ngens);
++	assert(!marble_generators[gen_idx]);
++	marble_generators[gen_idx] = true;
++	lck_mtx_unlock(&marble_prng_lock);
++}
++
++static void
++marble_prng_reseed(struct cckprng_ctx *ctx, size_t nbytes, const void *seed)
++{
++	lck_mtx_lock(&marble_prng_lock);
++	marble_prng_check(ccdrbg_reseed(&ctx->drbg_info, marble_prng_state(ctx),
++	    nbytes, seed, 0, NULL));
++	lck_mtx_unlock(&marble_prng_lock);
++}
++
++static void
++marble_prng_refresh(struct cckprng_ctx *ctx)
++{
++	/* The entropy callback also uses try-lock; refresh must not wait. */
++	if (!lck_mtx_try_lock(&marble_prng_lock)) {
++		return;
++	}
++	uint8_t entropy[CCKPRNG_ENTROPY_SIZE];
++	size_t nbytes = sizeof(entropy);
++	int32_t nsamples = marble_getentropy(&nbytes, entropy, marble_getentropy_arg);
++	if (nsamples < 0) {
++		panic("MARBLE PRNG entropy health test failed");
++	}
++	if (nsamples >= 256) {
++		assert(nbytes >= SEED_SIZE && nbytes <= sizeof(entropy));
++		marble_prng_check(ccdrbg_reseed(&ctx->drbg_info, marble_prng_state(ctx),
++		    nbytes, entropy, 0, NULL));
++	}
++	cc_clear(sizeof(entropy), entropy);
++	lck_mtx_unlock(&marble_prng_lock);
++}
++
++static void
++marble_prng_generate(struct cckprng_ctx *ctx, unsigned gen_idx,
++    size_t nbytes, void *out)
++{
++	assert(nbytes <= CCKPRNG_GENERATE_MAX_NBYTES);
++	lck_mtx_lock(&marble_prng_lock);
++	assert(gen_idx < marble_max_ngens && marble_generators[gen_idx]);
++	marble_prng_check(ccdrbg_generate(&ctx->drbg_info, marble_prng_state(ctx),
++	    nbytes, out, 0, NULL));
++	lck_mtx_unlock(&marble_prng_lock);
++}
++
++__startup_func
++static void
++marble_prng_startup(void)
++{
++	/* Ensure the boot seed exists before registration erases the early DRBG. */
++	(void)early_random();
++	const struct cckprng_funcs funcs = {
++		.init = marble_prng_init,
++		.initgen = marble_prng_initgen,
++		.reseed = marble_prng_reseed,
++		.refresh = marble_prng_refresh,
++		.generate = marble_prng_generate,
++		.init_with_getentropy = marble_prng_init_with_getentropy,
++	};
++	register_and_init_prng(&marble_prng_ctx, &funcs);
++	kprintf("MARBLE PRNG: HMAC-SHA256 registered\n");
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_FIRST, marble_prng_startup);
++#endif /* MARBLE */
++
+ static void read_erandom(void * buf, size_t nbytes);
+ 
+ /*
+@@ -264,7 +398,15 @@ void
+ register_and_init_prng(struct cckprng_ctx *ctx, const struct cckprng_funcs *funcs)
+ {
+ 	assert(cpu_number() == master_cpu);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* The rehydrated corecrypto kext registers the PRNG again on start; the
++	 * kernel already did it during bsd_init (boot181).  Keep the first one. */
++	if (prng_ready) {
++		return;
++	}
++#else
+ 	assert(!prng_ready);
++#endif
+ 
+ 	entropy_init();
+ 
+@@ -339,12 +481,22 @@ int
+ write_random(void * buffer, u_int numbytes)
+ {
+ 	uint8_t seed[SHA256_DIGEST_LENGTH];
++#if defined(MARBLE)
++	/* Hash without depending on the absent corecrypto kext's dispatch table. */
++	const struct ccdigest_info *di = &ccsha256_ltc_di;
++	ccdigest_di_decl(di, ctx);
++	ccdigest_init(di, ctx);
++	ccdigest_update(di, ctx, numbytes, buffer);
++	ccdigest_final(di, ctx, seed);
++	ccdigest_di_clear(di, ctx);
++#else
+ 	SHA256_CTX ctx;
+ 
+ 	/* hash the input to minimize the time we need to hold the lock */
+ 	SHA256_Init(&ctx);
+ 	SHA256_Update(&ctx, buffer, numbytes);
+ 	SHA256_Final(seed, &ctx);
++#endif
+ 
+ 	prng_funcs.reseed(prng_ctx, sizeof(seed), seed);
+ 	cc_clear(sizeof(seed), seed);
