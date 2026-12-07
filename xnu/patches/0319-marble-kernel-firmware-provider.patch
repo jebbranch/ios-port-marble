@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/bsd/dev/marble_kernel_firmware.c
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,461 @@
 +/* Firmware provider for the MARBLEFW1 RAMDisk, built into the kernel itself.
 + *
 + * This is a renamed copy of vendor/foxlinne-wifi/xnu/marble_wifi_firmware.c.
@@ -64,6 +64,9 @@
 +	{"prelink.bin", 0, 0, NULL, 0, 0},
 +	{"prelink.rel", 0, 0, NULL, 0, 0},
 +	{"prelink.plist", 0, 0, NULL, 0, 0},
++	/* Metal plugin bundle, staged to the root by marble_metal_install.c. */
++	{"metal.bin", 0, 0, NULL, 0, 0},
++	{"metal.plist", 0, 0, NULL, 0, 0},
 +	{"a730_sqe.fw", 0, 0, NULL, 0, 0},
 +	{"a730_zap.mbn", 0, 0, NULL, 0, 0},
 +};
