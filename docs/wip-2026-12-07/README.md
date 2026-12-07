@@ -43,3 +43,16 @@ IOSurfaceRoot    absent     （IOSurface 已从闭包剔除）
 
 boot195（带齐微代码）镜像已生成（`images/diag-gpufw195.img`），但 fastboot 传输失败、
 设备回到 Android，**尚未实机跑到**。
+
+## 追加：IOAcceleratorES 与 GPU 路径（boot196–197）
+
+- `marblegpudelay=2000` 让 GMU 缓冲在低 bank 还空时预留：**GMU 初始化成功**
+  （`preallocate status=0` → `GMU initialization result=0`），随后 GPU context / configure 阶段
+  一路到 `checkpoint=52`。
+- `checkpoint=53`（`MarbleGpuAccelerator`）返回 `0xE00002BD`（NoMemory），因为
+  `native_adreno_accelerator_allocate()` 在 `stub_adreno.cpp` 里是 `return nullptr` 的桩。
+- 新增 `iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp`：真正的 `IOAcceleratorES`
+  （`IOService` 子类，类名即 Metal 发现路径匹配的名字），`newUserClient` 暂返回
+  `kIOReturnUnsupported`；`stub_adreno.cpp` 里两个符号删除；`files.arm64` /
+  `Makefile.arm64` 已接入。
+- boot197 实机结果**未取到**（设备停在屏幕、adb/fastboot 都不在）。

@@ -1,3 +1,166 @@
+diff --git a/iokit/conf/Makefile.arm64 b/iokit/conf/Makefile.arm64
+index 83af9ef..ae40a52 100644
+--- a/iokit/conf/Makefile.arm64
++++ b/iokit/conf/Makefile.arm64
+@@ -22,6 +22,92 @@ IOHibernateRestoreKernel.o_CFLAGS_ADD += -fno-stack-protector -fno-stack-check
+ 
+ IOHibernateIO.cpo_INCFLAGS += -I$(SRCROOT)/osfmk
+ IOHibernateRestoreKernel.o_INCFLAGS += -I$(SRCROOT)/osfmk
++MarbleWifiNet.cpo_INCFLAGS += -I$(SRCROOT)/bsd
++
++# MARBLE GPU: reference driver code is kept warning-clean by the host gate;
++# do not let the kernel's -Weverything -Werror policy turn its style into
++# build failures before it has ever run on the device.
++MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++MarbleGmu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoFirmware
++MarbleGpuBringup.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++ArmSpi.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleGpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleGmu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++stub_adreno.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleAcceleratorES.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++# The Adreno command-processor stack: NativeAdreno* finds the SMMU kit next
++# to MarbleGpu and its own headers in Adreno740.
++MarbleAdreno.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++MarbleAdreno.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++MarbleAdreno.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoPM4
++MarbleAdreno.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++MarbleZap.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++MarbleZap.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++MarbleZap.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++AdrenoPM4.o_CWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoCpInit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoCpInit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoCpInit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoPM4
++NativeAdrenoCpInit.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoCpu.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoCpu.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoGmuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoGmuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoGmuContext.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoGmuMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoGmuMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoGmuMemory.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoGpuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoGpuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoGpuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoPM4
++NativeAdrenoGpuContext.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoMemory.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoPreempt.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoPreempt.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoPreempt.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoPublish.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoPublish.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoPublish.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoPwrup.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoPwrup.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoPwrup.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoRing.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoRing.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoRing.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoPM4
++NativeAdrenoRing.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoSmmuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoSmmuContext.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoSmmuContext.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoSmmuMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoSmmuMemory.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoSmmuMemory.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoSubmit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoSubmit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoSubmit.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/AdrenoPM4
++NativeAdrenoSubmit.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoTimer.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoTimer.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoTimer.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoUserClient.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoUserClient.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoUserClient.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++NativeAdrenoVm.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/Adreno740
++NativeAdrenoVm.cpo_INCFLAGS += -I$(SRCROOT)/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K
++NativeAdrenoVm.cpo_CXXWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4K.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KAudit.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KContext.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KLive.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KMmio.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KProgram.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KStreams.o_CWARNFLAGS_ADD += -Wno-everything
++ArmSmmu4KTableMemory.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoFirmware.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfi.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfiStartup.o_CWARNFLAGS_ADD += -Wno-everything
++AdrenoHfiVotes.o_CWARNFLAGS_ADD += -Wno-everything
+ 
+ ######################################################################
+ #END    Machine dependent Makefile fragment for arm
+diff --git a/iokit/conf/files.arm64 b/iokit/conf/files.arm64
+index f731d43..e5fd799 100644
+--- a/iokit/conf/files.arm64
++++ b/iokit/conf/files.arm64
+@@ -5,3 +5,61 @@ iokit/Kernel/IOPMrootDomain.cpp    					optional iokitcpp
+ 
+ # SMP
+ iokit/Kernel/arm/AppleARMSMP.cpp    					optional iokitcpp
++
++# MARBLE device-tree platform (empty translation unit on other boards)
++iokit/Kernel/arm/MarblePlatformExpert.cpp                         optional iokitcpp
++
++iokit/Kernel/arm/MarbleCPU.cpp                                    optional iokitcpp
++iokit/Kernel/arm/MarbleEntitlements.cpp                           optional iokitcpp
++iokit/Kernel/arm/MarbleKeyStore.cpp                               optional iokitcpp
++iokit/Kernel/arm/MarbleWatchdog.cpp                               optional iokitcpp
++iokit/Kernel/arm/MarbleSurface.cpp                                optional iokitcpp
++iokit/Kernel/arm/MarbleFramebuffer.cpp                            optional iokitcpp
++iokit/Kernel/arm/MarbleBattery.cpp                                optional iokitcpp
++iokit/Kernel/arm/MarbleWifiNet.cpp                                optional iokitcpp
++iokit/Kernel/arm/hid/MarbleHID.cpp                                optional iokitcpp
++iokit/Kernel/arm/hid/MarbleHaptics.cpp                            optional iokitcpp
++iokit/Kernel/arm/hid/MarbleAudioProbe.cpp                                       optional iokitcpp
++iokit/Kernel/arm/hid/IOHIDEvent.cpp                              optional iokitcpp
++iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp                  optional iokitcpp
++iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp             optional iokitcpp
++
++# MARBLE GPU: GMU-first Adreno 725 bring-up (opt-in with marblegpu=2).
++# The microcode is not linked here; it arrives in the MARBLEFW1 RAMDisk.
++iokit/Kernel/arm/MarbleGpu/MarbleGpuBringup.cpp                           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSpi.cpp                             optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleGpu.cpp                          optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleGmu.cpp                          optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp                       optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleZap.cpp                          optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp             optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/stub_adreno.cpp                        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/AdrenoPM4/AdrenoPM4.c                  optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoCpInit.cpp        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoCpu.cpp           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGmuContext.cpp    optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGmuMemory.cpp     optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGpuContext.cpp    optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoMemory.cpp        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPreempt.cpp       optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp       optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPwrup.cpp         optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoRing.cpp          optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuContext.cpp   optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.cpp    optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoTimer.cpp         optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoUserClient.cpp    optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.cpp            optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4K.c                  optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KAudit.c             optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KContext.c           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KLive.c              optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KMmio.c              optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.c           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KStreams.c           optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KTableMemory.c       optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoFirmware.c        optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoHfi.c             optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoHfiStartup.c      optional iokitcpp
++iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
 index 82661cf..8497261 100644
 --- a/libkern/c++/OSKext.cpp
