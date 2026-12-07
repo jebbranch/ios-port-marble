@@ -1,5 +1,5 @@
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
-index 82661cf..29676de 100644
+index 82661cf..8497261 100644
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
 @@ -73,6 +73,10 @@ extern "C" {
@@ -13,7 +13,7 @@ index 82661cf..29676de 100644
  #include <libkern/c++/OSLib.h>
  
  #include <IOKit/IOLib.h>
-@@ -570,9 +574,53 @@ osdata_kmem_free(void * ptr, unsigned int length)
+@@ -570,9 +574,72 @@ osdata_kmem_free(void * ptr, unsigned int length)
  	return;
  }
  
@@ -41,6 +41,25 @@ index 82661cf..29676de 100644
 +		printf("MARBLE CLASS: IOGPUFamily load+start -> %#x, present=%d started=%d\n",
 +		    r, gpu ? 1 : 0, (gpu && gpu->isStarted()) ? 1 : 0);
 +	}
++	/* Instantiate the device class and hang it off the platform node, the way
++	 * Apple's AGX driver would.  Whatever fails here is the next real blocker. */
++	{
++		IOService *plat = IOService::getPlatform();
++		printf("MARBLE GPU: platform=%p\n", (void *)plat);
++		OSObject *obj = OSMetaClass::allocClassWithName("IOGPUDevice");
++		printf("MARBLE GPU: alloc IOGPUDevice -> %p\n", (void *)obj);
++		if (obj) {
++			const OSMetaClass *mc = obj->getMetaClass();
++			const OSMetaClass *p1 = mc ? mc->getSuperClass() : NULL;
++			const OSMetaClass *p2 = p1 ? p1->getSuperClass() : NULL;
++			const OSMetaClass *p3 = p2 ? p2->getSuperClass() : NULL;
++			printf("MARBLE GPU: class chain %s -> %s -> %s -> %s\n",
++			    mc ? mc->getClassName() : "?", p1 ? p1->getClassName() : "?",
++			    p2 ? p2->getClassName() : "?", p3 ? p3->getClassName() : "?");
++			/* IOGPUObject overrides release() and requires a balanced tagged
++			 * retain, so the probe must not release it (boot189 panicked there). */
++		}
++	}
 +	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
 +		OSObject *obj = OSMetaClass::allocClassWithName(names[i]);
 +		printf("MARBLE CLASS: %-20s %s\n", names[i], obj ? "present" : "absent");
@@ -67,7 +86,7 @@ index 82661cf..29676de 100644
  	ml_static_mfree((vm_offset_t)ptr, length);
  	return;
  }
-@@ -6996,6 +7044,7 @@ OSReturn
+@@ -6996,6 +7063,7 @@ OSReturn
  OSKext::loadExecutable()
  {
  	OSReturn              result             = kOSReturnError;
@@ -75,7 +94,7 @@ index 82661cf..29676de 100644
  	OSSharedPtr<OSArray>  linkDependencies;
  	uint32_t              num_kmod_refs      = 0;
  	OSData              * theExecutable      = NULL;        // do not release
-@@ -7263,6 +7312,20 @@ register_kmod:
+@@ -7263,6 +7331,20 @@ register_kmod:
  		interfaceUUID = copyUUID();
  	}
  
@@ -96,7 +115,7 @@ index 82661cf..29676de 100644
  	kmod_info->id = loadTag = sNextLoadTag++;
  	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
  
-@@ -8017,6 +8080,31 @@ OSKext::validateKextMapping(bool startFlag)
+@@ -8017,6 +8099,31 @@ OSKext::validateKextMapping(bool startFlag)
  		}
  
  		if (!seg) {
@@ -128,7 +147,7 @@ index 82661cf..29676de 100644
  			OSKextLog(this,
  			    kOSKextLogErrorLevel |
  			    kOSKextLogLoadFlag,
-@@ -8226,11 +8314,16 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8226,11 +8333,16 @@ OSKext::start(bool startDependenciesFlag)
  		goto finish;
  	}
  
@@ -145,7 +164,7 @@ index 82661cf..29676de 100644
  	startfunc = kmod_info->start;
  
  	count = getNumDependencies();
-@@ -8280,7 +8373,14 @@ OSKext::start(bool startDependenciesFlag)
+@@ -8280,7 +8392,14 @@ OSKext::start(bool startDependenciesFlag)
  	flags.starting = 1;
  
  	// Drop a log message so logd can grab the needed information to decode this kext
