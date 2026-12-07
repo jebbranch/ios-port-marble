@@ -805,3 +805,28 @@ Darwin Ignition Sequence ... program: launchd
 下一步：补 7 个 `com.apple.kpi.*` 伪 kext 的条目——13 个真 kext 里
 corecrypto / CoreAnalyticsFamily / IOSurface 都停在 `0xdc00800e`（缺 `com.apple.kpi.mach`），
 IOGPUFamily 同理。这是打开 GPU 的最后一道。
+
+## 2026-12-07 —— Apple kext 在本内核里跑起来
+
+从 kernelcache 复原的 13 个 kext 走通完整链条。四个关键修正：
+
+1. **整片搬运代替逐 kext 拷贝**。Apple 把多个 kext 的 `__TEXT`、字符串与 `__DATA_CONST` 合到
+   共享页；只拷闭包自己的段会让 `OSMetaClass` 拿到空类名和一个函数指针当超类，随后在我们内核的
+   构造函数里 data abort。改成搬 `__PRELINK_TEXT`/`__PLK_*`/`__PRELINK_DATA` 共 48,185,344 B 后，
+   `x1` 立刻读到 `"IOReportHub"`。
+2. **`kmod_info` 的四个地址字段显式重定位**（pack(4) 布局，4 字节偏移会被"相邻窗口已认领就跳过"
+   的规则漏掉）。
+3. **跨 kext stub 绑定**：`__stubs` 里 16 个 GOT 槽是 0（Apple 也 0，靠开机绑定，而这颗 xnu 没有
+   `kxld_link_split_file` 调用点），kext 的 `LC_SYMTAB` 又被剥空。解法是用 KDK 里同名 macOS kext
+   的间接符号表，并用调用点签名配对核对顺序（`tools/kext_stub_map.py`、`kext_stub_bind.py`）。
+4. **内建/剔除决策**：IOSurface 是内核内建的（否则重复注册 `IOSurfaceRootUserClient` 会 panic）；
+   AppleImage4 在 `mix-n-match` 策略上 panic，与 AMFI 一起从闭包剔除并删掉依赖边。
+
+沿途按顺序修掉：`register_kmod` 的空 `kmod_info`、`trace_internal.h:38` 的 dso 断言、
+`prng_random.c:401` 的 PRNG 二次注册。
+
+结果：`validate passed` 7 个，用户态到 backboardd，ring 1809 行无 panic。
+IOGPUFamily 已装载、等 provider。
+
+遗留：第一遍校验读到段 `vmaddr=0`（`magic`/`ncmds`/`vmsize` 正常）根因未定，现用"校验前重放
+reloc 表"绕过。

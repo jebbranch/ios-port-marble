@@ -5,6 +5,31 @@
 
 ## 一句话
 
+## 最新（2026-12-07）
+
+**Apple 的 GPU 闭包 kext 已经在我们内核里装载、校验并 start。**
+20H392 kernelcache 的 13 个 kext 不再靠"逐个 kext 拷自己的段"，而是**整片搬运 48 MB 预链接区**
+（Apple 把多个 kext 的 `__TEXT`/字符串/`__DATA_CONST` 合到共享页，逐 kext 拷会丢掉类名字符串和超类元类），
+重定位 **391,106** 条；跨 kext 外部符号 stub 在原版 kernelcache 里是 0 且符号表被剥，
+用 **KDK 里同名 macOS kext 的符号表** + 调用点签名配对还原后绑定；内核内建的 IOSurface 与
+AppleImage4/AMFI 从闭包剔除。
+
+实机结果（boot183/184）：`MARBLE KEXT: OK … validate passed` 共 7 个
+（corecrypto、CoreTrust、IOSlowAdaptiveClockingFamily、IOStorageFamily、IOReportFamily、
+AppleARMPlatform、CoreAnalyticsFamily），`OSMetaClass` 能构造 `IOReportHub`，
+用户态一路到 **launchd → sandbox → configd → mediaserverd → containermanager → backboardd**，
+ring 1809 行、无内核 panic。
+
+**IOGPUFamily 已装载、未 start**：它在等一个可匹配的 GPU provider。GMU/GX/CP/ZAP 那段仍在
+`marblegpu=2` 路径上，下一步就是给它一个 provider。
+
+沿途修掉：ktrace 的 dso 断言、PRNG 二次注册、AppleImage4 的 mix-n-match 策略 panic、
+`register_kmod` 的 NULL kmod_info。**第一遍校验读到段 `vmaddr=0` 的根因仍未定**，目前靠
+"校验前重放 reloc 表"绕过。预算 **184/300**。
+
+详见 [`PRELINK-2026-12-07.md`](PRELINK-2026-12-07.md)。
+
+
 iOS 16.7.16 用户态已能在 Redmi Note 12 Turbo 上以 RAM-only 方式启动到 SpringBoard 与设置；
 触摸、按键、UFS/HFS+ 根、8 核 SMP、电池和关机已验证。**音频暂时停止在 73/120**；
 **Wi-Fi 功能已可用**：第 111 次开机手动加 IPv4 DNS 后 Safari 打开百度、HTTPS/SSL 通过；

@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:title" content="iOS 16 核心跑在 Redmi Note 12 Turbo 上">
-<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，GPU 第二優先。">
+<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，Apple 的 GPU kext 已在本核心裡裝載並通過校驗。">
 <link rel="alternate" hreflang="zh-Hans" href="../">
 <link rel="alternate" hreflang="zh-Hant" href="./">
 <link rel="alternate" hreflang="en" href="../en/">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">把 iOS 16 的核心，<br>開機到一台<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple 開放原始碼的 XNU（iOS 16 那一代）跑在小米這顆 Snapdragon 7+ Gen 2 上，上面是 iPhone X 的 iOS 16.7.16 使用者態：launchd、系統守護程序、backboardd、SpringBoard、內建 App。啟動鏈是自己寫的裸機 shim，從 fastboot 直接把映像檔推進記憶體跑，<strong>不刷 boot、不寫 userdata、不動分割表</strong>。</p>
-    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵，Wi-Fi 能連上真實熱點並取得位址；音訊暫停在 73/120。GPU 已越過硬體初始化，走到 kext 載入邊界。缺的東西比列出來的多。</p>
+    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵，Wi-Fi 能連上真實熱點並取得位址；音訊暫停在 73/120。GPU 側的 13 個 Apple kext 已經在本核心裡裝載、校驗並開始 start（7 個 validate 通過），從 kernelcache 復原 kext 這條路已經打通；差的是給 IOGPUFamily 一個能匹配上的 provider。缺的東西比列出來的多。</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">從 <code>docs/START-HERE.md</code> 接手</a>
@@ -119,7 +119,7 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <tr><th scope="row">關機</th><td><span class="s-ok">√</span></td><td>使用者態裡的關機會真正執行斷電。10-27 那次 <code>CPU 1 caller Halt/Restart</code> 看門狗逾時是當時還沒收口的狀態。</td></tr>
         <tr><th scope="row">觸感反饋</th><td><span class="s-warn">○</span></td><td>AP 端用 SPMI 直接驅動 PMIC HAP520 真的會震（44/44 次有震感）；UIKit / CoreHaptics 的要求被 <code>backboardd</code> 的使用者端 gate 擋下，核心端看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>螢幕上顯示的時間來自啟動參數。PMK8350 的 RTC 歸 ADSP 所有，AP 端寫入被拒。</td></tr>
-        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>到 kext 載入邊界。GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全過，SPI 中斷已接。卡在 <code>OSKextLoadKextWithIdentifier</code> 回傳 <code>0xdc008011</code>（<code>kOSKextReturnDeferred</code>：核心沒有 kext 索引，轉給不存在的 kextd），不是 ABI 拒絕。iPhone X 20H392 的 kernelcache 已取得，13 個 kext 的 prelink 閉包確認。絕不主動 collapse GPU。</td></tr>
+        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>Apple kext 已裝進本核心。20H392 kernelcache 的 13 個 kext 閉包用整片搬運 + 391,106 條重定位復原，跨 kext 外部符號 stub 依 KDK 的 macOS 版符號表綁定，IOReportFamily / IOStorageFamily / corecrypto / CoreTrust / AppleARMPlatform 等 7 個已 <code>validate passed</code> 並 start；iOS 使用者態隨之回到 backboardd。IOGPUFamily 已裝載但未 start —— 它在等一個可匹配的 GPU provider（GMU / GX / CP / ZAP 那段仍在 <code>marblegpu=2</code> 路徑上）。絕不主動 collapse GPU。</td>
         <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>第 106 次開機連上實機熱點：掃描列出 6 個 AP，<code>authenticate → associate status=0</code>，DHCP 取得 <code>10.212.125.48</code> 與 <code>192.168.179.48</code>，<code>configd</code> 把位址掛到 <code>en0</code>。開放網路與 WPA2-PSK 都通過（四次握手由使用者態守護程序完成）。</td></tr>
         <tr><th scope="row">藍牙</th><td><span class="s-bad">×</span></td><td>沒有做。無線共用同一顆 QCA6490，但 BT 的韌體／傳輸層還沒碰。</td></tr>
         <tr><th scope="row">基頻</th><td><span class="s-bad">×</span></td><td>還沒做過實機實驗。先決門檻是 306 MB 的 <code>mpss_region</code> 在我們 XNU 啟動時能否持有；真正的牆是 iOS 16 的 telephony 使用者態。</td></tr>
@@ -222,6 +222,11 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <p class="tl-date">2026-11-29 → 12-05</p>
         <h3>Wi-Fi 真的連上了：從 MSI 到 DHCP</h3>
         <p>第 77–83 輪打通 MSI → SMMU → MHI → 韌體裝載 → Mission Mode；84–87 讓 <code>en0</code> 與 <code>IO80211</code> 起來，核心側掃描能掃到真實熱點。95/96 開放網路第一次走到 DHCP 與雙向 ARP。之後把使用者態守護程序裝進根卷：launchd 不讀 <code>LaunchDaemons</code>，所以換掉 <code>launchd_cache_loader</code>（按簽章身分），用 <code>posix_spawn</code> 起 supervisor，避開 fork 遺失 launchd 埠。第 106 輪開放與 WPA2-PSK 都在實機連上，<code>result=0</code> 加 DHCP。預算也從 120 提到 150。</p>
+      </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-07</p>
+        <h3>Apple kext 真的在我們的核心裡跑起來了</h3>
+        <p>從 kernelcache 復原的 13 個 kext 走通完整鏈條：整片搬運 48 MB 預連結區（合頁裡的共享字串、超類元類才對得上）、391,106 條指標重定位、跨 kext 外部符號 stub 用 KDK 的 macOS 版符號表按呼叫點簽章配對後綁定、內建的 IOSurface 與安全 kext 單獨處理。校驗失敗從「模組 start 指標越界」變成 <code>MARBLE KEXT: OK … validate passed</code>，<code>OSMetaClass</code> 能建構 <code>IOReportHub</code>，使用者態一路到 launchd、sandbox、configd、mediaserverd、<strong>backboardd</strong>。沿途修掉 ktrace 的 dso 斷言、PRNG 二次註冊、AppleImage4 的 mix-n-match 策略 panic。IOGPUFamily 已裝載、在等 provider。</p>
       </li>
     </ol>
   </div>
