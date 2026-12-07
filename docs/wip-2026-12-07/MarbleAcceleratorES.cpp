@@ -2,19 +2,18 @@
 /*
  * The Metal discovery anchor.
  *
- * userspace asks IOServiceMatching("IOAcceleratorES") and then reads
- * MetalPluginName off the matching service; the class name is the whole ABI
- * surface at this stage, so this is a plain IOService whose metaclass carries
- * that name.  The Adreno command-processor stack above it (MarbleAdreno) has
- * already brought the GMU and the GPU context up by the time this object is
- * published, and the user client that will carry the real ABI is a later step.
+ * Metal matches services by the IOClass property "IOAcceleratorES" (which is
+ * also a kernel symbol name, not a kext class - declaring a class by that name
+ * panics in OSMetaClass as a duplicate, boot197).  So this is our own service
+ * whose IOClass property carries the name Metal looks for; MarbleAdreno then
+ * sets MetalPluginName / MetalPluginClassName, attaches it to the platform node
+ * and registers it.
  */
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
-#include <libkern/c++/OSMetaClass.h>
 
-class IOAcceleratorES : public IOService {
-	OSDeclareDefaultStructors(IOAcceleratorES);
+class NativeAdrenoAccelerator : public IOService {
+	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
 
 public:
 	bool init();
@@ -23,10 +22,10 @@ public:
 	    IOUserClient **handler);
 };
 
-OSDefineMetaClassAndStructors(IOAcceleratorES, IOService);
+OSDefineMetaClassAndStructors(NativeAdrenoAccelerator, IOService);
 
 bool
-IOAcceleratorES::init()
+NativeAdrenoAccelerator::init()
 {
 	if (!IOService::init()) {
 		return false;
@@ -36,24 +35,23 @@ IOAcceleratorES::init()
 }
 
 void
-IOAcceleratorES::free()
+NativeAdrenoAccelerator::free()
 {
 	IOService::free();
 }
 
 IOReturn
-IOAcceleratorES::newUserClient(task_t owningTask, void *securityID, UInt32 type,
+NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt32 type,
     IOUserClient **handler)
 {
-	/* The ABI-bound user client lands with the Metal plugin work; until then a
-	 * connection attempt should fail cleanly rather than fault. */
+	/* The ABI-bound user client lands with the Metal plugin work; fail cleanly. */
 	(void)owningTask;
 	(void)securityID;
 	(void)type;
 	if (handler) {
 		*handler = NULL;
 	}
-	IOLog("MarbleGPU: IOAcceleratorES user client requested (type %u), not implemented yet\n",
+	IOLog("MarbleGPU: NativeAdrenoAccelerator user client requested (type %u), not implemented yet\n",
 	    (unsigned)type);
 	return kIOReturnUnsupported;
 }
@@ -61,14 +59,13 @@ IOAcceleratorES::newUserClient(task_t owningTask, void *securityID, UInt32 type,
 extern "C" void
 native_adreno_accelerator_static_init(void)
 {
-	/* The class lives in the kernel image, so its metaclass exists already;
-	 * nothing to construct here. */
+	/* The class lives in the kernel image; nothing to construct. */
 }
 
 extern "C" IOService *
 native_adreno_accelerator_allocate(void)
 {
-	IOAcceleratorES *accelerator = new IOAcceleratorES;
+	NativeAdrenoAccelerator *accelerator = new NativeAdrenoAccelerator;
 	if (!accelerator) {
 		return NULL;
 	}

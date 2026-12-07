@@ -56,3 +56,16 @@ boot195（带齐微代码）镜像已生成（`images/diag-gpufw195.img`），�
   `kIOReturnUnsupported`；`stub_adreno.cpp` 里两个符号删除；`files.arm64` /
   `Makefile.arm64` 已接入。
 - boot197 实机结果**未取到**（设备停在屏幕、adb/fastboot 都不在）。
+
+## 追加：IOAcceleratorES 是内核符号，不是 kext 类（boot197–199）
+
+- boot197：自建 `IOAcceleratorES` 类 → `OSMetaClass: class IOAcceleratorES is a duplicate;
+  kext __kernel__ already has a class by that name`。**IOAcceleratorES 是 IOService 家族的一个
+  内核符号/别名，不是任何 kext 的类**（全 KDK + 我们内核都搜不到它的 `9metaClassE`）。
+- boot199（改用 `allocClassWithName("IOAcceleratorES")`）：IOGPUFamily start 后 `IOGPUDevice`
+  present，但 `IOAcceleratorES` 仍 absent —— 证实它不是 kext 类，不能被这样实例化。
+- 结论：Metal 匹配的是**服务的 IOClass 属性值** `"IOAcceleratorES"`，不是类名。
+  改为自建独立类 `NativeAdrenoAccelerator`（`IOService` 子类），`init()` 里
+  `setProperty("IOClass", "IOAcceleratorES")`；`newUserClient` 暂返回 `kIOReturnUnsupported`。
+
+boot200 镜像已生成（`images/diag-nativeaccel200.img`），实机未跑到（fastboot 未就绪）。

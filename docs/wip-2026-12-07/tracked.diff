@@ -162,7 +162,7 @@ index f731d43..e5fd799 100644
 +iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoHfiStartup.c      optional iokitcpp
 +iokit/Kernel/arm/MarbleGpu/AdrenoFirmware/AdrenoHfiVotes.c        optional iokitcpp
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
-index 82661cf..8497261 100644
+index 82661cf..b361712 100644
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
 @@ -73,6 +73,10 @@ extern "C" {
@@ -188,7 +188,7 @@ index 82661cf..8497261 100644
 +marble_class_probe(void)
 +{
 +	static const char *names[] = {
-+		"IOGPU", "IOGPUDevice", "IOAccelerator", "IOReportHub",
++		"IOAcceleratorES", "IOGPUDevice", "IOAccelerator", "IOReportHub",
 +		"IOSurfaceRoot", "IOStorage", "AppleARMPlatform",
 +	};
 +
