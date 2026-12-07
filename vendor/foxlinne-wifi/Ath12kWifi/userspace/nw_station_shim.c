@@ -139,17 +139,31 @@ supervise(void)
 	 * load, then -initWithAcceleratorPort:).  A missing or failing probe
 	 * cannot affect the loop below - the child just exits. */
 	{
-		pid_t probe = fork();
+		struct stat st;
+		pid_t probe;
 
+		if (stat(PROBE, &st) == 0) {
+			printf("MARBLE SHIM: probe %s %lld bytes mode=%o\n", PROBE,
+			    (long long)st.st_size, (unsigned)(st.st_mode & 07777));
+		} else {
+			printf("MARBLE SHIM: probe %s missing (errno %d)\n", PROBE,
+			    errno);
+		}
+
+		probe = fork();
 		if (probe == 0) {
 			char *const argv[] = { PROBE, NULL };
 			execv(PROBE, argv);
+			printf("MARBLE SHIM: probe exec %s failed errno=%d\n", PROBE,
+			    errno);
 			_exit(127);
 		}
 		if (probe > 0) {
 			int probe_status = 0;
 
 			(void)waitpid(probe, &probe_status, 0);
+			printf("MARBLE SHIM: probe finished status=%#x\n",
+			    (unsigned)probe_status);
 		}
 	}
 

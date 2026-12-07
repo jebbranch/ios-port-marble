@@ -19,6 +19,7 @@
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static void
 probe_service(const char *name)
@@ -48,11 +49,15 @@ main(void)
 	id<MTLDevice> device;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
-	printf("marblemetalprobe: start\n");
+	/* Console output is the primary channel; the file is a fallback for a
+	 * boot whose console is truncated early. */
+	(void)freopen("/tmp/marblemetal.txt", "w", stdout);
+	printf("marblemetalprobe: start pid=%d\n", (int)getpid());
 
 	probe_service("IOAcceleratorES");
 	probe_service("IOAccelerator");
 
+	fflush(stdout);
 	device = MTLCreateSystemDefaultDevice();
 	/* Report the registry ID rather than a pointer: ARC forbids casting the
 	 * object out, and the ID is what a reader can correlate with IORegistry. */
@@ -61,5 +66,6 @@ main(void)
 	    device ? [[device name] UTF8String] : "-",
 	    device ? (unsigned long long)[device registryID] : 0ULL);
 
+	fflush(stdout);
 	return 0;
 }
