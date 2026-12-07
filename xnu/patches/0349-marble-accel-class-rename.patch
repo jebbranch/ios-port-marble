@@ -1,0 +1,75 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -15,8 +15,8 @@
+ #include <sys/proc.h>
+ #include <sys/proc_info.h>
+ 
+-class NativeAdrenoAccelerator : public IOService {
+-	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
++class IOAcceleratorES : public IOService {
++	OSDeclareDefaultStructors(IOAcceleratorES);
+ 
+ public:
+ 	bool init();
+@@ -28,10 +28,10 @@
+ 	OSObject *copyProperty(const char *key) const;
+ };
+ 
+-OSDefineMetaClassAndStructors(NativeAdrenoAccelerator, IOService);
++OSDefineMetaClassAndStructors(IOAcceleratorES, IOService);
+ 
+ bool
+-NativeAdrenoAccelerator::init()
++IOAcceleratorES::init()
+ {
+ 	/* iOS 16's Metal predates IOAcceleratorES; the accelerator it knows is an
+ 	 * IOAccelerator (IOGraphicsFamily base).  marbleaccelclass=1 publishes that
+@@ -69,34 +69,34 @@
+ }
+ 
+ OSObject *
+-NativeAdrenoAccelerator::copyProperty(const OSSymbol *key) const
++IOAcceleratorES::copyProperty(const OSSymbol *key) const
+ {
+ 	marble_note_property_read(key ? key->getCStringNoCopy() : NULL);
+ 	return IOService::copyProperty(key);
+ }
+ 
+ OSObject *
+-NativeAdrenoAccelerator::copyProperty(const OSString *key) const
++IOAcceleratorES::copyProperty(const OSString *key) const
+ {
+ 	marble_note_property_read(key ? key->getCStringNoCopy() : NULL);
+ 	return IOService::copyProperty(key);
+ }
+ 
+ OSObject *
+-NativeAdrenoAccelerator::copyProperty(const char *key) const
++IOAcceleratorES::copyProperty(const char *key) const
+ {
+ 	marble_note_property_read(key);
+ 	return IOService::copyProperty(key);
+ }
+ 
+ void
+-NativeAdrenoAccelerator::free()
++IOAcceleratorES::free()
+ {
+ 	IOService::free();
+ }
+ 
+ IOReturn
+-NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt32 type,
++IOAcceleratorES::newUserClient(task_t owningTask, void *securityID, UInt32 type,
+     IOUserClient **handler)
+ {
+ 	/* The ABI-bound user client lands with the Metal plugin work; fail cleanly. */
+@@ -124,7 +124,7 @@
+ extern "C" IOService *
+ native_adreno_accelerator_allocate(void)
+ {
+-	NativeAdrenoAccelerator *accelerator = new NativeAdrenoAccelerator;
++	IOAcceleratorES *accelerator = new NativeAdrenoAccelerator;
+ 	if (!accelerator) {
+ 		return NULL;
+ 	}
