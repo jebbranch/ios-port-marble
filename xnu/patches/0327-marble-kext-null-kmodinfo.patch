@@ -1,0 +1,23 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -7275,6 +7275,20 @@
+ 		interfaceUUID = copyUUID();
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* Interface kexts just got a synthetic kmod_info above; anything else that
++	 * still has none has no executable mapped, and this write would fault in
++	 * register_kmod (boot170: a userspace-triggered "Loading FileSet KC(s)"
++	 * panicked the boot that had already reached launchd). */
++	if (kmod_info == NULL) {
++		OSKextLog(this,
++		    kOSKextLogErrorLevel | kOSKextLogLoadFlag,
++		    "Kext %s has no kmod_info; refusing to register it.",
++		    getIdentifierCString());
++		result = kOSKextReturnInvalidArgument;
++		goto finish;
++	}
++#endif
+ 	kmod_info->id = loadTag = sNextLoadTag++;
+ 	kmod_info->reference_count = 0;         // KMOD_DECL... sets it to -1 (invalid).
+ 

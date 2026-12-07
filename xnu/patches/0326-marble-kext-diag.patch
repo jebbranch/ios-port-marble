@@ -1,0 +1,37 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8028,6 +8028,21 @@
+ 		}
+ 
+ 		if (!seg) {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			{
++				kernel_segment_command_t *dseg;
++				printf("MARBLE KEXT: FAIL %s start=%p addr=%p\n",
++				    getIdentifierCString(), (void *)address,
++				    (void *)kmod_info->address);
++				for (dseg = firstsegfromheader((kernel_mach_header_t *)kmod_info->address);
++				    dseg != NULL;
++				    dseg = nextsegfromheader((kernel_mach_header_t *)kmod_info->address, dseg)) {
++					printf("MARBLE KEXT:   seg %#llx %#llx\n",
++					    (unsigned long long)dseg->vmaddr,
++					    (unsigned long long)dseg->vmsize);
++				}
++			}
++#endif
+ 			OSKextLog(this,
+ 			    kOSKextLogErrorLevel |
+ 			    kOSKextLogLoadFlag,
+@@ -8242,6 +8257,12 @@
+ 		goto finish;
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (!strncmp(getIdentifierCString(), "com.apple.iokit.IOReportFamily", 31)) {
++		printf("MARBLE KEXT: OK %s validate passed, startfunc=%p\n",
++		    getIdentifierCString(), (void *)kmod_info->start);
++	}
++#endif
+ 	startfunc = kmod_info->start;
+ 
+ 	count = getNumDependencies();

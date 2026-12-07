@@ -1,0 +1,61 @@
+--- a/bsd/dev/marble_prelink.c
++++ b/bsd/dev/marble_prelink.c
+@@ -141,6 +141,58 @@
+ 	printf("MARBLE PRELINK: first word at base %#x, patched sample %#llx\n",
+ 	    *(const uint32_t *)(uintptr_t)hdr->base,
+ 	    (unsigned long long)*(const uint64_t *)(uintptr_t)(hdr->base + 0x100));
++
++	/*
++	 * DIAG: report exactly what this mapping looks like at setup time, and
++	 * what the firmware provider thinks the plist is.  Printed twice (the
++	 * shim call and bsd_init); the second copy is the one that lands in the
++	 * visible part of the console, right below "pointers rewritten".
++	 */
++	{
++		extern int marble_kernel_firmware_get(const char *path,
++		    const uint8_t **data, size_t *size);
++		extern void marble_log_sync(void);
++		const uint8_t *plist = NULL;
++		size_t plist_size = 0;
++		const uint8_t *h = (const uint8_t *)(uintptr_t)hdr->base;
++		const uint8_t *mh = h + 0x2c40;
++		const uint8_t *km = h + 0x129b0;
++		uint32_t ncmds, sizeofcmds, off, i;
++		int rv;
++
++		rv = marble_kernel_firmware_get("prelink.plist", &plist, &plist_size);
++		printf("MARBLE PRELINK: DIAG plist rv=%d nb=%lu\n", rv,
++		    (unsigned long)plist_size);
++		ncmds = *(const uint32_t *)(const void *)(mh + 16);
++		sizeofcmds = *(const uint32_t *)(const void *)(mh + 20);
++		printf("MARBLE PRELINK: DIAG hdr magic=%#x ncmds=%u sizeofcmds=%u\n",
++		    *(const uint32_t *)(const void *)mh, ncmds, sizeofcmds);
++		off = 32;
++		for (i = 0; i < ncmds && off + 8 <= sizeofcmds + 32; i++) {
++			const uint8_t *lc = mh + off;
++			uint32_t cmd = *(const uint32_t *)(const void *)lc;
++			uint32_t cs = *(const uint32_t *)(const void *)(lc + 4);
++			if (cmd == 0x19) {
++				char nm[17];
++				memcpy(nm, lc + 8, 16);
++				nm[16] = 0;
++				printf("MARBLE PRELINK: DIAG seg %s %#llx %#llx\n",
++				    nm,
++				    *(const unsigned long long *)(const void *)(lc + 24),
++				    *(const unsigned long long *)(const void *)(lc + 32));
++			}
++			if (cs < 8) {
++				break;
++			}
++			off += cs;
++		}
++		printf("MARBLE PRELINK: DIAG kmod name=%s addr=%#llx start=%#llx stop=%#llx\n",
++		    (const char *)(const void *)(km + 16),
++		    *(const unsigned long long *)(const void *)(km + 156),
++		    *(const unsigned long long *)(const void *)(km + 180),
++		    *(const unsigned long long *)(const void *)(km + 188));
++		marble_log_sync();
++	}
+ 	return 0;
+ }
+ 
