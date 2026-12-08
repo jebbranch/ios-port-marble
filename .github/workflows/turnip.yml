@@ -163,6 +163,18 @@ jobs:
           PY
           tail -5 "$OUT/13-patches.txt"
 
+      - name: Apply our cached-coherent patch
+        # The Metal runtime's floor needs a host-visible, coherent and cached
+        # memory type.  This kernel proves CPU/GPU coherence at boot and sets
+        # NativeAdrenoDeviceCachedCoherent, but the type table the Darwin KNL
+        # builds does not carry the bit through, so every Metal device is
+        # rejected with BelowFloor.  The patch adds the bit on the types that
+        # are already host visible and coherent.
+        run: |
+          set -euxo pipefail
+          git -C unixnu/.cache/mesa-work apply -v "$GITHUB_WORKSPACE/patches/mesa/0001-turnip-darwin-cached-coherent.patch" 2>&1 | tee "$OUT/13b-cached-coherent.txt"
+          grep -n "HOST_CACHED_BIT" unixnu/.cache/mesa-work/src/freedreno/vulkan/tu_knl_darwin.cc | tee -a "$OUT/13b-cached-coherent.txt"
+
       - name: Build Turnip
         id: build
         # Records its own failure so the log is always collected; the gate fails

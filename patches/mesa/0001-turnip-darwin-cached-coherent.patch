@@ -1,0 +1,28 @@
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -1562,9 +1562,25 @@
+    if (result != VK_SUCCESS) {
+       mesa_loge("NativeAdreno: tu_physical_device_init failed (%d)", result);
+       vk_free(&instance->vk.alloc, device);
+       return result;
+    }
+ 
++   /* Metal's runtime floor requires a memory type that is host visible,
++    * coherent and cached.  This kernel proves CPU/GPU coherence at boot and
++    * reports NativeAdrenoDeviceCachedCoherent, but the type table that
++    * tu_physical_device_init built does not carry the bit through on this
++    * path, and without it every Metal device is rejected.  Advertise it on
++    * the types that are already host visible and coherent. */
++   if (device->has_cached_coherent_memory) {
++      for (uint32_t i = 0; i < device->memory.type_count; i++) {
++         if ((device->memory.types[i] & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ==
++             (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++            device->memory.types[i] |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++      }
++   }
++
+    list_addtail(&device->vk.link, &instance->vk.physical_devices.list);
+    return VK_SUCCESS;
+ }
