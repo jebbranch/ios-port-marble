@@ -18,9 +18,11 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
+#include <mach/mach.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static FILE *marble_result;
 
@@ -64,6 +66,27 @@ probe_service(const char *name)
 	}
 }
 
+/*
+ * The first thing _MTLRegisterDevices does on 20H392 is IOMasterPort
+ * (mach_task_self, &master); on iOS that symbol is unavailable to clients, so
+ * the equivalent state is whether the master port / bootstrap is reachable.
+ * A nil MTLCreateSystemDefaultDevice with no matching traffic is most likely
+ * this gate failing before Metal ever issues a match.  Print the bootstrap and
+ * master-port state so a nil result is attributable to bootstrap instead of to
+ * the plugin.
+ */
+static void
+probe_master_port(void)
+{
+	mach_port_t bootstrap = MACH_PORT_NULL;
+	kern_return_t kr;
+
+	kr = task_get_bootstrap_port(mach_task_self(), &bootstrap);
+	emit("marblemetalprobe: task_get_bootstrap_port -> %#x bootstrap=%#x "
+	    "mainPortDefault=%#x\n",
+	    (unsigned)kr, (unsigned)bootstrap, (unsigned)kIOMainPortDefault);
+}
+
 int
 main(void)
 {
@@ -73,6 +96,9 @@ main(void)
 	marble_result = fopen("/tmp/marblemetal.txt", "w");
 	emit("marblemetalprobe: start pid=%d\n", (int)getpid());
 
+	/* Master port first: it gates everything Metal does. */
+	probe_master_port();
+
 	/* Own class name first: if this one also fails, the service is not in the
 	 * registry at all, and the discovery names are irrelevant. */
 	probe_service("NativeAdrenoAccelerator");
@@ -81,27 +107,21 @@ main(void)
 	probe_service("IOGPU");
 	probe_service("IOService");
 
-	/* Metal may need more of the system up than the shim's first second, so
-	 * ask again later instead of concluding from the earliest attempt. */
-	for (int attempt = 0; attempt < 3; attempt++) {
-		if (attempt) {
-			sleep(20);
-		}
-		device = MTLCreateSystemDefaultDevice();
-		emit("marblemetalprobe: attempt %d -> %s name=%s\n", attempt,
-		    device ? "device" : "nil",
-		    device ? [[device name] UTF8String] : "-");
-		if (device) {
-			break;
-		}
-		if (attempt == 0) {
-			emit("marblemetalprobe: bundle %s\n",
-			    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
-			    R_OK) == 0 ? "present" : "missing");
-		}
+	/*
+	 * Metal registers devices under dispatch_once: the first call does the
+	 * discovery and caches the (possibly empty) result, so calling again in
+	 * the same process - with or without a sleep - never re-scans the
+	 * registry.  One call per fresh process is the only meaningful probe.
+	 */
+	device = MTLCreateSystemDefaultDevice();
+	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s\n",
+	    device ? "device" : "nil",
+	    device ? [[device name] UTF8String] : "-");
+	if (!device) {
+		emit("marblemetalprobe: bundle %s\n",
+		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
+		    R_OK) == 0 ? "present" : "missing");
 	}
-	/* Report the registry ID rather than a pointer: ARC forbids casting the
-	 * object out, and the ID is what a reader can correlate with IORegistry. */
 
 	fflush(stdout);
 	if (marble_result) {
