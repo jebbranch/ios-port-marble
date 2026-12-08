@@ -1,0 +1,217 @@
+name: turnip
+run-name: "turnip (${{ inputs.target || 'ios' }})"
+
+# Builds Turnip - Mesa's freedreno Vulkan driver - with the Darwin kernel
+# backend, which talks to the Adreno IOKit service our kernel publishes.  This is
+# the last userland piece between the bridge and a driven GPU: the kernel side is
+# already up on the device (checkpoints 46-60, ZAP, secure exit, coherence 64/64,
+# SPI 332, accelerator published), and nmb_device_open stops at "Vulkan..." only
+# because there is no libvulkan_freedreno.dylib to load.
+#
+# The build is UniXNU's own script with one change: the iOS triple is 16.0
+# instead of 17.0, because the device runs 16.7.  Everything else - the mesa pin,
+# the recorded patches, the Darwin KMD option - comes from that tree, so a run is
+# reproducible from the workflow alone.
+
+permissions:
+  contents: write   # the log is published to the ci-logs branch
+
+on:
+  push:
+    branches: [ci/turnip]
+    paths:
+      - ".github/workflows/turnip.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "host (compile proof) or ios (device library)"
+        default: "ios"
+      mesa_revision:
+        description: "mesa commit; empty = the pin in the tree"
+        default: ""
+      unixnu_revision:
+        description: "UniXNU revision (build script and mesa patches)"
+        default: ""
+
+concurrency:
+  group: turnip
+  cancel-in-progress: false
+
+jobs:
+  turnip:
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      CARGO_TERM_COLOR: always
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record the runner
+        run: |
+          mkdir -p "$OUT"
+          {
+            echo "runner: $(uname -a)"
+            echo "xcode: $(xcodebuild -version 2>/dev/null | tr '\n' ' ')"
+            echo "clang: $(clang --version | head -1)"
+            echo "python: $(python3 --version 2>&1)"
+            echo "meson: $(command -v meson || echo none)"
+            echo "ninja: $(command -v ninja || echo none)"
+            echo "glslang: $(command -v glslangValidator || echo none)"
+            echo "df: $(df -h / | tail -1)"
+          } | tee "$OUT/00-runner.txt"
+
+      - name: Toolchain (meson + ninja + glslang)
+        # Not fatal on its own; the build step and the gate decide.
+        run: |
+          set -x
+          brew install meson ninja glslang pkg-config 2>&1 | tee "$OUT/01-brew.txt" || true
+          {
+            echo "meson: $(meson --version 2>&1 | head -1)"
+            echo "ninja: $(ninja --version 2>&1 | head -1)"
+            echo "glslang: $(glslangValidator --version 2>&1 | head -2 | tr '\n' ' ')"
+          } | tee -a "$OUT/01-brew.txt"
+
+      - name: Fetch UniXNU (build script, mesa patches, pins)
+        run: |
+          set -euxo pipefail
+          if [ -n "${{ inputs.unixnu_revision }}" ]; then
+            git clone --filter=blob:none https://github.com/UniXNU/UniXNU unixnu
+            git -C unixnu checkout "${{ inputs.unixnu_revision }}"
+          else
+            git clone --depth 1 https://github.com/UniXNU/UniXNU unixnu
+          fi
+          git -C unixnu log --oneline -1 | tee "$OUT/10-unixnu.txt"
+
+      - name: Prepare the build environment the script expects
+        run: |
+          set -euxo pipefail
+          # build-turnip-darwin.py runs .cache/mesa-venv/bin/meson and puts
+          # .cache/mesa-tools/bin on PATH; both have to exist before it starts.
+          python3 -m venv unixnu/.cache/mesa-venv
+          unixnu/.cache/mesa-venv/bin/pip install --quiet --upgrade pip
+          unixnu/.cache/mesa-venv/bin/pip install --quiet meson ninja
+          mkdir -p unixnu/.cache/mesa-tools/bin
+          unixnu/.cache/mesa-venv/bin/meson --version | tee "$OUT/11-venv.txt"
+          unixnu/.cache/mesa-venv/bin/ninja --version | tee -a "$OUT/11-venv.txt"
+
+      - name: Fetch mesa at the pin
+        run: |
+          set -euxo pipefail
+          PIN=unixnu/scripts/data/adreno-compiler-inputs.json
+          test -f "$PIN"
+          REPO=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['mesa']['repository'])" "$PIN")
+          COMMIT=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['mesa']['commit'])" "$PIN")
+          if [ -n "${{ inputs.mesa_revision }}" ]; then COMMIT="${{ inputs.mesa_revision }}"; fi
+          echo "mesa $REPO @ $COMMIT" | tee "$OUT/12-mesa.txt"
+          export GIT_TERMINAL_PROMPT=0
+          # Full history without blobs: the patch guard compares the tree against
+          # the pin and applies recorded patches, so a shallow clone is not enough.
+          git clone --filter=blob:none --no-checkout "$REPO" unixnu/.cache/mesa-work
+          cd unixnu/.cache/mesa-work
+          if ! git cat-file -e "${COMMIT}^{commit}" 2>/dev/null; then
+            git fetch origin "$COMMIT"
+          fi
+          git checkout -f "$COMMIT"
+          git log --oneline -1 | tee -a "$OUT/12-mesa.txt"
+          du -sh . | tee -a "$OUT/12-mesa.txt"
+
+      - name: Build Turnip
+        id: build
+        # Records its own failure so the log is always collected; the gate fails
+        # the job afterwards.
+        run: |
+          set -x
+          TARGET="${{ inputs.target }}"
+          TARGET="${TARGET:-ios}"
+          DEPLOY="16.0"   # the device runs 16.7; the script hardcodes 17.0
+          echo "target: $TARGET deployment: $DEPLOY"
+          cd unixnu
+          python3 - "$DEPLOY" > "$OUT/20-patch.txt" 2>&1 <<'PY'
+          import pathlib, sys
+          target = sys.argv[1]
+          p = pathlib.Path('scripts/build-turnip-darwin.py')
+          s = p.read_text()
+          old = "'ios': 'arm64-apple-ios17.0'"
+          new = "'ios': 'arm64-apple-ios%s'" % target
+          if old not in s:
+              raise SystemExit('ios triple not found; the script changed')
+          p.write_text(s.replace(old, new))
+          print('ios triple ->', new)
+          PY
+          patch_status=$?
+          echo "patch exit: $patch_status" >> "$OUT/20-patch.txt"
+          cat "$OUT/20-patch.txt"
+          if [ $patch_status -ne 0 ]; then
+            echo "failed=patch" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 scripts/build-turnip-darwin.py --target "$TARGET" \
+            > "$OUT/30-build.log" 2>&1
+          build_status=$?
+          echo "build exit: $build_status" >> "$OUT/30-build.log"
+          tail -80 "$OUT/30-build.log"
+          if [ $build_status -ne 0 ]; then
+            echo "failed=build" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p "$OUT"
+          for d in unixnu/build/mesa-tu-ios unixnu/build/mesa-tu; do
+            [ -d "$d" ] || continue
+            echo "== $d" >> "$OUT/40-artifact.txt"
+            find "$d" -maxdepth 2 -name '*.dylib' -o -maxdepth 2 -name '*.a' -o -maxdepth 2 -name 'libvulkan*' \
+              >> "$OUT/40-artifact.txt" 2>/dev/null || true
+            ls -la "$d" >> "$OUT/40-artifact.txt" 2>&1 || true
+            # The Vulkan library itself, when there is one.
+            find "$d" -name 'libvulkan*.dylib' -exec cp {} "$OUT/" \; 2>/dev/null || true
+          done
+          cp unixnu/.cache/mesa-tu-*-configure.log "$OUT/" 2>/dev/null || true
+          (cd "$OUT" && ls -la && shasum -a 256 * > SHA256SUMS) || true
+          cat "$OUT/40-artifact.txt" 2>/dev/null | head -40 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: turnip-ios
+          path: out/
+          retention-days: 5
+          if-no-files-found: warn
+
+      - name: Publish the logs to the ci-logs branch
+        if: always()
+        continue-on-error: true
+        run: |
+          set -x
+          PUB=$(mktemp -d)
+          cd "$PUB"
+          git init -q
+          git config user.name "turnip-ci"
+          git config user.email "turnip-ci@users.noreply.github.com"
+          for f in "$OUT"/*.txt "$OUT"/*.log; do [ -f "$f" ] && cp "$f" "turnip-$(basename "$f")"; done
+          {
+            echo "run: ${{ github.run_id }}"
+            echo "commit: ${{ github.sha }}"
+            echo "workflow: turnip"
+          } > TURNIP.txt
+          git add -A
+          git commit -q -m "turnip: logs for run ${{ github.run_id }}" || true
+          git push -f \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-logs-turnip
+
+      - name: Gate
+        if: always()
+        run: |
+          if [ "${{ steps.build.outputs.failed }}" != "" ]; then
+            echo "::error::turnip build failed at: ${{ steps.build.outputs.failed }} - see 30-build.log in the artifact"
+            exit 1
+          fi
+          ls "$OUT"/libvulkan*.dylib >/dev/null 2>&1 || {
+            echo "::error::no libvulkan*.dylib produced"; exit 1; }
