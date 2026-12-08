@@ -21,3 +21,6 @@ userland/audio/out/
 # new ones must be added with -f if they are meant to be committed.
 logs/*.txt
 logs/raw/
+
+# Kept locally: questions written for outside review, not part of the tree.
+docs/QUESTIONS-*.md
