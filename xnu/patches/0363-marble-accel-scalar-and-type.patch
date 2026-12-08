@@ -1,6 +1,6 @@
 --- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
 +++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
-@@ -76,6 +76,24 @@
+@@ -76,0 +76,18 @@
  	    (unsigned)(args ? args->scalarOutputCount : 0),
  	    (unsigned)(args ? args->structureInputSize : 0),
  	    (unsigned)(args ? args->structureOutputSize : 0));
@@ -25,7 +25,7 @@
  	/*
  	 * The payload is the part the log has not shown yet: without Apple's
  	 * headers, the real bytes a client sends are the only ground truth for a
-@@ -128,18 +146,7 @@
+@@ -128,12 +146,1 @@
  		return kIOReturnSuccess;
  	}
  	/* Everything else is accepted for now: the point of this boot is whether
@@ -45,7 +45,7 @@
 -	return kIOReturnUnsupported;
 +	return kIOReturnSuccess;
  }
-@@ -244,11 +257,18 @@
+@@ -244,3 +257,10 @@
  	proc_t proc = (proc_t)get_bsdtask_info(owningTask);
  	OSObject *cls = getProperty("IOClass");
  

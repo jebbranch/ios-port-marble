@@ -186,8 +186,23 @@ jobs:
           skipped=$(grep -oE 'Skipping patch [^ ]+' /tmp/build.log \
             | sed 's|.*/||' || true)
           bad=""
+          # Two kinds of entry are allowed to skip: 0172, an experiment the
+          # later glink patches supersede, and 0361-0363, which were written
+          # with hunk sizes that do not match their bodies and have therefore
+          # never been applied.  boot242 proved that "fixing" their headers
+          # applies changes the device has never run - it panicked in prelink
+          # with 0361's IOService.cpp rewrite in the kernel.  They stay in the
+          # series as a record and stay out of the kernel until someone can
+          # test them on hardware.
+          allowed="0172-marble-shm-plain-physical.patch
+          0361-marble-ioclass-fallback-scope.patch
+          0362-marble-accel-single-name.patch
+          0363-marble-accel-scalar-and-type.patch"
           for b in $skipped; do
-            if [ -f "xnu/patches/$b" ] && [ "$b" != "0172-marble-shm-plain-physical.patch" ]; then
+            case " $allowed " in
+              *" $b "*) continue ;;
+            esac
+            if [ -f "xnu/patches/$b" ]; then
               bad="$bad $b"
             fi
           done
