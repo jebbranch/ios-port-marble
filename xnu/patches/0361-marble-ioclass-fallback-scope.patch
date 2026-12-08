@@ -1,6 +1,6 @@
 --- a/iokit/Kernel/IOService.cpp
 +++ b/iokit/Kernel/IOService.cpp
-@@ -6045,31 +6045,54 @@
+@@ -6045,39 +6045,62 @@
  #if defined(ARM64_BOARD_CONFIG_MARBLE)
  			/*
 -			 * Some services have to answer to a class name this kernel does
