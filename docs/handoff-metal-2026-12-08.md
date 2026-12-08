@@ -287,7 +287,25 @@ failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)] at line 834
 
 修法：`class_addProtocol(objc_getProtocol("MTLDeviceSPI"))`，再加一层
 `-conformsToProtocol:` 兜底（名字以 `MTLDevice` 开头一律 YES），
-避免以后为 `MTLDeviceSPI2` 之类再花开机预算。`images/diag-metal235.img` 已备好。
+避免以后为 `MTLDeviceSPI2` 之类再花开机预算。
+
+### boot235 结果：**M0 达成**
+
+```
+marblemetalprobe: MTLCreateSystemDefaultDevice -> device name=Marble Adreno 725
+marblemetalprobe:   registryID=0x100000150 unified=1 maxBufferLength=268435456 apple7=1
+marblemetalprobe: newCommandQueue -> nil
+```
+
+探针进程零崩溃，834/835 两道协议断言都没再出现，整轮没有任何 AGX/IOGPU 私有 selector
+被调用——**到 M0 为止我们面对的全是 Metal.framework 的公开对象契约，Apple 的 GPU ABI 还没进场**。
+
+M1 的缺口很具体：`newCommandQueue` 返回 nil，backboardd 拿到 nil 就解引用空指针
+（`sig 11 far 0x0`），所以 **SpringBoard 仍然起不来**。UI 要活，CA 的整条路径
+（queue → command buffer → encoder → drawable）都得有可用对象，也就是要开始接
+m2v（metal2vulkan + Turnip）那一层，而不是继续加假对象。
+
+见 `verify/metal-boot235-plan/result.md`。
 
 ## 8. 下次开工的顺序建议
 
