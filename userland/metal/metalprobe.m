@@ -194,6 +194,22 @@ main(void)
 			void *handle = dlopen(turnip, RTLD_NOW);
 			if (handle) {
 				emit("marblemetalprobe: turnip dlopen -> ok\n");
+			{
+				/* Which build is actually staged: the CI rebuild only changes a
+				 * few instructions, so size alone cannot tell them apart. */
+				FILE *f = fopen(turnip, "rb");
+				unsigned long long h = 1469598103934665603ULL;
+				unsigned char buf[65536];
+				size_t got;
+				while (f && (got = fread(buf, 1, sizeof(buf), f)) > 0) {
+					for (size_t i = 0; i < got; i++) {
+						h ^= buf[i];
+						h *= 1099511628211ULL;
+					}
+				}
+				if (f) fclose(f);
+				emit("marblemetalprobe: turnip fnv1a=%016llx\n", h);
+			}
 			} else {
 				const char *why = dlerror();
 				emit("marblemetalprobe: turnip dlopen -> fail: %s\n",
@@ -223,6 +239,72 @@ main(void)
 	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s\n",
 	    device ? "device" : "nil",
 	    device ? [[device name] UTF8String] : "-");
+
+	/*
+	 * Ask the same dylib the bridge loads what a client actually sees for
+	 * memory properties.  The Metal runtime's floor wants a host-visible type
+	 * that is also HOST_CACHED, and the kernel-side evidence says the type
+	 * table carries it, so the question is what this library reports.
+	 */
+	{
+		typedef struct { unsigned sType; const void *pNext; const char *name;
+		    unsigned version; const char *engine; unsigned engineVersion;
+		    unsigned apiVersion; } AppInfo;
+		typedef struct { unsigned sType; const void *pNext; unsigned flags;
+		    const AppInfo *app; unsigned layerCount; const char *const *layers;
+		    unsigned extCount; const char *const *exts; } InstanceCreateInfo;
+		typedef struct { unsigned flags; unsigned heap; } MemType;
+		typedef struct { unsigned count; MemType types[32];
+		    unsigned heapCount; struct { unsigned long long size; unsigned flags; } heaps[16]; } MemProps;
+		void *lib = dlopen("/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib", RTLD_NOW);
+		if (!lib) {
+			emit("marblemetalprobe: vk probe dlopen failed: %s\n", dlerror());
+		} else {
+			/* This is an ICD, not a loader: the entry points come from
+			 * vk_icdGetInstanceProcAddr, the same way a loader asks for them. */
+			typedef void *(*GetProc)(void *, const char *);
+			GetProc icd = (GetProc)dlsym(lib, "vk_icdGetInstanceProcAddr");
+			int (*create)(const InstanceCreateInfo *, const void *, void **) = 0;
+			int (*devices)(void *, unsigned *, void **) = 0;
+			void (*memprops)(void *, MemProps *) = 0;
+			if (icd) {
+				create = (int (*)(const InstanceCreateInfo *, const void *, void **))icd(0, "vkCreateInstance");
+			}
+			emit("marblemetalprobe: vk probe syms create=%d enum=%d mem=%d\n",
+			    create != 0, devices != 0, memprops != 0);
+			if (create) {
+				AppInfo app = {0, 0, "probe", 1, "probe", 1, (1u << 22)};
+				InstanceCreateInfo ci = {1, 0, 0, &app, 0, 0, 0, 0};
+				void *inst = 0;
+				int rc = create(&ci, 0, &inst);
+				emit("marblemetalprobe: vkCreateInstance -> %d inst=%p\n", rc, inst);
+				if (rc == 0 && inst) {
+					/* Instance-level entry points only resolve with the instance. */
+					devices = (int (*)(void *, unsigned *, void **))icd(inst, "vkEnumeratePhysicalDevices");
+					memprops = (void (*)(void *, MemProps *))icd(inst, "vkGetPhysicalDeviceMemoryProperties");
+					emit("marblemetalprobe: vk probe inst syms enum=%d mem=%d\n",
+					    devices != 0, memprops != 0);
+				}
+				if (rc == 0 && inst && devices && memprops) {
+					void *phys = 0;
+					unsigned n = 1;
+					int r2 = devices(inst, &n, &phys);
+					emit("marblemetalprobe: vkEnumeratePhysicalDevices -> %d n=%u\n", r2, n);
+					if (r2 == 0 && phys) {
+						MemProps mp;
+						memset(&mp, 0, sizeof(mp));
+						memprops(phys, &mp);
+						emit("marblemetalprobe: vk memory types=%u heaps=%u\n",
+						    mp.count, mp.heapCount);
+						for (unsigned i = 0; i < mp.count && i < 8; i++) {
+							emit("marblemetalprobe: vk type %u flags=0x%x heap=%u\n",
+							    i, mp.types[i].flags, mp.types[i].heap);
+						}
+					}
+				}
+			}
+		}
+	}
 
 	/*
 	 * The bridge writes its full refusal sentence to this file (the ring only
