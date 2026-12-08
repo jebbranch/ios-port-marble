@@ -73,7 +73,7 @@
  class NativeAdrenoAccelerator : public IOService {
  	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
  
-@@ -123,20 +188,22 @@
+@@ -123,20 +188,27 @@
  NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt32 type,
      IOUserClient **handler)
  {
@@ -104,7 +104,12 @@
 -	return kIOReturnUnsupported;
 +	/* Stage 2 starts by recording the call sequence; each selector answers
 +	 * unsupported until its ABI is known from this log. */
-+	return NativeAdrenoAcceleratorClient::withProvider(this, type, handler);
++	{
++		IOUserClient *client =
++		    NativeAdrenoAcceleratorClient::withProvider(this, type, handler);
++
++		return client ? kIOReturnSuccess : kIOReturnNoMemory;
++	}
  }
  
  extern "C" void
