@@ -173,3 +173,20 @@ superclass 链、`initWithAcceleratorPort:` 是否真的执行。
 - `IOMasterPort` 在 probe 进程里的实际返回值（需内核侧观测或改 probe）。
 - selector 33/34 的 20H392 精确语义（需 IOGPUFamily dispatch table）。
 - `ds.g10p`（LPPM 容器）的内部格式（GPT 建议做纯读格式分析，未做）。
+
+## 7. 实机复核（boot230）：§1.2 的 `IOMasterPort` 推断被推翻
+
+boot230 的探针打印了 `task_get_bootstrap_port -> 0 bootstrap=0`（shim 拉起的任务确实
+没有 bootstrap 端口），**但同一次 `MTLCreateSystemDefaultDevice` 在日志里留下了
+`MARBLE MATCH: asked <IOProviderClass=IOAcceleratorES>`**——那条 match 不是探针发的
+（探针自己的五条在它前面，逐条有返回值），只能是 Metal 发的。
+
+结论修正：
+
+- `_MTLRegisterDevices` 的 `IOMasterPort` 在这一进程里**成功了**；本机 IOKit 的
+  libIOKit 在 bootstrap 端口为空时仍能拿到 master port（探针的
+  `IOServiceGetMatchingService` 同样成功）。
+- 因此 nil 的原因不在端口，而在匹配之后的插件环节。§4.1 的优先级下调，
+  §4.4（bundle 加载 + `_MTLDevice` 子类检查）升为下一步唯一要做的实验。
+- §1.1/§1.2 的其余部分（唯一匹配名、属性读取顺序、`isSubclassOfClass:_MTLDevice`、
+  `/System/Library/Extensions/<name>.bundle`）与实机日志一致，仍然成立。
