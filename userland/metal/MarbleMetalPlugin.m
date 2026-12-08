@@ -36,6 +36,7 @@
 #import <objc/runtime.h>
 #include <os/log.h>
 #include <mach/mach.h>
+#include <string.h>
 
 /*
  * Marker types.  The kernel prints "type %#x" for every open, so these are the
@@ -47,6 +48,7 @@
 #define MARBLE_MARK_NO_MTLDEVICE (MARBLE_MARK_BASE | 0x03)
 #define MARBLE_MARK_ALLOC_FAILED (MARBLE_MARK_BASE | 0x04)
 #define MARBLE_MARK_NO_PROTOCOL (MARBLE_MARK_BASE | 0x05)
+#define MARBLE_MARK_NO_SPI_PROTOCOL (MARBLE_MARK_BASE | 0x06)
 #define MARBLE_MARK_INIT_ENTERED (MARBLE_MARK_BASE | 0x11)
 #define MARBLE_MARK_INIT_OPEN_OK (MARBLE_MARK_BASE | 0x12)
 #define MARBLE_MARK_INIT_OPEN_FAIL (MARBLE_MARK_BASE | 0x13)
@@ -66,6 +68,30 @@ marble_log(void)
 
 static io_service_t gService = IO_OBJECT_NULL;
 static io_connect_t gConnection = IO_OBJECT_NULL;
+/*
+ * boot234 moved the assert from line 834 to 835: MTLDevice passed and Metal
+ * went straight on to MTLDeviceSPI, its private counterpart.  Rather than
+ * discovering the SPI variants one boot at a time, answer for the whole family:
+ * any protocol whose name begins with "MTLDevice" is one this device is
+ * standing in for.  Everything else is the superclass's business.
+ */
+static BOOL
+marble_conforms_to_protocol(id self, SEL _cmd, Protocol *protocol)
+{
+	const char *name = protocol ? protocol_getName(protocol) : NULL;
+	IMP super_imp;
+
+	(void)_cmd;
+	if (name && strncmp(name, "MTLDevice", 9) == 0) {
+		return YES;
+	}
+	super_imp = class_getMethodImplementation(
+	    class_getSuperclass(object_getClass(self)),
+	    @selector(conformsToProtocol:));
+	return super_imp ? ((BOOL (*)(id, SEL, Protocol *))super_imp)(self,
+	    @selector(conformsToProtocol:), protocol) : NO;
+}
+
 /*
  * _MTLDevice's own -dealloc releases the dispatch objects its real -init would
  * have created.  Our instance never ran that init, so those ivars are zero and
@@ -310,6 +336,8 @@ marble_build_device_class(void)
 	    (IMP)marble_method_signature, "@@::");
 	class_addMethod(device, @selector(forwardInvocation:),
 	    (IMP)marble_forward_invocation, "v@:@");
+	class_addMethod(device, @selector(conformsToProtocol:),
+	    (IMP)marble_conforms_to_protocol, "c@:@");
 	/*
 	 * boot233 reached MTLAddDevice and died on
 	 *     failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)]
@@ -321,6 +349,19 @@ marble_build_device_class(void)
 	 */
 	if (!class_addProtocol(device, @protocol(MTLDevice))) {
 		marble_mark(MARBLE_MARK_NO_PROTOCOL);
+	}
+	/*
+	 * The private half of the same contract.  objc_getProtocol by name is the
+	 * only way in: MTLDeviceSPI has no header, but it is registered at runtime
+	 * whenever Metal is loaded (verified on a local host build, where
+	 * class_addProtocol flips its conformance the same way).
+	 */
+	{
+		Protocol *spi = objc_getProtocol("MTLDeviceSPI");
+
+		if (!spi || !class_addProtocol(device, spi)) {
+			marble_mark(MARBLE_MARK_NO_SPI_PROTOCOL);
+		}
 	}
 	objc_registerClassPair(device);
 	return device;

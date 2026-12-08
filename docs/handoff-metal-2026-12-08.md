@@ -274,10 +274,25 @@ failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)] at line 834
 `images/diag-metal234.img` 已备好，判据见 `verify/metal-boot234-plan/criteria.md`，
 过程记录见 `verify/metal-boot233-plan/result.md`。
 
+### boot234 结果：协议有两道，第二道是私有 `MTLDeviceSPI`
+
+断言从 834 行挪到 835 行：`MTLDevice` 过了，`MTLAddDevice` 紧接着检查
+`@protocol(MTLDeviceSPI)`。所以 0345 那一步不是"某个 ABI 没实现"，而是 Metal 对
+设备对象自述的完整要求。
+
+顺带在实机上证实：**backboardd（CoreAnimation）和 mediaserverd 都真的在调
+`MTLCreateSystemDefaultDevice`**（各自 6 次 / 12 次走到我们的插件）。
+代价是这两轮 SpringBoard 没起来——backboardd 崩在 MTLAddDevice 的 respawn 循环里。
+**只要插件返回非 nil 设备，UI 就起不来**，直到两道协议检查都过。
+
+修法：`class_addProtocol(objc_getProtocol("MTLDeviceSPI"))`，再加一层
+`-conformsToProtocol:` 兜底（名字以 `MTLDevice` 开头一律 YES），
+避免以后为 `MTLDeviceSPI2` 之类再花开机预算。`images/diag-metal235.img` 已备好。
+
 ## 8. 下次开工的顺序建议
 
-0. **先把手机接上、开机**：`images/diag-metal234.img`（17:04），
-   `bash scripts/boot_one.sh images/diag-metal234.img metal-boot234`；
+0. **先把手机接上、开机**：`images/diag-metal235.img`（17:10），
+   `bash scripts/boot_one.sh images/diag-metal235.img metal-boot235`；
    日志里只看两行：还有没有 `conformsToProtocol` 断言、`MTLCreateSystemDefaultDevice ->`。
 1. 读 `questions-2026-12-08.md` 与 **`METAL-DISCOVERY-STATIC-2026-12-08.md`**（后者用本地
    共享缓存反汇编，已把 Q1 钉死，并指出 `IOMasterPort` 是 nil 的第一嫌疑）；
