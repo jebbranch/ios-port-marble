@@ -23,6 +23,11 @@ on:
   # needing the Actions UI, which is how the first run gets verified.
   push:
     branches: [ci/metal-bridge]
+    # Only when this workflow or the plugin it serves changed: the branch also
+    # carries the turnip job, and a push for one must not rebuild the other.
+    paths:
+      - ".github/workflows/metal-bridge.yml"
+      - "userland/metal/**"
   workflow_dispatch:
     inputs:
       deployment_target:
