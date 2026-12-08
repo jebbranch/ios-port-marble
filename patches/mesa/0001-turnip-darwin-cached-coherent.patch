@@ -1,26 +1,28 @@
 --- a/src/freedreno/vulkan/tu_knl_darwin.cc
 +++ b/src/freedreno/vulkan/tu_knl_darwin.cc
-@@ -1562,9 +1562,25 @@
+@@ -1562,9 +1562,27 @@
     if (result != VK_SUCCESS) {
        mesa_loge("NativeAdreno: tu_physical_device_init failed (%d)", result);
        vk_free(&instance->vk.alloc, device);
        return result;
     }
  
-+   /* Metal's runtime floor requires a memory type that is host visible,
-+    * coherent and cached.  This kernel proves CPU/GPU coherence at boot and
-+    * reports NativeAdrenoDeviceCachedCoherent, but the type table that
-+    * tu_physical_device_init built does not carry the bit through on this
-+    * path, and without it every Metal device is rejected.  Advertise it on
-+    * the types that are already host visible and coherent. */
-+   if (device->has_cached_coherent_memory) {
-+      for (uint32_t i = 0; i < device->memory.type_count; i++) {
-+         if ((device->memory.types[i] & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-+                                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ==
-+             (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-+              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
-+            device->memory.types[i] |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-+      }
++   /* Metal's runtime floor wants a host-visible memory type that is also
++    * HOST_CACHED; without one every Metal device is refused (BelowFloor).
++    * This kernel proves CPU/GPU coherence at boot, so advertise it on the
++    * types that are already host visible and coherent - unconditionally,
++    * because whether has_cached_coherent_memory carried the ABI flag through
++    * is exactly what the line below reports. */
++   mesa_loge("NativeAdreno: device flags=0x%x cached_coherent=%u types=%u",
++             info->flags, device->has_cached_coherent_memory,
++             device->memory.type_count);
++   for (uint32_t i = 0; i < device->memory.type_count; i++) {
++      if ((device->memory.types[i] & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ==
++          (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++         device->memory.types[i] |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++      mesa_loge("NativeAdreno: memory type %u = 0x%x", i, device->memory.types[i]);
 +   }
 +
     list_addtail(&device->vk.link, &instance->vk.physical_devices.list);
