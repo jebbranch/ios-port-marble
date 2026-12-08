@@ -1,34 +1,31 @@
 --- a/iokit/Kernel/IOService.cpp
 +++ b/iokit/Kernel/IOService.cpp
-@@ -5986,7 +5986,31 @@
- 
+@@ -5987,7 +5987,28 @@
  	if (!matching) {
  		return NULL;
-+	}
+ 	}
 +
 +#if defined(ARM64_BOARD_CONFIG_MARBLE)
 +	/*
 +	 * Ground truth for "what does Metal ask this kernel for": every match
-+	 * request is logged with the caller, so a boot says which class name the
-+	 * discovery uses on this OS version instead of us guessing.
++	 * request is logged, so one boot says which class name the discovery uses
++	 * on this OS version instead of us inferring it from image strings.
 +	 */
 +	{
 +		static unsigned marble_match_logs;
-+
+ 
 +		if (marble_match_logs < 120) {
 +			OSSerialize * ms = OSSerialize::withCapacity(256);
-+			char who[64] = {0};
 +
-+			proc_selfname(who, sizeof(who));
 +			if (ms && matching->serialize(ms)) {
 +				marble_match_logs++;
-+				IOLog("MARBLE MATCH: %s asked %s\n",
-+				    who[0] ? who : "?", ms->text());
++				IOLog("MARBLE MATCH: asked %s\n", ms->text());
 +			}
 +			OSSafeReleaseNULL(ms);
 +		}
- 	}
++	}
 +#endif
- 
++
  #if MATCH_DEBUG
  	OSSerialize * s = OSSerialize::withCapacity(128);
+ 	matching->serialize(s);
