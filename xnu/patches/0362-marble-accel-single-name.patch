@@ -1,6 +1,6 @@
 --- a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
 +++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
-@@ -600,37 +600,33 @@
+@@ -600,36 +600,32 @@
          if (status) return status;
          native_marble_gpu_checkpoint(MarbleGpuAccelerator);
          /*

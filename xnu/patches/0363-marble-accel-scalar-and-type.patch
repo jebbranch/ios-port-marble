@@ -45,7 +45,7 @@
 -	return kIOReturnUnsupported;
 +	return kIOReturnSuccess;
  }
-@@ -244,12 +257,19 @@
+@@ -244,11 +257,18 @@
  	proc_t proc = (proc_t)get_bsdtask_info(owningTask);
  	OSObject *cls = getProperty("IOClass");
  
