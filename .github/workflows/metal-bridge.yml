@@ -175,6 +175,23 @@ jobs:
           PY
           python3 scripts/build-adreno-metal-bridge.py --target ios 2>&1 | tee /tmp/bridge-build.log | tail -40
 
+      - name: Summary (readable from the run page)
+        if: always()
+        run: |
+          {
+            echo "## metal-bridge"
+            echo
+            echo "- deployment target: ${{ inputs.deployment_target }}"
+            echo "- rust: $(. "$HOME/.cargo/env" 2>/dev/null; rustc --version 2>/dev/null || echo none)"
+            echo "- llvm-as: $(llvm-as --version 2>/dev/null | head -1 || echo none)"
+            echo "- library: $(ls -l unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a 2>/dev/null || echo missing)"
+            echo
+            echo '### build log tail'
+            echo '```'
+            tail -60 /tmp/bridge-build.log 2>/dev/null || echo '(no build log)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Collect
         if: always()
         run: |
