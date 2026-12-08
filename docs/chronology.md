@@ -830,3 +830,41 @@ IOGPUFamily 已装载、等 provider。
 
 遗留：第一遍校验读到段 `vmaddr=0`（`magic`/`ncmds`/`vmsize` 正常）根因未定，现用"校验前重放
 reloc 表"绕过。
+
+## 2026-12-08 —— Metal 交出设备：M0、M1，以及那堵墙
+
+iOS 16.7 的 Metal 第一次在这台机器上返回了非 nil 的 `MTLDevice`，队列也交了出来。
+逐条钉住的发现：
+
+1. **插件契约只有四条**：是 `_MTLDevice` 子类、声明符合 `MTLDevice`、声明符合私有的
+   `MTLDeviceSPI`、`-initWithAcceleratorPort:` 返回非 nil。前三条的失败是两条断言
+   （`MTLAddDevice` 834/835 行），第四条的失败是一个空指针。`class_addProtocol` 就够——
+   `conformsToProtocol:` 读协议表不读方法表。
+2. **Metal 自己会加载 `MetalPluginName` 指向的 bundle**。此前只是静态推断，这次用
+   `+load` 的 ring 标记证明：标记出现在探针手工 `-load` **之前**。
+3. **只有设备必须是私有类的子类**。队列一旦继承 `_MTLCommandQueue`，就继承了它六十个
+   方法，而它们都去读 Apple 真正 init 才会建立的 ivar——崩在空指针。参考项目的
+   `NBQueue : NBObject` 不是随手写的。
+4. **`acceleratorPort` 决定合成方式**。返回 0 时 SkyLight 走 `CompositorSW`；我们返回
+   服务端口（`0xa07`）。
+5. **墙在队列之后**。补完 `setSubmissionQueue:` / `setCompletionQueue:`（dispatch 对象
+   不能 `OBJC_ASSOCIATION_COPY`，那会 `copyWithZone:` 崩）之后，崩点落进
+   **Metal.framework 自己的 `__TEXT`**（`0x181a39c18`，`ldr x8,[x0]`，`x0=0`），而且
+   给队列补真实状态后**同一地址同一指令**。崩点不随接口变化移动，说明 Metal 要的是
+   对象图（ivar 里的 device / descriptor / dispatch 对象），不是"长得像"。
+6. **顺带证实**：backboardd 的 CoreAnimation 与 mediaserverd 真的在调
+   `MTLCreateSystemDefaultDevice`（6 次 / 12 次走到插件）。代价是这两轮 SpringBoard 起不来。
+
+于是转后端。CI 里编出 `libadreno_metal_bridge.a`（上游 `0ae5817` + `AdrenoMetal bfb49d4`
++ `metal2vulkan 87a869f7f`，231 个 `nmb_*`，130,795,032 B，`-dead_strip` 后 13.5 MB），
+链进插件后真机跑通：`type 0x4d000041` 在探针、backboardd、mediaserverd 及其每次 respawn
+里都出现，说明 **13.5 MB 的 Rust 静态库在这台 iOS 16.7 上加载并执行**；失败标记读出来是
+`"Vul"`——`nmb_last_error()` 以 "Vulkan" 开头，卡在没有 Vulkan 驱动。
+
+沿途的 CI 教训也记在 `metal-bridge.yml` 注释里：push 事件下 `inputs.*` 是空、target 要装到
+脚本写死的 1.98.0 上、job log 与 annotation 都是 JS 渲染读不到（日志改走 `out/` + `ci-logs`
+分支）、分支不能收 >100 MB 的二进制。
+
+下一步：Turnip（`libvulkan_freedreno.dylib`，mesa freedreno + 上游的 Darwin 后端，
+pin `c823a83e8f`），以及把内核侧一律回 0 的 accelerator client 换成 AdrenoPM4 的
+上下文/ring。详见 `docs/metal-m0-2026-12-08.md`。

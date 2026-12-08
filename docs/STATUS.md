@@ -5,7 +5,34 @@
 
 ## 一句话
 
-## 最新（2026-12-07）
+## 最新（2026-12-08）
+
+**Metal 第一次交出了设备。** iOS 16.7 的 `MTLCreateSystemDefaultDevice()` 返回
+`Marble Adreno 725`（boot235），`newCommandQueue` 也返回队列（boot236），
+`acceleratorPort=0xa07`（非 0，SkyLight 才有资格走 Metal 合成）。
+
+插件契约只有四条，前三条各对应一条断言：是 `_MTLDevice` 子类、声明符合 `MTLDevice`
+（`MTLAddDevice` 834 行）、声明符合私有的 `MTLDeviceSPI`（835 行）、
+`-initWithAcceleratorPort:` 返回非 nil。`class_addProtocol` 就够——`conformsToProtocol:`
+读协议表不读方法表。
+
+**再往下是那堵墙**：队列之后 Metal 要的是对象图。补完 `setSubmissionQueue:` /
+`setCompletionQueue:` 之后，崩点落进 `Metal.framework` 自己的 `__TEXT`
+（`0x181a39c18`，`ldr x8,[x0]`，`x0=0`），而且给队列补真实状态后**同一地址同一指令**——
+崩点不随接口变化移动，说明不是缺方法。
+
+于是转后端。CI（`metal-bridge` 工作流）按上游 pin 编出 metal2vulkan 的 C 桥：
+`libadreno_metal_bridge.a`，130,795,032 B，**231** 个 `nmb_*`，`-dead_strip` 后 13.5 MB
+链进插件（镜像 103 → 116 MB）。boot241 在真机上证明它**加载并执行**：
+`type 0x4d000041` 出现在探针、backboardd、mediaserverd 及其每次 respawn 里；
+失败标记读出来是 "Vul"——`nmb_last_error()` 以 "Vulkan" 开头。
+
+**下一道门**：Turnip（`libvulkan_freedreno.dylib`，mesa freedreno + 上游的 Darwin 后端，
+pin `c823a83e8f`），以及把内核侧一律回 0 的 accelerator client 换成 AdrenoPM4 的上下文/ring。
+预算 **241/300**。详见 [`metal-m0-2026-12-08.md`](metal-m0-2026-12-08.md) 与
+[`metal-bridge-ci.md`](metal-bridge-ci.md)。
+
+## 上一轮（2026-12-07）
 
 **Apple 的 GPU 闭包 kext 已经在我们内核里装载、校验并 start。**
 20H392 kernelcache 的 13 个 kext 不再靠"逐个 kext 拷自己的段"，而是**整片搬运 48 MB 预链接区**
@@ -71,7 +98,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | 音频（HAL / TDM / 功放） | ⏸ 暂停 | 第 73 轮判为 PRM 回包解析失配；0298 已离线修好绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
-| GPU | 🚧 到 kext 加载边界 | `marblegpu=2`：GMU/GX/CP/ZAP/secure exit/一致性全通过，SPI 332 attach。卡点 `OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` → `0xdc008011` = `kOSKextReturnDeferred`（不是 ABI 拒绝）。**iOS 目标内核已能进系统**（0314–0318 五跳修完），vtable 占位槽 455→0；20H392 kernelcache 的 13 个 kext 闭包与 5,873 条符号已备好，下一步做 prelink。 |
+| GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
 | 基带 / modem | ⬜ 未开实验 | 先决门是 306 MB `mpss_region` 能否在本内核启动时持有 |
 
 ## 音频：停在哪儿

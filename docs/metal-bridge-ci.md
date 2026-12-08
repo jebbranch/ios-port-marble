@@ -14,13 +14,13 @@ M0 之后卡在 Metal 内部对象图（见 `verify/metal-boot236-plan/result.md
 | 导出符号 | **231** 个 `nmb_*` |
 | 自检 | `PASS: 51 runtime root imports are exported`<br>`PASS: native Metal bridge static library for ios (130795032 bytes); translator 87a869f7fc4b` |
 
-## 三个源码，都按 UniXNU 钉的版本
+## 三个源码，都按上游钉的版本
 
 | 组件 | 仓库 | 版本 |
 |---|---|---|
-| 构建脚本 + 驱动补丁 + pin | `UniXNU/UniXNU` | `0ae5817` |
-| 前端 + bridge 源码 + 20 个补丁 | `UniXNU/AdrenoMetal` | `bfb49d4`（components.toml 钉的） |
-| 翻译器 | `UniXNU/metal2vulkan` | `87a869f7f`（pin 文件钉的） |
+| 构建脚本 + 驱动补丁 + pin | 上游构建脚本仓库 | `0ae5817` |
+| 前端 + bridge 源码 + 20 个补丁 | `AdrenoMetal` | `bfb49d4`（components.toml 钉的） |
+| 翻译器 | `metal2vulkan` | `87a869f7f`（pin 文件钉的） |
 
 补丁列表在产物 `11-patches.txt`（0001–0014 + 0096）。
 

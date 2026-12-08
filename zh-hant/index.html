@@ -119,8 +119,7 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <tr><th scope="row">關機</th><td><span class="s-ok">√</span></td><td>使用者態裡的關機會真正執行斷電。10-27 那次 <code>CPU 1 caller Halt/Restart</code> 看門狗逾時是當時還沒收口的狀態。</td></tr>
         <tr><th scope="row">觸感反饋</th><td><span class="s-warn">○</span></td><td>AP 端用 SPMI 直接驅動 PMIC HAP520 真的會震（44/44 次有震感）；UIKit / CoreHaptics 的要求被 <code>backboardd</code> 的使用者端 gate 擋下，核心端看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>螢幕上顯示的時間來自啟動參數。PMK8350 的 RTC 歸 ADSP 所有，AP 端寫入被拒。</td></tr>
-        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>Apple kext 已裝進本核心。20H392 kernelcache 的 13 個 kext 閉包用整片搬運 + 391,106 條重定位復原，跨 kext 外部符號 stub 依 KDK 的 macOS 版符號表綁定，IOReportFamily / IOStorageFamily / corecrypto / CoreTrust / AppleARMPlatform 等 7 個已 <code>validate passed</code> 並 start；iOS 使用者態隨之回到 backboardd。IOGPUFamily 已裝載但未 start —— 它在等一個可匹配的 GPU provider（GMU / GX / CP / ZAP 那段仍在 <code>marblegpu=2</code> 路徑上）。絕不主動 collapse GPU。</td>
-        <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>第 106 次開機連上實機熱點：掃描列出 6 個 AP，<code>authenticate → associate status=0</code>，DHCP 取得 <code>10.212.125.48</code> 與 <code>192.168.179.48</code>，<code>configd</code> 把位址掛到 <code>en0</code>。開放網路與 WPA2-PSK 都通過（四次握手由使用者態守護程序完成）。</td></tr>
+        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>Apple 的 13 個 kext 已裝進本核心並 start；Metal 側第一次交出裝置——<code>MTLCreateSystemDefaultDevice</code> 回傳 <code>Marble Adreno 725</code>，<code>newCommandQueue</code> 也回傳佇列（<code>acceleratorPort=0xa07</code>）。再往下撞到 Metal 自己的物件圖：佇列之後它會去讀真實 IOGPU 物件的 ivar，崩點在 <code>Metal.framework</code> 內部且不隨介面變化。後端 metal2vulkan 已在 CI 編好（231 個 <code>nmb_*</code>，鏈進外掛後 13.5 MB），真機載入執行通過，卡在沒有 Vulkan 驅動。絕不主動 collapse GPU。</td></tr>
         <tr><th scope="row">藍牙</th><td><span class="s-bad">×</span></td><td>沒有做。無線共用同一顆 QCA6490，但 BT 的韌體／傳輸層還沒碰。</td></tr>
         <tr><th scope="row">基頻</th><td><span class="s-bad">×</span></td><td>還沒做過實機實驗。先決門檻是 306 MB 的 <code>mpss_region</code> 在我們 XNU 啟動時能否持有；真正的牆是 iOS 16 的 telephony 使用者態。</td></tr>
       </tbody>
@@ -228,6 +227,11 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <h3>Apple kext 真的在我們的核心裡跑起來了</h3>
         <p>從 kernelcache 復原的 13 個 kext 走通完整鏈條：整片搬運 48 MB 預連結區（合頁裡的共享字串、超類元類才對得上）、391,106 條指標重定位、跨 kext 外部符號 stub 用 KDK 的 macOS 版符號表按呼叫點簽章配對後綁定、內建的 IOSurface 與安全 kext 單獨處理。校驗失敗從「模組 start 指標越界」變成 <code>MARBLE KEXT: OK … validate passed</code>，<code>OSMetaClass</code> 能建構 <code>IOReportHub</code>，使用者態一路到 launchd、sandbox、configd、mediaserverd、<strong>backboardd</strong>。沿途修掉 ktrace 的 dso 斷言、PRNG 二次註冊、AppleImage4 的 mix-n-match 策略 panic。IOGPUFamily 已裝載、在等 provider。</p>
       </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-08</p>
+        <h3>Metal 交出裝置：M0、M1，以及那堵牆</h3>
+        <p>iOS 16.7 的 Metal 第一次在這台機器上回傳非 nil 的 <code>MTLDevice</code>：外掛契約只有四條——是 <code>_MTLDevice</code> 子類、宣告符合 <code>MTLDevice</code>、宣告符合私有的 <code>MTLDeviceSPI</code>、<code>-initWithAcceleratorPort:</code> 回傳非 nil；前三條的失敗是 <code>MTLAddDevice</code> 834/835 兩行斷言，第四條的失敗是一個空指標。<code>newCommandQueue</code> 隨後也交出了佇列（<code>acceleratorPort=0xa07</code>，否則 SkyLight 退回軟體合成）。再往下撞牆：佇列之後 Metal 要的是物件圖，崩點落進 <code>Metal.framework</code> 自己的 <code>__TEXT</code>，且給佇列補真實狀態後同一地址同一指令——那不是缺方法。於是轉後端：CI 裡編出 metal2vulkan 的 C 橋（231 個 <code>nmb_*</code>，<code>-dead_strip</code> 後 13.5 MB），鏈進外掛後真機跑通，<code>0x4d000041</code> 在 backboardd、mediaserverd 及其每次 respawn 裡都出現；失敗標記讀出來是 "Vul"，卡在沒有 Vulkan 驅動。</p>
+      </li>
     </ol>
   </div>
 </section>
@@ -266,7 +270,7 @@ clock set from marbletime=<span class="dim">1794588906</span>
     <div>
       <p><strong>聲音。</strong>音訊暫停在 73/120。資料面、HAL 連續流、功放修正都已通過；最後一次有效負讀數是功放沒有 TDM 時脈。0298 已離線修好 PRM 回包綁定，尚無新核心/映像/開機。</p>
       <p><strong>Wi-Fi。</strong>已經能連，但三件事沒做：設定頁的「已連接」打勾仍不穩（<code>kCurrentNetwork</code> 在 BSS 老化後回傳 ENOENT）、6 GHz 與 PMF/SAE 未驗證、藍牙完全沒碰。</p>
-      <p><strong>圖形。</strong>每個像素仍是 CPU 算的。FoXLinne 的上游 iOS 18 GPU 實作可參考，但 iOS 16 適配尚未開始；舊 XNU 8796 線仍凍結。</p>
+      <p><strong>圖形。</strong>每個像素仍是 CPU 算的。Metal 側已經能交出裝置與佇列，但佇列之後要的是 Metal 自己的物件圖，包一層協議過不去；後端 metal2vulkan 已在真機上載入執行，缺的是 Vulkan 驅動（Turnip）與核心側的 GPU 通道（AdrenoPM4 上下文 / ring）。</p>
     </div>
     <div>
       <p><strong>儲存。</strong>root 映像檔位於 userdata 尾端，但 f2fs 沒有縮小、GPT 沒有改。研究機日常還要開 Android，寫滿就會覆蓋 root；目前只能開機前重讀卷頭簽章與 free 區塊數，發現被覆蓋就重新分塊寫尾端。</p>
@@ -343,7 +347,7 @@ SERIAL=&lt;你的裝置&gt; ./scripts/pull_logs.sh run1</code></pre>
 <footer class="foot">
   <div class="wrap foot-inner">
     <p>僅供學習與研究，不提供任何擔保；因使用造成的裝置損毀或資料損失由使用者自負。補丁、shim 與腳本依倉庫 LICENSE 發布；XNU 原始碼版權屬 Apple，建置過程從公開來源拉取。</p>
-    <p class="mono dim">文件最後凍結於 2026-11-28</p>
+    <p class="mono dim">文件最後凍結於 2026-12-08</p>
     <p class="mono dim">本頁原始碼：<a href="https://github.com/jebbranch/ios-port-marble/blob/main/zh-hant/index.html">zh-hant/index.html</a>，跟 <code>docs/</code> 一起隨倉庫更新</p>
   </div>
 </footer>

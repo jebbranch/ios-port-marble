@@ -40,7 +40,7 @@ marblemetalprobe: newCommandQueue -> queue (MarbleCommandQueue)
 ## 下一步
 
 缺的是 **Turnip**（`libvulkan_freedreno.dylib`）：mesa 的 freedreno Vulkan 驱动 +
-UniXNU 的 Darwin 后端补丁，pin 在 `gpu-metal-vulkan-inputs.json` 的 `mesa` 段
+上游的 Darwin 后端补丁，pin 在 `gpu-metal-vulkan-inputs.json` 的 `mesa` 段
 （`c823a83e8f…`）。这和 bridge 一样可以在 CI 里编，但 mesa 的构建比 Rust 那座山还大
 （meson + 交叉编译 + 它们的 Darwin knl/WSI 补丁）。
 

@@ -33,7 +33,7 @@ SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐，
 | 音频（HAL / TDM / 功放） | ⏸ 暂停在 73/120；0298 离线修好 PRM 回包绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 扫描列出真实 AP，`authenticate → associate status=0`，DHCP 拿到地址（`10.212.125.48` / `192.168.179.48`），`configd` 挂到 `en0`。开放与 WPA2-PSK 均通过：四次握手由装进根卷的用户态守护进程完成 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
-| GPU（Adreno 725 / gen7 GMU） | 🚧 到 kext 加载边界 | `0312` 的 GMU-first 栈已实机跑通 GMU/GX/CP/ZAP/secure exit/CPU↔GPU 一致性，SPI 332 attach 成功。`OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily")` 返回 `0xdc008011`，解码为 `kOSKextReturnDeferred`：内核里没有 kext 索引，把加载外包给了 iOS 上不存在的 kextd——它不是 ABI 拒绝。20H392 kernelcache 已取得（xnu-8796.142.1.703.8），IOGPUFamily prelink 闭包 13 个真 kext；IOKit 的类布局已与 Apple 原版对齐（vtable 占位槽 455 → 0），下一步是把这些 kext 做进内核 |
+| GPU（Adreno 725 / gen7 GMU） | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | Apple 的 13 个 kext 已在本内核里装载并 start；Metal 侧第一次交出设备：`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`，`newCommandQueue` 返回队列，`acceleratorPort=0xa07`。插件契约四条（`_MTLDevice` 子类、`MTLDevice`、私有 `MTLDeviceSPI`、`initWithAcceleratorPort:` 非 nil）全部在真机上钉住。队列之后撞墙：崩进 `Metal.framework` 内部且不随接口移动，说明它要的是对象图而不是"长得像"。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行，卡在缺 Vulkan 驱动（Turnip）。见 [`docs/metal-m0-2026-12-08.md`](docs/metal-m0-2026-12-08.md)。 |
 | 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
 
 Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/wifi-station-handoff.md`](docs/wifi-station-handoff.md)。
@@ -144,8 +144,10 @@ SERIAL=2aa26095 ./scripts/pull_logs.sh run1
 
 | 文档 | 用途 |
 |---|---|
-| [`docs/chronology.md`](docs/chronology.md) | 唯一编年史：从 10-21 那句「不可能」到 11-28 |
+| [`docs/chronology.md`](docs/chronology.md) | 唯一编年史：从 10-21 那句「不可能」到 12-08 |
 | [`docs/STATUS.md`](docs/STATUS.md) | 当前状态、预算、下一道门 |
+| [`docs/metal-m0-2026-12-08.md`](docs/metal-m0-2026-12-08.md) | Metal 插件契约、那堵墙、后端接入与标记对照 |
+| [`docs/metal-bridge-ci.md`](docs/metal-bridge-ci.md) | metal2vulkan 后端的 CI 构建（revisions / 日志 / 产物） |
 | [`docs/START-HERE.md`](docs/START-HERE.md) | 当前验证过的构建与启动配方 |
 | [`docs/audio-closeout.md`](docs/audio-closeout.md) | 音频当前判决与证据索引 |
 | [`docs/audio-hal-listen.md`](docs/audio-hal-listen.md) | 0293→0298 / R1 的合并记录 |
