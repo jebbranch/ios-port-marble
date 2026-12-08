@@ -1,0 +1,17 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -85,8 +85,12 @@
+ 	 * the client continues to the next selector, which is the next thing this
+ 	 * log has to tell us.
+ 	 */
+-	if (selector == 2 && args && args->structureOutput &&
+-	    args->structureOutputSize >= 8) {
++	/* Selectors 2 and 0 both ask for a structure and nothing else so far:
++	 * 536 bytes then 64 - the second one is the size of this driver's own
++	 * NativeAdrenoAbiDeviceInfo.  Answer both with zeros and let the log say
++	 * which selector the client needs next. */
++	if (args && args->structureOutput && args->structureOutputSize &&
++	    (selector == 0 || selector == 2)) {
+ 		memset(args->structureOutput, 0, args->structureOutputSize);
+ 		return kIOReturnSuccess;
+ 	}
