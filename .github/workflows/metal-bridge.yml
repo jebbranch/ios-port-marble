@@ -52,23 +52,41 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Toolchain (rust + ios target + llvm-as)
+        # Verbose and tolerant: a runner image changes under us, so this step
+        # prints what it found and only fails at the end, on the one tool the
+        # build cannot do without.
         run: |
-          set -euo pipefail
-          if ! command -v cargo >/dev/null; then
+          set -x
+          echo "--- preinstalled ---"
+          command -v cargo   || true
+          command -v rustup  || true
+          command -v brew    || true
+          cargo --version    || true
+
+          if ! command -v rustup >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y --profile minimal --default-toolchain stable
+              | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
           fi
-          . "$HOME/.cargo/env"
-          rustup target add aarch64-apple-ios
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup --version
           cargo --version
-          rustc --version
-          # The bridge embeds its AIR fixtures, assembled with llvm-as (LLVM 21+).
-          if ! command -v llvm-as >/dev/null; then
-            brew install llvm
+          rustup target add aarch64-apple-ios
+
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if ! command -v llvm-as >/dev/null 2>&1; then
+            brew install llvm || echo "brew install llvm failed; checking anyway"
           fi
-          LLVM_BIN="$(brew --prefix llvm)/bin"
-          echo "$LLVM_BIN" >> "$GITHUB_PATH"
-          "$LLVM_BIN/llvm-as" --version | head -2
+          LLVM_PREFIX="$(brew --prefix llvm 2>/dev/null || true)"
+          if [ -x "$LLVM_PREFIX/bin/llvm-as" ]; then
+            echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
+            export PATH="$LLVM_PREFIX/bin:$PATH"
+            llvm-as --version | head -3
+          else
+            echo "::error::llvm-as not found after installing llvm (prefix: ${LLVM_PREFIX:-none})"
+            ls /opt/homebrew/opt 2>/dev/null | head -20 || true
+            exit 1
+          fi
 
       - name: Fetch UniXNU (build script, driver patches, pins)
         run: |
