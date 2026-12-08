@@ -1,0 +1,116 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -14,7 +14,11 @@
+ #include <pexpert/pexpert.h>
+ #include <sys/proc.h>
+ #include <sys/proc_info.h>
++#include <sys/proc_internal.h>
++#include <IOKit/IOUserClient.h>
+ 
++class NativeAdrenoAcceleratorClient;
++
+ class NativeAdrenoAccelerator : public IOService {
+ 	OSDeclareDefaultStructors(NativeAdrenoAccelerator);
+ 
+@@ -123,20 +127,22 @@
+ NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt32 type,
+     IOUserClient **handler)
+ {
+-	/* The ABI-bound user client lands with the Metal plugin work; fail cleanly. */
+-	(void)owningTask;
++	proc_t proc = (proc_t)get_bsdtask_info(owningTask);
++	OSObject *cls = getProperty("IOClass");
++
+ 	(void)securityID;
+-	(void)type;
+-	if (handler) {
+-		*handler = NULL;
++	IOLog("MarbleGPU: %s open by %s (type %u)\n",
++	    cls ? ((OSString *)cls)->getCStringNoCopy() : "?",
++	    (proc && proc->p_comm[0]) ? proc->p_comm : "?", (unsigned)type);
++	if (type != 1) {
++		if (handler) {
++			*handler = NULL;
++		}
++		return kIOReturnUnsupported;
+ 	}
+-	{
+-		char name[64] = {0};
+-		proc_name(proc_pid((proc_t)owningTask), name, sizeof(name));
+-		IOLog("MarbleGPU: NativeAdrenoAccelerator user client requested by %s (type %u)\n",
+-		    name[0] ? name : "?", (unsigned)type);
+-	}
+-	return kIOReturnUnsupported;
++	/* Stage 2 starts by recording the call sequence; each selector answers
++	 * unsupported until its ABI is known from this log. */
++	return NativeAdrenoAcceleratorClient::withProvider(this, type, handler);
+ }
+ 
+ extern "C" void
+@@ -158,3 +164,66 @@
+ 	}
+ 	return accelerator;
+ }
++
++/*
++ * Stage 2.  backboardd opens type 1 and then drives the accelerator through
++ * scalar/struct methods; the selector numbers and argument shapes are what this
++ * class discovers first, by logging every call and answering
++ * kIOReturnUnsupported until each one is implemented from that evidence.
++ */
++class NativeAdrenoAcceleratorClient : public IOUserClient {
++	OSDeclareDefaultStructors(NativeAdrenoAcceleratorClient);
++
++public:
++	static IOUserClient *withProvider(IOService *provider, UInt32 type,
++	    IOUserClient **handler);
++	bool initWithProvider(IOService *provider, UInt32 type);
++	IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *args,
++	    IOExternalMethodDispatch *dispatch, OSObject *target, void *reference);
++};
++
++OSDefineMetaClassAndStructors(NativeAdrenoAcceleratorClient, IOUserClient);
++
++IOUserClient *
++NativeAdrenoAcceleratorClient::withProvider(IOService *provider, UInt32 type,
++    IOUserClient **handler)
++{
++	NativeAdrenoAcceleratorClient *client = new NativeAdrenoAcceleratorClient;
++
++	if (!client) {
++		return NULL;
++	}
++	if (!client->initWithProvider(provider, type)) {
++		client->release();
++		return NULL;
++	}
++	if (handler) {
++		*handler = client;
++	}
++	return client;
++}
++
++bool
++NativeAdrenoAcceleratorClient::initWithProvider(IOService *provider, UInt32 type)
++{
++	if (!IOUserClient::initWithTask(current_task(), type, NULL, 0)) {
++		return false;
++	}
++	if (!provider || !attach(provider)) {
++		return false;
++	}
++	return true;
++}
++
++IOReturn
++NativeAdrenoAcceleratorClient::externalMethod(uint32_t selector,
++    IOExternalMethodArguments *args, IOExternalMethodDispatch *dispatch,
++    OSObject *target, void *reference)
++{
++	IOLog("MARBLE ABI: sel=%u scalarIn=%u scalarOut=%u structIn=%u structOut=%u\n",
++	    (unsigned)selector, (unsigned)(args ? args->scalarInputCount : 0),
++	    (unsigned)(args ? args->scalarOutputCount : 0),
++	    (unsigned)(args ? args->structureInputSize : 0),
++	    (unsigned)(args ? args->structureOutputSize : 0));
++	return kIOReturnUnsupported;
++}
