@@ -194,10 +194,9 @@ jobs:
           # with 0361's IOService.cpp rewrite in the kernel.  They stay in the
           # series as a record and stay out of the kernel until someone can
           # test them on hardware.
-          allowed="0172-marble-shm-plain-physical.patch
-          0361-marble-ioclass-fallback-scope.patch
-          0362-marble-accel-single-name.patch
-          0363-marble-accel-scalar-and-type.patch"
+          # One line, space-separated: a glob with spaces around the name does
+          # not match a variable that holds newlines.
+          allowed="0172-marble-shm-plain-physical.patch 0361-marble-ioclass-fallback-scope.patch 0362-marble-accel-single-name.patch 0363-marble-accel-scalar-and-type.patch"
           for b in $skipped; do
             case " $allowed " in
               *" $b "*) continue ;;
