@@ -127,21 +127,26 @@ jobs:
 
       - name: Fetch translator at the pin
         run: |
-          set -euo pipefail
+          set -x
           read -r REPO COMMIT < /tmp/translator-pin
           if [ -n "${{ inputs.translator_revision }}" ]; then
             COMMIT="${{ inputs.translator_revision }}"
           fi
           echo "translator $REPO @ $COMMIT"
+          export GIT_TERMINAL_PROMPT=0
           mkdir -p unixnu/.cache/gpu-reference
+          # Full history without blobs: the pin is an ancestor of a branch, not a
+          # tip, and asking a server for an unadvertised commit is the one thing
+          # this step must not depend on.
           git clone --filter=blob:none --no-checkout "$REPO" \
             unixnu/.cache/gpu-reference/metal2vulkan
           cd unixnu/.cache/gpu-reference/metal2vulkan
-          git fetch --depth 1 origin "$COMMIT"
-          git checkout -f FETCH_HEAD
+          if ! git cat-file -e "${COMMIT}^{commit}" 2>/dev/null; then
+            echo "pin not in history; fetching it directly"
+            git fetch origin "$COMMIT"
+          fi
+          git checkout -f "$COMMIT"
           git log --oneline -1
-          # The build script refuses any other revision; it compares against the
-          # pin in UniXNU, so a --translator override has to match that file.
           du -sh .
 
       - name: Build the bridge (static library)
@@ -186,5 +191,5 @@ jobs:
         with:
           name: adreno-metal-bridge-ios
           path: out/
-          retention-days: 14
+          retention-days: 5
           if-no-files-found: warn
