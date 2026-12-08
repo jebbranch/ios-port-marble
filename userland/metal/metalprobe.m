@@ -18,7 +18,9 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
+#include <dlfcn.h>
 #include <mach/mach.h>
+#import <objc/runtime.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -87,6 +89,58 @@ probe_master_port(void)
 	    (unsigned)kr, (unsigned)bootstrap, (unsigned)kIOMainPortDefault);
 }
 
+/*
+ * boot230 showed Metal matching IOAcceleratorES and then returning nil without
+ * ever opening a user client, so the rejection is in the plugin step of
+ * _MTLRegisterDevices.  Two things can fail there and the log cannot tell them
+ * apart: the bundle does not load, or it loads and its principal class fails
+ * Metal's isSubclassOfClass:_MTLDevice check.  Do both steps by hand, from a
+ * process whose stdout reaches the console, and print the reason each one
+ * gives.  Loading our own class is harmless: it is an NSObject subclass that
+ * only records properties when instantiated.
+ */
+static void
+probe_plugin(void)
+{
+	static const char *binary =
+	    "/System/Library/Extensions/NativeAdrenoMetal.bundle/NativeAdrenoMetal";
+	NSBundle *bundle;
+	NSError *error = nil;
+	Class device_class, metal_device_class;
+	BOOL loaded;
+	void *handle;
+
+	bundle = [NSBundle bundleWithPath:
+	    @"/System/Library/Extensions/NativeAdrenoMetal.bundle"];
+	emit("marblemetalprobe: plugin bundle %s principal=%s\n",
+	    bundle ? "found" : "missing",
+	    bundle ? [[bundle objectForInfoDictionaryKey:@"NSPrincipalClass"]
+	    UTF8String] : "-");
+
+	loaded = bundle ? [bundle loadAndReturnError:&error] : NO;
+	emit("marblemetalprobe: [bundle load] -> %s%s%s\n",
+	    loaded ? "ok" : "failed",
+	    error ? " : " : "",
+	    error ? [[error localizedDescription] UTF8String] : "");
+
+	/* dlopen after -load is a no-op when it already succeeded, and is the only
+	 * way to get a dyld error string when -load failed. */
+	handle = dlopen(binary, RTLD_NOW);
+	emit("marblemetalprobe: dlopen -> %s%s%s\n",
+	    handle ? "ok" : "failed",
+	    handle ? "" : " : ",
+	    handle ? "" : (dlerror() ? dlerror() : "?"));
+
+	device_class = NSClassFromString(@"NativeAdrenoMetalDevice");
+	metal_device_class = NSClassFromString(@"_MTLDevice");
+	emit("marblemetalprobe: class NativeAdrenoMetalDevice=%p _MTLDevice=%p "
+	    "subclass=%d super=%s\n",
+	    (__bridge void *)device_class, (__bridge void *)metal_device_class,
+	    (device_class && metal_device_class) ?
+	    (int)[device_class isSubclassOfClass:metal_device_class] : -1,
+	    device_class ? class_getName(class_getSuperclass(device_class)) : "-");
+}
+
 int
 main(void)
 {
@@ -122,6 +176,9 @@ main(void)
 		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
 		    R_OK) == 0 ? "present" : "missing");
 	}
+
+	/* Why the device is nil, in the two steps Metal takes after the match. */
+	probe_plugin();
 
 	fflush(stdout);
 	if (marble_result) {
