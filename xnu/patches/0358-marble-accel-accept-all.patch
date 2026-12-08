@@ -1,0 +1,23 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -89,13 +89,16 @@
+ 	 * 536 bytes then 64 - the second one is the size of this driver's own
+ 	 * NativeAdrenoAbiDeviceInfo.  Answer both with zeros and let the log say
+ 	 * which selector the client needs next. */
+-	if (args && args->structureOutput && args->structureOutputSize &&
+-	    (selector == 0 || selector == 2 || selector == 4)) {
++	if (args && args->structureOutput && args->structureOutputSize) {
+ 		memset(args->structureOutput, 0, args->structureOutputSize);
+ 		return kIOReturnSuccess;
+ 	}
+-	/* 33/34 carry two scalars and no output - the client issues them five
+-	 * times in a row, so treat them as setters and log what it asks for. */
++	/* Everything else is accepted for now: the point of this boot is whether
++	 * a client that gets "yes" everywhere can reach a usable device, or
++	 * whether some selector's semantics really have to be implemented. */
++	if (selector != 33 && selector != 34) {
++		return kIOReturnSuccess;
++	}
+ 	if (selector == 33 || selector == 34) {
+ 		IOLog("MARBLE ABI: sel=%u a=%#llx b=%#llx\n", (unsigned)selector,
+ 		    (unsigned long long)(args && args->scalarInputCount > 0 ?
