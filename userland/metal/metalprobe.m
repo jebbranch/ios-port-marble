@@ -26,6 +26,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 static FILE *marble_result;
 
@@ -175,6 +176,32 @@ main(void)
 	marble_result = fopen("/tmp/marblemetal.txt", "w");
 	emit("marblemetalprobe: start pid=%d\n", (int)getpid());
 
+	/*
+	 * The bridge loads Turnip by absolute path; if that path cannot be
+	 * dlopen'd nothing downstream matters, and the bridge only reports the
+	 * first three characters of its reason through the ring.  Ask the loader
+	 * directly here, where the whole string fits.
+	 */
+	{
+		static const char *const turnip =
+		    "/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib";
+		struct stat st;
+		int exists = stat(turnip, &st) == 0;
+		emit("marblemetalprobe: turnip exists=%d size=%lld mode=%o\n",
+		    exists, exists ? (long long)st.st_size : 0LL,
+		    exists ? (unsigned)(st.st_mode & 07777) : 0u);
+		if (exists) {
+			void *handle = dlopen(turnip, RTLD_NOW);
+			if (handle) {
+				emit("marblemetalprobe: turnip dlopen -> ok\n");
+			} else {
+				const char *why = dlerror();
+				emit("marblemetalprobe: turnip dlopen -> fail: %s\n",
+				    why ? why : "(no dlerror)");
+			}
+		}
+	}
+
 	/* Master port first: it gates everything Metal does. */
 	probe_master_port();
 
@@ -196,6 +223,28 @@ main(void)
 	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s\n",
 	    device ? "device" : "nil",
 	    device ? [[device name] UTF8String] : "-");
+
+	/*
+	 * The bridge writes its full refusal sentence to this file (the ring only
+	 * carries three characters of it).  Read it back now that the plugin has
+	 * had its chance to run, and put it on the console where the log is.
+	 */
+	{
+		static const char *const why_file = "/private/var/tmp/marble-bridge.txt";
+		FILE *f = fopen(why_file, "r");
+		if (!f) {
+			emit("marblemetalprobe: bridge reason file: (absent)\n");
+		} else {
+			char line[512];
+			size_t n = fread(line, 1, sizeof(line) - 1, f);
+			line[n] = 0;
+			for (size_t i = 0; i < n; i++) {
+				if (line[i] == '\n') line[i] = ' ';
+			}
+			emit("marblemetalprobe: bridge reason: %s\n", line);
+			fclose(f);
+		}
+	}
 
 	/* Which side of the plugin step failed, in one line. */
 	probe_plugin_presence("Metal's own discovery");
