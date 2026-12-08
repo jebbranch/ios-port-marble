@@ -219,6 +219,36 @@ marble_set_label(id self, SEL _cmd, id label)
 }
 
 static void
+marble_set_submission_queue(id self, SEL _cmd, id queue)
+{
+	(void)_cmd;
+	objc_setAssociatedObject(self, "marble.submission",
+	    queue, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static id
+marble_submission_queue(id self, SEL _cmd)
+{
+	(void)_cmd;
+	return objc_getAssociatedObject(self, "marble.submission");
+}
+
+static void
+marble_set_completion_queue(id self, SEL _cmd, id queue)
+{
+	(void)_cmd;
+	objc_setAssociatedObject(self, "marble.completion",
+	    queue, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static id
+marble_completion_queue(id self, SEL _cmd)
+{
+	(void)_cmd;
+	return objc_getAssociatedObject(self, "marble.completion");
+}
+
+static void
 marble_noop(id self, SEL _cmd)
 {
 	(void)self;
@@ -493,15 +523,18 @@ marble_queue_class(void)
 	    (IMP)marble_noop, "v@:");
 	class_addMethod(cls, @selector(finish), (IMP)marble_noop, "v@:");
 	/* A dispatch queue must not go through OBJC_ASSOCIATION_COPY: boot237 died
-	 * on -[OS_dispatch_queue_serial copyWithZone:].  Submission happens on the
-	 * caller's thread here, so the queue is not used. */
-	class_addMethod(cls, @selector(setSubmissionQueue:), (IMP)marble_noop,
-	    "v@:@");
-	/* boot238: the catch-all fired for tag 0xb5fe, which is this selector.
-	 * Same rule as above - a dispatch queue must never be copied. */
-	class_addMethod(cls, @selector(setCompletionQueue:), (IMP)marble_noop,
-	    "v@:@");
-	class_addMethod(cls, @selector(completionQueue), (IMP)marble_zero, "@@:");
+	 * on -[OS_dispatch_queue_serial copyWithZone:].  RETAIN is fine - dispatch
+	 * objects are Objective-C objects - and keeping it means the getter can
+	 * answer with what CoreAnimation set, instead of the 0 that boot239's
+	 * crash inside Metal pointed at. */
+	class_addMethod(cls, @selector(setSubmissionQueue:),
+	    (IMP)marble_set_submission_queue, "v@:@");
+	class_addMethod(cls, @selector(submissionQueue),
+	    (IMP)marble_submission_queue, "@@:");
+	class_addMethod(cls, @selector(setCompletionQueue:),
+	    (IMP)marble_set_completion_queue, "v@:@");
+	class_addMethod(cls, @selector(completionQueue),
+	    (IMP)marble_completion_queue, "@@:");
 	class_addMethod(cls, @selector(maxCommandBufferCount),
 	    (IMP)marble_max_command_buffers, "Q@:");
 	class_addMethod(cls, @selector(numCommandBuffers), (IMP)marble_zero, "Q@:");
