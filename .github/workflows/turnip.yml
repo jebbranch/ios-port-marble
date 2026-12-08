@@ -197,7 +197,9 @@ jobs:
           import json, pathlib, sys
           sys.path.insert(0, 'unixnu/scripts')
           from mesa_patch_identity import validate_recorded_patches
-          root = pathlib.Path('unixnu')
+          # Absolute: the guard applies patches from a temp dir, and a relative
+          # root would make its paths unresolvable there.
+          root = pathlib.Path('unixnu').resolve()
           pins = json.loads((root / 'scripts/data/adreno-compiler-inputs.json').read_text())
           validate_recorded_patches(root, root / '.cache/mesa-work', pins)
           print('patch guard: recorded sequence reproduces the pin')
