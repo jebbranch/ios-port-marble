@@ -163,17 +163,45 @@ jobs:
           PY
           tail -5 "$OUT/13-patches.txt"
 
-      - name: Apply our cached-coherent patch
+      - name: Register and apply our cached-coherent patch
         # The Metal runtime's floor needs a host-visible, coherent and cached
         # memory type.  This kernel proves CPU/GPU coherence at boot and sets
         # NativeAdrenoDeviceCachedCoherent, but the type table the Darwin KNL
         # builds does not carry the bit through, so every Metal device is
-        # rejected with BelowFloor.  The patch adds the bit on the types that
-        # are already host visible and coherent.
+        # rejected with BelowFloor.
+        #
+        # The build script verifies the tree against "pin + recorded patches"
+        # by reverse-applying them (scripts/mesa_patch_identity.py), so an
+        # extra edit is rejected even though it applies.  Registering the
+        # patch in the pin's own list is what makes it part of the sequence:
+        # reverse order then undoes ours first and the recorded ones after,
+        # which reproduces the pinned source.
         run: |
           set -euxo pipefail
-          git -C unixnu/.cache/mesa-work apply -v "$GITHUB_WORKSPACE/patches/mesa/0001-turnip-darwin-cached-coherent.patch" 2>&1 | tee "$OUT/13b-cached-coherent.txt"
+          PATCH=patches/mesa/0001-turnip-darwin-cached-coherent.patch
+          mkdir -p unixnu/patches/mesa
+          cp "$GITHUB_WORKSPACE/$PATCH" "unixnu/$PATCH"
+          python3 - "$PATCH" <<'PY'
+          import json, pathlib, sys
+          patch = sys.argv[1]
+          pin = pathlib.Path('unixnu/scripts/data/adreno-compiler-inputs.json')
+          data = json.loads(pin.read_text())
+          if patch not in data['patches']:
+              data['patches'].append(patch)
+              pin.write_text(json.dumps(data, indent=2) + '\n')
+          print('patches:', data['patches'])
+          PY
+          git -C unixnu/.cache/mesa-work apply -v "$GITHUB_WORKSPACE/$PATCH" 2>&1 | tee "$OUT/13b-cached-coherent.txt"
           grep -n "HOST_CACHED_BIT" unixnu/.cache/mesa-work/src/freedreno/vulkan/tu_knl_darwin.cc | tee -a "$OUT/13b-cached-coherent.txt"
+          python3 - <<'PY'
+          import json, pathlib, sys
+          sys.path.insert(0, 'unixnu/scripts')
+          from mesa_patch_identity import validate_recorded_patches
+          root = pathlib.Path('unixnu')
+          pins = json.loads((root / 'scripts/data/adreno-compiler-inputs.json').read_text())
+          validate_recorded_patches(root, root / '.cache/mesa-work', pins)
+          print('patch guard: recorded sequence reproduces the pin')
+          PY
 
       - name: Build Turnip
         id: build
