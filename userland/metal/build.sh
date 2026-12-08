@@ -27,7 +27,7 @@ codesign --force --sign - "$BUNDLE"
 
 file "$BUNDLE/NativeAdrenoMetal"
 otool -hv "$BUNDLE/NativeAdrenoMetal"
-nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_MarbleMetalPlugin$'
+nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_NativeAdrenoMetalDevice$'
 plutil -lint "$BUNDLE/Info.plist"
 ls -l "$BUNDLE/NativeAdrenoMetal" "$BUNDLE/Info.plist"
 

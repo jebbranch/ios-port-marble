@@ -34,11 +34,11 @@ marble_log(void)
 	return log;
 }
 
-@interface MarbleMetalPlugin : NSObject
+@interface NativeAdrenoMetalDevice : NSObject
 - (instancetype)initWithAcceleratorPort:(io_service_t)port;
 @end
 
-@implementation MarbleMetalPlugin
+@implementation NativeAdrenoMetalDevice
 
 - (instancetype)initWithAcceleratorPort:(io_service_t)port
 {
