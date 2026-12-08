@@ -1,0 +1,69 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -76,0 +76,18 @@
+ 	    (unsigned)(args ? args->scalarOutputCount : 0),
+ 	    (unsigned)(args ? args->structureInputSize : 0),
+ 	    (unsigned)(args ? args->structureOutputSize : 0));
++	/*
++	 * Every scalar argument is ground truth for the dispatch table.  Dump all
++	 * of them for the two selectors GPT flagged as missing from our evidence
++	 * (6 = 16B struct input, 13 = 2 scalar input + 16B struct output), and for
++	 * any selector that carries scalars at all, so "two scalars" is never
++	 * ambiguous between "2 in" and "1 in + 1 out".
++	 */
++	{
++		uint32_t i;
++		for (i = 0; args && i < args->scalarInputCount; i++) {
++			IOLog("MARBLE SCALAR: sel=%u in[%u]=%#llx\n", (unsigned)selector,
++			    (unsigned)i, (unsigned long long)args->scalarInput[i]);
++		}
++		for (i = 0; args && i < args->scalarOutputCount; i++) {
++			IOLog("MARBLE SCALAR: sel=%u out[%u]=%#llx\n", (unsigned)selector,
++			    (unsigned)i, (unsigned long long)args->scalarOutput[i]);
++		}
++	}
+ 	/*
+ 	 * The payload is the part the log has not shown yet: without Apple's
+ 	 * headers, the real bytes a client sends are the only ground truth for a
+@@ -128,12 +146,1 @@
+ 		return kIOReturnSuccess;
+ 	}
+ 	/* Everything else is accepted for now: the point of this boot is whether
+ 	 * a client that gets "yes" everywhere can reach a usable device, or
+ 	 * whether some selector's semantics really have to be implemented. */
+-	if (selector != 33 && selector != 34) {
+-		return kIOReturnSuccess;
+-	}
+-	if (selector == 33 || selector == 34) {
+-		IOLog("MARBLE ABI: sel=%u a=%#llx b=%#llx\n", (unsigned)selector,
+-		    (unsigned long long)(args && args->scalarInputCount > 0 ?
+-		    args->scalarInput[0] : 0),
+-		    (unsigned long long)(args && args->scalarInputCount > 1 ?
+-		    args->scalarInput[1] : 0));
+-		return kIOReturnSuccess;
+-	}
+-	return kIOReturnUnsupported;
++	return kIOReturnSuccess;
+ }
+@@ -244,3 +257,10 @@
+ 	proc_t proc = (proc_t)get_bsdtask_info(owningTask);
+ 	OSObject *cls = getProperty("IOClass");
+ 
+ 	(void)securityID;
+-	IOLog("MarbleGPU: %s open by %s (type %u)\n",
++	/* Print the full 32-bit type, not the low 16: the IOGPUMetalDevice init
++	 * path opens with 1 | (0x800 << 16) == 0x08000001, and whether this
++	 * connection is that path or a plain type-1 open is exactly what the next
++	 * boot has to tell us.  Record the PID too, so "which process" survives a
++	 * proc-name collision. */
++	IOLog("MarbleGPU: %s open by %s (type %#x, pid %d)\n",
+ 	    cls ? ((OSString *)cls)->getCStringNoCopy() : "?",
+-	    (proc && proc->p_comm[0]) ? proc->p_comm : "?", (unsigned)type);
+-	if (type != 1) {
++	    (proc && proc->p_comm[0]) ? proc->p_comm : "?",
++	    (unsigned)type,
++	    proc ? proc_pid(proc) : -1);
++	if (type != 1 && type != 0x08000001) {
+ 		if (handler) {
+ 			*handler = NULL;
+ 		}
