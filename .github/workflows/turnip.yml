@@ -134,7 +134,8 @@ jobs:
           for patch in pins['patches']:
               path = root / patch
               print('applying', patch, flush=True)
-              result = subprocess.run(['git', '-C', str(source), 'apply', str(path)],
+              # Absolute: git -C resolves a relative path inside the mesa tree.
+              result = subprocess.run(['git', '-C', str(source), 'apply', str(path.resolve())],
                                       capture_output=True, text=True)
               if result.returncode:
                   print('FAILED', patch, result.stderr, flush=True)
