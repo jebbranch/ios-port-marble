@@ -160,8 +160,14 @@ jobs:
         # collected and uploaded; the gate at the end fails the job.
         run: |
           set -x
+          # inputs.* is empty on a push event, and an empty deployment target
+          # becomes IPHONEOS_DEPLOYMENT_TARGET='' - rustc then refuses the whole
+          # target with "cannot parse integer from empty string".
+          DEPLOY="${{ inputs.deployment_target }}"
+          DEPLOY="${DEPLOY:-16.0}"
+          echo "deployment target: $DEPLOY"
           cd unixnu
-          python3 - "${{ inputs.deployment_target }}" > "$OUT/20-patch.txt" 2>&1 <<'PY'
+          python3 - "$DEPLOY" > "$OUT/20-patch.txt" 2>&1 <<'PY'
           import pathlib, sys
           target = sys.argv[1]
           p = pathlib.Path('scripts/build-adreno-metal-bridge.py')
