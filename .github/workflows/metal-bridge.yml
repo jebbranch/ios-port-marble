@@ -85,7 +85,18 @@ jobs:
             echo "rustc: $(rustc --version 2>&1 | head -1)"
             echo "rustup: $(rustup --version 2>&1 | head -1)"
           } | tee "$OUT/01-rust.txt"
+          # The build script runs `cargo +1.98.0` (it says so in its own error
+          # message), so the target has to be installed for that toolchain, not
+          # for whatever the image made default.  Without it the build dies on
+          # "can't find crate for `core`".
+          rustup toolchain install 1.98.0 --profile minimal \
+            2>&1 | tee -a "$OUT/01-rust.txt" || true
+          rustup target add --toolchain 1.98.0 aarch64-apple-ios \
+            2>&1 | tee -a "$OUT/01-rust.txt" || true
           rustup target add aarch64-apple-ios 2>&1 | tee -a "$OUT/01-rust.txt" || true
+          rustup toolchain list 2>&1 | tee -a "$OUT/01-rust.txt"
+          rustup target list --toolchain 1.98.0 --installed \
+            2>&1 | tee -a "$OUT/01-rust.txt"
 
           if ! command -v llvm-as >/dev/null 2>&1; then
             brew install llvm 2>&1 | tee "$OUT/02-llvm.txt" || true
