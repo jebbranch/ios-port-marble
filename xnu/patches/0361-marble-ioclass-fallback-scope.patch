@@ -1,0 +1,95 @@
+--- a/iokit/Kernel/IOService.cpp
++++ b/iokit/Kernel/IOService.cpp
+@@ -6045,31 +6045,54 @@
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+ 			/*
+-			 * Some services have to answer to a class name this kernel does
+-			 * not own - Metal asks for IOAcceleratorES, whose name is taken
+-			 * by an alias, so the accelerator publishes it as its IOClass
+-			 * property instead.  The enumeration above only looks at
+-			 * metaclasses; when it finds nothing, ask the same instances
+-			 * again by that property.  Nothing else changes: this runs only
+-			 * when the class lookup produced no match at all.
++			 * The Metal discovery asks for "IOAcceleratorES" by name, but that
++			 * is a kernel symbol / alias here (boot197: declaring a class by
++			 * that name panics as a duplicate), so our accelerator publishes
++			 * the name as its IOClass *property* and answers the match itself
++			 * (see MarbleAcceleratorES::matchPropertyTable).  The metaclass
++			 * enumeration above only sees the real class name, so nothing is
++			 * found; ask the same instances again, but ONLY for the small set
++			 * of GPU anchor names this kernel actually publishes.  This keeps
++			 * the fallback out of every other match request - it can no longer
++			 * change the answer for an unrelated class name.
+ 			 */
+-			if (!ctx.result) {
+-				OSDictionary * alt = OSDictionary::withCapacity(1);
+-				OSDictionary * byclass = OSDictionary::withCapacity(1);
+-				const OSSymbol * key = OSSymbol::withCStringNoCopy(kIOClassKey);
+-
+-				if (alt && byclass && key) {
+-					byclass->setObject(key, str);
+-					alt->setObject(OSSymbol::withCStringNoCopy(kIOPropertyMatchKey),
+-					    byclass);
+-					IOServiceMatchContext actx = ctx;
+-
+-					actx.table  = alt;
+-					actx.count  = 0;
+-					actx.done   = 0;
+-					actx.result = NULL;
+-					IOService::gMetaClass.applyToInstances(instanceMatch, &actx);
+-					if (actx.result) {
+-						ctx.result = actx.result;
+-						/* Already filtered: do not re-run matchPassive
+-						 * against the original table, which carries the
+-						 * class name the service cannot answer. */
+-						ctx.count = ctx.done = 1;
++			{
++				static const char *gpu_names[] = {
++					"IOAcceleratorES", "IOAccelerator",
++					"AGXAccelerator", "IOGPU",
++				};
++				bool is_gpu = false;
++				size_t gi;
++
++				for (gi = 0; gi < sizeof(gpu_names) / sizeof(gpu_names[0]);
++				    gi++) {
++					if (str->isEqualTo(gpu_names[gi])) {
++						is_gpu = true;
++						break;
++					}
++				}
++				if (is_gpu && !ctx.result) {
++					OSDictionary * alt = OSDictionary::withCapacity(1);
++					OSDictionary * byclass = OSDictionary::withCapacity(1);
++					const OSSymbol * key =
++					    OSSymbol::withCStringNoCopy(kIOClassKey);
++
++					if (alt && byclass && key) {
++						byclass->setObject(key, str);
++						alt->setObject(
++						    OSSymbol::withCStringNoCopy(
++						    kIOPropertyMatchKey), byclass);
++						IOServiceMatchContext actx = ctx;
++
++						actx.table  = alt;
++						actx.count  = 0;
++						actx.done   = 0;
++						actx.result = NULL;
++						IOService::gMetaClass.applyToInstances(
++						    instanceMatch, &actx);
++						if (actx.result) {
++							ctx.result = actx.result;
++							/* Already filtered: do not re-run
++							 * matchPassive against the original table,
++							 * which carries the class name the service
++							 * cannot answer. */
++							ctx.count = ctx.done = 1;
++						}
+ 					}
++					OSSafeReleaseNULL(byclass);
++					OSSafeReleaseNULL(alt);
+ 				}
+-				OSSafeReleaseNULL(byclass);
+-				OSSafeReleaseNULL(alt);
+ 			}
+ #endif
