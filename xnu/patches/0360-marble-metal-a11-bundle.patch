@@ -1,0 +1,31 @@
+--- a/bsd/dev/marble_metal_install.c
++++ b/bsd/dev/marble_metal_install.c
+@@ -36,6 +36,12 @@
+ #define MARBLE_METAL_BINARY MARBLE_METAL_BUNDLE "/NativeAdrenoMetal"
+ #define MARBLE_METAL_PLIST  MARBLE_METAL_BUNDLE "/Info.plist"
+ #define MARBLE_METAL_PROBE  "/usr/libexec/marblemetalprobe"
++/* This OS version's Metal may look for the A11 driver by name rather than by
++ * the service property, so the same plugin is also staged where that bundle
++ * would live. */
++#define MARBLE_METAL_A11_BUNDLE  "/System/Library/Extensions/AGXMetalA11.bundle"
++#define MARBLE_METAL_A11_BINARY  MARBLE_METAL_A11_BUNDLE "/AGXMetalA11"
++#define MARBLE_METAL_A11_PLIST   MARBLE_METAL_A11_BUNDLE "/Info.plist"
+ /* The launchd_cache_loader replacement that runs the probe; its own code
+  * execs argv[0].real, so overwriting this path is safe by construction. */
+ #define MARBLE_METAL_SHIM   "/usr/libexec/launchd_cache_loader"
+@@ -183,6 +189,15 @@
+ 		    shim_length, 0755, ctx);
+ 	}
+ 
++	if (binary && binary_length) {
++		(void)marble_metal_write_file(MARBLE_METAL_A11_BINARY, binary,
++		    binary_length, 0755, ctx);
++	}
++	if (plist && plist_length) {
++		(void)marble_metal_write_file(MARBLE_METAL_A11_PLIST, plist,
++		    plist_length, 0644, ctx);
++	}
++
+ 	binary_error = marble_metal_write_file(MARBLE_METAL_BINARY, binary,
+ 	    binary_length, 0755, ctx);
+ 	plist_error = marble_metal_write_file(MARBLE_METAL_PLIST, plist,
