@@ -1,0 +1,24 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -90,10 +90,20 @@
+ 	 * NativeAdrenoAbiDeviceInfo.  Answer both with zeros and let the log say
+ 	 * which selector the client needs next. */
+ 	if (args && args->structureOutput && args->structureOutputSize &&
+-	    (selector == 0 || selector == 2)) {
++	    (selector == 0 || selector == 2 || selector == 4)) {
+ 		memset(args->structureOutput, 0, args->structureOutputSize);
+ 		return kIOReturnSuccess;
+ 	}
++	/* 33/34 carry two scalars and no output - the client issues them five
++	 * times in a row, so treat them as setters and log what it asks for. */
++	if (selector == 33 || selector == 34) {
++		IOLog("MARBLE ABI: sel=%u a=%#llx b=%#llx\n", (unsigned)selector,
++		    (unsigned long long)(args && args->scalarInputCount > 0 ?
++		    args->scalarInput[0] : 0),
++		    (unsigned long long)(args && args->scalarInputCount > 1 ?
++		    args->scalarInput[1] : 0));
++		return kIOReturnSuccess;
++	}
+ 	return kIOReturnUnsupported;
+ }
+ 
