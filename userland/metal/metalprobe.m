@@ -81,14 +81,27 @@ main(void)
 	probe_service("IOGPU");
 	probe_service("IOService");
 
-	fflush(stdout);
-	device = MTLCreateSystemDefaultDevice();
+	/* Metal may need more of the system up than the shim's first second, so
+	 * ask again later instead of concluding from the earliest attempt. */
+	for (int attempt = 0; attempt < 3; attempt++) {
+		if (attempt) {
+			sleep(20);
+		}
+		device = MTLCreateSystemDefaultDevice();
+		emit("marblemetalprobe: attempt %d -> %s name=%s\n", attempt,
+		    device ? "device" : "nil",
+		    device ? [[device name] UTF8String] : "-");
+		if (device) {
+			break;
+		}
+		if (attempt == 0) {
+			emit("marblemetalprobe: bundle %s\n",
+			    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
+			    R_OK) == 0 ? "present" : "missing");
+		}
+	}
 	/* Report the registry ID rather than a pointer: ARC forbids casting the
 	 * object out, and the ID is what a reader can correlate with IORegistry. */
-	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s reg=%llu\n",
-	    device ? "device" : "nil",
-	    device ? [[device name] UTF8String] : "-",
-	    device ? (unsigned long long)[device registryID] : 0ULL);
 
 	fflush(stdout);
 	if (marble_result) {
