@@ -118,6 +118,31 @@ jobs:
           git log --oneline -1 | tee -a "$OUT/12-mesa.txt"
           du -sh . | tee -a "$OUT/12-mesa.txt"
 
+      - name: Apply the recorded mesa patches
+        # build-turnip-darwin.py validates that the source equals the pinned
+        # commit *plus* the recorded patches; it never applies them.  Without
+        # this step the guard fails on the first patch that touches a file an
+        # earlier patch creates (tu_knl_darwin.cc).
+        run: |
+          set -x
+          cd unixnu
+          python3 - > "$OUT/13-patches.txt" 2>&1 <<'PY'
+          import json, pathlib, subprocess, sys
+          root = pathlib.Path('.')
+          pins = json.loads((root / 'scripts/data/adreno-compiler-inputs.json').read_text())
+          source = root / '.cache/mesa-work'
+          for patch in pins['patches']:
+              path = root / patch
+              print('applying', patch, flush=True)
+              result = subprocess.run(['git', '-C', str(source), 'apply', str(path)],
+                                      capture_output=True, text=True)
+              if result.returncode:
+                  print('FAILED', patch, result.stderr, flush=True)
+                  sys.exit(1)
+          print('applied', len(pins['patches']), 'patches', flush=True)
+          PY
+          tail -5 "$OUT/13-patches.txt"
+
       - name: Build Turnip
         id: build
         # Records its own failure so the log is always collected; the gate fails
