@@ -254,14 +254,31 @@ boot232 之后，"nil 的原因"已经收敛到一件事：**插件主类不是 
 实例大小与基类一致、open 失败时干净返回 nil、未知 selector 被兜住不崩。
 
 判据与每种失败对应的下一步见 `verify/metal-boot233-plan/criteria.md`。
-一句话：**只要 ring 里出现 `type 0x4d000001`，就说明 Metal 真的加载了我们的镜像**；
-出现 `0x4d000011/12` 再 `MTLCreateSystemDefaultDevice -> device` 就是 M0 达成。
+
+### boot233 结果（已上机）：链子全通，卡在协议
+
+```
+0x4d000001  Metal 自己加载了我们的 bundle、+load 跑了
+0x4d000002  设备类建成并注册
+0x4d000011  Metal 调到了 -initWithAcceleratorPort:（isSubclassOfClass: 已过）
+0x8000001   我们用 Metal 自己的类型 open
+0x4d000012  open 成功，init 返回非 nil
+failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)] at line 834 in MTLAddDevice
+```
+
+所以：**Metal 会加载 bundle、动态 `_MTLDevice` 子类有效、`0x08000001` 的 open 成功**，
+唯一缺的是设备对象要声称符合 `MTLDevice` 协议（子类关系不等于协议符合）。
+修法是 `class_addProtocol(device, @protocol(MTLDevice))`，本机实测能把
+`conformsToProtocol:` 从 0 翻到 1（它读协议表，不读方法表）。
+
+`images/diag-metal234.img` 已备好，判据见 `verify/metal-boot234-plan/criteria.md`，
+过程记录见 `verify/metal-boot233-plan/result.md`。
 
 ## 8. 下次开工的顺序建议
 
-0. **先把手机接上、开机**：`images/diag-metal233.img`（16:58），
-   `bash scripts/boot_one.sh images/diag-metal233.img metal-boot233`；
-   日志里先找 `type 0x4d0000` 系列和 `class after Metal's own discovery` 那一行。
+0. **先把手机接上、开机**：`images/diag-metal234.img`（17:04），
+   `bash scripts/boot_one.sh images/diag-metal234.img metal-boot234`；
+   日志里只看两行：还有没有 `conformsToProtocol` 断言、`MTLCreateSystemDefaultDevice ->`。
 1. 读 `questions-2026-12-08.md` 与 **`METAL-DISCOVERY-STATIC-2026-12-08.md`**（后者用本地
    共享缓存反汇编，已把 Q1 钉死，并指出 `IOMasterPort` 是 nil 的第一嫌疑）；
 2. 若 boot230 的 bootstrap 正常而 Metal 仍 nil：说明 `IOMasterPort` 不是瓶颈，

@@ -46,6 +46,7 @@
 #define MARBLE_MARK_CLASS_READY (MARBLE_MARK_BASE | 0x02)
 #define MARBLE_MARK_NO_MTLDEVICE (MARBLE_MARK_BASE | 0x03)
 #define MARBLE_MARK_ALLOC_FAILED (MARBLE_MARK_BASE | 0x04)
+#define MARBLE_MARK_NO_PROTOCOL (MARBLE_MARK_BASE | 0x05)
 #define MARBLE_MARK_INIT_ENTERED (MARBLE_MARK_BASE | 0x11)
 #define MARBLE_MARK_INIT_OPEN_OK (MARBLE_MARK_BASE | 0x12)
 #define MARBLE_MARK_INIT_OPEN_FAIL (MARBLE_MARK_BASE | 0x13)
@@ -309,6 +310,18 @@ marble_build_device_class(void)
 	    (IMP)marble_method_signature, "@@::");
 	class_addMethod(device, @selector(forwardInvocation:),
 	    (IMP)marble_forward_invocation, "v@:@");
+	/*
+	 * boot233 reached MTLAddDevice and died on
+	 *     failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)]
+	 * Being an _MTLDevice subclass is not enough; the object must also claim
+	 * the public protocol.  class_addProtocol is the whole fix: verified on a
+	 * local host build that it flips conformsToProtocol: from 0 to 1 without
+	 * the required methods being implemented, because the check reads the
+	 * class's protocol list, not its method list.
+	 */
+	if (!class_addProtocol(device, @protocol(MTLDevice))) {
+		marble_mark(MARBLE_MARK_NO_PROTOCOL);
+	}
 	objc_registerClassPair(device);
 	return device;
 }
