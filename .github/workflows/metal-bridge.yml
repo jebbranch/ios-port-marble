@@ -14,6 +14,10 @@ permissions:
   contents: read
 
 on:
+  # The branch this was developed on: pushing to it starts a build without
+  # needing the Actions UI, which is how the first run gets verified.
+  push:
+    branches: [ci/metal-bridge]
   workflow_dispatch:
     inputs:
       deployment_target:
