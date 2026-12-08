@@ -27,7 +27,11 @@ codesign --force --sign - "$BUNDLE"
 
 file "$BUNDLE/NativeAdrenoMetal"
 otool -hv "$BUNDLE/NativeAdrenoMetal"
-nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_NativeAdrenoMetalDevice$'
+# The device class is built at runtime from _MTLDevice, so what has to be in the
+# image is the loader whose +load does it - not the device class itself.
+nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_MarbleMetalPluginLoader$'
+nm -gU "$BUNDLE/NativeAdrenoMetal" | grep -q '_OBJC_CLASS_\$_MTLDevice$' && {
+  echo "refusing: the device class is not built at runtime any more" >&2; exit 1; }
 plutil -lint "$BUNDLE/Info.plist"
 ls -l "$BUNDLE/NativeAdrenoMetal" "$BUNDLE/Info.plist"
 

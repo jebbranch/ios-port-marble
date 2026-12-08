@@ -143,65 +143,32 @@ probe_plugin(void)
 }
 
 /*
- * boot231 left one question: our class is not an _MTLDevice subclass, so Metal
- * skips us at isSubclassOfClass:.  _MTLDevice has no public header, so the only
- * way to satisfy that check is to build the subclass at runtime with
- * objc_allocateClassPair.  Before rewriting the plugin around that, find out
- * here whether the idea holds: can a subclass of _MTLDevice be created, and does
- * its -initWithAcceleratorPort: accept our service?  The connection is opened
- * with the same type Metal uses (1 | 0x800 << 16), so the kernel side is
- * exercised too.  A crash here is a result, not a bug: the probe's log simply
- * stops at the step that killed it.
+ * The plugin now builds its own device class in +load.  Whether Metal loaded
+ * our image at all is the one thing the kernel ring cannot tell us (no marker
+ * is emitted by a bundle that never runs), so check it here, right after the
+ * single MTLCreateSystemDefaultDevice call: if the class already exists at this
+ * point, Metal loaded the bundle and the remaining question is the init; if it
+ * does not, Metal matched the service and never loaded the image, which is a
+ * different problem with a different fix.
  */
 static void
-probe_mtl_device(io_service_t service)
+probe_plugin_presence(const char *when)
 {
-	Class mtl = NSClassFromString(@"_MTLDevice");
-	Class dyn = Nil;
-	id object = nil;
-	io_connect_t connection = IO_OBJECT_NULL;
-	kern_return_t kr;
+	Class device_class = NSClassFromString(@"NativeAdrenoMetalDevice");
+	Class metal_device_class = NSClassFromString(@"_MTLDevice");
 
-	dyn = objc_allocateClassPair(mtl, "MarbleProbeDevice", 0);
-	emit("marblemetalprobe: allocateClassPair(_MTLDevice) -> %p subclass=%d\n",
-	    (__bridge void *)dyn, dyn ? (int)[dyn isSubclassOfClass:mtl] : -1);
-	if (dyn) {
-		objc_registerClassPair(dyn);
-		emit("marblemetalprobe:   instanceSize=%zu sizeOf _MTLDevice=%zu "
-		    "hasInit=%d\n",
-		    class_getInstanceSize(dyn), class_getInstanceSize(mtl),
-		    (int)class_respondsToSelector(dyn,
-		    sel_registerName("initWithAcceleratorPort:")));
-	}
-
-	if (service) {
-		kr = IOServiceOpen(service, mach_task_self(), 0x08000001,
-		    &connection);
-		emit("marblemetalprobe: IOServiceOpen(type 0x8000001) -> %#x "
-		    "conn=%#x\n", kr, (unsigned)connection);
-	}
-
-	if (!dyn) {
-		return;
-	}
-	@try {
-		object = ((id (*)(id, SEL, io_service_t))objc_msgSend)(
-		    [dyn alloc], sel_registerName("initWithAcceleratorPort:"),
-		    service);
-		emit("marblemetalprobe: -initWithAcceleratorPort: -> %p (%s)\n",
-		    (__bridge void *)object, object ? class_getName(object_getClass(
-		    object)) : "nil");
-	} @catch (NSException *exception) {
-		emit("marblemetalprobe: -initWithAcceleratorPort: raised %s: %s\n",
-		    [[exception name] UTF8String],
-		    [[exception reason] UTF8String]);
-	}
+	emit("marblemetalprobe: class after %s: NativeAdrenoMetalDevice=%p "
+	    "subclass=%d super=%s\n", when, (__bridge void *)device_class,
+	    (device_class && metal_device_class) ?
+	    (int)[device_class isSubclassOfClass:metal_device_class] : -1,
+	    device_class ? class_getName(class_getSuperclass(device_class)) : "-");
 }
 
 int
 main(void)
 {
 	id<MTLDevice> device;
+	id<MTLCommandQueue> queue;
 	io_service_t accelerator;
 
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -229,17 +196,34 @@ main(void)
 	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s\n",
 	    device ? "device" : "nil",
 	    device ? [[device name] UTF8String] : "-");
-	if (!device) {
+
+	/* Which side of the plugin step failed, in one line. */
+	probe_plugin_presence("Metal's own discovery");
+
+	if (device) {
+		/* M0 is only interesting if the object behaves; report the identity
+		 * part of the surface before asking for anything that would need a
+		 * backend. */
+		emit("marblemetalprobe:   registryID=%#llx unified=%d "
+		    "maxBufferLength=%lu apple7=%d\n",
+		    (unsigned long long)[device registryID],
+		    (int)[device hasUnifiedMemory],
+		    (unsigned long)[device maxBufferLength],
+		    (int)[device supportsFamily:MTLGPUFamilyApple7]);
+		queue = [device newCommandQueue];
+		emit("marblemetalprobe: newCommandQueue -> %s\n",
+		    queue ? "queue" : "nil");
+	} else {
 		emit("marblemetalprobe: bundle %s\n",
 		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
 		    R_OK) == 0 ? "present" : "missing");
 	}
 
-	/* Why the device is nil, in the two steps Metal takes after the match. */
+	/* Why the device is nil, in the two steps Metal takes after the match.
+	 * Harmless when Metal already loaded the bundle: -load is a no-op then. */
 	probe_plugin();
+	probe_plugin_presence("our own bundle load");
 
-	/* And whether a runtime _MTLDevice subclass is a way past that check. */
-	probe_mtl_device(accelerator);
 	if (accelerator) {
 		IOObjectRelease(accelerator);
 	}
