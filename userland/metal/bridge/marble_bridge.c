@@ -59,8 +59,16 @@ marble_bridge_open(char *error, size_t error_size)
 	device = nmb_device_open(MARBLE_VULKAN_LOADER, MARBLE_SHADER_CACHE);
 	if (!device) {
 		const char *why = nmb_last_error ? nmb_last_error() : NULL;
+		FILE *log;
 
 		snprintf(error, error_size, "%s", why && *why ? why : "open refused");
+		/* The ring carries three characters at a time; the whole sentence goes
+		 * here, on the root volume, where the offline HFS reader can reach it. */
+		log = fopen("/private/var/tmp/marble-bridge.txt", "w");
+		if (log) {
+			fprintf(log, "%s\n", error);
+			fclose(log);
+		}
 		return 0;
 	}
 	/* The device is the backend; the Metal objects built on it come next.

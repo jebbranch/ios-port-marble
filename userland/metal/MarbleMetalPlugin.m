@@ -59,8 +59,11 @@ unsigned marble_bridge_error_tag(const char *text);
 #define MARBLE_MARK_UNKNOWN_SEL (MARBLE_MARK_BASE | 0x8000)
 #define MARBLE_MARK_BRIDGE_LINKED (MARBLE_MARK_BASE | 0x41)
 #define MARBLE_MARK_BRIDGE_OPENED (MARBLE_MARK_BASE | 0x42)
-/* | the error's 16-bit tag: the ring takes one 32-bit number, not a string. */
-#define MARBLE_MARK_BRIDGE_FAILED 0x4d030000u
+/* 0x4e/0x4f prefix + three ASCII characters: the ring takes one 32-bit number,
+ * not a string, and a base that overlaps the tag corrupts its first byte (the
+ * first attempt turned "Vul" into "Wul" by OR-ing 0x03 into it). */
+#define MARBLE_MARK_BRIDGE_FAILED 0x4e000000u
+#define MARBLE_MARK_BRIDGE_FAILED2 0x4f000000u
 
 static os_log_t
 marble_log(void)
@@ -332,6 +335,8 @@ marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
 		} else {
 			marble_mark(MARBLE_MARK_BRIDGE_FAILED |
 			    marble_bridge_error_tag(error));
+			marble_mark(MARBLE_MARK_BRIDGE_FAILED2 |
+			    marble_bridge_error_tag(error[3] ? error + 3 : ""));
 			os_log(marble_log(), "stage4: bridge refused: %{public}s", error);
 		}
 	}
