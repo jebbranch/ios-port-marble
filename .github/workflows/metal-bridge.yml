@@ -173,7 +173,15 @@ jobs:
           p.write_text(s.replace(old, new))
           print('deployment target ->', target)
           PY
-          python3 scripts/build-adreno-metal-bridge.py --target ios 2>&1 | tee /tmp/bridge-build.log | tail -40
+          # The job log is behind JavaScript; an annotation is rendered into the
+          # page, so the failure's last lines go there as well as to the file.
+          if ! python3 scripts/build-adreno-metal-bridge.py --target ios \
+              > /tmp/bridge-build.log 2>&1; then
+            echo "::error::$(tail -12 /tmp/bridge-build.log | tr '\n' ' ' | cut -c1-1200)"
+            tail -40 /tmp/bridge-build.log
+            exit 1
+          fi
+          tail -20 /tmp/bridge-build.log
 
       - name: Summary (readable from the run page)
         if: always()
