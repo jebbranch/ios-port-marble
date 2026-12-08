@@ -1,58 +1,57 @@
 // SPDX-License-Identifier: MIT
 /*
- * Marble Metal plugin - stage 2: be an _MTLDevice.
+ * Marble Metal plugin - stage 3: the device, and a shell queue behind it.
  *
- * Metal's accelerator discovery on this OS (verified on device, boot230) is:
+ * boot235 got M0: Metal accepted our device and MTLCreateSystemDefaultDevice
+ * returned it.  The next thing CoreAnimation does is newCommandQueue, and a nil
+ * there is dereferenced immediately (backboardd: sig 11, far 0x0).  So this
+ * stage adds the two things the reference implementation (AdrenoMetal,
+ * refs/upstream-20261205) says matter at this point:
  *
- *     IOServiceMatching("IOAcceleratorES")
- *       -> read the service's MetalPluginName property
- *       -> load /System/Library/Extensions/<name>.bundle
- *       -> classNamed: MetalPluginClassName
- *       -> isSubclassOfClass: _MTLDevice          <-- boot231 stopped here
- *       -> [[class alloc] initWithAcceleratorPort:service]
+ *   1. -acceleratorPort.  Its shim header spells out why: SkyLight composites
+ *      with Metal only when the first device has a port, otherwise it falls
+ *      back to software compositing.  _MTLDevice answers 0; ours answers the
+ *      service port Metal handed us in initWithAcceleratorPort:.
+ *   2. A command queue and a command buffer that are structurally complete but
+ *      do no work, so one boot can say how deep CoreAnimation goes before it
+ *      needs something real.
  *
- * boot231 proved the bundle loads, dlopen succeeds, and the class name
- * resolves - the only failed check was that the class was an NSObject.  boot232
- * proved the fix is available: objc_allocateClassPair(_MTLDevice, ...) succeeds,
- * reports the same instance size (528), and passes isSubclassOfClass:.  So this
- * stage builds the device class at runtime, because _MTLDevice has no public
- * header and cannot be named as a superclass at compile time.
- *
- * Everything this file does is observable in the *kernel* ring, not just in
- * os_log: the accelerator service's newUserClient logs the full 32-bit open
- * type before it decides anything, so each stage opens the service with a
- * unique marker type (0x4d00xxxx).  A boot log that stops at marker N is
- * therefore a precise statement about how far the plugin got, which os_log
- * alone cannot give us (the ring is all we can pull back).
- *
- * Stage 2 goal is M0 only: MTLCreateSystemDefaultDevice returns non-nil.  The
- * device answers the identity part of the MTLDevice surface and refuses to
- * create anything (no queues, no resources); the next stage starts from
- * -newCommandQueue.
+ * The object graph is built the way the reference builds it: a dynamic subclass
+ * of the private base class, no instance variables, the public protocol added
+ * with class_addProtocol, and conformance for the whole MTL* family answered by
+ * one override.  Nothing here talks to the GPU; the marker types in the ring say
+ * which layer was reached, which is the only log this machine gives back.
  */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
 #import <objc/runtime.h>
-#include <os/log.h>
+#include <dispatch/dispatch.h>
 #include <mach/mach.h>
+#include <os/log.h>
 #include <string.h>
 
 /*
- * Marker types.  The kernel prints "type %#x" for every open, so these are the
- * only channel that survives into the ring we can actually read back.
+ * Marker types.  newUserClient logs the full 32-bit open type before it decides
+ * anything, so an open with a marker type is a log line in the ring even though
+ * the open itself is refused.  That is the only channel that survives the boot.
  */
 #define MARBLE_MARK_BASE 0x4d000000u
 #define MARBLE_MARK_IMAGE_LOADED (MARBLE_MARK_BASE | 0x01)
 #define MARBLE_MARK_CLASS_READY (MARBLE_MARK_BASE | 0x02)
 #define MARBLE_MARK_NO_MTLDEVICE (MARBLE_MARK_BASE | 0x03)
 #define MARBLE_MARK_ALLOC_FAILED (MARBLE_MARK_BASE | 0x04)
-#define MARBLE_MARK_NO_PROTOCOL (MARBLE_MARK_BASE | 0x05)
 #define MARBLE_MARK_NO_SPI_PROTOCOL (MARBLE_MARK_BASE | 0x06)
 #define MARBLE_MARK_INIT_ENTERED (MARBLE_MARK_BASE | 0x11)
 #define MARBLE_MARK_INIT_OPEN_OK (MARBLE_MARK_BASE | 0x12)
 #define MARBLE_MARK_INIT_OPEN_FAIL (MARBLE_MARK_BASE | 0x13)
 #define MARBLE_MARK_NEW_QUEUE (MARBLE_MARK_BASE | 0x21)
+#define MARBLE_MARK_QUEUE_READY (MARBLE_MARK_BASE | 0x22)
+#define MARBLE_MARK_QUEUE_MADE (MARBLE_MARK_BASE | 0x23)
+#define MARBLE_MARK_BUFFER_MADE (MARBLE_MARK_BASE | 0x31)
+#define MARBLE_MARK_COMMIT (MARBLE_MARK_BASE | 0x32)
+#define MARBLE_MARK_PRESENT (MARBLE_MARK_BASE | 0x33)
+#define MARBLE_MARK_ENCODER (MARBLE_MARK_BASE | 0x34)
 #define MARBLE_MARK_UNKNOWN_SEL (MARBLE_MARK_BASE | 0x8000)
 
 static os_log_t
@@ -68,41 +67,8 @@ marble_log(void)
 
 static io_service_t gService = IO_OBJECT_NULL;
 static io_connect_t gConnection = IO_OBJECT_NULL;
-/*
- * boot234 moved the assert from line 834 to 835: MTLDevice passed and Metal
- * went straight on to MTLDeviceSPI, its private counterpart.  Rather than
- * discovering the SPI variants one boot at a time, answer for the whole family:
- * any protocol whose name begins with "MTLDevice" is one this device is
- * standing in for.  Everything else is the superclass's business.
- */
-static BOOL
-marble_conforms_to_protocol(id self, SEL _cmd, Protocol *protocol)
-{
-	const char *name = protocol ? protocol_getName(protocol) : NULL;
-	IMP super_imp;
-
-	(void)_cmd;
-	if (name && strncmp(name, "MTLDevice", 9) == 0) {
-		return YES;
-	}
-	super_imp = class_getMethodImplementation(
-	    class_getSuperclass(object_getClass(self)),
-	    @selector(conformsToProtocol:));
-	return super_imp ? ((BOOL (*)(id, SEL, Protocol *))super_imp)(self,
-	    @selector(conformsToProtocol:), protocol) : NO;
-}
-
-/*
- * _MTLDevice's own -dealloc releases the dispatch objects its real -init would
- * have created.  Our instance never ran that init, so those ivars are zero and
- * the chain starts with dispatch_release(NULL) - measured on a local host
- * build, where simply letting go of an allocated instance segfaults inside
- * libdispatch.  Holding the device here means the base class never tears down:
- * one device per process, and the leak is the price of not killing whichever
- * process drops it (on this system that could be backboardd).
- */
 static id gDevice;
-
+static id gQueue;
 
 static io_service_t
 marble_service(void)
@@ -114,11 +80,6 @@ marble_service(void)
 	return gService;
 }
 
-/*
- * Open the accelerator with a marker type and close it again.  newUserClient
- * logs the type before validating it, so the ring records the marker even
- * though the open itself is refused.  Nothing else in the kernel is touched.
- */
 static void
 marble_mark(uint32_t marker)
 {
@@ -134,8 +95,20 @@ marble_mark(uint32_t marker)
 	}
 }
 
-/* FNV-1a over the selector name: the ring gets a stable 16-bit tag, and the
- * name itself goes to os_log for the case where os_log survives. */
+/* Per-call-site counters: a command buffer's hot path would otherwise flood the
+ * ring with beacons.  Six of each is plenty to identify the layer. */
+static void
+marble_mark_n(uint32_t marker, int *counter, int limit)
+{
+	if (*counter >= limit) {
+		return;
+	}
+	(*counter)++;
+	marble_mark(marker);
+}
+
+/* ---- shared object behaviour ------------------------------------------- */
+
 static uint32_t
 marble_sel_tag(SEL sel)
 {
@@ -149,7 +122,132 @@ marble_sel_tag(SEL sel)
 	return hash & 0xffff;
 }
 
-/* ---- the device methods ------------------------------------------------ */
+/*
+ * Instances of the private base classes expect the state their real -init would
+ * have built; ours never ran it, and letting one go can crash inside the base
+ * class (measured locally: releasing a bare _MTLCommandQueue subclass segfaults
+ * in libdispatch).  So every object created here is kept alive by this array
+ * instead of by overriding -retain/-release: replacing those breaks ARC's
+ * return-value elision, which crashes in moveTLSAutoreleaseToPool before a
+ * single device is even asked for (also measured).
+ *
+ * The cost is a leak of about 600 bytes per command buffer - a few megabytes
+ * over one diagnostic boot, which is the right trade for a boot whose only
+ * output is a log.
+ */
+static NSMutableArray *gKeepAlive;
+
+static void
+marble_keep_alive(id object)
+{
+	if (!object) {
+		return;
+	}
+	if (!gKeepAlive) {
+		gKeepAlive = [NSMutableArray array];
+	}
+	[gKeepAlive addObject:object];
+}
+
+/*
+ * boot234: MTLAddDevice asserts conformance to MTLDevice and then to
+ * MTLDeviceSPI.  Rather than discovering each private variant with a boot,
+ * answer for the whole family by name; everything else is the superclass's
+ * business.
+ */
+static BOOL
+marble_conforms_to_protocol(id self, SEL _cmd, Protocol *protocol)
+{
+	const char *name = protocol ? protocol_getName(protocol) : NULL;
+	IMP super_imp;
+
+	(void)_cmd;
+	if (name && (strncmp(name, "MTLDevice", 9) == 0 ||
+	    strncmp(name, "MTLCommandQueue", 15) == 0 ||
+	    strncmp(name, "MTLCommandBuffer", 16) == 0)) {
+		return YES;
+	}
+	super_imp = class_getMethodImplementation(
+	    class_getSuperclass(object_getClass(self)),
+	    @selector(conformsToProtocol:));
+	return super_imp ? ((BOOL (*)(id, SEL, Protocol *))super_imp)(self,
+	    @selector(conformsToProtocol:), protocol) : NO;
+}
+
+static NSMethodSignature *
+marble_method_signature(id self, SEL _cmd, SEL selector)
+{
+	static IMP super_imp;
+	NSMethodSignature *signature;
+
+	(void)_cmd;
+	if (!super_imp) {
+		super_imp = class_getMethodImplementation(
+		    class_getSuperclass(object_getClass(self)),
+		    @selector(methodSignatureForSelector:));
+	}
+	signature = super_imp ? ((NSMethodSignature *(*)(id, SEL, SEL))super_imp)(
+	    self, @selector(methodSignatureForSelector:), selector) : nil;
+	if (signature) {
+		return signature;
+	}
+	os_log(marble_log(), "stage3: unimplemented selector %s", sel_getName(selector));
+	marble_mark(MARBLE_MARK_UNKNOWN_SEL | (marble_sel_tag(selector) & 0xff));
+	return [NSMethodSignature signatureWithObjCTypes:"@@:"];
+}
+
+static void
+marble_forward_invocation(id self, SEL _cmd, NSInvocation *invocation)
+{
+	NSUInteger length;
+
+	(void)self;
+	(void)_cmd;
+	length = [[invocation methodSignature] methodReturnLength];
+	if (length) {
+		void *zero = calloc(1, length);
+
+		if (zero) {
+			[invocation setReturnValue:zero];
+			free(zero);
+		}
+	}
+}
+
+/* Behaviour every one of these objects needs: honest conformance, a catch-all
+ * for the private surface, and no deallocation. */
+static void
+marble_install_object_common(Class cls, const char *protocol_name)
+{
+	Protocol *protocol = protocol_name ? objc_getProtocol(protocol_name) : NULL;
+
+	class_addMethod(cls, @selector(conformsToProtocol:),
+	    (IMP)marble_conforms_to_protocol, "c@:@");
+	class_addMethod(cls, @selector(methodSignatureForSelector:),
+	    (IMP)marble_method_signature, "@@::");
+	class_addMethod(cls, @selector(forwardInvocation:),
+	    (IMP)marble_forward_invocation, "v@:@");
+	if (protocol) {
+		class_addProtocol(cls, protocol);
+	}
+}
+
+static NSString *
+marble_label(id self, SEL _cmd)
+{
+	(void)_cmd;
+	return objc_getAssociatedObject(self, "marble.label");
+}
+
+static void
+marble_set_label(id self, SEL _cmd, NSString *label)
+{
+	(void)_cmd;
+	objc_setAssociatedObject(self, "marble.label", label,
+	    OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
+/* ---- the device -------------------------------------------------------- */
 
 static id
 marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
@@ -159,13 +257,8 @@ marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
 	(void)_cmd;
 	gService = port;
 	marble_mark(MARBLE_MARK_INIT_ENTERED);
-
-	/*
-	 * Same type Metal uses (1 | (0x800 << 16)); boot232 confirmed the kernel
-	 * accepts it and returns a connection, so a failure here is real.
-	 */
 	kr = IOServiceOpen(port, mach_task_self(), 0x08000001, &gConnection);
-	os_log(marble_log(), "stage2: initWithAcceleratorPort: open %#x conn %#x",
+	os_log(marble_log(), "stage3: initWithAcceleratorPort: open %#x conn %#x",
 	    kr, (unsigned)gConnection);
 	marble_mark(kr == KERN_SUCCESS ? MARBLE_MARK_INIT_OPEN_OK :
 	    MARBLE_MARK_INIT_OPEN_FAIL);
@@ -222,9 +315,6 @@ marble_max_buffer_length(id self, SEL _cmd)
 	return 256u * 1024u * 1024u;
 }
 
-/* Adreno 725 on this SoC is an Apple7-class feature set as far as the enum
- * numbering goes; claiming exactly that keeps the answer honest without
- * pretending to support families the backend does not have yet. */
 static BOOL
 marble_supports_family(id self, SEL _cmd, MTLGPUFamily family)
 {
@@ -233,148 +323,295 @@ marble_supports_family(id self, SEL _cmd, MTLGPUFamily family)
 	return family == MTLGPUFamilyApple7;
 }
 
-/* M1 lives behind this call: returning nil is the honest answer until the
- * command queue exists, and the marker records that Metal asked. */
+/*
+ * The port Metal handed us.  _MTLDevice answers 0, and the reference's shim
+ * header is explicit about the consequence: SkyLight composites with Metal only
+ * when the first device has a port, otherwise it composites in software.
+ */
+static io_service_t
+marble_accelerator_port(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return gService;
+}
+
+/* ---- the command queue and its command buffers ------------------------- */
+
+static Class gQueueClass;
+static Class gBufferClass;
+
+static Class marble_queue_class(void);
+static Class marble_buffer_class(void);
+
+static id
+marble_new_command_buffer(id self, SEL _cmd)
+{
+	static int made;
+	Class cls = marble_buffer_class();
+	id buffer;
+
+	(void)self;
+	(void)_cmd;
+	if (!cls) {
+		return nil;
+	}
+	buffer = [cls alloc];
+	marble_keep_alive(buffer);
+	marble_mark_n(MARBLE_MARK_BUFFER_MADE, &made, 6);
+	return buffer;
+}
+
 static id
 marble_new_command_queue(id self, SEL _cmd)
 {
+	static int made;
+	Class cls = marble_queue_class();
+	id queue;
+
 	(void)self;
 	(void)_cmd;
-	marble_mark(MARBLE_MARK_NEW_QUEUE);
-	os_log(marble_log(), "stage2: newCommandQueue -> nil (not implemented)");
-	return nil;
+	if (!cls) {
+		return nil;
+	}
+	queue = [cls alloc];
+	if (queue) {
+		gQueue = queue;
+		marble_keep_alive(queue);
+	}
+	marble_mark_n(MARBLE_MARK_QUEUE_MADE, &made, 4);
+	return queue;
 }
 
-/*
- * _MTLDevice has a large private surface we cannot enumerate.  Anything it
- * does not implement itself lands here instead of raising
- * doesNotRecognizeSelector:, which would kill whichever process is asking -
- * possibly backboardd.  The return value is zeroed, which is the correct
- * answer for every pointer and integer return and wrong only for structs; the
- * selector tag in the ring says which one it was.
- */
-static NSMethodSignature *
-marble_method_signature(id self, SEL _cmd, SEL selector)
+static id
+marble_queue_device(id self, SEL _cmd)
 {
-	NSMethodSignature *signature;
-	static IMP super_imp;
-
+	(void)self;
 	(void)_cmd;
-	/*
-	 * Ask the superclass directly.  Sending -methodSignatureForSelector: to
-	 * self would come straight back here: this very method is on the class
-	 * being built.
-	 */
-	if (!super_imp) {
-		super_imp = class_getMethodImplementation(
-		    class_getSuperclass(object_getClass(self)),
-		    @selector(methodSignatureForSelector:));
-	}
-	signature = super_imp ? ((NSMethodSignature *(*)(id, SEL, SEL))super_imp)(
-	    self, @selector(methodSignatureForSelector:), selector) : nil;
-	if (signature) {
-		return signature;
-	}
-	os_log(marble_log(), "stage2: unimplemented selector %s", sel_getName(selector));
-	marble_mark(MARBLE_MARK_UNKNOWN_SEL | (marble_sel_tag(selector) & 0xff));
-	return [NSMethodSignature signatureWithObjCTypes:"@@:"];
+	return gDevice;
+}
+
+static id
+marble_buffer_queue(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return gQueue;
 }
 
 static void
-marble_forward_invocation(id self, SEL _cmd, NSInvocation *invocation)
+marble_buffer_commit(id self, SEL _cmd)
 {
-	NSUInteger length;
+	static int committed;
+	NSArray *handlers;
+
+	(void)_cmd;
+	marble_mark_n(MARBLE_MARK_COMMIT, &committed, 6);
+	handlers = objc_getAssociatedObject(self, "marble.completed");
+	for (void (^handler)(id) in handlers) {
+		dispatch_async(dispatch_get_global_queue(
+		    QOS_CLASS_USER_INITIATED, 0), ^{
+			handler(self);
+		});
+	}
+	os_log(marble_log(), "stage3: commit, %lu completion handlers",
+	    (unsigned long)[handlers count]);
+}
+
+static void
+marble_buffer_add_completed(id self, SEL _cmd, void (^handler)(id))
+{
+	NSMutableArray *handlers;
+
+	(void)_cmd;
+	if (!handler) {
+		return;
+	}
+	handlers = objc_getAssociatedObject(self, "marble.completed");
+	if (!handlers) {
+		handlers = [NSMutableArray array];
+		objc_setAssociatedObject(self, "marble.completed", handlers,
+		    OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+	}
+	[handlers addObject:[handler copy]];
+}
+
+static void
+marble_buffer_noop(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+}
+
+static void
+marble_buffer_present(id self, SEL _cmd, id drawable)
+{
+	static int presented;
 
 	(void)self;
 	(void)_cmd;
-	length = [[invocation methodSignature] methodReturnLength];
-	if (length) {
-		void *zero = calloc(1, length);
-
-		if (zero) {
-			[invocation setReturnValue:zero];
-			free(zero);
-		}
-	}
+	(void)drawable;
+	marble_mark_n(MARBLE_MARK_PRESENT, &presented, 6);
 }
 
-/* ---- building the class ------------------------------------------------ */
+static id
+marble_buffer_no_encoder(id self, SEL _cmd, id descriptor)
+{
+	static int asked;
+
+	(void)self;
+	(void)descriptor;
+	marble_mark_n(MARBLE_MARK_ENCODER, &asked, 6);
+	os_log(marble_log(), "stage3: %s -> nil (no backend yet)", sel_getName(_cmd));
+	return nil;
+}
+
+static NSUInteger
+marble_buffer_status(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return MTLCommandBufferStatusCompleted;
+}
+
+/* ---- building the classes ---------------------------------------------- */
 
 static Class
-marble_build_device_class(void)
+marble_queue_class(void)
 {
-	Class base = NSClassFromString(@"_MTLDevice");
-	Class device;
+	Class base;
+	Class cls;
 
-	if (!base) {
-		/* Metal is a hard dependency of this bundle, so this means the
-		 * bundle was loaded into a process without Metal - not our case,
-		 * but worth a marker. */
-		marble_mark(MARBLE_MARK_NO_MTLDEVICE);
-		return Nil;
+	if (gQueueClass) {
+		return gQueueClass;
 	}
-	device = objc_allocateClassPair(base, "NativeAdrenoMetalDevice", 0);
-	if (!device) {
+	base = NSClassFromString(@"_MTLCommandQueue");
+	if (!base) {
+		base = [NSObject class];
+	}
+	cls = objc_allocateClassPair(base, "MarbleCommandQueue", 0);
+	if (!cls) {
 		marble_mark(MARBLE_MARK_ALLOC_FAILED);
 		return Nil;
 	}
-	class_addMethod(device, @selector(initWithAcceleratorPort:),
-	    (IMP)marble_init_with_accelerator_port, "@@:I");
-	class_addMethod(device, @selector(name), (IMP)marble_device_name, "@@:");
-	class_addMethod(device, @selector(registryID), (IMP)marble_registry_id, "Q@:");
-	class_addMethod(device, @selector(hasUnifiedMemory),
-	    (IMP)marble_has_unified_memory, "c@:");
-	class_addMethod(device, @selector(recommendedMaxWorkingSetSize),
-	    (IMP)marble_recommended_working_set, "Q@:");
-	class_addMethod(device, @selector(maxBufferLength),
-	    (IMP)marble_max_buffer_length, "Q@:");
-	class_addMethod(device, @selector(supportsFamily:),
-	    (IMP)marble_supports_family, "c@:q");
-	class_addMethod(device, @selector(newCommandQueue),
-	    (IMP)marble_new_command_queue, "@@:");
-	class_addMethod(device, @selector(methodSignatureForSelector:),
-	    (IMP)marble_method_signature, "@@::");
-	class_addMethod(device, @selector(forwardInvocation:),
-	    (IMP)marble_forward_invocation, "v@:@");
-	class_addMethod(device, @selector(conformsToProtocol:),
-	    (IMP)marble_conforms_to_protocol, "c@:@");
-	/*
-	 * boot233 reached MTLAddDevice and died on
-	 *     failed assertion [newDevice conformsToProtocol:@protocol(MTLDevice)]
-	 * Being an _MTLDevice subclass is not enough; the object must also claim
-	 * the public protocol.  class_addProtocol is the whole fix: verified on a
-	 * local host build that it flips conformsToProtocol: from 0 to 1 without
-	 * the required methods being implemented, because the check reads the
-	 * class's protocol list, not its method list.
-	 */
-	if (!class_addProtocol(device, @protocol(MTLDevice))) {
-		marble_mark(MARBLE_MARK_NO_PROTOCOL);
+	class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
+	class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
+	class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
+	class_addMethod(cls, @selector(newCommandBuffer),
+	    (IMP)marble_new_command_buffer, "@@:");
+	class_addMethod(cls, @selector(newCommandBufferWithDescriptor:),
+	    (IMP)marble_new_command_buffer, "@@:@");
+	marble_install_object_common(cls, "MTLCommandQueue");
+	objc_registerClassPair(cls);
+	marble_mark(MARBLE_MARK_QUEUE_READY);
+	gQueueClass = cls;
+	return cls;
+}
+
+static Class
+marble_buffer_class(void)
+{
+	Class base;
+	Class cls;
+
+	if (gBufferClass) {
+		return gBufferClass;
 	}
-	/*
-	 * The private half of the same contract.  objc_getProtocol by name is the
-	 * only way in: MTLDeviceSPI has no header, but it is registered at runtime
-	 * whenever Metal is loaded (verified on a local host build, where
-	 * class_addProtocol flips its conformance the same way).
-	 */
+	base = NSClassFromString(@"_MTLCommandBuffer");
+	if (!base) {
+		base = [NSObject class];
+	}
+	cls = objc_allocateClassPair(base, "MarbleCommandBuffer", 0);
+	if (!cls) {
+		marble_mark(MARBLE_MARK_ALLOC_FAILED);
+		return Nil;
+	}
+	class_addMethod(cls, @selector(commandQueue), (IMP)marble_buffer_queue, "@@:");
+	class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
+	class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
+	class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
+	class_addMethod(cls, @selector(commit), (IMP)marble_buffer_commit, "v@:");
+	class_addMethod(cls, @selector(enqueue), (IMP)marble_buffer_noop, "v@:");
+	class_addMethod(cls, @selector(waitUntilCompleted),
+	    (IMP)marble_buffer_noop, "v@:");
+	class_addMethod(cls, @selector(waitUntilScheduled),
+	    (IMP)marble_buffer_noop, "v@:");
+	class_addMethod(cls, @selector(status), (IMP)marble_buffer_status, "Q@:");
+	class_addMethod(cls, @selector(addCompletedHandler:),
+	    (IMP)marble_buffer_add_completed, "v@:@?");
+	class_addMethod(cls, @selector(addScheduledHandler:),
+	    (IMP)marble_buffer_add_completed, "v@:@?");
+	class_addMethod(cls, @selector(presentDrawable:),
+	    (IMP)marble_buffer_present, "v@:@");
+	class_addMethod(cls, @selector(presentDrawable:atTime:),
+	    (IMP)marble_buffer_present, "v@:@d");
+	class_addMethod(cls, @selector(pushDebugGroup:),
+	    (IMP)marble_set_label, "v@:@");
+	class_addMethod(cls, @selector(popDebugGroup), (IMP)marble_buffer_noop,
+	    "v@:");
+	class_addMethod(cls, @selector(renderCommandEncoderWithDescriptor:),
+	    (IMP)marble_buffer_no_encoder, "@@:@");
+	class_addMethod(cls, @selector(computeCommandEncoder),
+	    (IMP)marble_buffer_no_encoder, "@@:");
+	class_addMethod(cls, @selector(blitCommandEncoder),
+	    (IMP)marble_buffer_no_encoder, "@@:");
+	class_addMethod(cls, @selector(computeCommandEncoderWithDescriptor:),
+	    (IMP)marble_buffer_no_encoder, "@@:@");
+	class_addMethod(cls, @selector(blitCommandEncoderWithDescriptor:),
+	    (IMP)marble_buffer_no_encoder, "@@:@");
+	marble_install_object_common(cls, "MTLCommandBuffer");
+	objc_registerClassPair(cls);
+	gBufferClass = cls;
+	return cls;
+}
+
+static Class
+marble_device_class(void)
+{
+	Class base = NSClassFromString(@"_MTLDevice");
+	Class cls;
+
+	if (!base) {
+		marble_mark(MARBLE_MARK_NO_MTLDEVICE);
+		return Nil;
+	}
+	cls = objc_allocateClassPair(base, "NativeAdrenoMetalDevice", 0);
+	if (!cls) {
+		marble_mark(MARBLE_MARK_ALLOC_FAILED);
+		return Nil;
+	}
+	class_addMethod(cls, @selector(initWithAcceleratorPort:),
+	    (IMP)marble_init_with_accelerator_port, "@@:I");
+	class_addMethod(cls, @selector(name), (IMP)marble_device_name, "@@:");
+	class_addMethod(cls, @selector(registryID), (IMP)marble_registry_id, "Q@:");
+	class_addMethod(cls, @selector(hasUnifiedMemory),
+	    (IMP)marble_has_unified_memory, "c@:");
+	class_addMethod(cls, @selector(recommendedMaxWorkingSetSize),
+	    (IMP)marble_recommended_working_set, "Q@:");
+	class_addMethod(cls, @selector(maxBufferLength),
+	    (IMP)marble_max_buffer_length, "Q@:");
+	class_addMethod(cls, @selector(supportsFamily:),
+	    (IMP)marble_supports_family, "c@:q");
+	class_addMethod(cls, @selector(acceleratorPort),
+	    (IMP)marble_accelerator_port, "I@:");
+	class_addMethod(cls, @selector(newCommandQueue),
+	    (IMP)marble_new_command_queue, "@@:");
+	class_addMethod(cls, @selector(newCommandQueueWithMaxCommandBufferCount:),
+	    (IMP)marble_new_command_queue, "@@:Q");
+	marble_install_object_common(cls, "MTLDevice");
 	{
 		Protocol *spi = objc_getProtocol("MTLDeviceSPI");
 
-		if (!spi || !class_addProtocol(device, spi)) {
+		if (!spi || !class_addProtocol(cls, spi)) {
 			marble_mark(MARBLE_MARK_NO_SPI_PROTOCOL);
 		}
 	}
-	objc_registerClassPair(device);
-	return device;
+	objc_registerClassPair(cls);
+	return cls;
 }
 
-/*
- * +load is the moment the image becomes part of the process, and therefore the
- * earliest point at which the class Metal is about to ask for can exist.  Two
- * markers: "the image ran" and "the class is registered" - if a boot shows the
- * first without the second, the failure is in building the class; if it shows
- * neither, Metal never loaded this image and the plugin path itself is the
- * question, not the class.
- */
+/* ---- entry ------------------------------------------------------------- */
+
 @interface MarbleMetalPluginLoader : NSObject
 @end
 
@@ -382,18 +619,14 @@ marble_build_device_class(void)
 
 + (void)load
 {
-	Class existing = NSClassFromString(@"NativeAdrenoMetalDevice");
-
 	marble_mark(MARBLE_MARK_IMAGE_LOADED);
-	if (existing) {
+	if (NSClassFromString(@"NativeAdrenoMetalDevice")) {
 		marble_mark(MARBLE_MARK_CLASS_READY);
 		return;
 	}
-	if (marble_build_device_class()) {
+	if (marble_device_class()) {
 		marble_mark(MARBLE_MARK_CLASS_READY);
-		os_log(marble_log(), "stage2: NativeAdrenoMetalDevice registered, "
-		    "instance size %zu", class_getInstanceSize(
-		    NSClassFromString(@"NativeAdrenoMetalDevice")));
+		os_log(marble_log(), "stage3: device class registered");
 	}
 }
 

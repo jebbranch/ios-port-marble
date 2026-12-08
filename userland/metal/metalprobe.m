@@ -210,9 +210,21 @@ main(void)
 		    (int)[device hasUnifiedMemory],
 		    (unsigned long)[device maxBufferLength],
 		    (int)[device supportsFamily:MTLGPUFamilyApple7]);
+		/* The reference's shim header says SkyLight only composites with
+		 * Metal when the first device reports an accelerator port; 0 means
+		 * software compositing.  Print it so the ring answers that directly
+		 * instead of by inference. */
+		if ([device respondsToSelector:sel_registerName("acceleratorPort")]) {
+			unsigned (*port_fn)(id, SEL) = (unsigned (*)(id, SEL))
+			    objc_msgSend;
+
+			emit("marblemetalprobe:   acceleratorPort=%#x\n",
+			    port_fn(device, sel_registerName("acceleratorPort")));
+		}
 		queue = [device newCommandQueue];
-		emit("marblemetalprobe: newCommandQueue -> %s\n",
-		    queue ? "queue" : "nil");
+		emit("marblemetalprobe: newCommandQueue -> %s (%s)\n",
+		    queue ? "queue" : "nil",
+		    queue ? class_getName(object_getClass(queue)) : "-");
 	} else {
 		emit("marblemetalprobe: bundle %s\n",
 		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
