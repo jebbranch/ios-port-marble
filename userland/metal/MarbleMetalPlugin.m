@@ -3,24 +3,24 @@
  * Marble Metal plugin - stage 3: the device, and a shell queue behind it.
  *
  * boot235 got M0: Metal accepted our device and MTLCreateSystemDefaultDevice
- * returned it.  The next thing CoreAnimation does is newCommandQueue, and a nil
- * there is dereferenced immediately (backboardd: sig 11, far 0x0).  So this
- * stage adds the two things the reference implementation (AdrenoMetal,
- * refs/upstream-20261205) says matter at this point:
+ * returned it.  boot236 then crashed inside backboardd right after the queue
+ * came back, because the queue was a subclass of _MTLCommandQueue and therefore
+ * inherited sixty methods that read state Apple's real -init would have built.
  *
- *   1. -acceleratorPort.  Its shim header spells out why: SkyLight composites
- *      with Metal only when the first device has a port, otherwise it falls
- *      back to software compositing.  _MTLDevice answers 0; ours answers the
- *      service port Metal handed us in initWithAcceleratorPort:.
- *   2. A command queue and a command buffer that are structurally complete but
- *      do no work, so one boot can say how deep CoreAnimation goes before it
- *      needs something real.
+ * The reference implementation (AdrenoMetal, refs/upstream-20261205) makes the
+ * split explicit, and this file follows it:
  *
- * The object graph is built the way the reference builds it: a dynamic subclass
- * of the private base class, no instance variables, the public protocol added
- * with class_addProtocol, and conformance for the whole MTL* family answered by
- * one override.  Nothing here talks to the GPU; the marker types in the ring say
- * which layer was reached, which is the only log this machine gives back.
+ *   - only the DEVICE must be an _MTLDevice subclass, because _MTLAddDevice
+ *     asserts it;
+ *   - everything else is a plain NSObject that conforms to the public protocol
+ *     (NBQueue : NBObject), so no Apple code ever runs on a half-built object.
+ *
+ * On top of that this stage answers -acceleratorPort, which the reference's
+ * IOGPUMetalDeviceShim.h calls out: SkyLight composites with Metal only when the
+ * first device reports a port, otherwise it falls back to CompositorSW.
+ *
+ * Nothing here renders.  The marker types in the ring say how deep CoreAnimation
+ * got, which is the API surface a real backend (metal2vulkan) would have to fill.
  */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -45,7 +45,6 @@
 #define MARBLE_MARK_INIT_ENTERED (MARBLE_MARK_BASE | 0x11)
 #define MARBLE_MARK_INIT_OPEN_OK (MARBLE_MARK_BASE | 0x12)
 #define MARBLE_MARK_INIT_OPEN_FAIL (MARBLE_MARK_BASE | 0x13)
-#define MARBLE_MARK_NEW_QUEUE (MARBLE_MARK_BASE | 0x21)
 #define MARBLE_MARK_QUEUE_READY (MARBLE_MARK_BASE | 0x22)
 #define MARBLE_MARK_QUEUE_MADE (MARBLE_MARK_BASE | 0x23)
 #define MARBLE_MARK_BUFFER_MADE (MARBLE_MARK_BASE | 0x31)
@@ -107,8 +106,6 @@ marble_mark_n(uint32_t marker, int *counter, int limit)
 	marble_mark(marker);
 }
 
-/* ---- shared object behaviour ------------------------------------------- */
-
 static uint32_t
 marble_sel_tag(SEL sel)
 {
@@ -122,38 +119,12 @@ marble_sel_tag(SEL sel)
 	return hash & 0xffff;
 }
 
-/*
- * Instances of the private base classes expect the state their real -init would
- * have built; ours never ran it, and letting one go can crash inside the base
- * class (measured locally: releasing a bare _MTLCommandQueue subclass segfaults
- * in libdispatch).  So every object created here is kept alive by this array
- * instead of by overriding -retain/-release: replacing those breaks ARC's
- * return-value elision, which crashes in moveTLSAutoreleaseToPool before a
- * single device is even asked for (also measured).
- *
- * The cost is a leak of about 600 bytes per command buffer - a few megabytes
- * over one diagnostic boot, which is the right trade for a boot whose only
- * output is a log.
- */
-static NSMutableArray *gKeepAlive;
-
-static void
-marble_keep_alive(id object)
-{
-	if (!object) {
-		return;
-	}
-	if (!gKeepAlive) {
-		gKeepAlive = [NSMutableArray array];
-	}
-	[gKeepAlive addObject:object];
-}
+/* ---- behaviour shared by every object this plugin builds ---------------- */
 
 /*
  * boot234: MTLAddDevice asserts conformance to MTLDevice and then to
  * MTLDeviceSPI.  Rather than discovering each private variant with a boot,
- * answer for the whole family by name; everything else is the superclass's
- * business.
+ * answer for the whole family by name; everything else is the superclass's.
  */
 static BOOL
 marble_conforms_to_protocol(id self, SEL _cmd, Protocol *protocol)
@@ -191,8 +162,10 @@ marble_method_signature(id self, SEL _cmd, SEL selector)
 	if (signature) {
 		return signature;
 	}
-	os_log(marble_log(), "stage3: unimplemented selector %s", sel_getName(selector));
-	marble_mark(MARBLE_MARK_UNKNOWN_SEL | (marble_sel_tag(selector) & 0xff));
+	/* The whole 16-bit tag: the low byte alone collides between selectors. */
+	os_log(marble_log(), "stage3: unimplemented selector %s tag %#x",
+	    sel_getName(selector), (unsigned)marble_sel_tag(selector));
+	marble_mark(MARBLE_MARK_UNKNOWN_SEL | marble_sel_tag(selector));
 	return [NSMethodSignature signatureWithObjCTypes:"@@:"];
 }
 
@@ -214,8 +187,6 @@ marble_forward_invocation(id self, SEL _cmd, NSInvocation *invocation)
 	}
 }
 
-/* Behaviour every one of these objects needs: honest conformance, a catch-all
- * for the private surface, and no deallocation. */
 static void
 marble_install_object_common(Class cls, const char *protocol_name)
 {
@@ -240,11 +211,50 @@ marble_label(id self, SEL _cmd)
 }
 
 static void
-marble_set_label(id self, SEL _cmd, NSString *label)
+marble_set_label(id self, SEL _cmd, id label)
 {
 	(void)_cmd;
 	objc_setAssociatedObject(self, "marble.label", label,
 	    OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
+static void
+marble_noop(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+}
+
+static BOOL
+marble_yes(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return YES;
+}
+
+static uint64_t
+marble_zero(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return 0;
+}
+
+static NSUInteger
+marble_max_command_buffers(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return 64;
+}
+
+static NSUInteger
+marble_one(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return 1;
 }
 
 /* ---- the device -------------------------------------------------------- */
@@ -291,24 +301,8 @@ marble_registry_id(id self, SEL _cmd)
 	return entry_id;
 }
 
-static BOOL
-marble_has_unified_memory(id self, SEL _cmd)
-{
-	(void)self;
-	(void)_cmd;
-	return YES;
-}
-
-static uint64_t
-marble_recommended_working_set(id self, SEL _cmd)
-{
-	(void)self;
-	(void)_cmd;
-	return 0;
-}
-
 static NSUInteger
-marble_max_buffer_length(id self, SEL _cmd)
+marble_max_buffer(id self, SEL _cmd)
 {
 	(void)self;
 	(void)_cmd;
@@ -349,17 +343,14 @@ marble_new_command_buffer(id self, SEL _cmd)
 {
 	static int made;
 	Class cls = marble_buffer_class();
-	id buffer;
 
 	(void)self;
 	(void)_cmd;
 	if (!cls) {
 		return nil;
 	}
-	buffer = [cls alloc];
-	marble_keep_alive(buffer);
 	marble_mark_n(MARBLE_MARK_BUFFER_MADE, &made, 6);
-	return buffer;
+	return [cls alloc];
 }
 
 static id
@@ -377,7 +368,6 @@ marble_new_command_queue(id self, SEL _cmd)
 	queue = [cls alloc];
 	if (queue) {
 		gQueue = queue;
-		marble_keep_alive(queue);
 	}
 	marble_mark_n(MARBLE_MARK_QUEUE_MADE, &made, 4);
 	return queue;
@@ -437,13 +427,6 @@ marble_buffer_add_completed(id self, SEL _cmd, void (^handler)(id))
 }
 
 static void
-marble_buffer_noop(id self, SEL _cmd)
-{
-	(void)self;
-	(void)_cmd;
-}
-
-static void
 marble_buffer_present(id self, SEL _cmd, id drawable)
 {
 	static int presented;
@@ -479,17 +462,17 @@ marble_buffer_status(id self, SEL _cmd)
 static Class
 marble_queue_class(void)
 {
-	Class base;
 	Class cls;
 
 	if (gQueueClass) {
 		return gQueueClass;
 	}
-	base = NSClassFromString(@"_MTLCommandQueue");
-	if (!base) {
-		base = [NSObject class];
-	}
-	cls = objc_allocateClassPair(base, "MarbleCommandQueue", 0);
+	/*
+	 * NSObject, not _MTLCommandQueue.  Subclassing the private class inherits
+	 * its sixty methods, every one of which reads state Apple's real -init
+	 * would have built; boot236 crashed in exactly one of them.
+	 */
+	cls = objc_allocateClassPair([NSObject class], "MarbleCommandQueue", 0);
 	if (!cls) {
 		marble_mark(MARBLE_MARK_ALLOC_FAILED);
 		return Nil;
@@ -497,10 +480,48 @@ marble_queue_class(void)
 	class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
 	class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
 	class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
+	/* -commandBuffer is the iOS spelling, -newCommandBuffer the older one. */
+	class_addMethod(cls, @selector(commandBuffer),
+	    (IMP)marble_new_command_buffer, "@@:");
+	class_addMethod(cls, @selector(commandBufferWithDescriptor:),
+	    (IMP)marble_new_command_buffer, "@@:@");
+	class_addMethod(cls, @selector(commandBufferWithUnretainedReferences),
+	    (IMP)marble_new_command_buffer, "@@:");
 	class_addMethod(cls, @selector(newCommandBuffer),
 	    (IMP)marble_new_command_buffer, "@@:");
-	class_addMethod(cls, @selector(newCommandBufferWithDescriptor:),
-	    (IMP)marble_new_command_buffer, "@@:@");
+	class_addMethod(cls, @selector(insertDebugCaptureBoundary),
+	    (IMP)marble_noop, "v@:");
+	class_addMethod(cls, @selector(finish), (IMP)marble_noop, "v@:");
+	/* A dispatch queue must not go through OBJC_ASSOCIATION_COPY: boot237 died
+	 * on -[OS_dispatch_queue_serial copyWithZone:].  Submission happens on the
+	 * caller's thread here, so the queue is not used. */
+	class_addMethod(cls, @selector(setSubmissionQueue:), (IMP)marble_noop,
+	    "v@:@");
+	/* boot238: the catch-all fired for tag 0xb5fe, which is this selector.
+	 * Same rule as above - a dispatch queue must never be copied. */
+	class_addMethod(cls, @selector(setCompletionQueue:), (IMP)marble_noop,
+	    "v@:@");
+	class_addMethod(cls, @selector(completionQueue), (IMP)marble_zero, "@@:");
+	class_addMethod(cls, @selector(maxCommandBufferCount),
+	    (IMP)marble_max_command_buffers, "Q@:");
+	class_addMethod(cls, @selector(numCommandBuffers), (IMP)marble_zero, "Q@:");
+	class_addMethod(cls, @selector(getGPUPriority), (IMP)marble_one, "Q@:");
+	class_addMethod(cls, @selector(getBackgroundGPUPriority), (IMP)marble_one,
+	    "Q@:");
+	class_addMethod(cls, @selector(setGPUPriority:), (IMP)marble_yes, "B@:Q");
+	class_addMethod(cls, @selector(setBackgroundGPUPriority:),
+	    (IMP)marble_yes, "B@:Q");
+	class_addMethod(cls, @selector(isProfilingEnabled), (IMP)marble_zero,
+	    "B@:");
+	class_addMethod(cls, @selector(setProfilingEnabled:), (IMP)marble_noop,
+	    "v@:B");
+	class_addMethod(cls, @selector(skipRender), (IMP)marble_zero, "B@:");
+	class_addMethod(cls, @selector(setSkipRender:), (IMP)marble_noop, "v@:B");
+	class_addMethod(cls, @selector(executionEnabled), (IMP)marble_yes, "B@:");
+	class_addMethod(cls, @selector(setExecutionEnabled:), (IMP)marble_noop,
+	    "v@:B");
+	class_addMethod(cls, @selector(addPerfSampleHandler:), (IMP)marble_noop,
+	    "v@:@?");
 	marble_install_object_common(cls, "MTLCommandQueue");
 	objc_registerClassPair(cls);
 	marble_mark(MARBLE_MARK_QUEUE_READY);
@@ -511,17 +532,12 @@ marble_queue_class(void)
 static Class
 marble_buffer_class(void)
 {
-	Class base;
 	Class cls;
 
 	if (gBufferClass) {
 		return gBufferClass;
 	}
-	base = NSClassFromString(@"_MTLCommandBuffer");
-	if (!base) {
-		base = [NSObject class];
-	}
-	cls = objc_allocateClassPair(base, "MarbleCommandBuffer", 0);
+	cls = objc_allocateClassPair([NSObject class], "MarbleCommandBuffer", 0);
 	if (!cls) {
 		marble_mark(MARBLE_MARK_ALLOC_FAILED);
 		return Nil;
@@ -531,12 +547,15 @@ marble_buffer_class(void)
 	class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
 	class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
 	class_addMethod(cls, @selector(commit), (IMP)marble_buffer_commit, "v@:");
-	class_addMethod(cls, @selector(enqueue), (IMP)marble_buffer_noop, "v@:");
-	class_addMethod(cls, @selector(waitUntilCompleted),
-	    (IMP)marble_buffer_noop, "v@:");
-	class_addMethod(cls, @selector(waitUntilScheduled),
-	    (IMP)marble_buffer_noop, "v@:");
+	class_addMethod(cls, @selector(enqueue), (IMP)marble_noop, "v@:");
+	class_addMethod(cls, @selector(waitUntilCompleted), (IMP)marble_noop,
+	    "v@:");
+	class_addMethod(cls, @selector(waitUntilScheduled), (IMP)marble_noop,
+	    "v@:");
 	class_addMethod(cls, @selector(status), (IMP)marble_buffer_status, "Q@:");
+	class_addMethod(cls, @selector(error), (IMP)marble_zero, "@@:");
+	class_addMethod(cls, @selector(retainedReferences), (IMP)marble_yes,
+	    "B@:");
 	class_addMethod(cls, @selector(addCompletedHandler:),
 	    (IMP)marble_buffer_add_completed, "v@:@?");
 	class_addMethod(cls, @selector(addScheduledHandler:),
@@ -545,10 +564,9 @@ marble_buffer_class(void)
 	    (IMP)marble_buffer_present, "v@:@");
 	class_addMethod(cls, @selector(presentDrawable:atTime:),
 	    (IMP)marble_buffer_present, "v@:@d");
-	class_addMethod(cls, @selector(pushDebugGroup:),
-	    (IMP)marble_set_label, "v@:@");
-	class_addMethod(cls, @selector(popDebugGroup), (IMP)marble_buffer_noop,
-	    "v@:");
+	class_addMethod(cls, @selector(pushDebugGroup:), (IMP)marble_set_label,
+	    "v@:@");
+	class_addMethod(cls, @selector(popDebugGroup), (IMP)marble_noop, "v@:");
 	class_addMethod(cls, @selector(renderCommandEncoderWithDescriptor:),
 	    (IMP)marble_buffer_no_encoder, "@@:@");
 	class_addMethod(cls, @selector(computeCommandEncoder),
@@ -584,20 +602,21 @@ marble_device_class(void)
 	    (IMP)marble_init_with_accelerator_port, "@@:I");
 	class_addMethod(cls, @selector(name), (IMP)marble_device_name, "@@:");
 	class_addMethod(cls, @selector(registryID), (IMP)marble_registry_id, "Q@:");
-	class_addMethod(cls, @selector(hasUnifiedMemory),
-	    (IMP)marble_has_unified_memory, "c@:");
+	class_addMethod(cls, @selector(hasUnifiedMemory), (IMP)marble_yes, "B@:");
 	class_addMethod(cls, @selector(recommendedMaxWorkingSetSize),
-	    (IMP)marble_recommended_working_set, "Q@:");
-	class_addMethod(cls, @selector(maxBufferLength),
-	    (IMP)marble_max_buffer_length, "Q@:");
+	    (IMP)marble_zero, "Q@:");
+	class_addMethod(cls, @selector(maxBufferLength), (IMP)marble_max_buffer,
+	    "Q@:");
 	class_addMethod(cls, @selector(supportsFamily:),
-	    (IMP)marble_supports_family, "c@:q");
+	    (IMP)marble_supports_family, "B@:q");
 	class_addMethod(cls, @selector(acceleratorPort),
 	    (IMP)marble_accelerator_port, "I@:");
 	class_addMethod(cls, @selector(newCommandQueue),
 	    (IMP)marble_new_command_queue, "@@:");
 	class_addMethod(cls, @selector(newCommandQueueWithMaxCommandBufferCount:),
 	    (IMP)marble_new_command_queue, "@@:Q");
+	class_addMethod(cls, @selector(newCommandQueueWithDescriptor:),
+	    (IMP)marble_new_command_queue, "@@:@");
 	marble_install_object_common(cls, "MTLDevice");
 	{
 		Protocol *spi = objc_getProtocol("MTLDeviceSPI");
