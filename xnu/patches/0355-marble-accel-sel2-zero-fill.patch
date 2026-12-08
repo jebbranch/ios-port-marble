@@ -1,0 +1,22 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -77,6 +77,19 @@
+ 	    (unsigned)(args ? args->scalarOutputCount : 0),
+ 	    (unsigned)(args ? args->structureInputSize : 0),
+ 	    (unsigned)(args ? args->structureOutputSize : 0));
++
++	/*
++	 * backboardd opens this as AGXAccelerator and asks selector 2 for a
++	 * 536-byte structure before anything else.  Apple's layout is not known
++	 * here, so answer with zeros and success: that is enough to see whether
++	 * the client continues to the next selector, which is the next thing this
++	 * log has to tell us.
++	 */
++	if (selector == 2 && args && args->structureOutput &&
++	    args->structureOutputSize >= 8) {
++		memset(args->structureOutput, 0, args->structureOutputSize);
++		return kIOReturnSuccess;
++	}
+ 	return kIOReturnUnsupported;
+ }
+ 
