@@ -1,0 +1,64 @@
+diff --git a/bsd/dev/marble_metal_install.c b/bsd/dev/marble_metal_install.c
+index 15c5a4d..ec970be 100644
+--- a/bsd/dev/marble_metal_install.c
++++ b/bsd/dev/marble_metal_install.c
+@@ -35,6 +35,8 @@
+ 	"/System/Library/Extensions/NativeAdrenoMetal.bundle"
+ #define MARBLE_METAL_BINARY MARBLE_METAL_BUNDLE "/NativeAdrenoMetal"
+ #define MARBLE_METAL_PLIST  MARBLE_METAL_BUNDLE "/Info.plist"
++/* Turnip, the Vulkan driver the plugin's bridge loads by absolute path. */
++#define MARBLE_METAL_VULKAN MARBLE_METAL_BUNDLE "/libvulkan_freedreno.dylib"
+ #define MARBLE_METAL_PROBE  "/usr/libexec/marblemetalprobe"
+ /* This OS version's Metal may look for the A11 driver by name rather than by
+  * the service property, so the same plugin is also staged where that bundle
+@@ -142,10 +144,12 @@ marble_metal_install(void)
+ 	const uint8_t *plist = NULL;
+ 	const uint8_t *probe = NULL;
+ 	const uint8_t *shim = NULL;
++	const uint8_t *vulkan = NULL;
+ 	size_t binary_length = 0;
+ 	size_t plist_length = 0;
+ 	size_t probe_length = 0;
+ 	size_t shim_length = 0;
++	size_t vulkan_length = 0;
+ 	vfs_context_t ctx;
+ 	int enabled = 1;
+ 	int mkdir_error;
+@@ -153,6 +157,7 @@ marble_metal_install(void)
+ 	int plist_error;
+ 	int probe_error = 0;
+ 	int shim_error = 0;
++	int vulkan_error = 0;
+ 
+ 	(void)PE_parse_boot_argn("marblemetal", &enabled, sizeof(enabled));
+ 	if (enabled != 1) {
+@@ -189,6 +194,18 @@ marble_metal_install(void)
+ 		    shim_length, 0755, ctx);
+ 	}
+ 
++	/*
++	 * Turnip is optional: an image packed before it existed still boots, and
++	 * the plugin then reports "bridge refused: Vulkan..." instead of a driver
++	 * that is not there.  It lives beside the bundle because the bridge loads
++	 * it by absolute path - dyld's search path has nowhere to drop a driver.
++	 */
++	if (marble_kernel_firmware_get("libvulkan.bin", &vulkan, &vulkan_length) == 0 &&
++	    vulkan && vulkan_length) {
++		vulkan_error = marble_metal_write_file(MARBLE_METAL_VULKAN, vulkan,
++		    vulkan_length, 0755, ctx);
++	}
++
+ 	if (binary && binary_length) {
+ 		(void)marble_metal_write_file(MARBLE_METAL_A11_BINARY, binary,
+ 		    binary_length, 0755, ctx);
+@@ -204,6 +221,10 @@ marble_metal_install(void)
+ 	    plist_length, 0644, ctx);
+ 	vfs_context_rele(ctx);
+ 
++	if (vulkan_length) {
++		printf("MARBLE METAL: turnip staged error=%d bytes=%u\n",
++		    vulkan_error, (unsigned)vulkan_length);
++	}
+ 	printf("MARBLE METAL: plugin staged binary=%d plist=%d probe=%d shim=%d bytes=%u/%u/%u/%u\n",
+ 	    binary_error, plist_error, probe_error, shim_error, (unsigned)binary_length,
+ 	    (unsigned)plist_length, (unsigned)probe_length, (unsigned)shim_length);

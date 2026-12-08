@@ -31,7 +31,11 @@ extern const char *nmb_last_error(void) __attribute__((weak_import));
  * libvulkan_freedreno.dylib, and the runtime accepts a path or a name the
  * dynamic loader can resolve. */
 #ifndef MARBLE_VULKAN_LOADER
-#define MARBLE_VULKAN_LOADER "libvulkan_freedreno.dylib"
+/* Staged beside the plugin by bsd/dev/marble_metal_install.c, from the
+ * "libvulkan.bin" entry of the firmware blob.  Absolute on purpose: dyld's
+ * search path on this system has nowhere a driver could be dropped into. */
+#define MARBLE_VULKAN_LOADER \
+	"/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
 #endif
 
 #ifndef MARBLE_SHADER_CACHE

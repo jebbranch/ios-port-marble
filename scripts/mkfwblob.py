@@ -90,6 +90,12 @@ def main():
             if not os.path.isfile(f):
                 sys.exit('error: metal payload missing: %s' % f)
             paths.append(f)
+        # Turnip is optional: an image built before the Vulkan driver existed
+        # still boots, and the plugin then reports "bridge refused: Vulkan..."
+        # instead of a driver that is not there.
+        vulkan = os.path.join(a.metal, 'libvulkan.bin')
+        if os.path.isfile(vulkan):
+            paths.append(vulkan)
     if a.gpu_fw:
         if not os.path.isfile(a.gpu_fw):
             sys.exit('error: GMU firmware not found: %s' % a.gpu_fw)

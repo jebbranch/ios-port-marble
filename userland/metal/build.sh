@@ -30,6 +30,15 @@ else
   echo "building without the bridge (set BRIDGE_LIB=/path/to/libadreno_metal_bridge.a)"
 fi
 
+# The Turnip library the kernel will stage next to the bundle, when the build
+# has one: BRIDGE_VULKAN=/path/to/libvulkan_freedreno.dylib.
+if [ -n "${BRIDGE_VULKAN:-}" ] && [ -f "${BRIDGE_VULKAN}" ]; then
+  cp -f "${BRIDGE_VULKAN}" "$OUT/libvulkan.bin"
+  echo "turnip: $OUT/libvulkan.bin ($(du -h "$OUT/libvulkan.bin" | cut -f1))"
+else
+  echo "building without Turnip (set BRIDGE_VULKAN=/path/to/libvulkan_freedreno.dylib)"
+fi
+
 "$CC" -target arm64-apple-ios16.0 -isysroot "$SDK" -O2 \
   -fobjc-arc -Wall -Wextra -Wformat=2 -Werror \
   -bundle -framework Foundation -framework IOKit \
