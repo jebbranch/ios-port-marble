@@ -9,10 +9,14 @@ run-name: "metal-bridge (${{ inputs.deployment_target || '16.0' }})"
 # each is checked out at the revision the pin names, so a run is reproducible
 # from the workflow alone.  The artifact is libadreno_metal_bridge.a, which the
 # plugin in userland/metal links against.
+#
+# Every step that can fail writes its reason into out/, and out/ is uploaded
+# with if: always() - the shape xnu.yml uses.  A failed step's log is otherwise
+# only reachable through the page's JavaScript, which is no way to debug a
+# build.
 
 permissions:
   contents: read
-  statuses: write
 
 on:
   # The branch this was developed on: pushing to it starts a build without
@@ -33,9 +37,6 @@ on:
       unixnu_revision:
         description: "UniXNU revision (build scripts and driver patches)"
         default: ""
-      keep_going:
-        description: "keep the build log when it fails"
-        default: "true"
 
 concurrency:
   group: metal-bridge
@@ -46,99 +47,97 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 150
     env:
-      # The runner has no proxy; the clone sizes here are small after the blob
-      # filter, so plain HTTPS is fine.
       CARGO_TERM_COLOR: always
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - uses: actions/checkout@v4
 
+      - name: Record the runner
+        run: |
+          mkdir -p out
+          {
+            echo "runner: $(uname -a)"
+            echo "xcode: $(xcodebuild -version 2>/dev/null | tr '\n' ' ')"
+            echo "clang: $(clang --version | head -1)"
+            echo "python: $(python3 --version 2>&1)"
+            echo "cargo(pre): $(command -v cargo || echo none)"
+            echo "rustup(pre): $(command -v rustup || echo none)"
+            echo "brew(pre): $(command -v brew || echo none)"
+            echo "llvm-as(pre): $(command -v llvm-as || echo none)"
+          } | tee out/00-runner.txt
+
       - name: Toolchain (rust + ios target + llvm-as)
-        # Verbose and tolerant: a runner image changes under us, so this step
-        # prints what it found and only fails at the end, on the one tool the
-        # build cannot do without.
+        # Not fatal on its own: it records what it managed, and the build step
+        # and the gate decide.  No ~/.cargo/env here - the runner's rust may be
+        # preinstalled, and that file only exists when rustup wrote it.
         run: |
           set -x
-          echo "--- preinstalled ---"
-          command -v cargo   || true
-          command -v rustup  || true
-          command -v brew    || true
-          cargo --version    || true
-
-          if ! command -v rustup >/dev/null 2>&1; then
+          if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-          export PATH="$HOME/.cargo/bin:$PATH"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup --version
-          cargo --version
-          rustup target add aarch64-apple-ios
+          {
+            echo "cargo: $(command -v cargo || echo none) $(cargo --version 2>&1 | head -1)"
+            echo "rustc: $(rustc --version 2>&1 | head -1)"
+            echo "rustup: $(rustup --version 2>&1 | head -1)"
+          } | tee out/01-rust.txt
+          rustup target add aarch64-apple-ios 2>&1 | tee -a out/01-rust.txt || true
 
-          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           if ! command -v llvm-as >/dev/null 2>&1; then
-            brew install llvm || echo "brew install llvm failed; checking anyway"
+            brew install llvm 2>&1 | tee out/02-llvm.txt || true
           fi
           LLVM_PREFIX="$(brew --prefix llvm 2>/dev/null || true)"
-          if [ -x "$LLVM_PREFIX/bin/llvm-as" ]; then
+          if [ -n "$LLVM_PREFIX" ] && [ -x "$LLVM_PREFIX/bin/llvm-as" ]; then
             echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
             export PATH="$LLVM_PREFIX/bin:$PATH"
-            llvm-as --version | head -3
-          else
-            echo "::error::llvm-as not found after installing llvm (prefix: ${LLVM_PREFIX:-none})"
-            ls /opt/homebrew/opt 2>/dev/null | head -20 || true
-            exit 1
           fi
+          { echo "llvm-as: $(command -v llvm-as || echo none)"
+            llvm-as --version 2>&1 | head -3; } | tee -a out/02-llvm.txt
 
       - name: Fetch UniXNU (build script, driver patches, pins)
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           if [ -n "${{ inputs.unixnu_revision }}" ]; then
             git clone --filter=blob:none https://github.com/UniXNU/UniXNU unixnu
             git -C unixnu checkout "${{ inputs.unixnu_revision }}"
           else
             git clone --depth 1 https://github.com/UniXNU/UniXNU unixnu
           fi
-          git -C unixnu log --oneline -1
-          python3 - <<'PY'
-          import json, pathlib
-          d = json.loads(pathlib.Path('unixnu/scripts/data/gpu-metal-vulkan-inputs.json').read_text())
-          t = d['translator']
-          print('translator repository:', t['repository'])
-          print('translator commit    :', t['commit'])
-          PY
-          grep -B2 'drivers/AdrenoMetal' unixnu/components.toml | grep revision || true
+          git -C unixnu log --oneline -1 | tee out/10-unixnu.txt
 
       - name: Fetch AdrenoMetal (frontend, bridge sources, patches)
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           REV="${{ inputs.adreno_revision }}"
           if [ -z "$REV" ]; then
             REV=$(grep -B2 'drivers/AdrenoMetal' unixnu/components.toml \
-              | grep -o '[0-9a-f]\{40\}' | head -1)
+              | grep -o '[0-9a-f]\{40\}' | head -1 || true)
           fi
-          echo "AdrenoMetal revision: ${REV:-<none pinned, using HEAD>}"
+          echo "AdrenoMetal revision: ${REV:-<HEAD>}" | tee out/11-adrenometal.txt
           git clone --filter=blob:none https://github.com/UniXNU/AdrenoMetal \
             unixnu/drivers/AdrenoMetal
           if [ -n "$REV" ]; then
             git -C unixnu/drivers/AdrenoMetal checkout "$REV"
           fi
-          git -C unixnu/drivers/AdrenoMetal log --oneline -1
-          ls unixnu/drivers/AdrenoMetal/bridge/patches | head -5
+          git -C unixnu/drivers/AdrenoMetal log --oneline -1 | tee -a out/11-adrenometal.txt
+          ls unixnu/drivers/AdrenoMetal/bridge/patches | tee out/11-patches.txt
 
       - name: Fetch translator at the pin
         run: |
-          set -x
-          # The pin lives in the UniXNU checkout, read here rather than handed
-          # over through /tmp: a file that is not there is a silent `read`
-          # failure under `set -e`, which is exactly how the first run died.
+          set -euxo pipefail
+          # The pin lives in the UniXNU checkout; reading it there keeps this
+          # step independent of anything a previous step left in /tmp.
           PIN=unixnu/scripts/data/gpu-metal-vulkan-inputs.json
-          if [ ! -f "$PIN" ]; then echo "::error::no pin file at $PIN"; exit 1; fi
+          test -f "$PIN"
           REPO=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['translator']['repository'])" "$PIN")
           COMMIT=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['translator']['commit'])" "$PIN")
           if [ -n "${{ inputs.translator_revision }}" ]; then
             COMMIT="${{ inputs.translator_revision }}"
           fi
-          echo "translator $REPO @ $COMMIT"
+          echo "translator $REPO @ $COMMIT" | tee out/12-translator.txt
           export GIT_TERMINAL_PROMPT=0
           mkdir -p unixnu/.cache/gpu-reference
           # Full history without blobs: the pin is an ancestor of a branch, not a
@@ -148,21 +147,19 @@ jobs:
             unixnu/.cache/gpu-reference/metal2vulkan
           cd unixnu/.cache/gpu-reference/metal2vulkan
           if ! git cat-file -e "${COMMIT}^{commit}" 2>/dev/null; then
-            echo "pin not in history; fetching it directly"
             git fetch origin "$COMMIT"
           fi
           git checkout -f "$COMMIT"
-          git log --oneline -1
-          du -sh .
+          git log --oneline -1 | tee -a ../../../out/12-translator.txt
 
       - name: Build the bridge (static library)
+        id: build
+        # Records its own failure instead of raising, so the log below is always
+        # collected and uploaded; the gate at the end fails the job.
         run: |
-          set -euo pipefail
-          . "$HOME/.cargo/env"
+          set -x
           cd unixnu
-          # The device is iOS 16.7; the script hardcodes 17.0 for the ios target.
-          # Only the deployment target changes, so the library loads on 16.x.
-          python3 - "${{ inputs.deployment_target }}" <<'PY'
+          python3 - "${{ inputs.deployment_target }}" > ../out/20-patch.txt 2>&1 <<'PY'
           import pathlib, sys
           target = sys.argv[1]
           p = pathlib.Path('scripts/build-adreno-metal-bridge.py')
@@ -174,62 +171,35 @@ jobs:
           p.write_text(s.replace(old, new))
           print('deployment target ->', target)
           PY
-          # The job log is behind JavaScript; an annotation is rendered into the
-          # page, so the failure's last lines go there as well as to the file.
-          if ! python3 scripts/build-adreno-metal-bridge.py --target ios \
-              > /tmp/bridge-build.log 2>&1; then
-            echo "::error::$(tail -12 /tmp/bridge-build.log | tr '\n' ' ' | cut -c1-1200)"
-            tail -40 /tmp/bridge-build.log
-            exit 1
+          patch_status=$?
+          echo "patch exit: $patch_status" >> ../out/20-patch.txt
+          cat ../out/20-patch.txt
+          if [ $patch_status -ne 0 ]; then
+            echo "failed=patch" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          tail -20 /tmp/bridge-build.log
-
-      - name: Report the failure on the commit
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The job log and the annotations are both behind JavaScript; a commit
-          # status is public and readable from the commit page, and 140
-          # characters is enough for the line that says what broke.
-          MSG=$(tail -6 /tmp/bridge-build.log 2>/dev/null | tr '\n' ' ' | tr -s ' ' | cut -c1-135)
-          [ -n "$MSG" ] || MSG="no build log"
-          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
-            -f state=failure -f context=metal-bridge -f description="$MSG" >/dev/null
-          echo "reported: $MSG"
-
-      - name: Summary (readable from the run page)
-        if: always()
-        run: |
-          {
-            echo "## metal-bridge"
-            echo
-            echo "- deployment target: ${{ inputs.deployment_target }}"
-            echo "- rust: $(. "$HOME/.cargo/env" 2>/dev/null; rustc --version 2>/dev/null || echo none)"
-            echo "- llvm-as: $(llvm-as --version 2>/dev/null | head -1 || echo none)"
-            echo "- library: $(ls -l unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a 2>/dev/null || echo missing)"
-            echo
-            echo '### build log tail'
-            echo '```'
-            tail -60 /tmp/bridge-build.log 2>/dev/null || echo '(no build log)'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/build-adreno-metal-bridge.py --target ios \
+            > ../out/30-build.log 2>&1
+          build_status=$?
+          echo "build exit: $build_status" >> ../out/30-build.log
+          tail -80 ../out/30-build.log
+          if [ $build_status -ne 0 ]; then
+            echo "failed=build" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Collect
         if: always()
         run: |
           mkdir -p out
+          ls -la unixnu/build/adreno-metal-bridge/ios/ >> out/40-artifact.txt 2>&1 || true
           cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a out/ 2>/dev/null || true
-          (cd out && ls -l && shasum -a 256 * > SHA256SUMS) || true
-          cp /tmp/bridge-build.log out/bridge-build.log 2>/dev/null || true
-          (cd unixnu && git -C .cache/gpu-reference/metal2vulkan log --oneline -1 \
-            > out/translator-revision.txt) || true
-          (cd unixnu/drivers/AdrenoMetal && git log --oneline -1) \
-            > out/adrenometal-revision.txt 2>/dev/null || true
-          lipo -info out/libadreno_metal_bridge.a 2>/dev/null || true
-          nm -gU out/libadreno_metal_bridge.a 2>/dev/null | grep -c '_nmb_' \
-            > out/nmb-symbol-count.txt || true
-          cat out/nmb-symbol-count.txt 2>/dev/null || true
+          lipo -info out/libadreno_metal_bridge.a >> out/40-artifact.txt 2>&1 || true
+          nm -gU out/libadreno_metal_bridge.a 2>/dev/null | grep -c ' _nmb_' \
+            > out/41-nmb-symbols.txt || true
+          (cd out && ls -la && shasum -a 256 * > SHA256SUMS) || true
+          cat out/41-nmb-symbols.txt 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -238,3 +208,12 @@ jobs:
           path: out/
           retention-days: 5
           if-no-files-found: warn
+
+      - name: Gate
+        if: always()
+        run: |
+          if [ "${{ steps.build.outputs.failed }}" != "" ]; then
+            echo "::error::bridge build failed at: ${{ steps.build.outputs.failed }} - see 30-build.log in the artifact"
+            exit 1
+          fi
+          test -f out/libadreno_metal_bridge.a
