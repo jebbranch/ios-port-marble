@@ -1,0 +1,13 @@
+--- a/bsd/dev/marble_kernel_firmware.c
++++ b/bsd/dev/marble_kernel_firmware.c
+@@ -67,6 +67,9 @@
+ 	{"metalprobe.bin", 0, 0, NULL, 0, 0},
+ 	{"shim.bin", 0, 0, NULL, 0, 0},
++	/* Turnip, staged beside the plugin by marble_metal_install.c (0364).
++	 * Without this slot marble_kernel_firmware_get() never sees the entry and
++	 * the staging code silently skips it - the bridge then reports "Vulkan"
++	 * even when the blob carries the dylib. */
++	{"libvulkan.bin", 0, 0, NULL, 0, 0},
+ 	{"a730_sqe.fw", 0, 0, NULL, 0, 0},
+ 	{"a730_zap.mbn", 0, 0, NULL, 0, 0},
+ };
