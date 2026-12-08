@@ -35,3 +35,41 @@
 
 CA 每轮都在往前走一格：设备 → 队列 → 队列 SPI。还没走到命令缓冲（`0x4d000031` 一次都没出现），
 也还没出现 SpringBoard。
+
+---
+
+# boot239：崩点进入 Metal.framework 内部
+
+预算 **239/300**。这一轮队列建好、没有任何兜底转发标记，然后直接 sig 11 far 0：
+
+```
+0x4d000023  队列实例
+CRASH backboardd sig 11 far 0x0
+pc 0x1a3779c18  slide 0x21d40000  ->  0x181a39c18
+```
+
+把地址按 slide 归一化：`0x181a39c18` 落在 **Metal.framework** 的 `__TEXT`
+（基址 `0x181a14000`，大小 `0x1c0000`）里，前四层回溯也都在 Metal，
+调用方在 `0x188488420`（QuartzCore 一带）。
+
+也就是说：**我们返回的队列对象本身没被抱怨，是 Metal 自己的代码在它上面读到了空值。**
+这不是协议问题（协议都符合）、也不是 selector 问题（一个兜底转发都没触发），
+而是 Metal 内部对"队列对象应该有的状态"的直接假设——真实 IOGPU 队列的 ivar 里
+存着 device / descriptor / 各种 dispatch 对象，我们的对象里什么都没有。
+
+## 这一段的性质变了
+
+236–239 四轮，四种不同的崩法，**没有一种是 AGX/IOGPU 的私有 selector**：
+
+| 轮次 | 崩因 | 性质 |
+|---|---|---|
+| 236 | 继承 `_MTLCommandQueue` 的 60 个方法在零值 ivar 上跑 | 我们的设计错 |
+| 237 | `OBJC_ASSOCIATION_COPY` 作用在 dispatch 队列上 | 我们的实现错 |
+| 238 | `setCompletionQueue:` 同类问题 | 我们的实现错 |
+| 239 | Metal 内部读我们对象的空状态 | **Metal 的对象图契约** |
+
+前三种都是能一眼定位、一行修好的。第四种不是：它要求队列对象**在 ivar 层面**
+就是真的——那等于把 `IOGPUMetalCommandQueue` 的实现搬过来，而不是包一层协议。
+
+这正是 Claude 说的那道墙的前半段：M0 靠"是子类 + 声明协议"就能过，但从队列开始，
+Metal 要的是对象本身有内容，而不是"长得像"。
