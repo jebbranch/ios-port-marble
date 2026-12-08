@@ -1,0 +1,64 @@
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
+@@ -600,29 +600,25 @@
+         if (status) return status;
+         native_marble_gpu_checkpoint(MarbleGpuAccelerator);
+         /*
+-         * This OS version's Metal did not ask for any accelerator name in
+-         * boot220's match log, so publish one service per plausible name and
+-         * let the next boot show which one is used.  0351 makes a class name
+-         * that is only a property answerable.
++         * Static analysis of 20H392's Metal.framework has pinned the discovery
++         * name: IOServiceMatching("IOAcceleratorES") is the only match Metal
++         * ever issues (the string lives once in Metal, referenced from
++         * _MTLRegisterDevices).  Publish exactly one service under that name,
++         * so Metal sees a single device instead of several; the other names
++         * (IOAccelerator / AGXAccelerator / IOGPU) were a boot220 probe and are
++         * no longer needed.  CoreAnimation's own AGXAccelerator open path is
++         * independent of this and does not need a service named AGXAccelerator.
+          */
+         {
+-            static const char *names[] = {
+-                "IOAcceleratorES", "IOAccelerator", "AGXAccelerator", "IOGPU"
+-            };
+-            bool attached = false;
+-
+-            for (size_t n = 0; n < sizeof(names) / sizeof(names[0]); n++) {
+-                IOService *accelerator = native_adreno_accelerator_allocate();
+-                OSObject *published;
+-
+-                if (!accelerator || !accelerator->init()) return kIOReturnNoMemory;
+-                accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
+-                accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
+-                accelerator->setProperty("NativeSandboxGrantProcess", "*");
+-                if (!accelerator->attach(IOService::getPlatform())) continue;
+-                accelerator->registerService();
+-                /* registerService stamps IOClass from the metaclass; set the
+-                 * name the discovery matches on afterwards. */
+-                accelerator->setProperty("IOClass", names[n]);
+-                published = accelerator->getProperty("IOClass");
+-                attached = true;
+-                IOLog("MarbleGPU: accelerator published as %s (registry says %s)\n",
+-                    names[n],
+-                    published ? ((OSString *)published)->getCStringNoCopy() : "?");
+-            }
+-            if (!attached) return kIOReturnNotAttached;
++            const char *name = "IOAcceleratorES";
++            IOService *accelerator = native_adreno_accelerator_allocate();
++            OSObject *published;
++
++            if (!accelerator || !accelerator->init()) return kIOReturnNoMemory;
++            accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
++            accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
++            accelerator->setProperty("NativeSandboxGrantProcess", "*");
++            if (!accelerator->attach(IOService::getPlatform())) return kIOReturnNotAttached;
++            accelerator->registerService();
++            /* registerService stamps IOClass from the metaclass; set the
++             * name the discovery matches on afterwards. */
++            accelerator->setProperty("IOClass", name);
++            published = accelerator->getProperty("IOClass");
++            IOLog("MarbleGPU: accelerator published as %s (registry says %s)\n",
++                name,
++                published ? ((OSString *)published)->getCStringNoCopy() : "?");
+         }
+         native_marble_gpu_checkpoint(MarbleGpuRegister);
