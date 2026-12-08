@@ -97,7 +97,10 @@ jobs:
           # points: without it the Darwin KMD cannot find NativeAdrenoABI.h.
           git -C unixnu submodule update --init --depth 1 drivers/Adreno740 \
             2>&1 | tee "$OUT/10-unixnu.txt" || true
-          ls unixnu/drivers/Adreno740/NativeAdrenoABI.h | tee -a "$OUT/10-unixnu.txt"
+          # Not fatal: if the submodule did not come down, the build step says so
+          # with a real error instead of this listing ending the job early.
+          { ls -l unixnu/drivers/Adreno740/NativeAdrenoABI.h 2>&1 || true; } \
+            | tee -a "$OUT/10-unixnu.txt"
           git -C unixnu log --oneline -1 | tee -a "$OUT/10-unixnu.txt"
 
       - name: Prepare the build environment the script expects
