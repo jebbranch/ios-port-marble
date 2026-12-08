@@ -214,6 +214,7 @@ jobs:
           mkdir -p "$OUT"
           ls -la unixnu/build/adreno-metal-bridge/ios/ >> "$OUT/40-artifact.txt" 2>&1 || true
           cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a "$OUT/" 2>/dev/null || true
+          cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a.json "$OUT/" 2>/dev/null || true
           lipo -info "$OUT/libadreno_metal_bridge.a" >> "$OUT/40-artifact.txt" 2>&1 || true
           nm -gU "$OUT/libadreno_metal_bridge.a" 2>/dev/null | grep -c ' _nmb_' \
             > "$OUT/41-nmb-symbols.txt" || true
@@ -230,6 +231,10 @@ jobs:
 
       - name: Publish the logs to the ci-logs branch
         if: always()
+        # A log-publishing failure must never turn a good build red, and the
+        # 125 MB library must never go to a branch: GitHub rejects any file over
+        # 100 MB, which is exactly how this step failed the first time.
+        continue-on-error: true
         # The job log and the artifact both need a token to read; a branch does
         # not.  Force-pushed to its own branch so it never triggers a run and
         # never touches the work.
@@ -240,7 +245,8 @@ jobs:
           git init -q
           git config user.name "metal-bridge"
           git config user.email "metal-bridge@users.noreply.github.com"
-          cp "$OUT"/* . 2>/dev/null || true
+          cp "$OUT"/*.txt "$OUT"/*.log "$OUT"/*.json . 2>/dev/null || true
+          cp "$OUT/SHA256SUMS" . 2>/dev/null || true
           {
             echo "run: ${{ github.run_id }}"
             echo "commit: ${{ github.sha }}"
