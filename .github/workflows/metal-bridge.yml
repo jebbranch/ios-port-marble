@@ -104,7 +104,6 @@ jobs:
           t = d['translator']
           print('translator repository:', t['repository'])
           print('translator commit    :', t['commit'])
-          pathlib.Path('/tmp/translator-pin').write_text(t['repository'] + ' ' + t['commit'])
           PY
           grep -B2 'drivers/AdrenoMetal' unixnu/components.toml | grep revision || true
 
@@ -128,7 +127,13 @@ jobs:
       - name: Fetch translator at the pin
         run: |
           set -x
-          read -r REPO COMMIT < /tmp/translator-pin
+          # The pin lives in the UniXNU checkout, read here rather than handed
+          # over through /tmp: a file that is not there is a silent `read`
+          # failure under `set -e`, which is exactly how the first run died.
+          PIN=unixnu/scripts/data/gpu-metal-vulkan-inputs.json
+          if [ ! -f "$PIN" ]; then echo "::error::no pin file at $PIN"; exit 1; fi
+          REPO=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['translator']['repository'])" "$PIN")
+          COMMIT=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['translator']['commit'])" "$PIN")
           if [ -n "${{ inputs.translator_revision }}" ]; then
             COMMIT="${{ inputs.translator_revision }}"
           fi
