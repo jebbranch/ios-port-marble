@@ -1,0 +1,47 @@
+--- a/iokit/Kernel/IOService.cpp
++++ b/iokit/Kernel/IOService.cpp
+@@ -6021,6 +6021,44 @@
+ 		if ((str = OSDynamicCast(OSString, obj))) {
+ 			const OSSymbol * sym = OSSymbol::withString(str);
+ 			OSMetaClass::applyToInstancesOfClassName(sym, instanceMatch, &ctx);
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			/*
++			 * Some services have to answer to a class name this kernel does
++			 * not own - Metal asks for IOAcceleratorES, whose name is taken
++			 * by an alias, so the accelerator publishes it as its IOClass
++			 * property instead.  The enumeration above only looks at
++			 * metaclasses; when it finds nothing, ask the same instances
++			 * again by that property.  Nothing else changes: this runs only
++			 * when the class lookup produced no match at all.
++			 */
++			if (!ctx.result) {
++				OSDictionary * alt = OSDictionary::withCapacity(1);
++				OSDictionary * byclass = OSDictionary::withCapacity(1);
++				const OSSymbol * key = OSSymbol::withCStringNoCopy(kIOClassKey);
++
++				if (alt && byclass && key) {
++					byclass->setObject(key, str);
++					alt->setObject(OSSymbol::withCStringNoCopy(kIOPropertyMatchKey),
++					    byclass);
++					IOServiceMatchContext actx = ctx;
++
++					actx.table  = alt;
++					actx.count  = 0;
++					actx.done   = 0;
++					actx.result = NULL;
++					IOService::gMetaClass.applyToInstances(instanceMatch, &actx);
++					if (actx.result) {
++						ctx.result = actx.result;
++						/* Already filtered: do not re-run matchPassive
++						 * against the original table, which carries the
++						 * class name the service cannot answer. */
++						ctx.count = ctx.done = 1;
++					}
++				}
++				OSSafeReleaseNULL(byclass);
++				OSSafeReleaseNULL(alt);
++			}
++#endif
+ 			sym->release();
+ 		} else {
+ 			IOService::gMetaClass.applyToInstances(instanceMatch, &ctx);
