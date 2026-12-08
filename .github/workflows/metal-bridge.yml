@@ -10,10 +10,10 @@ run-name: "metal-bridge (${{ inputs.deployment_target || '16.0' }})"
 # from the workflow alone.  The artifact is libadreno_metal_bridge.a, which the
 # plugin in userland/metal links against.
 #
-# Every step that can fail writes its reason into out/, and out/ is uploaded
-# with if: always() - the shape xnu.yml uses.  A failed step's log is otherwise
-# only reachable through the page's JavaScript, which is no way to debug a
-# build.
+# Every step writes its evidence into $OUT and $OUT is uploaded with
+# if: always(), the shape xnu.yml uses.  Paths into $OUT are absolute on
+# purpose: a relative one after a `cd` is how the previous run lost a log line
+# and then the whole job.
 
 permissions:
   contents: read
@@ -50,12 +50,13 @@ jobs:
       CARGO_TERM_COLOR: always
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@v4
 
       - name: Record the runner
         run: |
-          mkdir -p out
+          mkdir -p "$OUT"
           {
             echo "runner: $(uname -a)"
             echo "xcode: $(xcodebuild -version 2>/dev/null | tr '\n' ' ')"
@@ -65,7 +66,7 @@ jobs:
             echo "rustup(pre): $(command -v rustup || echo none)"
             echo "brew(pre): $(command -v brew || echo none)"
             echo "llvm-as(pre): $(command -v llvm-as || echo none)"
-          } | tee out/00-runner.txt
+          } | tee "$OUT/00-runner.txt"
 
       - name: Toolchain (rust + ios target + llvm-as)
         # Not fatal on its own: it records what it managed, and the build step
@@ -83,11 +84,11 @@ jobs:
             echo "cargo: $(command -v cargo || echo none) $(cargo --version 2>&1 | head -1)"
             echo "rustc: $(rustc --version 2>&1 | head -1)"
             echo "rustup: $(rustup --version 2>&1 | head -1)"
-          } | tee out/01-rust.txt
-          rustup target add aarch64-apple-ios 2>&1 | tee -a out/01-rust.txt || true
+          } | tee "$OUT/01-rust.txt"
+          rustup target add aarch64-apple-ios 2>&1 | tee -a "$OUT/01-rust.txt" || true
 
           if ! command -v llvm-as >/dev/null 2>&1; then
-            brew install llvm 2>&1 | tee out/02-llvm.txt || true
+            brew install llvm 2>&1 | tee "$OUT/02-llvm.txt" || true
           fi
           LLVM_PREFIX="$(brew --prefix llvm 2>/dev/null || true)"
           if [ -n "$LLVM_PREFIX" ] && [ -x "$LLVM_PREFIX/bin/llvm-as" ]; then
@@ -95,7 +96,7 @@ jobs:
             export PATH="$LLVM_PREFIX/bin:$PATH"
           fi
           { echo "llvm-as: $(command -v llvm-as || echo none)"
-            llvm-as --version 2>&1 | head -3; } | tee -a out/02-llvm.txt
+            llvm-as --version 2>&1 | head -3; } | tee -a "$OUT/02-llvm.txt"
 
       - name: Fetch UniXNU (build script, driver patches, pins)
         run: |
@@ -106,7 +107,7 @@ jobs:
           else
             git clone --depth 1 https://github.com/UniXNU/UniXNU unixnu
           fi
-          git -C unixnu log --oneline -1 | tee out/10-unixnu.txt
+          git -C unixnu log --oneline -1 | tee "$OUT/10-unixnu.txt"
 
       - name: Fetch AdrenoMetal (frontend, bridge sources, patches)
         run: |
@@ -116,14 +117,14 @@ jobs:
             REV=$(grep -B2 'drivers/AdrenoMetal' unixnu/components.toml \
               | grep -o '[0-9a-f]\{40\}' | head -1 || true)
           fi
-          echo "AdrenoMetal revision: ${REV:-<HEAD>}" | tee out/11-adrenometal.txt
+          echo "AdrenoMetal revision: ${REV:-<HEAD>}" | tee "$OUT/11-adrenometal.txt"
           git clone --filter=blob:none https://github.com/UniXNU/AdrenoMetal \
             unixnu/drivers/AdrenoMetal
           if [ -n "$REV" ]; then
             git -C unixnu/drivers/AdrenoMetal checkout "$REV"
           fi
-          git -C unixnu/drivers/AdrenoMetal log --oneline -1 | tee -a out/11-adrenometal.txt
-          ls unixnu/drivers/AdrenoMetal/bridge/patches | tee out/11-patches.txt
+          git -C unixnu/drivers/AdrenoMetal log --oneline -1 | tee -a "$OUT/11-adrenometal.txt"
+          ls unixnu/drivers/AdrenoMetal/bridge/patches | tee "$OUT/11-patches.txt"
 
       - name: Fetch translator at the pin
         run: |
@@ -137,7 +138,7 @@ jobs:
           if [ -n "${{ inputs.translator_revision }}" ]; then
             COMMIT="${{ inputs.translator_revision }}"
           fi
-          echo "translator $REPO @ $COMMIT" | tee out/12-translator.txt
+          echo "translator $REPO @ $COMMIT" | tee "$OUT/12-translator.txt"
           export GIT_TERMINAL_PROMPT=0
           mkdir -p unixnu/.cache/gpu-reference
           # Full history without blobs: the pin is an ancestor of a branch, not a
@@ -150,7 +151,8 @@ jobs:
             git fetch origin "$COMMIT"
           fi
           git checkout -f "$COMMIT"
-          git log --oneline -1 | tee -a ../../../out/12-translator.txt
+          git log --oneline -1 | tee -a "$OUT/12-translator.txt"
+          du -sh . | tee -a "$OUT/12-translator.txt"
 
       - name: Build the bridge (static library)
         id: build
@@ -159,7 +161,7 @@ jobs:
         run: |
           set -x
           cd unixnu
-          python3 - "${{ inputs.deployment_target }}" > ../out/20-patch.txt 2>&1 <<'PY'
+          python3 - "${{ inputs.deployment_target }}" > "$OUT/20-patch.txt" 2>&1 <<'PY'
           import pathlib, sys
           target = sys.argv[1]
           p = pathlib.Path('scripts/build-adreno-metal-bridge.py')
@@ -172,17 +174,17 @@ jobs:
           print('deployment target ->', target)
           PY
           patch_status=$?
-          echo "patch exit: $patch_status" >> ../out/20-patch.txt
-          cat ../out/20-patch.txt
+          echo "patch exit: $patch_status" >> "$OUT/20-patch.txt"
+          cat "$OUT/20-patch.txt"
           if [ $patch_status -ne 0 ]; then
             echo "failed=patch" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           python3 scripts/build-adreno-metal-bridge.py --target ios \
-            > ../out/30-build.log 2>&1
+            > "$OUT/30-build.log" 2>&1
           build_status=$?
-          echo "build exit: $build_status" >> ../out/30-build.log
-          tail -80 ../out/30-build.log
+          echo "build exit: $build_status" >> "$OUT/30-build.log"
+          tail -80 "$OUT/30-build.log"
           if [ $build_status -ne 0 ]; then
             echo "failed=build" >> "$GITHUB_OUTPUT"
           else
@@ -192,14 +194,14 @@ jobs:
       - name: Collect
         if: always()
         run: |
-          mkdir -p out
-          ls -la unixnu/build/adreno-metal-bridge/ios/ >> out/40-artifact.txt 2>&1 || true
-          cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a out/ 2>/dev/null || true
-          lipo -info out/libadreno_metal_bridge.a >> out/40-artifact.txt 2>&1 || true
-          nm -gU out/libadreno_metal_bridge.a 2>/dev/null | grep -c ' _nmb_' \
-            > out/41-nmb-symbols.txt || true
-          (cd out && ls -la && shasum -a 256 * > SHA256SUMS) || true
-          cat out/41-nmb-symbols.txt 2>/dev/null || true
+          mkdir -p "$OUT"
+          ls -la unixnu/build/adreno-metal-bridge/ios/ >> "$OUT/40-artifact.txt" 2>&1 || true
+          cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a "$OUT/" 2>/dev/null || true
+          lipo -info "$OUT/libadreno_metal_bridge.a" >> "$OUT/40-artifact.txt" 2>&1 || true
+          nm -gU "$OUT/libadreno_metal_bridge.a" 2>/dev/null | grep -c ' _nmb_' \
+            > "$OUT/41-nmb-symbols.txt" || true
+          (cd "$OUT" && ls -la && shasum -a 256 * > SHA256SUMS) || true
+          cat "$OUT/41-nmb-symbols.txt" 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -216,4 +218,4 @@ jobs:
             echo "::error::bridge build failed at: ${{ steps.build.outputs.failed }} - see 30-build.log in the artifact"
             exit 1
           fi
-          test -f out/libadreno_metal_bridge.a
+          test -f "$OUT/libadreno_metal_bridge.a"
