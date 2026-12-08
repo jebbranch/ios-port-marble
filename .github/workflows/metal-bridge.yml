@@ -1,0 +1,168 @@
+name: metal-bridge
+run-name: "metal-bridge (${{ inputs.deployment_target || '16.0' }})"
+
+# Builds the metal2vulkan runtime behind AdrenoMetal's C bridge as a static
+# library for iOS, the way UniXNU does it: the translator at its pinned commit,
+# the bridge patches applied in order, the bridge crate as the only member built.
+#
+# Nothing here is committed to this repository: the three sources are public and
+# each is checked out at the revision the pin names, so a run is reproducible
+# from the workflow alone.  The artifact is libadreno_metal_bridge.a, which the
+# plugin in userland/metal links against.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: "iOS deployment target (the device runs 16.7)"
+        default: "16.0"
+      adreno_revision:
+        description: "AdrenoMetal revision; empty = the revision UniXNU pins"
+        default: ""
+      translator_revision:
+        description: "metal2vulkan commit; empty = the pin in UniXNU"
+        default: ""
+      unixnu_revision:
+        description: "UniXNU revision (build scripts and driver patches)"
+        default: ""
+      keep_going:
+        description: "keep the build log when it fails"
+        default: "true"
+
+concurrency:
+  group: metal-bridge
+  cancel-in-progress: false
+
+jobs:
+  bridge:
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      # The runner has no proxy; the clone sizes here are small after the blob
+      # filter, so plain HTTPS is fine.
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (rust + ios target + llvm-as)
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          . "$HOME/.cargo/env"
+          rustup target add aarch64-apple-ios
+          cargo --version
+          rustc --version
+          # The bridge embeds its AIR fixtures, assembled with llvm-as (LLVM 21+).
+          if ! command -v llvm-as >/dev/null; then
+            brew install llvm
+          fi
+          LLVM_BIN="$(brew --prefix llvm)/bin"
+          echo "$LLVM_BIN" >> "$GITHUB_PATH"
+          "$LLVM_BIN/llvm-as" --version | head -2
+
+      - name: Fetch UniXNU (build script, driver patches, pins)
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.unixnu_revision }}" ]; then
+            git clone --filter=blob:none https://github.com/UniXNU/UniXNU unixnu
+            git -C unixnu checkout "${{ inputs.unixnu_revision }}"
+          else
+            git clone --depth 1 https://github.com/UniXNU/UniXNU unixnu
+          fi
+          git -C unixnu log --oneline -1
+          python3 - <<'PY'
+          import json, pathlib
+          d = json.loads(pathlib.Path('unixnu/scripts/data/gpu-metal-vulkan-inputs.json').read_text())
+          t = d['translator']
+          print('translator repository:', t['repository'])
+          print('translator commit    :', t['commit'])
+          pathlib.Path('/tmp/translator-pin').write_text(t['repository'] + ' ' + t['commit'])
+          PY
+          grep -B2 'drivers/AdrenoMetal' unixnu/components.toml | grep revision || true
+
+      - name: Fetch AdrenoMetal (frontend, bridge sources, patches)
+        run: |
+          set -euo pipefail
+          REV="${{ inputs.adreno_revision }}"
+          if [ -z "$REV" ]; then
+            REV=$(grep -B2 'drivers/AdrenoMetal' unixnu/components.toml \
+              | grep -o '[0-9a-f]\{40\}' | head -1)
+          fi
+          echo "AdrenoMetal revision: ${REV:-<none pinned, using HEAD>}"
+          git clone --filter=blob:none https://github.com/UniXNU/AdrenoMetal \
+            unixnu/drivers/AdrenoMetal
+          if [ -n "$REV" ]; then
+            git -C unixnu/drivers/AdrenoMetal checkout "$REV"
+          fi
+          git -C unixnu/drivers/AdrenoMetal log --oneline -1
+          ls unixnu/drivers/AdrenoMetal/bridge/patches | head -5
+
+      - name: Fetch translator at the pin
+        run: |
+          set -euo pipefail
+          read -r REPO COMMIT < /tmp/translator-pin
+          if [ -n "${{ inputs.translator_revision }}" ]; then
+            COMMIT="${{ inputs.translator_revision }}"
+          fi
+          echo "translator $REPO @ $COMMIT"
+          mkdir -p unixnu/.cache/gpu-reference
+          git clone --filter=blob:none --no-checkout "$REPO" \
+            unixnu/.cache/gpu-reference/metal2vulkan
+          cd unixnu/.cache/gpu-reference/metal2vulkan
+          git fetch --depth 1 origin "$COMMIT"
+          git checkout -f FETCH_HEAD
+          git log --oneline -1
+          # The build script refuses any other revision; it compares against the
+          # pin in UniXNU, so a --translator override has to match that file.
+          du -sh .
+
+      - name: Build the bridge (static library)
+        run: |
+          set -euo pipefail
+          . "$HOME/.cargo/env"
+          cd unixnu
+          # The device is iOS 16.7; the script hardcodes 17.0 for the ios target.
+          # Only the deployment target changes, so the library loads on 16.x.
+          python3 - "${{ inputs.deployment_target }}" <<'PY'
+          import pathlib, sys
+          target = sys.argv[1]
+          p = pathlib.Path('scripts/build-adreno-metal-bridge.py')
+          s = p.read_text()
+          old = "IPHONEOS_DEPLOYMENT_TARGET='27.0' if args.target == 'ios27' else '17.0'"
+          new = "IPHONEOS_DEPLOYMENT_TARGET='27.0' if args.target == 'ios27' else '%s'" % target
+          if old not in s:
+              raise SystemExit('deployment target line not found; the script changed')
+          p.write_text(s.replace(old, new))
+          print('deployment target ->', target)
+          PY
+          python3 scripts/build-adreno-metal-bridge.py --target ios 2>&1 | tee /tmp/bridge-build.log | tail -40
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp unixnu/build/adreno-metal-bridge/ios/libadreno_metal_bridge.a out/ 2>/dev/null || true
+          (cd out && ls -l && shasum -a 256 * > SHA256SUMS) || true
+          cp /tmp/bridge-build.log out/bridge-build.log 2>/dev/null || true
+          (cd unixnu && git -C .cache/gpu-reference/metal2vulkan log --oneline -1 \
+            > out/translator-revision.txt) || true
+          (cd unixnu/drivers/AdrenoMetal && git log --oneline -1) \
+            > out/adrenometal-revision.txt 2>/dev/null || true
+          lipo -info out/libadreno_metal_bridge.a 2>/dev/null || true
+          nm -gU out/libadreno_metal_bridge.a 2>/dev/null | grep -c '_nmb_' \
+            > out/nmb-symbol-count.txt || true
+          cat out/nmb-symbol-count.txt 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adreno-metal-bridge-ios
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
