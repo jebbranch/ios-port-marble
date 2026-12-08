@@ -31,6 +31,11 @@
 #include <os/log.h>
 #include <string.h>
 
+/* The metal2vulkan bridge, when this build linked it (see bridge/). */
+int marble_bridge_open(char *error, size_t error_size);
+int marble_bridge_linked(void);
+unsigned marble_bridge_error_tag(const char *text);
+
 /*
  * Marker types.  newUserClient logs the full 32-bit open type before it decides
  * anything, so an open with a marker type is a log line in the ring even though
@@ -52,6 +57,10 @@
 #define MARBLE_MARK_PRESENT (MARBLE_MARK_BASE | 0x33)
 #define MARBLE_MARK_ENCODER (MARBLE_MARK_BASE | 0x34)
 #define MARBLE_MARK_UNKNOWN_SEL (MARBLE_MARK_BASE | 0x8000)
+#define MARBLE_MARK_BRIDGE_LINKED (MARBLE_MARK_BASE | 0x41)
+#define MARBLE_MARK_BRIDGE_OPENED (MARBLE_MARK_BASE | 0x42)
+/* | the error's 16-bit tag: the ring takes one 32-bit number, not a string. */
+#define MARBLE_MARK_BRIDGE_FAILED 0x4d030000u
 
 static os_log_t
 marble_log(void)
@@ -304,6 +313,27 @@ marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
 	    MARBLE_MARK_INIT_OPEN_FAIL);
 	if (kr != KERN_SUCCESS) {
 		return nil;
+	}
+	/*
+	 * The backend, once per process.  A failure here is not fatal to the
+	 * device: Metal still gets an object, and the marker says why the GPU
+	 * path is not there yet.  On a system with no Vulkan loader this is
+	 * where it stops, and the tag is the reason's hash.
+	 */
+	{
+		char error[256];
+
+		if (marble_bridge_linked()) {
+			marble_mark(MARBLE_MARK_BRIDGE_LINKED);
+		}
+		if (marble_bridge_open(error, sizeof(error))) {
+			marble_mark(MARBLE_MARK_BRIDGE_OPENED);
+			os_log(marble_log(), "stage4: bridge opened");
+		} else {
+			marble_mark(MARBLE_MARK_BRIDGE_FAILED |
+			    marble_bridge_error_tag(error));
+			os_log(marble_log(), "stage4: bridge refused: %{public}s", error);
+		}
 	}
 	gDevice = self;
 	return self;

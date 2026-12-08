@@ -16,10 +16,26 @@ BUNDLE="$OUT/NativeAdrenoMetal.bundle"
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE"
 
+# The metal2vulkan bridge is optional: when BRIDGE_LIB points at the static
+# library CI builds (.github/workflows/metal-bridge.yml), the plugin links it and
+# opens a device; without it every nmb_* symbol stays weak and the plugin reports
+# "bridge not linked" instead.  Same source, both ways.
+BRIDGE_ARGS=()
+BRIDGE_SRC="$HERE/bridge/marble_bridge_absent.c"
+if [ -n "${BRIDGE_LIB:-}" ] && [ -f "${BRIDGE_LIB}" ]; then
+  BRIDGE_ARGS=("${BRIDGE_LIB}" -lc++ -Wl,-dead_strip)
+  BRIDGE_SRC="$HERE/bridge/marble_bridge.c"
+  echo "linking bridge: $BRIDGE_LIB ($(du -h "$BRIDGE_LIB" | cut -f1))"
+else
+  echo "building without the bridge (set BRIDGE_LIB=/path/to/libadreno_metal_bridge.a)"
+fi
+
 "$CC" -target arm64-apple-ios16.0 -isysroot "$SDK" -O2 \
   -fobjc-arc -Wall -Wextra -Wformat=2 -Werror \
   -bundle -framework Foundation -framework IOKit \
-  -I"$HERE" "$HERE/MarbleMetalPlugin.m" \
+  -I"$HERE" -I"$HERE/bridge" \
+  "$HERE/MarbleMetalPlugin.m" "$BRIDGE_SRC" \
+  ${BRIDGE_ARGS[@]+"${BRIDGE_ARGS[@]}"} \
   -o "$BUNDLE/NativeAdrenoMetal"
 
 cp "$HERE/Info.plist" "$BUNDLE/Info.plist"
