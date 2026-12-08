@@ -12,6 +12,7 @@ run-name: "metal-bridge (${{ inputs.deployment_target || '16.0' }})"
 
 permissions:
   contents: read
+  statuses: write
 
 on:
   # The branch this was developed on: pushing to it starts a build without
@@ -182,6 +183,20 @@ jobs:
             exit 1
           fi
           tail -20 /tmp/bridge-build.log
+
+      - name: Report the failure on the commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The job log and the annotations are both behind JavaScript; a commit
+          # status is public and readable from the commit page, and 140
+          # characters is enough for the line that says what broke.
+          MSG=$(tail -6 /tmp/bridge-build.log 2>/dev/null | tr '\n' ' ' | tr -s ' ' | cut -c1-135)
+          [ -n "$MSG" ] || MSG="no build log"
+          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=failure -f context=metal-bridge -f description="$MSG" >/dev/null
+          echo "reported: $MSG"
 
       - name: Summary (readable from the run page)
         if: always()
