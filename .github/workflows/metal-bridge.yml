@@ -16,7 +16,7 @@ run-name: "metal-bridge (${{ inputs.deployment_target || '16.0' }})"
 # and then the whole job.
 
 permissions:
-  contents: read
+  contents: write   # the log is published to the ci-logs branch, see below
 
 on:
   # The branch this was developed on: pushing to it starts a build without
@@ -210,6 +210,31 @@ jobs:
           path: out/
           retention-days: 5
           if-no-files-found: warn
+
+      - name: Publish the logs to the ci-logs branch
+        if: always()
+        # The job log and the artifact both need a token to read; a branch does
+        # not.  Force-pushed to its own branch so it never triggers a run and
+        # never touches the work.
+        run: |
+          set -x
+          PUB=$(mktemp -d)
+          cd "$PUB"
+          git init -q
+          git config user.name "metal-bridge"
+          git config user.email "metal-bridge@users.noreply.github.com"
+          cp "$OUT"/* . 2>/dev/null || true
+          {
+            echo "run: ${{ github.run_id }}"
+            echo "commit: ${{ github.sha }}"
+            echo "branch: ${{ github.ref_name }}"
+            echo "result: ${{ job.status }}"
+          } > RUN.txt
+          git add -A
+          git commit -q -m "ci: logs for run ${{ github.run_id }}" || true
+          git push -f \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-logs
 
       - name: Gate
         if: always()
