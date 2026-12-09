@@ -10,8 +10,12 @@
 
 **Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
 
+**GPU 执行了第一条 Metal 命令（2026-12-09）：Metal 的 `MTLBlitCommandEncoder` 填充
+走完 metal2vulkan → Turnip → NativeAdreno ABI → 内核 `NativeAdrenoSubmit` → Adreno 725 的 CP，
+读回值与提交值一致（`MARBLE SUBMIT: buffers=1 bytes=1148`）。**
+
 **GPU 越过内核与硬件初始化（2026-12-06）：GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全部通过，
-SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐，剩下的门槛是 GPU kext 本身。**
+SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐。**
 
 蓝牙未做；音频暂停在 73/120。总开机 139/300（Wi-Fi + GPU 共用）。
 按时间的记录看 [`docs/chronology.md`](docs/chronology.md)，当前状态看
@@ -33,7 +37,7 @@ SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐，
 | 音频（HAL / TDM / 功放） | ⏸ 暂停在 73/120；0298 离线修好 PRM 回包绑定，尚无新内核/镜像/开机 |
 | Wi-Fi | ✅ 扫描列出真实 AP，`authenticate → associate status=0`，DHCP 拿到地址（`10.212.125.48` / `192.168.179.48`），`configd` 挂到 `en0`。开放与 WPA2-PSK 均通过：四次握手由装进根卷的用户态守护进程完成 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
-| GPU（Adreno 725 / gen7 GMU） | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | Apple 的 13 个 kext 已在本内核里装载并 start；Metal 侧第一次交出设备：`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`，`newCommandQueue` 返回队列，`acceleratorPort=0xa07`。插件契约四条（`_MTLDevice` 子类、`MTLDevice`、私有 `MTLDeviceSPI`、`initWithAcceleratorPort:` 非 nil）全部在真机上钉住。队列之后撞墙：崩进 `Metal.framework` 内部且不随接口移动，说明它要的是对象图而不是"长得像"。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行，卡在缺 Vulkan 驱动（Turnip）。见 [`docs/metal-m0-2026-12-08.md`](docs/metal-m0-2026-12-08.md)。 |
+| GPU（Adreno 725 / gen7 GMU） | 🚧 **真有 GPU 提交了**；present 与对象图其余部分待补 | Apple 的 13 个 kext 已在本内核里装载并 start；Metal 侧第一次交出设备：`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`，`newCommandQueue` 返回队列，`acceleratorPort=0xa07`。插件契约四条（`_MTLDevice` 子类、`MTLDevice`、私有 `MTLDeviceSPI`、`initWithAcceleratorPort:` 非 nil）全部在真机上钉住。队列之后撞墙：崩进 `Metal.framework` 内部且不随接口移动，说明它要的是对象图而不是"长得像"。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行。Turnip 已铺进 bundle、按 `0x4147` 打开、过掉内存类型闸门；插件补上真实 `MTLBuffer` 与编码器后，一次 blit fill 走完 CP（1148 字节 IB，读回 `0xab`），present（`0x4d000033`）仍为 0。见 [`docs/metal-m0-2026-12-08.md`](docs/metal-m0-2026-12-08.md)。 |
 | 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
 
 Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/wifi-station-handoff.md`](docs/wifi-station-handoff.md)。
