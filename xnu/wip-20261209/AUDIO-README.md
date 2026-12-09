@@ -45,5 +45,23 @@
 
 `userland/audio/marble_audio_plugin.c` 改为写参考的 `/dev/marble-speaker` 包协议：
 32 字节头 + 每个 48 kHz 立体声帧重复成两对 PCM32（即 96 kHz 采样保持），
-StartIO/StopIO 发 START/STOP。二进制已重新编译（`userland/audio/out`，87,344 B，
-小于 AppleAOPAudioPlugin 的 65 块槽位 264,256 B），但尚未写入设备分区。
+StartIO/StopIO 发 START/STOP；另加 -15 dB 固定余量（iOS 会把音量控件写成 1.0，
+默认值不是限幅）。二进制由内核在 bsd_init 写进 HFS，见 `marble_audio_install.c`。
+
+## 验证结果（2026-12-09 晚，boot 347–356）
+
+- boot 351（a8）：HAL 第一次被加载并出声。关键：**不能新建 `MarbleAudio.driver`**，
+  这套系统的 HAL 扫描不认新目录；必须覆盖 Apple 的
+  `/System/Library/Plug-Ins/HAL/AppleAOPAudioPlugin.driver`，并把 plist 的
+  `CFBundleExecutable` 改成 `AppleAOPAudioPlugin`。
+- boot 348（a5）：`marblegpu=0` 时 GPU 崩溃链（SMMU CLEAR/OPEN REFUSED/backboardd）
+  全部消失，系统可稳定运行到 soak 结束。黑屏正是 backboardd 崩溃循环导致，与音频无关。
+- boot 349（a6）：修复 RX FIFO 双读者竞态（pump + 电量线程），`remote VERSION 0` 风暴消失。
+- 冷启动没声：根因是 `/dev/marble-speaker` 在 DSP 图就绪后才创建，HAL 开机时的 START 丢失。
+  改为板级线程一启动就发布节点，写入门槛去掉 `graphsReady`；boot 356（a14）冷启动
+  ~2 分钟（DSP 起来后）直接有声，无需按音量键。
+- 响度：HAL 固定余量，最终定为 **-15 dB**（0.1778）。环峰值约 2.2 亿 / Q31 21 亿（≈ -20 dBFS）。
+  最大音量仍有轻微破音，属参考实现未做本机调音（无 speaker protection）。
+- 延迟：HAL I/O 周期 16384 → 2048 帧（341 ms → 42.7 ms）。
+- 文件.app「我的 iPhone」打不开：系统没有本地文件提供者，`/var/mobile/Documents`
+  不会被列出；铃声版虽落在 iTunes_Control/Ringtones，但设置子菜单会 FC（GPU off 下的 UI 问题）。

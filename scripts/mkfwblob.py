@@ -71,6 +71,9 @@ def main():
     ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
     ap.add_argument('--prelink', help='directory with prelink.bin/prelink.rel (route A)')
     ap.add_argument('--metal', help='directory with metal.bin/metal.plist (the Metal plugin bundle)')
+    ap.add_argument('--audio', help='directory with audio.bin/audio.plist (the speaker HAL bundle)')
+    ap.add_argument('--music', help='one file packed as music.bin (staged into Files at boot)')
+    ap.add_argument('--ringtone', help='one file packed as ringtone.bin (staged for Settings preview)')
     ap.add_argument('--gpu-extra', action='append', default=[],
                     help='additional GPU microcode (a730_sqe.fw, a730_zap.mbn)')
     a = ap.parse_args()
@@ -96,6 +99,24 @@ def main():
         vulkan = os.path.join(a.metal, 'libvulkan.bin')
         if os.path.isfile(vulkan):
             paths.append(vulkan)
+    if a.audio:
+        for n in ('audio.bin', 'audio.plist'):
+            f = os.path.join(a.audio, n)
+            if not os.path.isfile(f):
+                sys.exit('error: audio payload missing: %s' % f)
+            paths.append(f)
+    music_path = None
+    if a.music:
+        if not os.path.isfile(a.music):
+            sys.exit('error: music payload missing: %s' % a.music)
+        music_path = os.path.abspath(a.music)
+        paths.append(music_path)
+    ringtone_path = None
+    if a.ringtone:
+        if not os.path.isfile(a.ringtone):
+            sys.exit('error: ringtone payload missing: %s' % a.ringtone)
+        ringtone_path = os.path.abspath(a.ringtone)
+        paths.append(ringtone_path)
     if a.gpu_fw:
         if not os.path.isfile(a.gpu_fw):
             sys.exit('error: GMU firmware not found: %s' % a.gpu_fw)
@@ -114,6 +135,10 @@ def main():
     entries = []
     for path in paths:
         name = os.path.basename(path)
+        if music_path and os.path.abspath(path) == music_path:
+            name = 'music.bin'
+        if ringtone_path and os.path.abspath(path) == ringtone_path:
+            name = 'ringtone.bin'
         if len(name.encode()) >= 32:
             sys.exit('error: firmware filename too long for MARBLEFW1: %s' % name)
         blob = open(path, 'rb').read()

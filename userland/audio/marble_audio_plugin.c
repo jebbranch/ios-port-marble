@@ -237,8 +237,9 @@ static struct device devices[] = {
  */
 #define MIC_SOURCE              'imic'
 #define MANUFACTURER            CFSTR("marble")
-/* how often a device says where its clock is, in frames: also the largest I/O buffer the HAL will use */
-#define TIMESTAMP_PERIOD        16384
+/* How often a device says where its clock is, in frames; also the HAL's I/O buffer size, so this
+ * is most of the audible latency.  The reference used 16384 (341 ms at 48 kHz). */
+#define TIMESTAMP_PERIOD        2048
 
 /*
  * The speaker's kernel device (MarbleAudio's board layer, audio/MarbleSpeakerAbi.h).  Each write is
@@ -263,8 +264,17 @@ static int sink = -1;                   /* /dev/marble-speaker */
 static Float64 ticks_per_frame;
 static UInt64 written, refused;         /* frames since the speaker's I/O started */
 static Boolean inactive[OBJECT_LAST + 1];       /* streams the HAL has switched off */
+/*
+ * The virtual audio device drives this plug-in's volume control from the system volume, so a
+ * default value here is not a loudness limit: iOS sets it to 1.0 the moment it routes.  The
+ * headroom is therefore a separate, fixed factor in the sample path.
+ */
+#define MARBLE_HEADROOM 0.1778f   /* -15 dB */
 static Float32 volume = 1.0f;           /* the speaker's volume control, 0 to 1 (iOS sets it once it routes there) */
 static unsigned sink_open_tries;
+static UInt64 sink_last_try;
+/* StartIO happened before the kernel had a node for us; START must follow the open, not be lost. */
+static Boolean speaker_running;
 
 static void
 say(const char *format, ...)
@@ -291,12 +301,41 @@ say(const char *format, ...)
 static int
 ensure_sink(void)
 {
-	if (sink < 0 && sink_open_tries < 8) {
+	/*
+	 * The kernel publishes the node when the DSP graph is up, which can be
+	 * later than the first StartIO.  Retry at most once a second for as long
+	 * as it takes instead of giving up after a fixed count - ticks_per_frame
+	 * turns a mach-time delta into nanoseconds.
+	 */
+	if (sink < 0) {
+		UInt64 now = mach_absolute_time();
+
+		if (sink_open_tries &&
+		    (Float64)(now - sink_last_try) * ticks_per_frame < 1e9) {
+			return sink;
+		}
+		sink_last_try = now;
 		sink_open_tries++;
 		sink = open(MARBLE_SPEAKER_DEVICE, O_WRONLY | O_NONBLOCK);
-		if (sink >= 0 || sink_open_tries == 1 || sink_open_tries == 8) {
+		if (sink >= 0 || sink_open_tries == 1) {
 			say("marble: audio: sink open try %u: %s\n", sink_open_tries,
 			    sink >= 0 ? "ready" : strerror(errno));
+		}
+		if (sink >= 0 && speaker_running) {
+			/*
+			 * StartIO came while the node did not exist yet (the DSP graph
+			 * needs a minute to come up), so that START went nowhere and
+			 * every write would fill a ring the board layer never submits.
+			 * This is why a volume-key press "fixed" the silence: it made
+			 * the HAL restart IO.  Send START again now that it can land.
+			 */
+			MarbleSpeakerPacket start = { .magic = MARBLE_SPEAKER_MAGIC,
+				.version = 1, .flags = MARBLE_SPEAKER_START,
+				.rate = MARBLE_SPEAKER_RATE };
+
+			if (write(sink, &start, sizeof(start)) != (ssize_t)sizeof(start)) {
+				say("marble: audio: late start: %s\n", strerror(errno));
+			}
 		}
 	}
 	return sink;
@@ -948,6 +987,7 @@ start_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unu
 		d->anchor = mach_absolute_time();
 		d->periods = 0;
 		if (d->object == OBJECT_SPEAKER) {
+			speaker_running = true;
 			speaker_command(MARBLE_SPEAKER_START);
 		}
 		if (d->output != 0) {
@@ -973,6 +1013,7 @@ stop_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unus
 	pthread_mutex_lock(&lock);
 	if (d->running != 0 && --d->running == 0) {
 		if (d->object == OBJECT_SPEAKER) {
+			speaker_running = false;
 			speaker_command(MARBLE_SPEAKER_STOP);
 		}
 		if (d->object == OBJECT_CODEC) {
@@ -1098,8 +1139,8 @@ do_io_operation(__unused AudioServerPlugInDriverRef driver, __unused AudioObject
 			packet.header.rate = MARBLE_SPEAKER_RATE;
 			packet.header.reserved = 0;
 			for (UInt32 i = 0; i < count; i++) {
-				int32_t left = (int32_t)(samples[(done + i) * 2] * volume) * 65536;
-				int32_t right = (int32_t)(samples[(done + i) * 2 + 1] * volume) * 65536;
+				int32_t left = (int32_t)(samples[(done + i) * 2] * volume * MARBLE_HEADROOM) * 65536;
+				int32_t right = (int32_t)(samples[(done + i) * 2 + 1] * volume * MARBLE_HEADROOM) * 65536;
 
 				packet.samples[i * 4] = packet.samples[i * 4 + 2] = left;
 				packet.samples[i * 4 + 1] = packet.samples[i * 4 + 3] = right;

@@ -148,13 +148,41 @@ fi
 # The Metal plugin bundle rides in the blob too, so replacing it never needs a
 # kernel rebuild.  Missing bundle is not fatal: the kernel logs one line and
 # the discovery simply finds no plugin, which is exactly what earlier images did.
+# The speaker HAL rides in the blob when audio is enabled: the kernel rewrites
+# the bundle in the HFS root before launchd starts, so the pairing of kernel and
+# userspace plugin needs no host-side image edit.
+AUDIO_ARGS=()
+if printf '%s' "$CMDLINE" | grep -q 'marble-audio=' &&
+   [ -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" ]; then
+  mkdir -p "$OUT/audio-payload"
+  cp -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" "$OUT/audio-payload/audio.bin"
+  cp -f "$ROOT/userland/audio/Info.plist" "$OUT/audio-payload/audio.plist"
+  # The bundle being replaced is Apple's AOP HAL; its executable is named
+  # AppleAOPAudioPlugin, and the plist has to agree with the file on disk.
+  plutil -replace CFBundleExecutable -string AppleAOPAudioPlugin \
+    "$OUT/audio-payload/audio.plist"
+  AUDIO_ARGS=(--audio "$OUT/audio-payload")
+  if [ -n "${MUSIC_FILE:-}" ] && [ -f "$MUSIC_FILE" ]; then
+    cp -f "$MUSIC_FILE" "$OUT/audio-payload/music.bin"
+  fi
+fi
+RING_ARGS=()
+if [ -n "${RINGTONE_FILE:-}" ] && [ -f "$RINGTONE_FILE" ]; then
+  mkdir -p "$OUT/audio-payload"
+  cp -f "$RINGTONE_FILE" "$OUT/audio-payload/ringtone.bin"
+  RING_ARGS=(--ringtone "$OUT/audio-payload/ringtone.bin")
+fi
+MUSIC_ARGS=()
+if [ -f "$OUT/audio-payload/music.bin" ]; then
+  MUSIC_ARGS=(--music "$OUT/audio-payload/music.bin")
+fi
 METAL_ARGS=()
 if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1' &&
    [ -f "$ROOT/userland/metal/out/metal.bin" ]; then
   METAL_ARGS=(--metal "$ROOT/userland/metal/out")
 fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
-  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"}
+  ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"} ${AUDIO_ARGS[@]+"${AUDIO_ARGS[@]}"} ${MUSIC_ARGS[@]+"${MUSIC_ARGS[@]}"} ${RING_ARGS[@]+"${RING_ARGS[@]}"}
 python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
   "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
   --ramdisk "$OUT/adsp2.fwblob" | tail -2
