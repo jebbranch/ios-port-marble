@@ -1105,22 +1105,85 @@ MARBLE OWNER: asid=16 live=52 hits=0 far=0x10c002c000
 boot313 的自愈链（`endFault` → `CB_RESUME.TnR` → GPU 复位 → 重放）工作正常，设备可用，
 剩余表现为每次复位带来的偶发卡顿/注销。预算：**344/350**，剩 6 次。
 
-## 2026-12-09（晚）Audio：参考实现整体移植到我们的 GLINK 之上
+## 2026-12-09（晚）Audio：参考实现整体移植，真机出声
 
-- 方案（用户选定）：**保留既有 `marble_glink.c` 传输层**，把参考项目
-  `FoXLinne-UniXNU_marble` 的板级层与协议栈**原样**叠上来。
-- 新增 `iokit/Kernel/arm/MarbleAudio/`：`MarbleAudio.cpp`（GENI SE15 + AW88263 ×2 +
-  AudioReach TDM 96 kHz + `/dev/marble-speaker` + SMMU stream 0x1801 / IOVA 0x30000000）、
-  `audio/ShengGpr.c`、`audio/ShengAudioReach.c`、`GeniI2c.c` 及其头文件，与参考逐字节一致。
-- `bsd/dev/marble_glink.c` 新增客户端挂接与发送队列；`g_client_pump` 线程负责持续 drain RX
-  （探测函数返回后 FIFO 不再有人读，参考栈的回包全靠它）。`marble-audio=` 非零时跳过旧
-  APM/功放/合成音诊断（同一通道不能有两个协议主人）。
-- `bsd/dev/marble_adsp.c` 在 GLINK 探测之后调用 `marble_audio_bringup()`，并以
-  `marbleaudiosoak`（默认 120 s）延后 PSCI 自动复位，给握手和播放留时间。
+### 方案
+
+用户选定：**保留既有 `marble_glink.c` 传输层**，把参考项目 `FoXLinne-UniXNU_marble`
+的板级层与协议栈**原样**叠上来，而不是再引入一套 GLINK。
+
+- 新增 `iokit/Kernel/arm/MarbleAudio/`：`MarbleAudio.cpp`（GENI SE15 I2C、AW88263 ×2、
+  AudioReach TDM 96 kHz PCM32、`/dev/marble-speaker`、SMMU stream SID 0x1801 /
+  IOVA 0x30000000），以及 `audio/ShengGpr.c`、`audio/ShengAudioReach.c`、`GeniI2c.c`
+  与全部头文件，与参考逐字节一致。唯一新增的桥是 `MarbleAdspShim.cpp`：用既有
+  GLINK 实现参考的 `marble_adsp_channel` / `marble_adsp_send`。
+- `MarbleAdsp.h` 的语义是"发送排队、由 DSP 线程发出、调用者不等"，所以
+  `marble_glink.c` 增加了 16×512 B 的带锁发送队列；`g_client_pump` 线程常驻 drain RX
+  （探测函数返回后 FIFO 再无读者，参考栈的回包全靠它）。`marble-audio=` 非零时跳过旧
+  APM/功放/合成音诊断——同一通道不能有两个协议主人。
+- `bsd/dev/marble_adsp.c` 在 GLINK 探测之后调用 `marble_audio_bringup()`；`marbleaudiosoak`
+  （默认 120 s）把 PSCI 自动复位推迟到音频运行之后。
 - 冲突修复：参考导出的诊断数组 `marble_audio_probe[64]` 与本树 `marble_audio.c` 的
-  `marble_audio_probe()` 同名 → 旧函数改名 `marble_audio_legacy_probe`。
-- 用户态 `userland/audio/marble_audio_plugin.c` 改写到参考 ABI：`/dev/marble-speaker`，
-  32 字节头 + 48 kHz 立体声每帧复制成两对 PCM32（96 kHz），StartIO/StopIO 发 START/STOP。
-- 参考项目已知 bug「锁屏后扬声器无声」按要求**保留不修**。
-- 状态：内核与插件均编译通过；镜像 `images/audio-a1.img`（`marble-audio=3`）已生成，
-  **尚未开机**（设备未连接）。预算仍为 344/350。
+  `marble_audio_probe()` 同名，旧函数改名 `marble_audio_legacy_probe`。
+
+### 用户态 HAL
+
+`userland/audio/marble_audio_plugin.c` 改写为参考的包协议：`/dev/marble-speaker`，
+32 字节头 + 每帧 48 kHz 立体声复制成两对 PCM32（96 kHz 采样保持），StartIO/StopIO 发
+START/STOP；另加固定 **-15 dB** 余量（见下）。HAL 不再靠宿主机写 HFS：歌曲、30 秒铃声版
+与插件二进制都打进 MARBLEFW1，由 `bsd/dev/marble_audio_install.c` 在 `bsd_init`
+（root 已挂、launchd 未起）写进根卷。
+
+### 逐次开机的结论（345–357）
+
+| 次数 | 镜像 | 结果 |
+|---|---|---|
+| 345 | a1 | panics：旧 prelink 表按 GPU 版内核符号生成，加入音频代码后全部错位（`ncmds=174335293`、`Failed to free prelink info`、pc 落进 `graph_open`）。修复：用新内核重跑 `tools/prelink_build.py`（391,106 条重定位） |
+| 346 | a2 | 不再 panic；但 `marble_glink_probe()` 的 `out:` 自带 PSCI 复位，音频线程还没运行就重启了。修改：`marble-audio` 非零时 glink 不复位，由 `marble_adsp_thread` 在 soak 后复位 |
+| 347 | a3 | DMA stream=1801、两颗功放 `id=2032`、DSP channel up；`stage=-5` 图 open 超时。根因：`marble_glink_client_start()` 早于 `marble_adsp_channel()` 的 attach，`g_client_recv` 还是 NULL，pump 没起、发送队列的锁也没建，客户端一包未发 |
+| 348 | a5 | 修 pump 启动（改在 attach 内）后 pump 起来、`DSP audio framework ready`、6 条图控制包全发；但出现 **1353 条 `remote VERSION 0`**：pump 与电量线程**同时 drain 同一个 RX FIFO**，advance 互相吃包导致解析错位。`marblegpu=0` 下 GPU 故障链（SMMU CLEAR / OPEN REFUSED / backboardd 崩溃→黑屏）全部为 0 |
+| 349 | a6 | RX 读+advance 用 `g_rx_mtx` 串行化，VERSION 风暴消失 |
+| 350 | a7 | 歌曲随镜像落到 `/private/var/mobile/Documents`（9,265,666 B）；仍未出声 |
+| 351 | a8 | **第一次真机出声**。关键：新目录 `MarbleAudio.driver` 不被这套系统的 HAL 扫描接受；改为覆盖 Apple 的 `AppleAOPAudioPlugin.driver`（plist 的 `CFBundleExecutable` 同步改成 `AppleAOPAudioPlugin`）。`output started 1..8` |
+| 352–355 | a9–a12 | 响度与冷启动定位：HAL 默认音量会被 iOS 改写成 1.0，调默认值无效；改为独立固定余量。a12 环峰值为 0，暴露"没 START 就没数据"的真相 |
+| 356 | a13 | 增加"节点出现后补发 START"；环峰值非零，但冷启动仍要等 |
+| 357 | a14 | 节点改为板级线程一启动就发布、写入门槛去掉 `graphsReady`；冷启动约 2 分钟（DSP 图就绪）直接出声，无需按音量键；锁屏/解锁立即恢复 |
+
+### 测量
+
+- `MarbleAudio: ring peak=` 每 20 个 buffer 记录环内峰值（Q31 满幅 2,147,483,647）。
+  -15 dB 下峰值约 2.2 亿（≈ -20 dBFS），说明数码侧不炸；最大音量轻微破音来自参考
+  Music 功放配置未做本机调音（没有 iPhone 的 speaker protection）。
+- HAL I/O 周期 `TIMESTAMP_PERIOD` 从参考的 16384 帧（48 kHz 下 341 ms）改为 2048 帧
+  （42.7 ms）；内核侧 8×10 ms 周期槽未动。
+- `marblegpu=0` 时整套音频可稳定运行到 soak 结束；GPU 打开时 backboardd 崩溃循环会让
+  屏幕变黑（与本轮音频无关，见 GPU 章节）。
+
+### 当前状态与待修复
+
+- ✅ 冷启动约 2 分钟后真机出声；铃声/键盘/媒体同走一个 Speaker 设备；锁屏/解锁不丢声。
+- ⚠️ 最大音量轻微破音 —— 待修复（本机调音/功放增益）。
+- ⚠️ 听筒（receiver）未做，所有类别共用 Speaker 一个输出端口。
+- ⚠️ 文件.app「我的 iPhone」打不开：系统没有本地文件提供者；铃声版虽落在
+  `iTunes_Control/Ringtones`，但设置子菜单会 FC（GPU 关闭下的 UI 问题）。
+- ⚠️ GPU：周期性 SMMU context fault 及 backboardd 崩溃循环 —— **待修复**。
+- 预算：357/500。
+
+### 复现
+
+```bash
+# 内核与插件
+bash /Users/huxiaoshi/WorkBuddy/2026-12-06-21-48-18/.workbuddy/tmp/build_local.sh
+cd userland/audio && ./build.sh
+
+# prelink 必须用当前内核重算，否则 boot 必 panic
+python3 tools/prelink_build.py \
+  /Users/huxiaoshi/Desktop/marble-ios/work/iphone-x-recon/artifacts/kernelcache-20H392.macho \
+  out/kernel.local --out-dir out/prelink
+
+MUSIC_FILE="<song>.mp3" RINGTONE_FILE=out/media/chitchana30.m4a \
+KERNEL=out/kernel.local CPUS=8 D22AP_ADT=<d22ap.adt> \
+bash scripts/mkimage.sh marbleprelink=1 marblegpu=0 marblegpudelay=2000 marble-audio=3
+
+bash scripts/boot_one.sh images/audio-a14.img metal-audio14
+```

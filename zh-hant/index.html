@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:title" content="iOS 16 核心跑在 Redmi Note 12 Turbo 上">
-<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊暫停，Apple 的 GPU kext 已在本核心裡裝載並通過校驗。">
+<meta property="og:description" content="XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊已真機出聲，XNU 8796 加 iPhone X 使用者態，自寫 shim，純 RAM 啟動，不寫分割區。能進 SpringBoard；Wi-Fi 已能連網（開放與 WPA2-PSK），音訊已真機出聲，Apple 的 GPU kext 已在本核心裡裝載並通過校驗。">
 <link rel="alternate" hreflang="zh-Hans" href="../">
 <link rel="alternate" hreflang="zh-Hant" href="./">
 <link rel="alternate" hreflang="en" href="../en/">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">把 iOS 16 的核心，<br>開機到一台<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple 開放原始碼的 XNU（iOS 16 那一代）跑在小米這顆 Snapdragon 7+ Gen 2 上，上面是 iPhone X 的 iOS 16.7.16 使用者態：launchd、系統守護程序、backboardd、SpringBoard、內建 App。啟動鏈是自己寫的裸機 shim，從 fastboot 直接把映像檔推進記憶體跑，<strong>不刷 boot、不寫 userdata、不動分割表</strong>。</p>
-    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵，Wi-Fi 能連上真實熱點並取得位址；音訊暫停在 73/120。GPU 側的 13 個 Apple kext 已經在本核心裡裝載、校驗並開始 start（7 個 validate 通過），從 kernelcache 復原 kext 這條路已經打通；差的是給 IOGPUFamily 一個能匹配上的 provider。缺的東西比列出來的多。</p>
+    <p class="lede lede-flat">這是研究專案，不是一台能用的手機。現在能進主畫面、能觸控、能用硬體按鍵，Wi-Fi 能連上真實熱點並取得位址；音訊已真機出聲（參考專案的 AudioReach 板級層整體移植到我們自己的 GLINK 傳輸上，冷啟動約 2 分鐘後有聲）。GPU 側的 13 個 Apple kext 已經在本核心裡裝載、校驗並開始 start（7 個 validate 通過），從 kernelcache 復原 kext 這條路已經打通；差的是給 IOGPUFamily 一個能匹配上的 provider。缺的東西比列出來的多。</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">從 <code>docs/START-HERE.md</code> 接手</a>
@@ -113,13 +113,13 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <tr><th scope="row">8 核心 SMP</th><td><span class="s-ok">√</span></td><td>4×A510 + 3×A710 + 1×X2，GICR stride 修正後 8/8 起核，排程器真的在分配工作；代價是發熱偏高。</td></tr>
         <tr><th scope="row">ADSP：PAS / GLINK / GPR / APM</th><td><span class="s-ok">√</span></td><td><code>GRAPH_OPEN</code>、<code>PREPARE</code>、<code>START</code> 與 TDM <code>SET_CFG</code> 全部 <code>status=0</code>。</td></tr>
         <tr><th scope="row">音訊資料面（DSP 消耗我們的 PCM）</th><td><span class="s-ok">√</span></td><td>門檻在 S1 末梢頁表項目的 <code>AP</code> 位元：DSP 非特權讀取被 SMMU 終止。修好之後 <code>DATA_BUFFER done status=0</code> 回來，1200 個 buffer 跑完並正常復位。</td></tr>
-        <tr><th scope="row">音訊</th><td><span class="s-warn">○</span></td><td>暫停在 73/120。資料面、HAL 連續流、功放修正都已通過；最後一次有效負讀數是功放沒有 TDM 時脈。0298 已離線修好 PRM 回包綁定，尚無新核心/映像/開機。</td></tr>
+        <tr><th scope="row">音訊</th><td><span class="s-ok">√</span></td><td><strong>真機出聲</strong>：參考專案的 AudioReach 板級層原樣移植到我們的 GLINK 傳輸上——GENI SE15 I2C、兩顆 AW88263（<code>id=2032</code>）、96 kHz TDM、SMMU stream <code>0x1801</code>，使用者態 HAL 覆寫 <code>AppleAOPAudioPlugin.driver</code> 寫 <code>/dev/marble-speaker</code>。冷啟動約 2 分鐘後有聲，鎖屏/解鎖立即恢復；最大音量仍有輕微破音（未做本機調音）。</td></tr>
         <tr><th scope="row">USB</th><td><span class="s-warn">○</span></td><td>列舉與控制要求有證據，穩定資料傳輸還沒收口。</td></tr>
         <tr><th scope="row">電池</th><td><span class="s-ok">√</span></td><td><code>pmic_glink</code> 通道能開，capacity / vbat / temp 依正確單位顯示；充電狀態由<strong>電流的正負號</strong>判定——本機電流為負表示充電、為正表示放電，不靠某個布林位。</td></tr>
         <tr><th scope="row">關機</th><td><span class="s-ok">√</span></td><td>使用者態裡的關機會真正執行斷電。10-27 那次 <code>CPU 1 caller Halt/Restart</code> 看門狗逾時是當時還沒收口的狀態。</td></tr>
         <tr><th scope="row">觸感反饋</th><td><span class="s-warn">○</span></td><td>AP 端用 SPMI 直接驅動 PMIC HAP520 真的會震（44/44 次有震感）；UIKit / CoreHaptics 的要求被 <code>backboardd</code> 的使用者端 gate 擋下，核心端看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>螢幕上顯示的時間來自啟動參數。PMK8350 的 RTC 歸 ADSP 所有，AP 端寫入被拒。</td></tr>
-        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td><b>真有 GPU 提交了</b>：一次 <code>fillBuffer:range:value:</code> 走完 metal2vulkan → Turnip → NativeAdreno ABI → 核心 <code>NativeAdrenoSubmit</code> → CP（<code>buffers=1 bytes=1148</code>，讀回 <code>0xab</code>）。Apple 的 13 個 kext 已裝進本核心並 start；Metal 側第一次交出裝置——<code>MTLCreateSystemDefaultDevice</code> 回傳 <code>Marble Adreno 725</code>，<code>newCommandQueue</code> 也回傳佇列（<code>acceleratorPort=0xa07</code>）。再往下撞到 Metal 自己的物件圖：佇列之後它會去讀真實 IOGPU 物件的 ivar，崩點在 <code>Metal.framework</code> 內部且不隨介面變化。後端 metal2vulkan 已在 CI 編好（231 個 <code>nmb_*</code>，鏈進外掛後 13.5 MB），真機載入執行通過，卡在沒有 Vulkan 驅動。絕不主動 collapse GPU。</td></tr>
+        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td><b>真有 GPU 提交了</b>（另有一個週期性 SMMU context fault <b>待修復</b>：故障位址是 64 位野位址，回報的 VM 並非 bank 擁有者，自癒靠 GPU 復位；它導致 backboardd 當機循環與黑屏，也壓住高刷新率）：一次 <code>fillBuffer:range:value:</code> 走完 metal2vulkan → Turnip → NativeAdreno ABI → 核心 <code>NativeAdrenoSubmit</code> → CP（<code>buffers=1 bytes=1148</code>，讀回 <code>0xab</code>）。Apple 的 13 個 kext 已裝進本核心並 start；Metal 側第一次交出裝置——<code>MTLCreateSystemDefaultDevice</code> 回傳 <code>Marble Adreno 725</code>，<code>newCommandQueue</code> 也回傳佇列（<code>acceleratorPort=0xa07</code>）。再往下撞到 Metal 自己的物件圖：佇列之後它會去讀真實 IOGPU 物件的 ivar，崩點在 <code>Metal.framework</code> 內部且不隨介面變化。後端 metal2vulkan 已在 CI 編好（231 個 <code>nmb_*</code>，鏈進外掛後 13.5 MB），真機載入執行通過，卡在沒有 Vulkan 驅動。絕不主動 collapse GPU。</td></tr>
         <tr><th scope="row">藍牙</th><td><span class="s-bad">×</span></td><td>沒有做。無線共用同一顆 QCA6490，但 BT 的韌體／傳輸層還沒碰。</td></tr>
         <tr><th scope="row">基頻</th><td><span class="s-bad">×</span></td><td>還沒做過實機實驗。先決門檻是 306 MB 的 <code>mpss_region</code> 在我們 XNU 啟動時能否持有；真正的牆是 iOS 16 的 telephony 使用者態。</td></tr>
       </tbody>
@@ -232,6 +232,11 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <h3>Metal 交出裝置：M0、M1，以及那堵牆</h3>
         <p>iOS 16.7 的 Metal 第一次在這台機器上回傳非 nil 的 <code>MTLDevice</code>：外掛契約只有四條——是 <code>_MTLDevice</code> 子類、宣告符合 <code>MTLDevice</code>、宣告符合私有的 <code>MTLDeviceSPI</code>、<code>-initWithAcceleratorPort:</code> 回傳非 nil；前三條的失敗是 <code>MTLAddDevice</code> 834/835 兩行斷言，第四條的失敗是一個空指標。<code>newCommandQueue</code> 隨後也交出了佇列（<code>acceleratorPort=0xa07</code>，否則 SkyLight 退回軟體合成）。再往下撞牆：佇列之後 Metal 要的是物件圖，崩點落進 <code>Metal.framework</code> 自己的 <code>__TEXT</code>，且給佇列補真實狀態後同一地址同一指令——那不是缺方法。於是轉後端：CI 裡編出 metal2vulkan 的 C 橋（231 個 <code>nmb_*</code>，<code>-dead_strip</code> 後 13.5 MB），鏈進外掛後真機跑通，<code>0x4d000041</code> 在 backboardd、mediaserverd 及其每次 respawn 裡都出現；失敗標記讀出來是 "Vul"，卡在沒有 Vulkan 驅動。</p>
       </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-09</p>
+        <h3>喇叭出聲</h3>
+        <p>參考專案的 AudioReach 板級層（GENI SE15、AW88263 ×2、96 kHz TDM、<code>/dev/marble-speaker</code>）原樣移植，只把它自己的 GLINK 換成本專案已在用的 <code>marble_glink.c</code>。真正讓聲音出來的三個關鍵：新建的 HAL 目錄這套系統不掃描，必須覆寫 Apple 的 <code>AppleAOPAudioPlugin.driver</code>；RX FIFO 只能有一個讀者（pump 與電量執行緒的競態會讓解析器錯位）；<code>/dev/marble-speaker</code> 必須在 DSP 圖就緒前就發佈，否則 HAL 開機時的 START 會遺失。冷啟動約 2 分鐘後有聲，<code>-15 dB</code> 餘量，HAL 週期從 341 ms 降到 42.7 ms。</p>
+      </li>
       <li>
         <h3>GPU 執行了第一條 Metal 指令</h3>
         <p>這一段從「橋回報 Vulkan 不可用」走到「Metal 的 blit 指令在 Adreno 725 的 CP 上執行完」。四道閘門依次拆掉：Turnip 從沒被鋪進 bundle（<code>0364</code> 寫了 staging 程式碼卻沒給 <code>libvulkan.bin</code> 在核心韌體表裡留槽位，補上 <code>0365</code> 才出現 <code>turnip staged error=0</code>）；<code>IOServiceOpen(0x4147)</code> 被我們自己的 <code>newUserClient</code> 拒絕（Turnip 用 <code>NativeAdrenoPluginOpenType</code> 開啟 GPU 用戶端，接進樹裡已有的 ABI 即通）；版本閘門證明 dylib 是 <b>ABI v2</b>（<code>cmp w8,#0x2</code>）；最後的拒絕來自橋的 <code>memory_types()</code> 而不是 <code>check()</code>——它用真實 buffer 的 <code>memoryTypeBits</code> 選型別，給 Turnip 補 <code>HOST_CACHED</code> 後 <code>types chosen</code> 通過。之後橋在所有行程裡開啟成功（<code>0x4d000042</code> 17 次），外掛補上真實 <code>MTLBuffer</code> 與編碼器，一次 <code>fillBuffer:range:value:</code> 走完 <code>MARBLE SUBMIT: buffers=1 bytes=1148</code>，讀回 <code>0xab</code>。present（<code>0x4d000033</code>）仍為 0。</p>
@@ -272,7 +277,7 @@ clock set from marbletime=<span class="dim">1794588906</span>
   <h2>沒做到的部分，才是這份清單的意義</h2>
   <div class="two-col">
     <div>
-      <p><strong>聲音。</strong>音訊暫停在 73/120。資料面、HAL 連續流、功放修正都已通過；最後一次有效負讀數是功放沒有 TDM 時脈。0298 已離線修好 PRM 回包綁定，尚無新核心/映像/開機。</p>
+      <p><strong>聲音。</strong>已經出聲：參考實作的板級層整體疊在我們的 GLINK 上，冷啟動約 2 分鐘（DSP 圖就緒）後直接有聲，不必先按音量鍵；鎖屏/解鎖不丟聲。還差本機調音——最大音量輕微破音，聽筒端口未做。</p>
       <p><strong>Wi-Fi。</strong>已經能連，但三件事沒做：設定頁的「已連接」打勾仍不穩（<code>kCurrentNetwork</code> 在 BSS 老化後回傳 ENOENT）、6 GHz 與 PMF/SAE 未驗證、藍牙完全沒碰。</p>
       <p><strong>圖形。</strong>每個像素仍是 CPU 算的。Metal 側已經能交出裝置與佇列，但佇列之後要的是 Metal 自己的物件圖，包一層協議過不去；後端 metal2vulkan 已在真機上載入執行，缺的是 Vulkan 驅動（Turnip）與核心側的 GPU 通道（AdrenoPM4 上下文 / ring）。</p>
     </div>
