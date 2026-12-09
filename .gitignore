@@ -24,3 +24,8 @@ logs/raw/
 
 # Kept locally: questions written for outside review, not part of the tree.
 docs/QUESTIONS-*.md
+
+# Working data and outside checkouts kept locally.
+refs/alioth-*/
+logs/build-*/
+abi/ds.g10p
