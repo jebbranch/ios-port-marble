@@ -110,3 +110,26 @@ NativeAdreno → CP 的整条渲染链在渲染服务里是通的。剩下的两
 2. **显示侧**：让 CA 一开始就不选 XR10（来源未定位；内核/显示配置改动，占开机次数）。
 
 预算：**296/300**，剩 4 次。
+
+## 8. boot297：放行到下一层拒绝
+
+金属侧的 XR 放行（bridge 补丁 0098）编译并上机后，拒绝原因从 `feature: Format`
+变为 `feature: FramebufferFetch`——读已经放行，卡在"读 + 混合写"：
+Vulkan 的整数格式不支持混合，要在着色器里做"取码→解码→混合→编码→写回"。
+
+## 9. boot298：冻结的因果链（内核打点）
+
+```
+MARBLE FREE UNMAP FAIL: handle=79 bytes=65536 imported=1 status=0xe00002ca  (IOError)
+MARBLE FREE UNMAP FAIL: handle=1  bytes=32768 imported=0 status=0xe00002d8  (NotReady, VM 已 poison)
+MARBLE OPEN REFUSED: backboardd type=0x4147 capped=0 mount=1 opens=2
+```
+
+- `unmap` 的 IOError 来自 `NativeAdrenoVm::unmap` 的 `fail(status)`：**SMMU/上下文已 poison**；
+  NotReady 则直接来自 `!attached_ || poisoned_`。
+- 之后 `mount()` 失败 → 新连接拿不到 GPU → backboardd 重启后无法重新登录 GPU，画面冻结。
+- `mount` 的三个失败点（createVm / core->open / setScope）都用 `native_adreno_mount_fail[]`
+  记录，但这一轮只打印了 `mount=1`，下一轮再打印具体码即可区分。
+
+结论：**先是一次 GPU 侧故障把 VM/ring poison，随后所有新连接被拒**。
+最可疑的是格式替换造成的"管线说 RGB10A2、附件实为 XR10 两平面"的写入。
