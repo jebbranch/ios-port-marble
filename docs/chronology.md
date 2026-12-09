@@ -1104,3 +1104,23 @@ MARBLE OWNER: asid=16 live=52 hits=0 far=0x10c002c000
 
 boot313 的自愈链（`endFault` → `CB_RESUME.TnR` → GPU 复位 → 重放）工作正常，设备可用，
 剩余表现为每次复位带来的偶发卡顿/注销。预算：**344/350**，剩 6 次。
+
+## 2026-12-09（晚）Audio：参考实现整体移植到我们的 GLINK 之上
+
+- 方案（用户选定）：**保留既有 `marble_glink.c` 传输层**，把参考项目
+  `FoXLinne-UniXNU_marble` 的板级层与协议栈**原样**叠上来。
+- 新增 `iokit/Kernel/arm/MarbleAudio/`：`MarbleAudio.cpp`（GENI SE15 + AW88263 ×2 +
+  AudioReach TDM 96 kHz + `/dev/marble-speaker` + SMMU stream 0x1801 / IOVA 0x30000000）、
+  `audio/ShengGpr.c`、`audio/ShengAudioReach.c`、`GeniI2c.c` 及其头文件，与参考逐字节一致。
+- `bsd/dev/marble_glink.c` 新增客户端挂接与发送队列；`g_client_pump` 线程负责持续 drain RX
+  （探测函数返回后 FIFO 不再有人读，参考栈的回包全靠它）。`marble-audio=` 非零时跳过旧
+  APM/功放/合成音诊断（同一通道不能有两个协议主人）。
+- `bsd/dev/marble_adsp.c` 在 GLINK 探测之后调用 `marble_audio_bringup()`，并以
+  `marbleaudiosoak`（默认 120 s）延后 PSCI 自动复位，给握手和播放留时间。
+- 冲突修复：参考导出的诊断数组 `marble_audio_probe[64]` 与本树 `marble_audio.c` 的
+  `marble_audio_probe()` 同名 → 旧函数改名 `marble_audio_legacy_probe`。
+- 用户态 `userland/audio/marble_audio_plugin.c` 改写到参考 ABI：`/dev/marble-speaker`，
+  32 字节头 + 48 kHz 立体声每帧复制成两对 PCM32（96 kHz），StartIO/StopIO 发 START/STOP。
+- 参考项目已知 bug「锁屏后扬声器无声」按要求**保留不修**。
+- 状态：内核与插件均编译通过；镜像 `images/audio-a1.img`（`marble-audio=3`）已生成，
+  **尚未开机**（设备未连接）。预算仍为 344/350。

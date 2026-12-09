@@ -240,9 +240,26 @@ static struct device devices[] = {
 /* how often a device says where its clock is, in frames: also the largest I/O buffer the HAL will use */
 #define TIMESTAMP_PERIOD        16384
 
+/*
+ * The speaker's kernel device (MarbleAudio's board layer, audio/MarbleSpeakerAbi.h).  Each write is
+ * one 32-byte header followed by signed PCM32 samples; the board layer runs a 96 kHz TDM graph, so
+ * a 48 kHz stereo pair is written twice, which is exactly what the reference HAL did.
+ */
+#define MARBLE_SPEAKER_DEVICE   "/dev/marble-speaker"
+#define MARBLE_SPEAKER_MAGIC    0x4d53504bu
+#define MARBLE_SPEAKER_RATE     96000u
+#define MARBLE_SPEAKER_STOP     1u
+#define MARBLE_SPEAKER_START    2u
+
+typedef struct {
+	uint32_t magic, version, flags, frames;
+	uint64_t host_time;
+	uint32_t rate, reserved;
+} MarbleSpeakerPacket;
+
 static AudioServerPlugInHostRef host;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static int sink = -1;                   /* /dev/marble-audio */
+static int sink = -1;                   /* /dev/marble-speaker */
 static Float64 ticks_per_frame;
 static UInt64 written, refused;         /* frames since the speaker's I/O started */
 static Boolean inactive[OBJECT_LAST + 1];       /* streams the HAL has switched off */
@@ -276,13 +293,25 @@ ensure_sink(void)
 {
 	if (sink < 0 && sink_open_tries < 8) {
 		sink_open_tries++;
-		sink = open(MARBLE_AUDIO_DEVICE, O_WRONLY | O_NONBLOCK);
+		sink = open(MARBLE_SPEAKER_DEVICE, O_WRONLY | O_NONBLOCK);
 		if (sink >= 0 || sink_open_tries == 1 || sink_open_tries == 8) {
 			say("marble: audio: sink open try %u: %s\n", sink_open_tries,
 			    sink >= 0 ? "ready" : strerror(errno));
 		}
 	}
 	return sink;
+}
+
+/* START/STOP: the board layer resets its ring and only submits periods while wanted. */
+static void
+speaker_command(uint32_t flags)
+{
+	MarbleSpeakerPacket packet = { .magic = MARBLE_SPEAKER_MAGIC, .version = 1, .flags = flags,
+		.rate = MARBLE_SPEAKER_RATE };
+
+	if (ensure_sink() >= 0 && write(sink, &packet, sizeof(packet)) != (ssize_t)sizeof(packet)) {
+		say("marble: audio: %s: %s\n", flags == MARBLE_SPEAKER_START ? "start" : "stop", strerror(errno));
+	}
 }
 
 /* The volume control's scale: a straight line of decibels over VOLUME_RANGE_DB. */
@@ -918,6 +947,9 @@ start_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unu
 	if (d->running++ == 0) {
 		d->anchor = mach_absolute_time();
 		d->periods = 0;
+		if (d->object == OBJECT_SPEAKER) {
+			speaker_command(MARBLE_SPEAKER_START);
+		}
 		if (d->output != 0) {
 			written = refused = 0;
 			say("marble: audio: playing\n");
@@ -940,6 +972,9 @@ stop_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unus
 	}
 	pthread_mutex_lock(&lock);
 	if (d->running != 0 && --d->running == 0) {
+		if (d->object == OBJECT_SPEAKER) {
+			speaker_command(MARBLE_SPEAKER_STOP);
+		}
 		if (d->object == OBJECT_CODEC) {
 			codec_close();
 		} else if (d->output != 0) {
@@ -1044,11 +1079,39 @@ do_io_operation(__unused AudioServerPlugInDriverRef driver, __unused AudioObject
 		actuator_write(buffer, frames);
 	} else if (operation == kAudioServerPlugInIOOperationWriteMix && stream == d->output) {
 		/* the kernel takes it all or leaves it: this thread must not wait */
-		ssize_t bytes = ensure_sink() >= 0 ?
-		    write(sink, buffer, (size_t)frames * MARBLE_AUDIO_FRAME) : -1;
+		const int16_t *samples = buffer;
+		static struct {
+			MarbleSpeakerPacket header;
+			int32_t samples[512 * 4];
+		} packet;
+		UInt32 done = 0;
+		int error = ensure_sink() < 0 ? errno : 0;
 
-		if (bytes != (ssize_t)((size_t)frames * MARBLE_AUDIO_FRAME)) {
-			refused += frames;
+		while (!error && done < frames) {
+			UInt32 count = frames - done < 512 ? frames - done : 512;
+
+			packet.header.magic = MARBLE_SPEAKER_MAGIC;
+			packet.header.version = 1;
+			packet.header.flags = 0;
+			packet.header.frames = count * 2;   /* 8-byte pairs: each frame written twice */
+			packet.header.host_time = 0;
+			packet.header.rate = MARBLE_SPEAKER_RATE;
+			packet.header.reserved = 0;
+			for (UInt32 i = 0; i < count; i++) {
+				int32_t left = (int32_t)(samples[(done + i) * 2] * volume) * 65536;
+				int32_t right = (int32_t)(samples[(done + i) * 2 + 1] * volume) * 65536;
+
+				packet.samples[i * 4] = packet.samples[i * 4 + 2] = left;
+				packet.samples[i * 4 + 1] = packet.samples[i * 4 + 3] = right;
+			}
+			size_t bytes = sizeof(packet.header) + (size_t)packet.header.frames * 8;
+			if (write(sink, &packet, bytes) != (ssize_t)bytes) {
+				error = errno ? errno : EIO;
+			}
+			done += count;
+		}
+		if (error) {
+			refused += frames - done;
 		}
 		written += frames;
 	}

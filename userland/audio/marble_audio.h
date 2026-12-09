@@ -11,7 +11,8 @@
 #include <stdint.h>
 #include <sys/ioccom.h>
 
-#define MARBLE_AUDIO_DEVICE    "/dev/marble-audio"
+/* The board layer's speaker node (packet ABI: see marble_audio_plugin.c). */
+#define MARBLE_AUDIO_DEVICE    "/dev/marble-speaker"
 
 /* The one format: 16-bit signed little-endian samples, left then right. */
 #define MARBLE_AUDIO_RATE      48000
