@@ -715,3 +715,475 @@
 - **未改**：`verify/` 下历次实验的源码快照——那是归档记录，改写等于篡改证据。
 - 说明：`docs/` 中引用的历史日志因此被统一规范化成 `MARBLE` 前缀，原文里的 `SWEET` 已不存在；
   若与早期日志逐字对不上，以本条为准。
+
+### 改名撞车：两类，都已修
+
+机械替换 `sweet`→`marble` 会撞上**项目里本来就叫 marble 的东西**。全量检测出两组：
+
+| 撞车 | 说明 | 处理 |
+|---|---|---|
+| `SweetGpu/SweetGpu.cpp` vs `SweetGpu/MarbleGpu.cpp` | 前者是 bring-up 主体，后者是 GPU 类；改名后同路径，链接报 `_native_marble_gpu_start` undefined | 前者改名 `MarbleGpuBringup.cpp` |
+| `sweet_touch.c` vs `marble_touch.c` | 前者是 **I2C** GT9896/Focaltech（568 行），后者是 **SPI** GT9916R 诊断（107 行）；两者都定义 `*_touch_init` | 前者整体改 `marble_touch_i2c.*`（文件 + 符号，7 个补丁） |
+
+教训：全局改名脚本必须在替换后检查"目标路径是否重复"，并把**符号重名**（不只是文件名）
+一起查；两次都是先由链接器/补丁器报错才发现。
+
+### prelink 第一阶段通过（#141，21:05）
+
+`MARBLE PRELINK: blob 0xfffffe0004004000..0xfffffe0006dec039, 18599 pointers rewritten (slide 0)`
+——48 MB 的 kext 镜像**成功映射进 `__PRELINK_TEXT` 与 `__TEXT` 之间的洞**，
+`0xfeedfacf` 在基址读到，18,599 条指向内核的指针按离线表改写完成，slide=0，
+全程无 panic，系统照常进用户态。
+
+这条路走通意味着：**不需要重新链接内核、不需要改页面大小**，kext 镜像可以跟
+ADSP 固件一样从 RAMDisk 进来。剩下的问题是让 OSKext 认这份数据（`__PRELINK_INFO`
+目前是 size 0 的占位段）。
+
+### 让 OSKext 认这份数据：链接层的两个坑（#389，22:56 CI 绿）
+
+0321 加了两处"把 plist 递给 `getsectbynamefromheader`"的调用，但 `#387`/`#388` 都死在链接：
+
+```
+Undefined symbols for architecture arm64:
+  "marble_prelink_section(void const*)", referenced from:
+      KLDBootstrap::readStartupExtensions() / readPrelinkedExtensions()
+   (found _marble_prelink_section in marble_prelink.o, declaration possibly missing extern "C")
+```
+
+`libsa/bootstrap.cpp` 是 C++，块内 `extern const void *marble_prelink_section(...)` 拿到的是
+C++ 链接，实现是 C（`_marble_prelink_section`）。补 `extern "C"` 又踩了第二个坑：
+**链接说明只能出现在命名空间作用域**，写进函数体会被 clang 判 `expected unqualified-id`
+——`#388` 只跑到链接，所以这一层是靠本地完整构建才暴露的。
+
+定稿写法（`20beb42`）：声明放在文件顶 `#pragma mark Bootstrap Declarations` 之后，
+两个调用点只留调用。本地用与 CI 同款的 dxb + 同一套补丁 + `xnu_target=ios` 完整构建，
+`kernel.development.marble` 17,508,264 B，`_marble_prelink_section` 在、无 `__Z22…` 影子、
+plist marker 恰好 1 次；`#389` CI 绿，`kernel-ios` 更新的产物 17,490,216 B。
+
+### prelink 第 2 段：plist 被 OSKext 拿了，但条目比实体多（#142，23:05）
+
+`MARBLE PRELINK: plist 3309568 bytes at 0xfffffe38db628000 served for __PRELINK_INFO,__info`
+——0321 的 shim 生效，喂进去的正是 `out/prelink/prelink.plist` 的 3,309,568 B。
+紧接着 `Kernel data abort`，`far=0xfffffe0004001158`。
+
+定位：plist 是"整份照抄 Apple 的 `__PRELINK_INFO` + 正则平移所有地址"，于是 **239 条**全在，
+而 blob 只装了 13 个真 kext。`mDNSOffloadUserClient` 那条的 load addr 是
+`0xfffffe0004001140`（blob 基址 `0xfffffe0004004000` 之前 0x2ec0），
+`+0x18` 正好等于 `far`——读它的 mach header 时踩空。7 条 `com.apple.kpi.*` 伪 kext 同样在基址前。
+
+附带教训：**panic 轮次的 ring 不会落盘**。本轮 `pull_logs.sh` 拿回来的仍是 #141 的内容
+（`marbletime=1796562227`，没有 plist 行），早 panic 只能靠 console 照片取证。
+
+下一轮：裁 plist 到真正 rehydrate 的条目，并先解决"早 panic 如何留 ring 证据"。
+
+### prelink 第 2 段打通：OSKext 会读我们的索引了（#150，00:48）
+
+```
+MARBLE PRELINK: blob 0xfffffe0004004000..0xfffffe0006dec039, 27395 pointers rewritten (slide 0)
+MARBLE PRELINK: plist 2107269 bytes at 0xfffffe39ef210000 served for __PRELINK_INFO,__info
+...
+Darwin Ignition Sequence ... program: launchd
+|backboardd| objc[59]: ...
+```
+
+不 panic、ring 有本轮身份、`can't perform kext scan` 全文件 0 次、系统起到 backboardd。
+三次失败的真正原因各不相同，记下来免得重走：
+
+1. `isInFileset()` 读 `kmod_info->address`：kext 字节里还是 Apple 地址。
+   `kmod_info_t` 是 `pack(4)`，`address` 在偏移 **156**，8 字节对齐扫描看不到 → 改 4 字节对齐全 blob 扫描（27,395 条）。
+   Apple 内核 `__TEXT` 紧贴区间的上界，所以**必须先判内核区间再判区间内部**，
+   否则 18,599 条内核指针会被当成区域指针，rel 表里一条内核重绑都不剩。
+2. `ml_static_mfree` 的页对齐断言不是 bootstrap 里的释放——那段在
+   `CONFIG_KEXT_BASEMENT` 下根本没编进去。真凶是 `OSKext.cpp:2048`：
+   非 Fileset 的 prelink kext 会被设 `deallocFunction = osdata_phys_free`，
+   释放时对 ApplePMGR 的区间（`BLOB+0x2de80`、size 99496）调 `ml_static_mfree`。
+   地址非页对齐，而且 blob 是 RAMDisk 映射，本就不该交还给 VM。
+   `0323` 用 `marble_prelink_owns()` 把这段挡住。
+3. `marble_prelink_setup()` 会被调两次（`0320` 在 bsd_init 一次、shim 一次），
+   目前幂等，ring 里 `54790` 就是它；待把闩锁移进 setup 本体。
+
+下一步：补 7 个 `com.apple.kpi.*` 伪 kext 的条目——13 个真 kext 里
+corecrypto / CoreAnalyticsFamily / IOSurface 都停在 `0xdc00800e`（缺 `com.apple.kpi.mach`），
+IOGPUFamily 同理。这是打开 GPU 的最后一道。
+
+## 2026-12-07 —— Apple kext 在本内核里跑起来
+
+从 kernelcache 复原的 13 个 kext 走通完整链条。四个关键修正：
+
+1. **整片搬运代替逐 kext 拷贝**。Apple 把多个 kext 的 `__TEXT`、字符串与 `__DATA_CONST` 合到
+   共享页；只拷闭包自己的段会让 `OSMetaClass` 拿到空类名和一个函数指针当超类，随后在我们内核的
+   构造函数里 data abort。改成搬 `__PRELINK_TEXT`/`__PLK_*`/`__PRELINK_DATA` 共 48,185,344 B 后，
+   `x1` 立刻读到 `"IOReportHub"`。
+2. **`kmod_info` 的四个地址字段显式重定位**（pack(4) 布局，4 字节偏移会被"相邻窗口已认领就跳过"
+   的规则漏掉）。
+3. **跨 kext stub 绑定**：`__stubs` 里 16 个 GOT 槽是 0（Apple 也 0，靠开机绑定，而这颗 xnu 没有
+   `kxld_link_split_file` 调用点），kext 的 `LC_SYMTAB` 又被剥空。解法是用 KDK 里同名 macOS kext
+   的间接符号表，并用调用点签名配对核对顺序（`tools/kext_stub_map.py`、`kext_stub_bind.py`）。
+4. **内建/剔除决策**：IOSurface 是内核内建的（否则重复注册 `IOSurfaceRootUserClient` 会 panic）；
+   AppleImage4 在 `mix-n-match` 策略上 panic，与 AMFI 一起从闭包剔除并删掉依赖边。
+
+沿途按顺序修掉：`register_kmod` 的空 `kmod_info`、`trace_internal.h:38` 的 dso 断言、
+`prng_random.c:401` 的 PRNG 二次注册。
+
+结果：`validate passed` 7 个，用户态到 backboardd，ring 1809 行无 panic。
+IOGPUFamily 已装载、等 provider。
+
+遗留：第一遍校验读到段 `vmaddr=0`（`magic`/`ncmds`/`vmsize` 正常）根因未定，现用"校验前重放
+reloc 表"绕过。
+
+## 2026-12-08 —— Metal 交出设备：M0、M1，以及那堵墙
+
+iOS 16.7 的 Metal 第一次在这台机器上返回了非 nil 的 `MTLDevice`，队列也交了出来。
+逐条钉住的发现：
+
+1. **插件契约只有四条**：是 `_MTLDevice` 子类、声明符合 `MTLDevice`、声明符合私有的
+   `MTLDeviceSPI`、`-initWithAcceleratorPort:` 返回非 nil。前三条的失败是两条断言
+   （`MTLAddDevice` 834/835 行），第四条的失败是一个空指针。`class_addProtocol` 就够——
+   `conformsToProtocol:` 读协议表不读方法表。
+2. **Metal 自己会加载 `MetalPluginName` 指向的 bundle**。此前只是静态推断，这次用
+   `+load` 的 ring 标记证明：标记出现在探针手工 `-load` **之前**。
+3. **只有设备必须是私有类的子类**。队列一旦继承 `_MTLCommandQueue`，就继承了它六十个
+   方法，而它们都去读 Apple 真正 init 才会建立的 ivar——崩在空指针。参考项目的
+   `NBQueue : NBObject` 不是随手写的。
+4. **`acceleratorPort` 决定合成方式**。返回 0 时 SkyLight 走 `CompositorSW`；我们返回
+   服务端口（`0xa07`）。
+5. **墙在队列之后**。补完 `setSubmissionQueue:` / `setCompletionQueue:`（dispatch 对象
+   不能 `OBJC_ASSOCIATION_COPY`，那会 `copyWithZone:` 崩）之后，崩点落进
+   **Metal.framework 自己的 `__TEXT`**（`0x181a39c18`，`ldr x8,[x0]`，`x0=0`），而且
+   给队列补真实状态后**同一地址同一指令**。崩点不随接口变化移动，说明 Metal 要的是
+   对象图（ivar 里的 device / descriptor / dispatch 对象），不是"长得像"。
+6. **顺带证实**：backboardd 的 CoreAnimation 与 mediaserverd 真的在调
+   `MTLCreateSystemDefaultDevice`（6 次 / 12 次走到插件）。代价是这两轮 SpringBoard 起不来。
+
+于是转后端。CI 里编出 `libadreno_metal_bridge.a`（上游 `0ae5817` + `AdrenoMetal bfb49d4`
++ `metal2vulkan 87a869f7f`，231 个 `nmb_*`，130,795,032 B，`-dead_strip` 后 13.5 MB），
+链进插件后真机跑通：`type 0x4d000041` 在探针、backboardd、mediaserverd 及其每次 respawn
+里都出现，说明 **13.5 MB 的 Rust 静态库在这台 iOS 16.7 上加载并执行**；失败标记读出来是
+`"Vul"`——`nmb_last_error()` 以 "Vulkan" 开头，卡在没有 Vulkan 驱动。
+
+沿途的 CI 教训也记在 `metal-bridge.yml` 注释里：push 事件下 `inputs.*` 是空、target 要装到
+脚本写死的 1.98.0 上、job log 与 annotation 都是 JS 渲染读不到（日志改走 `out/` + `ci-logs`
+分支）、分支不能收 >100 MB 的二进制。
+
+下一步：Turnip（`libvulkan_freedreno.dylib`，mesa freedreno + 上游的 Darwin 后端，
+pin `c823a83e8f`），以及把内核侧一律回 0 的 accelerator client 换成 AdrenoPM4 的
+上下文/ring。详见 `docs/metal-m0-2026-12-08.md`。
+
+## 2026-12-09：GPU 执行了第一条 Metal 命令
+
+**开机 245–274（GPU 专用配额）。** 这一段从「桥报 Vulkan 不可用」走到
+「Metal 的 blit 命令在 Adreno 725 的 CP 上执行完」。
+
+1. **Turnip 从没被铺进 bundle**（245–248）。`0364` 只写了 staging 代码，
+   却没给 `libvulkan.bin` 在 `marble_kernel_firmware.c` 的 `files[]` 表里留槽位，
+   于是 `marble_kernel_firmware_get()` 永远失败、staging 静默跳过。
+   补上槽位（`0365`）后第一次看到
+   `MARBLE METAL: turnip staged error=0 bytes=17932592`。
+2. **`IOServiceOpen(0x4147)` 被我们自己拒了**（251–252）。Turnip 的 Darwin KNL
+   用 `NativeAdrenoPluginOpenType = 0x4147`（"AG"）打开 GPU 客户端，
+   而 `newUserClient` 只放行 `1` 和 `0x08000001`——返回 `0xe00002c7`。
+   把它接到树里本就存在的 `native_adreno_new_user_client()`（NTNL tunnel + 16 个
+   ABI 方法 + BO view + `clientMemoryForType`）之后，打开通过。
+3. **ABI 是 v2，不是 v1**（254）。`dw_open_connection` 里
+   `cmp w8, #0x2` 是硬性版本闸门；我们报 `abi=2` 正好匹配，版本假设排除。
+4. **内存类型那一层才是真闸门**（262–268）。桥的 `floor::check()` 对物理设备是
+   `accepted`，拒绝来自 `memory_types(device, capabilities)`——它用**真实 buffer**
+   的 `memoryTypeBits` 选类型。给 Turnip 打补丁把 `HOST_CACHED` 或进
+   「host visible + coherent」的类型后，`types chosen` 通过。
+   补丁经 `turnip.yml` 重编（CI run `48192551373`），并登记进 UniXNU 的补丁序列
+   才过得了它的守卫。
+5. **桥在所有进程里打开成功**（269）：`0x4d000042` 17 次，
+   `probe` / `backboardd` / `mediaserverd` 都拿到 Vulkan 设备与命令队列。
+6. **Metal 对象图补到能提交**（270–273）：`newBufferWithLength:` 原先直接返回
+   nil（插件里根本没有 MTLBuffer），补上 `nmb_buffer_new` 之后有了真实 BO；
+   命令缓冲/编码器接 `nmb_command_buffer_*` / `nmb_blit_encoder_new`。
+   一次 `fillBuffer:range:value:` 走完：
+   `MARBLE SUBMIT: buffers=1 queue=0 bytes=1148`，读回 `first=ab`。
+   **这是整条链路的第一次真实 GPU 提交**：
+   Metal → metal2vulkan → Turnip → NativeAdreno ABI → `NativeAdrenoSubmit` → CP。
+
+沿途的判据都留在 ring 里（`MARBLE FLOOR` / `MARBLE SUBMIT` / `MARBLE DEVINFO`），
+不再需要靠推断。下一步：present（`0x4d000033` 仍为 0）与 Metal 的对象图其余部分，
+参考项目 `AdrenoMetal` 的 `NativeAdrenoMetalPlugin.mm` 可对照。
+
+## 2026-12-09 13:00–15:20：参考前端第一次把帧送到 CP，画面出现一次（boot288–306）
+
+接着 WorkBuddy 在 429 前的最后一步（"在 `darwin_queue_submit` 入口加 fprintf"）。
+
+### 1. 提交失败的真因：方法号/标志位撞车（boot286–288）
+
+- boot286：`turnip darwin submit: waits=0 signals=1 cmds=1`，进了 KNL，但内核
+  `MARBLE ABI: method=5` 一次都没有。
+- boot287：`kr=0xe00002c2 method=19 in=4080 manifest=1 flags=0xb`。
+
+本内核的 `NativeAdrenoABI.h` 与方法 19 / flags bit3 的含义比 Turnip 编进去的旧：
+本内核 **方法 19 = `BoCpuMapTask`**、**bit3 = `TaskCpuMap`**（内核给 tunnel 客户端置这一位），
+Turnip 读成 **`SubmitManifest`**，于是 4080 B 的 manifest 发到方法 19，被尺寸检查拒掉。
+补丁 `patches/mesa/0003-turnip-darwin-kernel-abi-no-manifest.patch` 把 manifest 改成
+显式开关（`TU_DARWIN_SUBMIT_MANIFEST`），默认走方法 5。
+
+boot288 结果：
+
+```
+MARBLE ABI: method=5 in=3104/3104 out=8/8
+MARBLE SUBMIT: #1 buffers=1 queue=0 wait=0 bytes=1148
+marblemetalprobe: r0 completed status=4 err=- first=ab
+```
+
+**参考前端的整套 Metal 对象图第一次把工作交到 CP 并正确完成**；同一轮 backboardd
+也 `ref open -> device` 并有真实提交。
+
+### 2. 管线墙：CA 的 layered pass 指向 XR10 两平面附件（boot289–296）
+
+backboardd 随后崩在 `Metal failed to build render pipeline`：
+
+```
+NBPD v=downsample_blur_vert_lph f=downsample_4_frag_lph
+NBPD c0 fmt=550     ← MTLPixelFormatRGB10A8_2P_XR10
+error: Unsupported { feature: Format ... at Color(0) }
+```
+
+拒绝点在 `metal2vulkan` 的 `lower/fragment/color.rs` / `pipeline/link/graphics.rs`：
+扩展范围附件的 framebuffer fetch 未实现。排查并**排除**：
+
+- 设备能力位 `supportsExtendedXR10Formats`（boot291/292/294 显式覆盖为 NO）：
+  CA **从不查询**这个 selector；顺带修掉一个真 bug——原 `installAnswers` 对
+  `_MTLDevice` 继承来的方法 `class_addMethod` 被跳过，那段"Poster 之外关掉 XR10"
+  的逻辑从未生效；
+- `NBTEX`/`NBSURF`/`NBPASS`（boot290/301/305）：backboardd 崩溃前**从未创建**过
+  ≥500 格式的纹理，也没有这样的 pass——550 只是 QuartzCore 自己烘焙的管线描述符；
+- 调用栈（boot293）：`QuartzCore+1039264` → 是 CA 自己的管线加载器。
+
+### 3. boot296：**画面第一次出现**（用户确认，并上手操作过）
+
+前端把管线描述符里 ≥500 的附件格式临时替换为 `MTLPixelFormatRGB10A2Unorm`(90)
+（`NATIVE_METAL_PLAIN_XR`，默认开）：
+
+- `render pipeline refused` **0 次**，`Metal failed to build render pipeline` 消失；
+- backboardd 成批提交，`MARBLE SUBMIT` 从 5 次涨到 8 次，每帧后 method=6 等 fence；
+- 屏幕上出现可交互画面（用户实机确认）。
+
+### 4. 之后的冻结链（boot298–306，内核打点）
+
+```
+MARBLE SMMU OBSERVE: ctxfsr=0x402 far=0xc002c000 fsynr=0x1f0001
+MARBLE VM POISON: vm=… status=0xb(Fault) stage=11/30
+MARBLE FREE UNMAP FAIL: handle=… status=0xe00002ca (IOError) / 0x2d8 (NotReady)
+MARBLE OPEN REFUSED: backboardd type=0x4147 mount=1 step=1 code=0xe00002ca
+```
+
+- 故障 VM 是 **backboardd 的第 4 个连接**（`MARBLE VM NEW` 与 `MARBLE SUBMIT VM`
+  的 vm 指针可对齐），其 IB 在 `0x10183c000`；
+- 对前 16 次提交**逐字扫描 IB**：`0xc002c000` 从未出现（`hits=0`）——是 GPU 侧
+  用"基址+偏移"算出来的，不是驱动直接写进命令流的；
+- 故障后 `createVm` 失败（`step=1`，`0xe00002ca`），于是**任何进程都无法再拿到
+  GPU**：backboardd 重启后也打不开 → 黑屏不可恢复。
+
+最后 3 个 IB 已由 `NativeAdrenoFaultIbDump` 落进 ring（`MARBLE FAULT IB`/`MARBLE FIB`）。
+
+### 5. 预算
+
+boot286–306 共 21 次，累计 **306/350**（用户把 300 追加到 350）。
+
+### 6. boot307–313：从"黑屏不可恢复"到"只闪屏"，用户实机确认
+
+- **boot307/308**：`createVm` 失败点先显示 `attach, 0xB(Fault)`，清除 sticky FSR 后变成
+  `0x730(StateMismatch)` —— 说明故障后共享 SMMU 上下文 bank 再也过不了 kit 的镜像校验。
+- **boot309–311**：尝试在客户端关闭时 `abandon` 毒化的地址空间（清 FSR/TTBR0、释放
+  隔离的表页与 BO）。释放路径通了（`CLIENT ABANDON ... abandoned=0`），但新连接
+  仍卡在 `step=0x730`，且**共享的内核缓冲被故障隔离**导致 `step=4 (map kernel buffer)`。
+- **boot312**：给参考项目自带的恢复链加打印，得到决定性事实——
+  `MARBLE VM POISON: … hangs=0 restarts=0 failed=0`：
+  `nativeAdrenoHangcheck`（500 ms 轮询）**从未触发**，因为 SMMU 故障在下一次表操作
+  （`observeCheap`）就被看到并毒化，远早于轮询。
+- **boot313**：把参考项目的恢复——`NativeAdrenoGpuContext::endFault`（msm
+  `arm_smmu_context_fault`：CB_RESUME 终止、写回 FSR）+ `NativeAdrenoSubmit::recover`
+  （GPU 复位 + 按 fence 重放）——**直接接到 `NativeAdrenoVm::fail()` 的 Fault 分支**。
+  恢复成功则不毒化，调用方拿到 `kIOReturnBusy` 重试。
+
+boot313 统计：
+
+| 指标 | 之前 | boot313 |
+|---|---|---|
+| VM POISON | 16 | **0** |
+| backboardd 崩溃 | 20+ | **0** |
+| OPEN REFUSED | 14 | **0** |
+| GPU 重启成功 | 0 | **13（全部 status=0）** |
+
+**用户实机确认（16:13）：不再冻结，只剩闪屏。**
+
+附带线索：故障地址低 20 位恒为 `0x002c000`，高位在 `0x6/0xa/0xc` 间变化——
+越界访问的形状是"某个基址 + 0x2c000"，为后续消掉 13 次/轮的 GPU 重启留下入口。
+
+预算：boot286–313 共 28 次，累计 **313/350**。
+
+## 2026-12-09 晚：故障地址追踪 boot317–329
+
+延续 boot313 的自愈修复，目标是把 `0xc002c000` 的周期性 SMMU 故障消掉。
+
+### 已确认
+
+| 项 | 证据 |
+| --- | --- |
+| 地址固定 | 全部故障集中在 `0xc002c000`（多数）、`0x6002c000`、`0xa002c000`，低 20 位恒为 `0x2c000` |
+| 故障在客户端上下文 | `global=0`，`id0=0x4c017e18` 是 SMMU 的 IDR0，不是流 ID |
+| 页表正确 | 故障点打印 `installed` 与报障 VM 的 `ttbr0`：9 次里 7 次 `same=1`，切表机制排除 |
+| 流槽路由正确 | 故障点 SMR/S2CR 表：SID `0/1/0x400/0x401` → bank 20，GMU SID 5 → bank 21，空槽 `s2cr=0x20000` |
+| GPU 自身无错误 | `RBBM_STATUS=1 irq=0 CP_HW_FAULT=0/0 PROTECT=0/0`，UCHE_OOB(bit24)/CP_HW_ERROR(bit9) 均未置位 |
+| CP 位置 | 故障时 CP_IB1 `rem=0`，多数停在 20 字节小 IB（turnip 的 `CP_EVENT_WRITE7` CACHE_FLUSH_TS）之后 |
+| 不在提交流里 | 整个 IB + 两层子 IB 扫描无字面量，IB2 扫描也未命中 |
+
+### 已排除
+
+- **页表切换竞态**（`same=1`）；
+- **流槽未释放 / SID 缺失**：按 alioth 的规范化（attach 前把 `s2cr=0x000203ff` 归一为 `0x00020000`）已加入，故障仍在；
+- **32 位截断的活映射**：故障点四档候选 `inside=0`。
+
+### 顺带修复的真实隐患
+
+`NativeAdrenoVm::peekWords` 在 iova 未 4 字节对齐时会经 `dramWord` 做未对齐读，内核数据中止
+（boot328 末尾的 panic 即由此触发，pc 落在 `CommandProcessor::dramWord+44`）。已加对齐保护。
+
+### 剩余假设
+
+1. UCHE 脏行回写：flush 事件后把过期 BO 的行写回，被 SMMU 拦下（能解释 `irq=0`）；
+2. 某条命令用 32 位地址字段指向了首 4 GiB（故障地址 < `GpuClientVaStart=0x100000000`）；
+3. GMEM/UCHE 光圈访问被翻译（`0x60000000` 正是 GMU 光圈基址；但 alioth 试验表明直接配置
+   `UCHE_GMEM_RANGE` 反而触发 UCHE_OOB，不可照搬）。
+
+预算：boot317–329 共 13 次，累计 **329/350**。
+
+## 2026-12-09 深夜结论（boot331–344）
+
+### 决定性纠正：FAR 是 64 位，之前只读了低 32 位
+
+kit 里 `fault_address` 是 `uint32_t`、只读 `0x60`。补上 `0x64` 后真实地址：
+
+`0x10c002c000`（多数）、`0x30a002c000`、`0x0a002c000`；去掉常量偏移 `0x2c000` 后基址均为
+**256 MiB 对齐**。`fsr` 有 SS 位（stall），`wnr=0`（**读**），`fsynr=0x1f0001`（SID 1）。
+
+### 已排除（均有一致可复现的开机证据）
+
+- 流槽/SID 路由：SMR/S2CR 正确（GPU 四路→bank20，GMU SID5→bank21，空槽 0x20000），
+  alioth 式槽位规范化无效；
+- 地址字面量：全部提交缓冲 + 两层子 IB + 状态组跟随，零命中；64 位成对形态也没有；
+- 32 位截断的活映射：四档窗口 `inside=0`；
+- 最近映射/解映射：跨 VM 64 项环形记录，零命中；
+- 缓存脏行回写：访问是读；
+- **预抢占**：默认 `preemptMode=2`，用 `sheng-gpu-preempt=0` 关闭后故障仍在。
+
+### 关键结构：报错 VM ≠ 持有 bank 的 VM
+
+直接读 context bank（`0x58/0x60/0x64/0x68/0x20/0x24/0x34`）的原始快照显示：
+
+```
+fsr=0x40000400 far=0x10c002c000(lo=c002c000 hi=0x10) cidr=0
+ttbr0=0x100008c1ab4000  (ASID 16)   vm=0x140008c56e4000 (ASID 20)  same=0
+```
+
+三次故障依次为 硬件 ASID 16 vs 报错 20、16 vs 22、22 vs 24。所有进程 VM 共用一个 bank，
+**谁先 observe 谁就报故障**——所以此前的内容扫描一直在扫错的 VM。
+
+### 属主空间检查：地址同样不存在
+
+按硬件 ASID 建立全局映射表后，在属主（ASID 16，52 个活映射）中检查：
+
+```
+MARBLE OWNER: asid=16 live=52 hits=0 far=0x10c002c000
+```
+
+即该地址不在运行中那张表里、不在任何进程空间里、也不在最近释放的区间里；而分配器当前最高
+只用到约 4.5 GiB，该地址在 71.9 GiB。**结论：这是计算出来的野地址，不是任何曾存在的缓冲区。**
+
+### 尚未定位
+
+读访问 + 256 MiB 对齐基址 + 固定 `0x2c000` 偏移，最像是某个 descriptor/寄存器里的基址被算错，
+但该结构不在我们能跟随扫描的 BO 里（可见 BO 仅 11 个，内容扫描零命中）。
+
+### 现状
+
+boot313 的自愈链（`endFault` → `CB_RESUME.TnR` → GPU 复位 → 重放）工作正常，设备可用，
+剩余表现为每次复位带来的偶发卡顿/注销。预算：**344/350**，剩 6 次。
+
+## 2026-12-09（晚）Audio：参考实现整体移植，真机出声
+
+### 方案
+
+用户选定：**保留既有 `marble_glink.c` 传输层**，把参考项目 `FoXLinne-UniXNU_marble`
+的板级层与协议栈**原样**叠上来，而不是再引入一套 GLINK。
+
+- 新增 `iokit/Kernel/arm/MarbleAudio/`：`MarbleAudio.cpp`（GENI SE15 I2C、AW88263 ×2、
+  AudioReach TDM 96 kHz PCM32、`/dev/marble-speaker`、SMMU stream SID 0x1801 /
+  IOVA 0x30000000），以及 `audio/ShengGpr.c`、`audio/ShengAudioReach.c`、`GeniI2c.c`
+  与全部头文件，与参考逐字节一致。唯一新增的桥是 `MarbleAdspShim.cpp`：用既有
+  GLINK 实现参考的 `marble_adsp_channel` / `marble_adsp_send`。
+- `MarbleAdsp.h` 的语义是"发送排队、由 DSP 线程发出、调用者不等"，所以
+  `marble_glink.c` 增加了 16×512 B 的带锁发送队列；`g_client_pump` 线程常驻 drain RX
+  （探测函数返回后 FIFO 再无读者，参考栈的回包全靠它）。`marble-audio=` 非零时跳过旧
+  APM/功放/合成音诊断——同一通道不能有两个协议主人。
+- `bsd/dev/marble_adsp.c` 在 GLINK 探测之后调用 `marble_audio_bringup()`；`marbleaudiosoak`
+  （默认 120 s）把 PSCI 自动复位推迟到音频运行之后。
+- 冲突修复：参考导出的诊断数组 `marble_audio_probe[64]` 与本树 `marble_audio.c` 的
+  `marble_audio_probe()` 同名，旧函数改名 `marble_audio_legacy_probe`。
+
+### 用户态 HAL
+
+`userland/audio/marble_audio_plugin.c` 改写为参考的包协议：`/dev/marble-speaker`，
+32 字节头 + 每帧 48 kHz 立体声复制成两对 PCM32（96 kHz 采样保持），StartIO/StopIO 发
+START/STOP；另加固定 **-15 dB** 余量（见下）。HAL 不再靠宿主机写 HFS：歌曲、30 秒铃声版
+与插件二进制都打进 MARBLEFW1，由 `bsd/dev/marble_audio_install.c` 在 `bsd_init`
+（root 已挂、launchd 未起）写进根卷。
+
+### 逐次开机的结论（345–357）
+
+| 次数 | 镜像 | 结果 |
+|---|---|---|
+| 345 | a1 | panics：旧 prelink 表按 GPU 版内核符号生成，加入音频代码后全部错位（`ncmds=174335293`、`Failed to free prelink info`、pc 落进 `graph_open`）。修复：用新内核重跑 `tools/prelink_build.py`（391,106 条重定位） |
+| 346 | a2 | 不再 panic；但 `marble_glink_probe()` 的 `out:` 自带 PSCI 复位，音频线程还没运行就重启了。修改：`marble-audio` 非零时 glink 不复位，由 `marble_adsp_thread` 在 soak 后复位 |
+| 347 | a3 | DMA stream=1801、两颗功放 `id=2032`、DSP channel up；`stage=-5` 图 open 超时。根因：`marble_glink_client_start()` 早于 `marble_adsp_channel()` 的 attach，`g_client_recv` 还是 NULL，pump 没起、发送队列的锁也没建，客户端一包未发 |
+| 348 | a5 | 修 pump 启动（改在 attach 内）后 pump 起来、`DSP audio framework ready`、6 条图控制包全发；但出现 **1353 条 `remote VERSION 0`**：pump 与电量线程**同时 drain 同一个 RX FIFO**，advance 互相吃包导致解析错位。`marblegpu=0` 下 GPU 故障链（SMMU CLEAR / OPEN REFUSED / backboardd 崩溃→黑屏）全部为 0 |
+| 349 | a6 | RX 读+advance 用 `g_rx_mtx` 串行化，VERSION 风暴消失 |
+| 350 | a7 | 歌曲随镜像落到 `/private/var/mobile/Documents`（9,265,666 B）；仍未出声 |
+| 351 | a8 | **第一次真机出声**。关键：新目录 `MarbleAudio.driver` 不被这套系统的 HAL 扫描接受；改为覆盖 Apple 的 `AppleAOPAudioPlugin.driver`（plist 的 `CFBundleExecutable` 同步改成 `AppleAOPAudioPlugin`）。`output started 1..8` |
+| 352–355 | a9–a12 | 响度与冷启动定位：HAL 默认音量会被 iOS 改写成 1.0，调默认值无效；改为独立固定余量。a12 环峰值为 0，暴露"没 START 就没数据"的真相 |
+| 356 | a13 | 增加"节点出现后补发 START"；环峰值非零，但冷启动仍要等 |
+| 357 | a14 | 节点改为板级线程一启动就发布、写入门槛去掉 `graphsReady`；冷启动约 2 分钟（DSP 图就绪）直接出声，无需按音量键；锁屏/解锁立即恢复 |
+
+### 测量
+
+- `MarbleAudio: ring peak=` 每 20 个 buffer 记录环内峰值（Q31 满幅 2,147,483,647）。
+  -15 dB 下峰值约 2.2 亿（≈ -20 dBFS），说明数码侧不炸；最大音量轻微破音来自参考
+  Music 功放配置未做本机调音（没有 iPhone 的 speaker protection）。
+- HAL I/O 周期 `TIMESTAMP_PERIOD` 从参考的 16384 帧（48 kHz 下 341 ms）改为 2048 帧
+  （42.7 ms）；内核侧 8×10 ms 周期槽未动。
+- `marblegpu=0` 时整套音频可稳定运行到 soak 结束；GPU 打开时 backboardd 崩溃循环会让
+  屏幕变黑（与本轮音频无关，见 GPU 章节）。
+
+### 当前状态与待修复
+
+- ✅ 冷启动约 2 分钟后真机出声；铃声/键盘/媒体同走一个 Speaker 设备；锁屏/解锁不丢声。
+- ⚠️ 最大音量轻微破音 —— 待修复（本机调音/功放增益）。
+- ⚠️ 听筒（receiver）未做，所有类别共用 Speaker 一个输出端口。
+- ⚠️ 文件.app「我的 iPhone」打不开：系统没有本地文件提供者；铃声版虽落在
+  `iTunes_Control/Ringtones`，但设置子菜单会 FC（GPU 关闭下的 UI 问题）。
+- ⚠️ GPU：周期性 SMMU context fault 及 backboardd 崩溃循环 —— **待修复**。
+- 预算：357/500。
+
+### 复现
+
+```bash
+# 内核与插件
+bash /Users/huxiaoshi/WorkBuddy/2026-12-06-21-48-18/.workbuddy/tmp/build_local.sh
+cd userland/audio && ./build.sh
+
+# prelink 必须用当前内核重算，否则 boot 必 panic
+python3 tools/prelink_build.py \
+  /Users/huxiaoshi/Desktop/marble-ios/work/iphone-x-recon/artifacts/kernelcache-20H392.macho \
+  out/kernel.local --out-dir out/prelink
+
+MUSIC_FILE="<song>.mp3" RINGTONE_FILE=out/media/chitchana30.m4a \
+KERNEL=out/kernel.local CPUS=8 D22AP_ADT=<d22ap.adt> \
+bash scripts/mkimage.sh marbleprelink=1 marblegpu=0 marblegpudelay=2000 marble-audio=3
+
+bash scripts/boot_one.sh images/audio-a14.img metal-audio14
+```

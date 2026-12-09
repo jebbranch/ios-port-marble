@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="The iOS 16 kernel, booted on a Redmi Note 12 Turbo">
-<meta property="og:description" content="XNU 8796 plus the iPhone X userland, our own shim, RAM-only, no partitions written. It reaches SpringBoard; Wi-Fi joins real networks (open and WPA2-PSK). Audio is paused; GPU is next.">
+<meta property="og:description" content="XNU 8796 plus the iPhone X userland, our own shim, RAM-only, no partitions written. It reaches SpringBoard; Wi-Fi joins real networks (open and WPA2-PSK). Audio plays through the speaker; XNU 8796 plus the iPhone X userland, our own shim, RAM-only, no partitions written. It reaches SpringBoard; Wi-Fi joins real networks (open and WPA2-PSK). Audio plays through the speaker; Apple's GPU kexts now load and validate inside this kernel.">
 <link rel="alternate" hreflang="zh-Hans" href="../">
 <link rel="alternate" hreflang="zh-Hant" href="../zh-hant/">
 <link rel="alternate" hreflang="en" href="./">
@@ -49,7 +49,7 @@
   <div class="hero-text">
     <h1 id="t">The iOS 16 kernel,<br>booted on a<br><span class="hl">Redmi Note 12 Turbo</span></h1>
     <p class="lede">Apple's open-source XNU — the iOS 16 generation — running on Xiaomi's Snapdragon 7+ Gen 2, with the iPhone X's iOS 16.7.16 userland on top: launchd, the system daemons, backboardd, SpringBoard, the stock apps. The boot chain is a bare-metal shim we wrote ourselves, which takes the image straight into memory from fastboot — <strong>no boot partition flashed, no userdata written, no partition table touched</strong>.</p>
-    <p class="lede lede-flat">It is a research project, not a phone you can use. It reaches the home screen, the touchscreen works, the hardware buttons work, and Wi-Fi joins real access points and gets a lease. Audio is paused at 73/120. GPU has passed hardware bring-up and reached the kext loading boundary. What's missing outweighs what's listed here.</p>
+    <p class="lede lede-flat">It is a research project, not a phone you can use. It reaches the home screen, the touchscreen works, the hardware buttons work, and Wi-Fi joins real access points and gets a lease. Audio now plays through the speaker (the reference AudioReach board layer ported onto our own GLINK transport; sound about two minutes after a cold boot). On the GPU side the 13 Apple kexts from the kernelcache now load, validate and start inside this kernel (seven reach <code>validate passed</code>), and the userland that follows runs up to backboardd; what is missing is a matchable GPU provider for IOGPUFamily. What's missing outweighs what's listed here.</p>
     <p class="cta-row">
       <a class="btn" href="https://github.com/jebbranch/ios-port-marble">github.com/jebbranch/ios-port-marble</a>
       <a class="btn btn-ghost" href="https://github.com/jebbranch/ios-port-marble/blob/main/docs/START-HERE.md">start with <code>docs/START-HERE.md</code></a>
@@ -113,14 +113,13 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <tr><th scope="row">8-core SMP</th><td><span class="s-ok">√</span></td><td>4×A510 + 3×A710 + 1×X2. After the GICR stride fix, 8/8 cores come up and the scheduler really does distribute work; the price is noticeably more heat.</td></tr>
         <tr><th scope="row">ADSP: PAS / GLINK / GPR / APM</th><td><span class="s-ok">√</span></td><td><code>GRAPH_OPEN</code>, <code>PREPARE</code>, <code>START</code> and the TDM <code>SET_CFG</code> all return <code>status=0</code>.</td></tr>
         <tr><th scope="row">Audio data plane (the DSP consumes our PCM)</th><td><span class="s-ok">√</span></td><td>The gate was the <code>AP</code> bits in the S1 leaf page-table entry: unprivileged DSP reads were being terminated by the SMMU. After the fix, <code>DATA_BUFFER done status=0</code> comes back, 1200 buffers complete and the kernel resets normally.</td></tr>
-        <tr><th scope="row">Audio</th><td><span class="s-warn">○</span></td><td>Paused at 73/120. The data plane, HAL stream and amplifier fixes passed; the latest valid negative is that the amplifier has no TDM clock. 0298 fixes the PRM reply binding offline; no new kernel, image or boot yet.</td></tr>
+        <tr><th scope="row">Audio</th><td><span class="s-ok">√</span></td><td><strong>Audible on hardware.</strong> The reference AudioReach board layer (GENI SE15 I2C, two AW88263s at <code>id=2032</code>, 96 kHz TDM, SMMU stream <code>0x1801</code>) runs on our GLINK transport through a small shim; a userland HAL replaces <code>AppleAOPAudioPlugin.driver</code> and writes <code>/dev/marble-speaker</code>. Sound arrives about two minutes after a cold boot and returns immediately after lock/unlock. Maximum volume still breaks up slightly (no board tuning).</td></tr>
         <tr><th scope="row">USB</th><td><span class="s-warn">○</span></td><td>Enumeration and control requests have evidence; stable data transfer is not closed.</td></tr>
         <tr><th scope="row">Battery</th><td><span class="s-ok">√</span></td><td>The <code>pmic_glink</code> channel opens and capacity / vbat / temp display in the right units; the charging state is decided by the <strong>sign of the current</strong> — on this device negative means charging and positive means discharging, not a boolean flag.</td></tr>
         <tr><th scope="row">Power-off</th><td><span class="s-ok">√</span></td><td>Shutting down from userland really cuts the power. The <code>CPU 1 caller Halt/Restart</code> watchdog timeout on 10-27 was the state before that was closed out.</td></tr>
         <tr><th scope="row">Haptics</th><td><span class="s-warn">○</span></td><td>Driving PMIC HAP520 directly over SPMI really buzzes (44/44 felt). Requests from UIKit and CoreHaptics are stopped by a user-space gate in <code>backboardd</code>, so the kernel never sees the IPC.</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>The time on screen comes from a boot argument. PMK8350's RTC is owned by the ADSP, and writes from the AP are refused.</td></tr>
-        <tr><th scope="row">GPU (Adreno 725 / gen7 GMU)</th><td><span class="s-warn">○</span></td><td>At the kext loading boundary. GMU / GX / CP / ZAP / secure exit / CPU-GPU coherence all pass and the SPI interrupt is attached. It stops at <code>OSKextLoadKextWithIdentifier</code> returning <code>0xdc008011</code> (<code>kOSKextReturnDeferred</code>: the kernel has no kext index, so the load is handed to a kextd that does not exist on iOS) &mdash; not an ABI rejection. The iPhone X 20H392 kernelcache is in hand, the 13-kext prelink closure is measured, We never collapse the GPU on purpose.</td></tr>
-        <tr><th scope="row">Wi-Fi</th><td><span class="s-ok">√</span></td><td>Boot 106 joined real access points: six APs listed, <code>authenticate → associate status=0</code>, DHCP leases <code>10.212.125.48</code> and <code>192.168.179.48</code>, and <code>configd</code> attached the address to <code>en0</code>. Both an open network and WPA2-PSK work (the four-way handshake runs in a userspace daemon).</td></tr>
+        <tr><th scope="row">GPU (Adreno 725 / gen7 GMU)</th><td><span class="s-warn">○</span></td><td><b>A real GPU submission exists</b> (one periodic SMMU context fault is still <b>to be fixed</b>: a 64-bit wild fault address, reported by a VM that does not own the bank, self-healed with a GPU reset; it drives backboardd's crash loop and keeps high refresh rates away): one <code>fillBuffer:range:value:</code> ran through metal2vulkan, Turnip, the NativeAdreno ABI, the kernel's <code>NativeAdrenoSubmit</code> and the CP (<code>buffers=1 bytes=1148</code>, <code>0xab</code> read back). The Apple kexts are inside this kernel, and Metal has handed out a device for the first time: <code>MTLCreateSystemDefaultDevice</code> returns <code>Marble Adreno 725</code> and <code>newCommandQueue</code> returns a queue (<code>acceleratorPort=0xa07</code>). Past the queue it meets Metal's own object graph: Metal reads the ivars a real IOGPU queue would carry, and the crash lands inside <code>Metal.framework</code> without moving when the surface changes. The metal2vulkan backend is built in CI (231 <code>nmb_*</code> entry points, 13.5 MB linked into the plugin), loads and runs on the device, and stops where it should: there is no Vulkan driver yet. We never collapse the GPU on purpose.</td></tr>
         <tr><th scope="row">Bluetooth</th><td><span class="s-bad">×</span></td><td>Not started. It shares the QCA6490, but the Bluetooth firmware and transport layer have not been touched.</td></tr>
         <tr><th scope="row">Baseband</th><td><span class="s-bad">×</span></td><td>No hardware experiment yet. The precondition is whether the 306 MB <code>mpss_region</code> can be held when our XNU starts; the real wall is the iOS 16 telephony userland.</td></tr>
       </tbody>
@@ -223,6 +222,25 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <h3>Wi-Fi actually connects: from MSI to DHCP</h3>
         <p>Boots 77–83 brought up MSI → SMMU → MHI → firmware load → Mission Mode; 84–87 made <code>en0</code> and <code>IO80211</code> appear and the kernel-side scan found real APs. 95/96 took an open network to DHCP and two-way ARP. Then the userspace daemon moved into the root volume: launchd does not read <code>LaunchDaemons</code>, so the early boot loader is replaced instead (signed with its identity), and the supervisor is started with <code>posix_spawn</code> because forking first loses the launchd port. Boot 106 connects both an open network and WPA2-PSK on hardware, <code>result=0</code> plus DHCP. The cap was raised from 120 to 150 along the way.</p>
       </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-07</p>
+        <h3>Apple kexts actually run inside our kernel</h3>
+        <p>The 13-kext closure from the kernelcache went through the whole chain: the 48 MB prelink area is copied verbatim (Apple shares pages between kexts, so class-name strings and superclass meta classes only line up that way), 391,106 pointers are rewritten, cross-kext stubs are named from the macOS build of the same kexts and bound by call-site signature, and the built-in IOSurface plus the security kexts are handled separately. The failure changed from "module start pointer is outside of kext range" to <code>MARBLE KEXT: OK ... validate passed</code>; <code>OSMetaClass</code> constructs <code>IOReportHub</code>, and userland runs through launchd, sandbox, configd, mediaserverd and <strong>backboardd</strong>. Along the way: the ktrace dso assertion, a duplicate PRNG registration and AppleImage4's mix-n-match policy panic. IOGPUFamily is loaded and waiting for a provider.</p>
+      </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-08</p>
+        <h3>Metal hands out a device: M0, M1, and the wall</h3>
+        <p>Metal on iOS 16.7 returned a non-nil <code>MTLDevice</code> here for the first time. The plugin contract is four things - subclass <code>_MTLDevice</code>, claim <code>MTLDevice</code>, claim the private <code>MTLDeviceSPI</code>, and return non-nil from <code>-initWithAcceleratorPort:</code>; the first three fail as two assertions at lines 834/835 of <code>MTLAddDevice</code>, the fourth as a null dereference. <code>newCommandQueue</code> then hands out a queue (<code>acceleratorPort=0xa07</code>, without which SkyLight composites in software). Past that is the wall: Metal wants an object graph, the crash lands inside <code>Metal.framework</code>'s own <code>__TEXT</code>, and giving the queue real state leaves it at the same address and the same instruction - that is not a missing method. So: the backend. CI builds metal2vulkan's C bridge (231 <code>nmb_*</code>, 13.5 MB after <code>-dead_strip</code>), the plugin links it, and on the device <code>0x4d000041</code> appears in backboardd, mediaserverd and every respawn of both; the failure marker reads "Vul" - no Vulkan driver.</p>
+      </li>
+      <li class="tl-item">
+        <p class="tl-date">2026-12-09</p>
+        <h3>The speaker plays</h3>
+        <p>The reference AudioReach board layer (GENI SE15, two AW88263s, 96 kHz TDM, <code>/dev/marble-speaker</code>) was ported whole, keeping only our own GLINK transport underneath. Three things made it audible: this system does not pick up a newly added HAL directory, so the plugin replaces Apple's <code>AppleAOPAudioPlugin.driver</code>; the RX FIFO can have only one reader (a pump vs. battery-thread race desynchronised the parser); and the speaker node must exist before the DSP graph does, otherwise the HAL's boot-time START is lost. Sound about two minutes after a cold boot, -15 dB headroom, HAL period cut from 341 ms to 42.7 ms.</p>
+      </li>
+      <li>
+        <h3>The GPU executed its first Metal command</h3>
+        <p>This stretch runs from "the bridge reports Vulkan unavailable" to "Metal's blit command ran to completion on the Adreno 725's CP". Four gates came down in order. Turnip was never staged into the bundle: <code>0364</code> wrote the staging code but left <code>libvulkan.bin</code> out of the kernel's firmware table, and only <code>0365</code> produced <code>turnip staged error=0</code>. <code>IOServiceOpen(0x4147)</code> was refused by our own <code>newUserClient</code> (Turnip opens the GPU client with <code>NativeAdrenoPluginOpenType</code>; routing it to the ABI already in the tree fixed it). A version gate proved the dylib is <b>ABI v2</b> (<code>cmp w8,#0x2</code>). The last refusal came from the bridge's <code>memory_types()</code> rather than <code>check()</code>: it picks types from a real buffer's <code>memoryTypeBits</code>, and once Turnip advertised <code>HOST_CACHED</code> the step printed <code>types chosen</code>. After that the bridge opened in every process (<code>0x4d000042</code>, 17 times); the plugin grew a real <code>MTLBuffer</code> and encoders, and one <code>fillBuffer:range:value:</code> produced <code>MARBLE SUBMIT: buffers=1 bytes=1148</code> with <code>0xab</code> read back. Present (<code>0x4d000033</code>) is still zero.</p>
+      </li>
     </ol>
   </div>
 </section>
@@ -259,9 +277,9 @@ clock set from marbletime=<span class="dim">1794588906</span>
   <h2>The parts that don't work are the point of this list</h2>
   <div class="two-col">
     <div>
-      <p><strong>Sound.</strong> Audio is paused at 73/120. The data plane, HAL stream and amplifier fixes passed; the latest valid negative is that the amplifier has no TDM clock. 0298 fixes the PRM reply binding offline, with no new kernel, image or boot.</p>
+      <p><strong>Sound.</strong> It plays. The reference board layer sits on our GLINK transport; about two minutes after a cold boot (when the DSP graph comes up) audio starts without touching a key, and lock/unlock keeps it. What remains is board tuning: maximum volume breaks up slightly, and there is no earpiece port.</p>
       <p><strong>Wi-Fi.</strong>It connects, with three things left: the Settings checkmark is still unreliable (<code>kCurrentNetwork</code> returns ENOENT once the BSS ages out), 6 GHz and PMF/SAE are unverified, and Bluetooth has not been touched at all.</p>
-      <p><strong>Graphics.</strong>Every pixel is still computed by the CPU. FoXLinne's upstream iOS 18 GPU implementation is a reference, but the iOS 16 port has not started; the old XNU 8796 line remains frozen.</p>
+      <p><strong>Graphics.</strong>Every pixel is still computed by the CPU. Metal now hands out a device and a queue, but past the queue it wants its own object graph and a protocol-conforming stand-in does not survive it. The metal2vulkan backend loads and runs on the device; what is missing is a Vulkan driver (Turnip) and the kernel-side GPU channel (AdrenoPM4 context and ring).</p>
     </div>
     <div>
       <p><strong>Storage.</strong>The root image lives in the tail of userdata, but f2fs was not shrunk and GPT was not changed. The research phone still runs Android, so filling userdata will overwrite the root. Today the only guard is to re-read the HFS+ header signature and free-block count before boot, then rewrite the tail if it was overwritten.</p>
@@ -329,7 +347,7 @@ SERIAL=&lt;your-device&gt; ./scripts/pull_logs.sh run1</code></pre>
 
   <div class="credits">
     <h3 class="h-sm">Whose shoulders</h3>
-    <p>The public reference projects <code>ios-marble</code> (the same XNU generation ported to a Redmi Note 10 Pro / SM7150) and <code>ios-topaz</code> were the starting point. This project swapped the addresses, clocks, interrupts, touch and UFS over to marble's, and re-verified every SM7150 driver it inherited. Audio sources from other ports, and vendor kprobe traces, have been used to cross-check our wire format.</p>
+    <p>The public reference projects <code>ios-sweet</code> (the same XNU generation ported to a Redmi Note 10 Pro / SM7150) and <code>ios-topaz</code> were the starting point. This project swapped the addresses, clocks, interrupts, touch and UFS over to marble's, and re-verified every SM7150 driver it inherited. Audio sources from other ports, and vendor kprobe traces, have been used to cross-check our wire format.</p>
   </div>
 </section>
 
@@ -338,7 +356,7 @@ SERIAL=&lt;your-device&gt; ./scripts/pull_logs.sh run1</code></pre>
 <footer class="foot">
   <div class="wrap foot-inner">
     <p>Research and education only, with no warranty; damage to your device or loss of data is yours to carry. The patches, the shim and the scripts are released under the repository LICENSE; XNU's source copyright belongs to Apple and is fetched from public sources at build time.</p>
-    <p class="mono dim">docs last frozen 2026-11-28</p>
+    <p class="mono dim">docs last frozen 2026-12-08</p>
     <p class="mono dim">this page's source: <a href="https://github.com/jebbranch/ios-port-marble/blob/main/en/index.html">en/index.html</a>, updated with <code>docs/</code> in the same repo</p>
   </div>
 </footer>
