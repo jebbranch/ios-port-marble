@@ -76,3 +76,37 @@ NBERR0 render pipeline: Translation { error: Unsupported(Unsupported { feature: 
 ## 6. 预算
 
 boot286–294 共 9 次，累计 **294/300**，剩 6 次。
+
+## 7. 判决性实验（boot295/296）：管线墙塌了
+
+前端把 ≥500 的附件格式换成 `MTLPixelFormatRGB10A2Unorm`（90）再交给桥：
+
+- boot295 用了 52（不是合法 Metal 值）→ `color format 52 is not a Metal value`；
+- boot296 用 90 → **`render pipeline refused` 0 次**，`Metal failed to build render
+  pipeline` 中止消失。backboardd 开始成批渲染：
+
+```
+|backboardd| turnip darwin submit: waits=0 signals=1 cmds=4
+MARBLE ABI: method=5 in=3104/3104 out=8/8
+MARBLE ABI: method=6 ... ×9        ← 每帧提交后等 fence
+```
+
+累计提交从 5 次涨到 8 次（`MARBLE SUBMIT` 计数），说明**渲染服务真的在出帧**。
+
+新的断点在渲染尾段：
+
+```
+MARBLE ABI FAIL: method=4 status=0xe00002ca     ← BoFree → kIOReturnIOError
+CRASH backboardd sig 11 far=0x1b20  code 0xb
+```
+
+即 BO 释放失败后 backboardd 段错误（`far=0x1b20` 像"空指针 + 0x1b20 偏移"）。
+
+**结论**：除"扩展范围附件的 framebuffer fetch"这一格式语义外，Metal → Turnip →
+NativeAdreno → CP 的整条渲染链在渲染服务里是通的。剩下的两条修法：
+
+1. **Turnip 侧**（推荐）：`textured_fetches()` 放行扩展范围附件，让 AIR 自带的
+   解码/写回生效；用 metal-bridge CI 迭代，不占开机次数。
+2. **显示侧**：让 CA 一开始就不选 XR10（来源未定位；内核/显示配置改动，占开机次数）。
+
+预算：**296/300**，剩 4 次。
