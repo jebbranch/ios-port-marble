@@ -1,0 +1,27 @@
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -2270,6 +2270,11 @@
+ {
+    struct tu_darwin_queue_submit *submit = (struct tu_darwin_queue_submit *)_submit;
+    struct tu_device *dev = queue->device;
++
++   /* KNL entry diagnostic: was this submission reached, and with how much work? */
++   fprintf(stderr, "turnip darwin submit: waits=%u signals=%u cmds=%u\n",
++           wait_count, signal_count,
++           (unsigned)util_dynarray_num_elements(&submit->commands, NativeAdrenoAbiSubmitBuffer));
+ 
+    /* Syncs belong to this client, whose Vulkan queues all use kernel queue 0.
+     * That queue stays on one ring until its outstanding prefix completes, including
+@@ -2321,8 +2326,11 @@
+          }
+          uint32_t chunk_fence = 0;
+          VkResult result = darwin_submit_chunk(queue, all + at, count, submit, total > NativeAdrenoAbiMaxBuffers, &chunk_fence, &rec);
+-         if (result != VK_SUCCESS)
++         if (result != VK_SUCCESS) {
++            fprintf(stderr, "turnip darwin submit: chunk failed result=%d at=%u count=%u\n",
++                    (int)result, at, count);
+             return result;
++         }
+          rec.chunks++;
+          pthread_mutex_lock(&dw.lock);
+          darwin_note_fence(chunk_fence);

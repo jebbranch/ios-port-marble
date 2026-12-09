@@ -163,12 +163,15 @@ jobs:
           PY
           tail -5 "$OUT/13-patches.txt"
 
-      - name: Register and apply our cached-coherent patch
-        # The Metal runtime's floor needs a host-visible, coherent and cached
-        # memory type.  This kernel proves CPU/GPU coherence at boot and sets
-        # NativeAdrenoDeviceCachedCoherent, but the type table the Darwin KNL
-        # builds does not carry the bit through, so every Metal device is
-        # rejected with BelowFloor.
+      - name: Register and apply our mesa patches
+        # Patch 0001: The Metal runtime's floor needs a host-visible, coherent
+        # and cached memory type.  This kernel proves CPU/GPU coherence at boot
+        # and sets NativeAdrenoDeviceCachedCoherent, but the type table the
+        # Darwin KNL builds does not carry the bit through, so every Metal
+        # device is rejected with BelowFloor.
+        # Patch 0002: trace the KNL submit entry (waits/signals/commands) so a
+        # submission lost before the kernel is distinguishable from one lost
+        # inside Turnip.
         #
         # The build script verifies the tree against "pin + recorded patches"
         # by reverse-applying them (scripts/mesa_patch_identity.py), so an
@@ -178,21 +181,26 @@ jobs:
         # which reproduces the pinned source.
         run: |
           set -euxo pipefail
-          PATCH=patches/mesa/0001-turnip-darwin-cached-coherent.patch
+          PATCHES="patches/mesa/0001-turnip-darwin-cached-coherent.patch patches/mesa/0002-turnip-darwin-submit-trace.patch"
           mkdir -p unixnu/patches/mesa
-          cp "$GITHUB_WORKSPACE/$PATCH" "unixnu/$PATCH"
-          python3 - "$PATCH" <<'PY'
+          for PATCH in $PATCHES; do
+            cp "$GITHUB_WORKSPACE/$PATCH" "unixnu/$PATCH"
+          done
+          python3 - $PATCHES <<'PY'
           import json, pathlib, sys
-          patch = sys.argv[1]
           pin = pathlib.Path('unixnu/scripts/data/adreno-compiler-inputs.json')
           data = json.loads(pin.read_text())
-          if patch not in data['patches']:
-              data['patches'].append(patch)
-              pin.write_text(json.dumps(data, indent=2) + '\n')
+          for patch in sys.argv[1:]:
+              if patch not in data['patches']:
+                  data['patches'].append(patch)
+          pin.write_text(json.dumps(data, indent=2) + '\n')
           print('patches:', data['patches'])
           PY
-          git -C unixnu/.cache/mesa-work apply -v "$GITHUB_WORKSPACE/$PATCH" 2>&1 | tee "$OUT/13b-cached-coherent.txt"
+          for PATCH in $PATCHES; do
+            git -C unixnu/.cache/mesa-work apply -v "$GITHUB_WORKSPACE/$PATCH" 2>&1 | tee -a "$OUT/13b-cached-coherent.txt"
+          done
           grep -n "HOST_CACHED_BIT" unixnu/.cache/mesa-work/src/freedreno/vulkan/tu_knl_darwin.cc | tee -a "$OUT/13b-cached-coherent.txt"
+          grep -n "turnip darwin submit: waits" unixnu/.cache/mesa-work/src/freedreno/vulkan/tu_knl_darwin.cc | tee -a "$OUT/13b-cached-coherent.txt"
           python3 - <<'PY'
           import json, pathlib, sys
           sys.path.insert(0, 'unixnu/scripts')
