@@ -905,3 +905,82 @@ pin `c823a83e8f`），以及把内核侧一律回 0 的 accelerator client 换�
 沿途的判据都留在 ring 里（`MARBLE FLOOR` / `MARBLE SUBMIT` / `MARBLE DEVINFO`），
 不再需要靠推断。下一步：present（`0x4d000033` 仍为 0）与 Metal 的对象图其余部分，
 参考项目 `AdrenoMetal` 的 `NativeAdrenoMetalPlugin.mm` 可对照。
+
+## 2026-12-09 13:00–15:20：参考前端第一次把帧送到 CP，画面出现一次（boot288–306）
+
+接着 WorkBuddy 在 429 前的最后一步（"在 `darwin_queue_submit` 入口加 fprintf"）。
+
+### 1. 提交失败的真因：方法号/标志位撞车（boot286–288）
+
+- boot286：`turnip darwin submit: waits=0 signals=1 cmds=1`，进了 KNL，但内核
+  `MARBLE ABI: method=5` 一次都没有。
+- boot287：`kr=0xe00002c2 method=19 in=4080 manifest=1 flags=0xb`。
+
+本内核的 `NativeAdrenoABI.h` 与方法 19 / flags bit3 的含义比 Turnip 编进去的旧：
+本内核 **方法 19 = `BoCpuMapTask`**、**bit3 = `TaskCpuMap`**（内核给 tunnel 客户端置这一位），
+Turnip 读成 **`SubmitManifest`**，于是 4080 B 的 manifest 发到方法 19，被尺寸检查拒掉。
+补丁 `patches/mesa/0003-turnip-darwin-kernel-abi-no-manifest.patch` 把 manifest 改成
+显式开关（`TU_DARWIN_SUBMIT_MANIFEST`），默认走方法 5。
+
+boot288 结果：
+
+```
+MARBLE ABI: method=5 in=3104/3104 out=8/8
+MARBLE SUBMIT: #1 buffers=1 queue=0 wait=0 bytes=1148
+marblemetalprobe: r0 completed status=4 err=- first=ab
+```
+
+**参考前端的整套 Metal 对象图第一次把工作交到 CP 并正确完成**；同一轮 backboardd
+也 `ref open -> device` 并有真实提交。
+
+### 2. 管线墙：CA 的 layered pass 指向 XR10 两平面附件（boot289–296）
+
+backboardd 随后崩在 `Metal failed to build render pipeline`：
+
+```
+NBPD v=downsample_blur_vert_lph f=downsample_4_frag_lph
+NBPD c0 fmt=550     ← MTLPixelFormatRGB10A8_2P_XR10
+error: Unsupported { feature: Format ... at Color(0) }
+```
+
+拒绝点在 `metal2vulkan` 的 `lower/fragment/color.rs` / `pipeline/link/graphics.rs`：
+扩展范围附件的 framebuffer fetch 未实现。排查并**排除**：
+
+- 设备能力位 `supportsExtendedXR10Formats`（boot291/292/294 显式覆盖为 NO）：
+  CA **从不查询**这个 selector；顺带修掉一个真 bug——原 `installAnswers` 对
+  `_MTLDevice` 继承来的方法 `class_addMethod` 被跳过，那段"Poster 之外关掉 XR10"
+  的逻辑从未生效；
+- `NBTEX`/`NBSURF`/`NBPASS`（boot290/301/305）：backboardd 崩溃前**从未创建**过
+  ≥500 格式的纹理，也没有这样的 pass——550 只是 QuartzCore 自己烘焙的管线描述符；
+- 调用栈（boot293）：`QuartzCore+1039264` → 是 CA 自己的管线加载器。
+
+### 3. boot296：**画面第一次出现**（用户确认，并上手操作过）
+
+前端把管线描述符里 ≥500 的附件格式临时替换为 `MTLPixelFormatRGB10A2Unorm`(90)
+（`NATIVE_METAL_PLAIN_XR`，默认开）：
+
+- `render pipeline refused` **0 次**，`Metal failed to build render pipeline` 消失；
+- backboardd 成批提交，`MARBLE SUBMIT` 从 5 次涨到 8 次，每帧后 method=6 等 fence；
+- 屏幕上出现可交互画面（用户实机确认）。
+
+### 4. 之后的冻结链（boot298–306，内核打点）
+
+```
+MARBLE SMMU OBSERVE: ctxfsr=0x402 far=0xc002c000 fsynr=0x1f0001
+MARBLE VM POISON: vm=… status=0xb(Fault) stage=11/30
+MARBLE FREE UNMAP FAIL: handle=… status=0xe00002ca (IOError) / 0x2d8 (NotReady)
+MARBLE OPEN REFUSED: backboardd type=0x4147 mount=1 step=1 code=0xe00002ca
+```
+
+- 故障 VM 是 **backboardd 的第 4 个连接**（`MARBLE VM NEW` 与 `MARBLE SUBMIT VM`
+  的 vm 指针可对齐），其 IB 在 `0x10183c000`；
+- 对前 16 次提交**逐字扫描 IB**：`0xc002c000` 从未出现（`hits=0`）——是 GPU 侧
+  用"基址+偏移"算出来的，不是驱动直接写进命令流的；
+- 故障后 `createVm` 失败（`step=1`，`0xe00002ca`），于是**任何进程都无法再拿到
+  GPU**：backboardd 重启后也打不开 → 黑屏不可恢复。
+
+最后 3 个 IB 已由 `NativeAdrenoFaultIbDump` 落进 ring（`MARBLE FAULT IB`/`MARBLE FIB`）。
+
+### 5. 预算
+
+boot286–306 共 21 次，累计 **306/350**（用户把 300 追加到 350）。
