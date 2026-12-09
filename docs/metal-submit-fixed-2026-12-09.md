@@ -167,3 +167,26 @@ MARBLE VM FAULT RECOVER: vm=… recovered=0
 （`0xc002c000` / `0x6002c000` / `0xa002c000`）——说明越界访问落在
 "某个基址 + 0x2c000"，基址随客户端/提交变化，而不是固定常量。
 这为后续定位那个野地址提供了明确形状。
+
+## 11. 用户实机确认（2026-12-09 16:13）
+
+> "没有任何问题，不会冻结了（除了闪屏）"
+
+即：渲染服务不再因为一次 GPU 故障而永久失去 GPU；每次故障由一次 GPU 复位恢复，
+表现为闪一下。**待办**（GPU 完全修好再做）：
+
+1. 消掉周期性的 GPU 复位：故障地址恒为 `基址 + 0x2c000`，需定位哪条命令写坏了基址；
+2. XR10 附件的 framebuffer fetch + blend（目前用"管线格式替换"绕过，颜色不保证正确）；
+3. 内核侧改动目前**只存在于本地构建树**（`dxb-build-10`），尚未回灌到仓库的
+   `xnu/patches/0312-*.patch`。回灌时要带上的改动清单：
+   - `NativeAdrenoVm::fail()`：Fault 分支改为先调用 `native_adreno_recover_now()`，
+     成功返回 `kIOReturnBusy`（不毒化）；
+   - `NativeAdrenoPublish.cpp`：新增 `native_adreno_recover_now()`（endFault + recover），
+     以及 hangcheck/恢复的日志；
+   - `NativeAdrenoGpuContext::createVm()`：attach 前清共享 bank 的 sticky FSR；
+   - `Abandon` 路径（`NativeAdrenoVm::abandon`、`NativeAdrenoTablePages::abandon`、
+     `NativeAdrenoMemory::abandon`、`destroyVm`/`clientClose` 的强制放弃）——
+     boot313 之后不再是必需，但可作为"客户端已死"时的兜底；
+   - 诊断打印：`MARBLE VM MAP/FAULT`、`MARBLE IB SCAN`、`MARBLE FAULT IB`、
+     `MARBLE SUBMIT VM`、`MARBLE HANGCHECK/RECOVER`、`MARBLE SMMU OBSERVE/CLEAR`、
+     `MARBLE OPEN REFUSED`。

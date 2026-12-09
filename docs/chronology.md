@@ -984,3 +984,35 @@ MARBLE OPEN REFUSED: backboardd type=0x4147 mount=1 step=1 code=0xe00002ca
 ### 5. 预算
 
 boot286–306 共 21 次，累计 **306/350**（用户把 300 追加到 350）。
+
+### 6. boot307–313：从"黑屏不可恢复"到"只闪屏"，用户实机确认
+
+- **boot307/308**：`createVm` 失败点先显示 `attach, 0xB(Fault)`，清除 sticky FSR 后变成
+  `0x730(StateMismatch)` —— 说明故障后共享 SMMU 上下文 bank 再也过不了 kit 的镜像校验。
+- **boot309–311**：尝试在客户端关闭时 `abandon` 毒化的地址空间（清 FSR/TTBR0、释放
+  隔离的表页与 BO）。释放路径通了（`CLIENT ABANDON ... abandoned=0`），但新连接
+  仍卡在 `step=0x730`，且**共享的内核缓冲被故障隔离**导致 `step=4 (map kernel buffer)`。
+- **boot312**：给参考项目自带的恢复链加打印，得到决定性事实——
+  `MARBLE VM POISON: … hangs=0 restarts=0 failed=0`：
+  `nativeAdrenoHangcheck`（500 ms 轮询）**从未触发**，因为 SMMU 故障在下一次表操作
+  （`observeCheap`）就被看到并毒化，远早于轮询。
+- **boot313**：把参考项目的恢复——`NativeAdrenoGpuContext::endFault`（msm
+  `arm_smmu_context_fault`：CB_RESUME 终止、写回 FSR）+ `NativeAdrenoSubmit::recover`
+  （GPU 复位 + 按 fence 重放）——**直接接到 `NativeAdrenoVm::fail()` 的 Fault 分支**。
+  恢复成功则不毒化，调用方拿到 `kIOReturnBusy` 重试。
+
+boot313 统计：
+
+| 指标 | 之前 | boot313 |
+|---|---|---|
+| VM POISON | 16 | **0** |
+| backboardd 崩溃 | 20+ | **0** |
+| OPEN REFUSED | 14 | **0** |
+| GPU 重启成功 | 0 | **13（全部 status=0）** |
+
+**用户实机确认（16:13）：不再冻结，只剩闪屏。**
+
+附带线索：故障地址低 20 位恒为 `0x002c000`，高位在 `0x6/0xa/0xc` 间变化——
+越界访问的形状是"某个基址 + 0x2c000"，为后续消掉 13 次/轮的 GPU 重启留下入口。
+
+预算：boot286–313 共 28 次，累计 **313/350**。

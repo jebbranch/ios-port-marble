@@ -4800,6 +4800,25 @@ static char kUserDictionaryKey;
  MetalTimeScope mtlScope;
  NmbRenderPassDescriptor pass={};
  std::vector<SingleSampleCopy> resolveCopies;
+ { /* The pass's own colour formats, when one is extended-range: they say whether the pipeline above
+    * names a target this pass really has. */
+  static std::atomic<int> told{0};
+  bool wide=false;
+  for(unsigned i=0;i<8;i++) {
+   id<MTLTexture> t=d.colorAttachments[i].texture;
+   if(t && (NSUInteger)t.pixelFormat>=500)wide=true;
+  }
+  if(wide && told.fetch_add(1)<16) {
+   fprintf(stderr,"NBPASS");
+   for(unsigned i=0;i<8;i++) {
+    id<MTLTexture> t=d.colorAttachments[i].texture;
+    if(!t)continue;
+    fprintf(stderr," c%u=%lu",i,(unsigned long)t.pixelFormat);
+   }
+   id<MTLTexture> depth=d.depthAttachment.texture;
+   fprintf(stderr," depth=%lu\n",depth?(unsigned long)depth.pixelFormat:0);
+  }
+ }
  _dumpPasses++;
  if(dumpMaybe(self)) {
   if(!_dumpTargets)_dumpTargets=[NSMutableArray array];
@@ -5592,7 +5611,23 @@ static bool renderDescriptor(MTLRenderPipelineDescriptor *d,NBRenderDescriptor *
  p->fragment_private_linked=p->linked[3].data();p->fragment_private_linked_count=p->linked[3].size();
  for(unsigned i=0;i<8;i++) {
   MTLRenderPipelineColorAttachmentDescriptor *a=d.colorAttachments[i];
-  p->colors[i]={(uint64_t)a.pixelFormat,(uint64_t)a.writeMask,(uint64_t)a.blendingEnabled,(uint64_t)a.sourceRGBBlendFactor,(uint64_t)a.destinationRGBBlendFactor,
+  /* DIAGNOSTIC (see docs/metal-submit-fixed-2026-12-09.md section 5.3): an extended-range target
+   * (RGB10A8_2P_XR10, BGRA10_XR, ...) is a format the runtime cannot translate a framebuffer
+   * fetch for, and no capability answer keeps CoreAnimation from choosing it. Hand the pipeline a
+   * plain format instead, only to learn whether everything else in the render server's start-up
+   * works; the pass then draws with the target's own texel layout, so the picture is not correct. */
+  /* On by default: this is the configuration that produced the first picture (boot296). Set
+   * NATIVE_METAL_PLAIN_XR=0 to hand the extended-range formats through instead. */
+  static const char *plainXR=getenv("NATIVE_METAL_PLAIN_XR");
+  static const bool substituteXR=!(plainXR && *plainXR=='0');
+  static std::atomic<int> substituted{0};
+  uint64_t format=(uint64_t)a.pixelFormat;
+  if(substituteXR && format>=500 && substituted.load()<64) {
+   format=90; /* MTLPixelFormatRGB10A2Unorm: 32-bit, same 10-10-10-2 shape (52 is not a Metal value) */
+   if(substituted.fetch_add(1)<32)
+    fprintf(stderr,"NBSUB c%u %llu -> %llu\n",i,(unsigned long long)a.pixelFormat,(unsigned long long)format);
+  }
+  p->colors[i]={format,(uint64_t)a.writeMask,(uint64_t)a.blendingEnabled,(uint64_t)a.sourceRGBBlendFactor,(uint64_t)a.destinationRGBBlendFactor,
       (uint64_t)a.rgbBlendOperation,(uint64_t)a.sourceAlphaBlendFactor,(uint64_t)a.destinationAlphaBlendFactor,(uint64_t)a.alphaBlendOperation};
  }
  p->depth_format=d.depthAttachmentPixelFormat;p->stencil_format=d.stencilAttachmentPixelFormat;p->samples=singleSample()?1:d.rasterSampleCount;
@@ -6314,6 +6349,13 @@ static void fillBaseLimits(id device);
 }
 - (id<MTLTexture>)newTextureWithDescriptor:(MTLTextureDescriptor *)d {
  NmbTextureDescriptor descriptor;if(!textureDescriptor(d,&descriptor))return nil;
+ { /* Which extended-range/planar formats this process really allocates: the render pipeline's colour
+    * attachment format is one of these, or the descriptor that names it is not this device's. */
+  static std::atomic<int> told{0};
+  if((NSUInteger)d.pixelFormat>=500 && told.fetch_add(1)<16)
+   fprintf(stderr,"NBTEX fmt=%lu %lux%lu type=%lu usage=%llx\n",(unsigned long)d.pixelFormat,(unsigned long)d.width,
+       (unsigned long)d.height,(unsigned long)d.textureType,(unsigned long long)d.usage);
+ }
  NmbTexture *handle=nmb_texture_new(gDevice,&descriptor);noteFormat((uint32_t)descriptor.format,handle!=nullptr);
  if(gLogTextures && textureLogTurn())
   GLOG(@"native-metal: texture-log %llu texture %llux%llu fmt %llu type %llu levels %llu usage %llx options %llx %s",
@@ -6331,6 +6373,17 @@ static void fillBaseLimits(id device);
  // A planar surface (Apple's lossless-compressed BGRA spelling has one plane, video formats two) is imported whole; the texture starts at
  // the plane's own address and rows. Only a plain surface has no planes, and then only plane 0 exists.
  const size_t planes=surface?IOSurfaceGetPlaneCount(surface):0;
+ { /* Which surface a wide-format texture comes from: a two-plane XR10 surface is the render
+    * server's display target, and its format is where the pipeline's 550 comes from. */
+  static std::atomic<int> told{0};
+  const uint32_t surfFormat=surface?(uint32_t)IOSurfaceGetPixelFormat(surface):0;
+  if((d && (NSUInteger)d.pixelFormat>=500) || (surfFormat&0xffff)==0x3361 || surfFormat==0x62336138) {
+   if(told.fetch_add(1)<16)
+    fprintf(stderr,"NBSURF texfmt=%lu surf=%.4s planes=%zu plane=%lu w=%zu h=%zu\n",
+        (unsigned long)(d?(NSUInteger)d.pixelFormat:0),(const char *)&surfFormat,planes,(unsigned long)plane,
+        surface?(size_t)IOSurfaceGetWidth(surface):0,surface?(size_t)IOSurfaceGetHeight(surface):0);
+  }
+ }
  if(!surface || !d || (planes?plane>=planes:plane!=0)){refuseSurface(1,surface,d,plane,0,0);return nil;}
  const uint64_t rotation=textureRotation(d);if(rotation<5)gSurfaceRotations[rotation]++;
  if(planes)gSurfacePlanar++;
@@ -6643,6 +6696,36 @@ static void reportUnreadableLibrary(NSString *path) {
       (unsigned long)d.fragmentLinkedFunctions.functions.count,gStitchMade.load(),gStitchMade.load()+gStitchFailed.load(),gCompilerLoaded];
   static std::atomic<int> told{0};
   if(told.fetch_add(1)<64)NBLOG(@"native-metal: render pipeline refused: %@",why);else noteProblem([@"render pipeline: " stringByAppendingString:why]);
+  /* The kernel log ring cuts a line at about 200 bytes, which hides the one field the translator names
+   * (a Format it does not implement). Report the descriptor, then the reason in short pieces. */
+  if(told.load()<=4) {
+   if((NSUInteger)d.colorAttachments[0].pixelFormat>=500) {
+    /* Which code asked for the extended-range target: the format is the render server's own choice,
+     * not a texture it made here, so the caller is what names the capability it read. */
+    void *frames[12]={};
+    const int n=backtrace(frames,12);
+    for(int i=1;i<n;i++) {
+     Dl_info info={};
+     if(dladdr(frames[i],&info) && info.dli_fname) {
+      const char *slash=strrchr(info.dli_fname,'/');
+      fprintf(stderr,"NBBT%d %s+%lu\n",i,slash?slash+1:info.dli_fname,
+          (unsigned long)((uintptr_t)frames[i]-(uintptr_t)info.dli_fbase));
+     }
+    }
+   }
+   fprintf(stderr,"NBPD v=%s f=%s gl=%lu mu=%lu\n",[d.vertexFunction.name UTF8String]?:"-",
+       [d.fragmentFunction.name UTF8String]?:"-",(unsigned long)options,(unsigned long)0);
+   for(NSUInteger i=0;i<8;i++) {
+    if(!d.colorAttachments[i])continue;
+    fprintf(stderr,"NBPD c%lu fmt=%lu blend=%d write=%d\n",(unsigned long)i,
+        (unsigned long)d.colorAttachments[i].pixelFormat,(int)d.colorAttachments[i].isBlendingEnabled,
+        (int)d.colorAttachments[i].writeMask);
+   }
+   fprintf(stderr,"NBPD depth=%lu stencil=%lu samples=%lu\n",(unsigned long)d.depthAttachmentPixelFormat,
+       (unsigned long)d.stencilAttachmentPixelFormat,(unsigned long)d.rasterSampleCount);
+   const char *utf8=[why UTF8String];const size_t n=strlen(utf8);
+   for(size_t i=0,k=0;i<n;i+=88,++k)fprintf(stderr,"NBERR%zu %.*s\n",k,(int)(n-i<88?n-i:88),utf8+i);
+  }
   if(error)*error=nbError([@"render pipeline: " stringByAppendingString:why]);
   return nil;
  }
@@ -6759,8 +6842,16 @@ static void reportUnreadableLibrary(NSString *path) {
 // (every answer is a fixed property of the device; QuartzCore asks thousands a second while the screen moves), and a refusal answers 0/NO
 // with the reason logged once.
 static std::unordered_map<SEL,uint64_t> gAnswers;
-static NSUInteger countAnswer(id,SEL cmd) {return (NSUInteger)gAnswers.at(cmd);}
-static BOOL flagAnswer(id,SEL cmd) {return gAnswers.at(cmd)!=0;}
+/* Every device answer this process is given, once: the format a render pipeline names comes from a
+ * capability the render server read here, so the reads have to be visible. */
+static void logAnswer(SEL cmd,uint64_t arg,uint64_t value) {
+ static std::atomic<int> n{0};
+ if(n.fetch_add(1)>=96)return;
+ if(arg!=UINT64_MAX)fprintf(stderr,"NBANS %s(%llu)=%llu\n",sel_getName(cmd),(unsigned long long)arg,(unsigned long long)value);
+ else fprintf(stderr,"NBANS %s=%llu\n",sel_getName(cmd),(unsigned long long)value);
+}
+static NSUInteger countAnswer(id,SEL cmd) {const uint64_t v=gAnswers.at(cmd);logAnswer(cmd,UINT64_MAX,v);return (NSUInteger)v;}
+static BOOL flagAnswer(id,SEL cmd) {const uint64_t v=gAnswers.at(cmd);logAnswer(cmd,UINT64_MAX,v);return v!=0;}
 // Diagnostic A/B switch, read when the process starts: ask the runtime on every call again.
 static const bool gNoAnswerCache=access("/private/var/ngpu/debug/no-answer-cache",F_OK)==0;
 static uint64_t askAnswer(SEL cmd,NSUInteger arg) {
@@ -6776,8 +6867,8 @@ static uint64_t askAnswer(SEL cmd,NSUInteger arg) {
  kept[cmd][arg]=value;
  return value;
 }
-static NSUInteger countArgAnswer(id,SEL cmd,NSUInteger arg) {return (NSUInteger)askAnswer(cmd,arg);}
-static BOOL flagArgAnswer(id,SEL cmd,NSUInteger arg) {return askAnswer(cmd,arg)!=0;}
+static NSUInteger countArgAnswer(id,SEL cmd,NSUInteger arg) {const uint64_t v=askAnswer(cmd,arg);logAnswer(cmd,arg,v);return (NSUInteger)v;}
+static BOOL flagArgAnswer(id,SEL cmd,NSUInteger arg) {const uint64_t v=askAnswer(cmd,arg);logAnswer(cmd,arg,v);return v!=0;}
 static BOOL (*gFamilyAnswer)(id,SEL,NSUInteger);
 static BOOL familyForCaller(id self,SEL _cmd,NSUInteger family) {
  if(family>=1003 && family<2000) {   // MTLGPUFamilyApple3 and up
@@ -6866,6 +6957,24 @@ static void installAnswers(Class cls) {
    break;
   case NMB_ANSWER_COUNT_ARG: class_addMethod(cls,sel,(IMP)countArgAnswer,"Q24@0:8Q16");break;
   case NMB_ANSWER_FLAG_ARG: class_addMethod(cls,sel,(IMP)flagArgAnswer,"B24@0:8Q16");break;
+  }
+ }
+ /* The bridge's answer list does not name the extended-range capability, so the withholding
+    * above never ran and calls fell through to the base class's own tables - which are not this
+    * device's. The render server then built its layered pass for a two-plane XR10 framebuffer
+    * (a colour attachment of MTLPixelFormatRGB10A8_2P_XR10) whose downsample-blur pipeline the
+    * runtime cannot translate: framebuffer fetch of an extended-range attachment. Refuse the
+    * capability here, for every process, so the pass uses an 8-bit BGRX target this chain can
+    * present (the same decision the int-089 note in the list above describes). */
+ {
+  static const char *const withheld[]={"supportsExtendedXR10Formats","supportsExtendedRangeFormats","supportsExtendedRange"};
+  for(const char *name:withheld) {
+   SEL sel=sel_registerName(name);
+   /* class_addMethod takes an inherited method only here, on this class; skipping the ones the
+    * base class has (the first version did) left _MTLDevice's own tables answering. */
+   gAnswers[sel]=0;
+   if(!class_addMethod(cls,sel,(IMP)flagAnswer,"B16@0:8"))
+    NBLOG(@"native-metal: could not override %@",NSStringFromSelector(sel));
   }
  }
  if(Method family=class_getInstanceMethod(cls,@selector(supportsFamily:))) {
@@ -6997,6 +7106,14 @@ extern "C" id native_bridge_metal_open(const char *loader,const char *cache,uint
  fprintf(stderr,"marble ref: calling nmb_device_open\n");
  gDevice=nativeIsRenderServer()?nmb_device_open_with_worker_start(loader,cache,renderWorkerStart):nmb_device_open(loader,cache);
  fprintf(stderr,"marble ref: nmb_device_open -> %s err=%s\n",gDevice?"device":"null",nmb_last_error()?nmb_last_error():"-");
+ /* Where this image and the driver are loaded: a crash's pc/lr are only names with the bases. */
+ {
+  Dl_info self={},turnipInfo={};
+  dladdr((const void *)&installAnswers,&self);
+  void *turnip=!gLoaderPath.empty()?dlopen(gLoaderPath.c_str(),RTLD_NOW|RTLD_NOLOAD):nullptr;
+  if(turnip && dladdr(dlsym(turnip,"vk_icdGetInstanceProcAddr"),&turnipInfo)){}
+  fprintf(stderr,"NBBASE plugin=%p dylib=%p\n",self.dli_fbase,turnipInfo.dli_fbase);
+ }
  if(loader){gLoaderPath=loader;strlcpy(gPhase1LoaderPath,loader,sizeof gPhase1LoaderPath);}
  if(diagOn() && loader) {
   if(gpuTraceOn())if(void *library=dlopen(loader,RTLD_NOW|RTLD_NOLOAD))
