@@ -36,6 +36,8 @@
 int marble_bridge_open(char *error, size_t error_size);
 NmbDevice *marble_bridge_device(void);
 int marble_bridge_linked(void);
+static void *marble_ivar(id self, const char *name);
+static void marble_set_ivar(id self, const char *name, void *value);
 unsigned marble_bridge_error_tag(const char *text);
 
 /*
@@ -410,14 +412,19 @@ marble_new_command_buffer(id self, SEL _cmd)
 {
 	static int made;
 	Class cls = marble_buffer_class();
+	NmbQueue *queue = marble_ivar(self, "_queue");
+	id command;
 
-	(void)self;
 	(void)_cmd;
 	if (!cls) {
 		return nil;
 	}
+	command = [cls alloc];
+	if (command && queue) {
+		marble_set_ivar(command, "_command", nmb_command_buffer_new(queue));
+	}
 	marble_mark_n(MARBLE_MARK_BUFFER_MADE, &made, 6);
-	return [cls alloc];
+	return command;
 }
 
 static id
@@ -434,6 +441,7 @@ marble_new_command_queue(id self, SEL _cmd)
 	}
 	queue = [cls alloc];
 	if (queue) {
+		marble_set_ivar(queue, "_queue", nmb_queue_new(marble_bridge_device()));
 		gQueue = queue;
 	}
 	marble_mark_n(MARBLE_MARK_QUEUE_MADE, &made, 4);
@@ -463,6 +471,13 @@ marble_buffer_commit(id self, SEL _cmd)
 	NSArray *handlers;
 
 	(void)_cmd;
+	{
+		NmbCommandBuffer *command = marble_ivar(self, "_command");
+
+		if (command) {
+			(void)nmb_command_buffer_commit(command);
+		}
+	}
 	marble_mark_n(MARBLE_MARK_COMMIT, &committed, 6);
 	handlers = objc_getAssociatedObject(self, "marble.completed");
 	for (void (^handler)(id) in handlers) {
@@ -504,12 +519,25 @@ marble_buffer_present(id self, SEL _cmd, id drawable)
 	marble_mark_n(MARBLE_MARK_PRESENT, &presented, 6);
 }
 
+static void
+marble_command_wait(id self, SEL _cmd)
+{
+	NmbCommandBuffer *command = marble_ivar(self, "_command");
+
+	(void)_cmd;
+	if (command) {
+		(void)nmb_command_buffer_wait(command, 5000);
+	}
+}
+
 static NSUInteger
 marble_buffer_status(id self, SEL _cmd)
 {
-	(void)self;
+	NmbCommandBuffer *command = marble_ivar(self, "_command");
+
 	(void)_cmd;
-	return MTLCommandBufferStatusCompleted;
+	return command ? (NSUInteger)nmb_command_buffer_status(command) :
+	    MTLCommandBufferStatusCompleted;
 }
 
 /* ---- buffers ------------------------------------------------------------ */
@@ -669,7 +697,17 @@ marble_one_scalar(id self, SEL _cmd, unsigned long value)
 static void
 marble_encoder_fill(id self, SEL _cmd, id buffer, NSRange range, unsigned char value)
 {
-	(void)self; (void)_cmd; (void)buffer; (void)range; (void)value;
+	static int filled;
+	NmbEncoder *encoder = marble_ivar(self, "_encoder");
+	NmbBuffer *target = marble_ivar(buffer, "_buffer");
+
+	(void)_cmd;
+	if (encoder && target) {
+		(void)nmb_blit_fill_buffer(encoder, target,
+		    (uint64_t)range.location,
+		    (uint64_t)(range.location + range.length), value);
+	}
+	marble_mark_n(MARBLE_MARK_PRESENT, &filled, 6);
 }
 
 static void
@@ -732,6 +770,19 @@ marble_encoder_scissor(id self, SEL _cmd,
  */
 static Class gEncoderClass;
 
+static void
+marble_encoder_end(id self, SEL _cmd)
+{
+	NmbEncoder *encoder = marble_ivar(self, "_encoder");
+
+	(void)_cmd;
+	if (encoder) {
+		(void)nmb_encoder_end(encoder);
+		marble_set_ivar(self, "_encoder", NULL);
+	}
+}
+
+
 static id
 marble_new_encoder(id self, SEL _cmd)
 {
@@ -745,10 +796,13 @@ marble_new_encoder(id self, SEL _cmd)
 		if (!cls) {
 			return nil;
 		}
+		if (!class_addIvar(cls, "_encoder", sizeof(void *), 3, "^v")) {
+			return nil;
+		}
 		class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
 		class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
 		class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
-		class_addMethod(cls, @selector(endEncoding), (IMP)marble_noop, "v@:");
+		class_addMethod(cls, @selector(endEncoding), (IMP)marble_encoder_end, "v@:");
 		class_addMethod(cls, @selector(insertDebugSignpost:),
 		    (IMP)marble_set_label, "v@:@");
 		class_addMethod(cls, @selector(pushDebugGroup:),
@@ -792,7 +846,47 @@ marble_new_encoder(id self, SEL _cmd)
 		gEncoderClass = cls;
 	}
 	marble_mark_n(MARBLE_MARK_ENCODER, &made, 6);
-	return [gEncoderClass alloc];
+	{
+		id encoder = [gEncoderClass alloc];
+		NmbCommandBuffer *command = marble_ivar(self, "_command");
+
+		if (encoder && command) {
+			marble_set_ivar(encoder, "_encoder", nmb_blit_encoder_new(command));
+		}
+		return encoder;
+	}
+}
+
+/* ---- backend accessors --------------------------------------------------- */
+
+/* Each Metal object that has a backend keeps the bridge handle in one ivar, so
+ * a call that arrives before its object exists answers NULL instead of
+ * dereferencing whatever the runtime handed over. */
+static void *
+marble_ivar(id self, const char *name)
+{
+	Ivar ivar;
+
+	if (!self) {
+		return NULL;
+	}
+	ivar = class_getInstanceVariable(object_getClass(self), name);
+	return ivar ? *(void **)((char *)(__bridge void *)self +
+	    ivar_getOffset(ivar)) : NULL;
+}
+
+static void
+marble_set_ivar(id self, const char *name, void *value)
+{
+	Ivar ivar;
+
+	if (!self) {
+		return;
+	}
+	ivar = class_getInstanceVariable(object_getClass(self), name);
+	if (ivar) {
+		*(void **)((char *)(__bridge void *)self + ivar_getOffset(ivar)) = value;
+	}
 }
 
 /* ---- building the classes ---------------------------------------------- */
@@ -813,6 +907,9 @@ marble_queue_class(void)
 	cls = objc_allocateClassPair([NSObject class], "MarbleCommandQueue", 0);
 	if (!cls) {
 		marble_mark(MARBLE_MARK_ALLOC_FAILED);
+		return Nil;
+	}
+	if (!class_addIvar(cls, "_queue", sizeof(void *), 3, "^v")) {
 		return Nil;
 	}
 	class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
@@ -883,14 +980,17 @@ marble_buffer_class(void)
 		marble_mark(MARBLE_MARK_ALLOC_FAILED);
 		return Nil;
 	}
+	if (!class_addIvar(cls, "_command", sizeof(void *), 3, "^v")) {
+		return Nil;
+	}
 	class_addMethod(cls, @selector(commandQueue), (IMP)marble_buffer_queue, "@@:");
 	class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
 	class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
 	class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
 	class_addMethod(cls, @selector(commit), (IMP)marble_buffer_commit, "v@:");
 	class_addMethod(cls, @selector(enqueue), (IMP)marble_noop, "v@:");
-	class_addMethod(cls, @selector(waitUntilCompleted), (IMP)marble_noop,
-	    "v@:");
+	class_addMethod(cls, @selector(waitUntilCompleted),
+	    (IMP)marble_command_wait, "v@:");
 	class_addMethod(cls, @selector(waitUntilScheduled), (IMP)marble_noop,
 	    "v@:");
 	class_addMethod(cls, @selector(status), (IMP)marble_buffer_status, "Q@:");
