@@ -4198,8 +4198,14 @@ static uint64_t updateSingleSampleStoreAction(__unsafe_unretained NBEncoder *enc
  ENCODE([self check:nmb_blit_copy_buffer(self.handle,[(NBBuffer *)s handle],so,[(NBBuffer *)d handle],dO,n) what:"copyFromBuffer:toBuffer:"]);
 }
 - (void)fillBuffer:(id<MTLBuffer>)b range:(NSRange)r value:(uint8_t)v {
- if(![self buffers:NB_OBJECTS(b) count:1])return;
- ENCODE([self check:nmb_blit_fill_buffer(self.handle,[(NBBuffer *)b handle],r.location,r.location+r.length,v) what:"fillBuffer"]);
+ bool have=[self buffers:NB_OBJECTS(b) count:1];
+ fprintf(stderr,"marble ref: fillBuffer have=%d enc=%p off=%lu len=%lu\n",(int)have,(void*)self.handle,(unsigned long)r.location,(unsigned long)r.length);
+ if(!have)return;
+ ENCODE({
+   bool ok=nmb_blit_fill_buffer(self.handle,[(NBBuffer *)b handle],r.location,r.location+r.length,v);
+   fprintf(stderr,"marble ref: fill ran ok=%d\n",(int)ok);
+   [self check:ok what:"fillBuffer"];
+ });
 }
 - (void)copyFromTexture:(id<MTLTexture>)s sourceSlice:(NSUInteger)ss sourceLevel:(NSUInteger)sl sourceOrigin:(MTLOrigin)so sourceSize:(MTLSize)z
               toTexture:(id<MTLTexture>)d destinationSlice:(NSUInteger)ds destinationLevel:(NSUInteger)dl destinationOrigin:(MTLOrigin)dO {
@@ -5289,6 +5295,7 @@ static char kUserDictionaryKey;
  const uint64_t began=nowUs();
  // As Metal's waitUntilCompleted: until the command buffer completes, with an error when the GPU was restarted under it (the kernel's
  // hangcheck ends a hang and the client whose work hung sees its device lost), never after a fixed time.
+ fprintf(stderr,"marble ref: commit path failedLocally=%d\n",(int)self.failedLocally);
  if(!self.failedLocally && nmb_command_buffer_wait(_handle,0)!=0) {
   gWaitTimeouts++;
   NBLOG(@"native-metal: completion wait failed (status %llu)",(unsigned long long)nmb_command_buffer_status(_handle));
