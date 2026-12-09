@@ -171,12 +171,34 @@ jobs:
         # with exactly HOST_VISIBLE|HOST_COHERENT|HOST_CACHED from the same
         # dylib.  This prints what the runtime's own floor reads, which decides
         # whether the difference is in the driver or in the runtime's view.
+        #
+        # build-adreno-metal-bridge.py accepts only trees equal to the pin plus
+        # its recorded patch prefixes (it rebuilds each state in a scratch
+        # index), so the patch is registered as the next recorded patch rather
+        # than applied behind the script's back.
         run: |
           set -euxo pipefail
+          NAME=0097-runtime-floor-report-memory.patch
+          mkdir -p unixnu/drivers/AdrenoMetal/bridge/patches
+          cp "$GITHUB_WORKSPACE/patches/mesa/0002-floor-report-memory.patch" \
+             "unixnu/drivers/AdrenoMetal/bridge/patches/$NAME"
+          python3 - "$NAME" <<'PY'
+          import pathlib, sys
+          name = sys.argv[1]
+          p = pathlib.Path('unixnu/scripts/build-adreno-metal-bridge.py')
+          s = p.read_text()
+          anchor = "    '0096-consumer-worker-start.patch',\n"
+          if anchor not in s:
+              raise SystemExit('recorded patch list changed; anchor not found')
+          s = s.replace(anchor, anchor + "    '%s',\n" % name, 1)
+          p.write_text(s)
+          print('registered', name)
+          PY
           git -C unixnu/.cache/gpu-reference/metal2vulkan apply -v \
             "$GITHUB_WORKSPACE/patches/mesa/0002-floor-report-memory.patch" \
             2>&1 | tee "$OUT/12b-floor.txt"
-          grep -n "MARBLE FLOOR" unixnu/.cache/gpu-reference/metal2vulkan/crates/metal2vulkan-runtime/src/floor.rs \
+          grep -n "MARBLE FLOOR" \
+            unixnu/.cache/gpu-reference/metal2vulkan/crates/metal2vulkan-runtime/src/floor.rs \
             | tee -a "$OUT/12b-floor.txt"
 
       - name: Build the bridge (static library)
