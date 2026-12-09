@@ -1,0 +1,6 @@
+total 255448
+drwxr-xr-x   4 runner  staff        128 Dec  9 06:08 .
+drwxr-xr-x  10 runner  staff        320 Dec  9 06:03 ..
+-rw-r--r--   1 runner  staff  130782488 Dec  9 06:08 libadreno_metal_bridge.a
+-rw-r--r--   1 runner  staff       3105 Dec  9 06:08 libadreno_metal_bridge.a.json
+Non-fat file: /Users/runner/work/ios-port-marble/ios-port-marble/out/libadreno_metal_bridge.a is architecture: arm64

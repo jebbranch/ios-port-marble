@@ -1,0 +1,17 @@
+cargo: /opt/homebrew/opt/rustup/bin/cargo cargo 1.100.1 (3acc79c0c 2026-11-05)
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+rustup: rustup 1.29.3 (2026-11-02)
+info: syncing channel updates for 1.98.0-aarch64-apple-darwin
+info: latest update on 2026-08-20 for version 1.98.0 (88d9e12ae 2026-08-18)
+info: downloading 3 components
+
+  1.98.0-aarch64-apple-darwin installed - rustc 1.98.0 (88d9e12ae 2026-08-18)
+
+info: self-update is disabled for this build of rustup
+info: any updates to rustup will need to be fetched with your system package manager
+info: downloading component rust-std
+info: downloading component rust-std
+stable-aarch64-apple-darwin (active, default)
+1.98.0-aarch64-apple-darwin
+aarch64-apple-darwin
+aarch64-apple-ios

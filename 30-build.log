@@ -1,0 +1,3 @@
+PASS: 51 runtime root imports are exported; Rust type checking remains required
+PASS: native Metal bridge static library for ios (130782488 bytes); translator 87a869f7fc4b
+build exit: 0

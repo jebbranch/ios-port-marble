@@ -1,0 +1,35 @@
+{
+  "identity": {
+    "target": "ios",
+    "translator": "87a869f7fc4b73265d4812c40d8cccb6a83c7b17",
+    "source_tree": "36f4a537dfb5535f858d83f0d524cc95c3d37062",
+    "component": "bfb49d4e7230e03898a51dea0d51c2ba79e69645",
+    "runtime": "1bd602ee2c405fc68786aeedff22b7c7",
+    "manifest": "87162f2147435e9e3097ebeb9b9eb45ed4cd29ccce52fbe7f6e4a02017f6c31f",
+    "inputs": {
+      "drivers/AdrenoMetal/bridge/NativeMetalArchive.rs": "231d6319dd383b37fb5268f7e2912351cf02ba6f9dc052520608c395ca76e14f",
+      "drivers/AdrenoMetal/bridge/NativeMetalBridge.rs": "f6fa1bfdb66f79c0233513708819a7db729f5bde0c6f1833514d39fb02dc037c",
+      "drivers/AdrenoMetal/bridge/NativeMetalBufferArena.rs": "0e7819a5a4cd2dfbb0914a9b1e795f1b1c79870fce3da2910f1f263e4476597f",
+      "drivers/AdrenoMetal/bridge/NativeMetalCacheStore.rs": "d339e47b8db782b6e46790c9e9fa4b9997be4ee53e3e96f2509ceb3dc02e3919",
+      "drivers/AdrenoMetal/bridge/NativeMetalCapabilities.rs": "97ebaba832b4d532fddff31ef9fb99e240e5fe86ead5fee37edf1998c4ed4033",
+      "drivers/AdrenoMetal/bridge/NativeMetalHeap.rs": "da4946d411a52899f769aa1f89c84aca360281b4a7df325f7b51a151191cfaae",
+      "drivers/AdrenoMetal/bridge/NativeMetalHostMapping.rs": "929be3b15c1c0330d8a01632c46aba46dc57ff1ae118ddee66078953b3c3d866",
+      "drivers/AdrenoMetal/bridge/NativeMetalLibrary.rs": "0eea1d92f8b2f36c446e3c9a06e38b0f7a2a278f46287f1b46d129534a5f7c4c",
+      "drivers/AdrenoMetal/bridge/NativeMetalObjects.rs": "f645fe67a4a6696728e28835104fec8da3233a9f3b5639c91f7f894084a93b85",
+      "drivers/AdrenoMetal/bridge/NativeMetalOwnership.rs": "7f121fe011a0d424fa97e25f01df39bb79e83c4c78880801550d58c92914bf30",
+      "drivers/AdrenoMetal/bridge/NativeMetalPipelines.rs": "7b5f63182839401c4f22d753da32558749404a99556b6817ce14fdd2f09e7ce2",
+      "drivers/AdrenoMetal/bridge/NativeMetalPurge.rs": "83310486a879978772ca47ca30cac847c70fbd55ff7f76cedbf59763982bab09",
+      "drivers/AdrenoMetal/bridge/NativeMetalResources.rs": "05689dc085e1533ec930c27fdc3386df8a4cd2b763ad4cdb93a3a26379d83331",
+      "drivers/AdrenoMetal/bridge/NativeMetalSystemCache.rs": "95f200c3475d16296743b67d550241f498cc02c8e341c2a32edd4e9a4094417e",
+      "drivers/AdrenoMetal/bridge/NativeMetalTexture.rs": "18aa19001a812cf06ea018cf365f010928d7c3bebc3f9e63bb88000ee1d521dd",
+      "drivers/AdrenoMetal/bridge/NativeMetalTrace.rs": "f49d95d3f1307ee7d04ebd5769629b102769d6ebeb3fa748ad530923f01d70cd",
+      "drivers/AdrenoMetal/bridge/NativeMetalWait.rs": "aaa1e3fab62f94a113dc51500ba569b3bddbb74be497d038bed6c359acdd5740",
+      "drivers/AdrenoMetal/bridge/NativeMetalYCbCr.rs": "1f18ca819acb064858da51e1556b8e5786ab11180bd23a1d235532915a4303e5",
+      "runtime_examples": "fbe310c683c1e125803f56d76f76eaceda8d4b7a7f1968715a583b8fad27c7d6",
+      "function_constant": "8d84afb027a2b3a6b9f7c0ce2d6603bcc0871fb9e6e065466eae6ca87208c6b2",
+      "scanout": "a7d2660ec3b3e0f88db02e1942f9b30f2df710020188d6f03d7b5cb0fb0df446",
+      "ycbcr": "bf5696110ff4a4b57021d504bc393ab8287b7d65c0bb959d179753004aad293a"
+    }
+  },
+  "sha256": "ff0bc16011e5803e538fc692992257757d37c804865c47f6f57f34e0a58d38ec"
+}

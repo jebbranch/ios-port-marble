@@ -1,0 +1,2 @@
+20:+    let textured = crate::lower::access::identity(cx.profile) && extended.is_none();
+51:    '0098-runtime-xr-framebuffer-fetch.patch',

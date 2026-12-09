@@ -1,0 +1,2 @@
+AdrenoMetal revision: bfb49d4e7230e03898a51dea0d51c2ba79e69645
+bfb49d4 Merge pull request #84 from Allenwdk/pr/compositor-worker-scheduling

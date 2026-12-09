@@ -1,0 +1,8 @@
+runner: Darwin sjc22-be113-b21016e1-629a-49c4-85b5-e93495f89f08-EEF56348B447.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE arm64
+xcode: Xcode 16.4 Build version 16F6 
+clang: Apple clang version 17.0.0 (clang-1700.0.13.5)
+python: Python 3.15.2
+cargo(pre): /opt/homebrew/opt/rustup/bin/cargo
+rustup(pre): /opt/homebrew/opt/rustup/bin/rustup
+brew(pre): /opt/homebrew/bin/brew
+llvm-as(pre): none

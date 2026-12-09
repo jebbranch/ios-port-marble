@@ -1,0 +1,9 @@
+8
+150:    log = out / ('check-%s.log' % args.target)
+155:        raise SystemExit('Metal bridge target check failed; full log: %s\n%s' % (log, log.read_text()[-6000:]))
+156:    print('PASS: Metal bridge type check for %s; runtime %s' % (args.target, runtime_id))
+170:    (out / ('build-%s.log' % args.target)).write_text('Reused the prebuilt archive with matching source and target identity.\n'
+172:    print('PASS: qualified prebuilt Metal bridge for %s; runtime %s' % (args.target, runtime_id))
+188:            print('PASS: reused unchanged %s Rust bridge from component %s; frontend component %s' %
+192:log = out / ('build-%s.log' % args.target)
+203:print('PASS: native Metal bridge static library for %s (%d bytes); translator %s' % (args.target, final.stat().st_size, PIN[:12]))

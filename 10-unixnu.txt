@@ -1,0 +1,1 @@
+0ae5817 Merge pull request #353 from UniXNU/docs/boot-args-thermal-sched-gpu
