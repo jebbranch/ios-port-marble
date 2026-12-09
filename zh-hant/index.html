@@ -119,7 +119,7 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <tr><th scope="row">關機</th><td><span class="s-ok">√</span></td><td>使用者態裡的關機會真正執行斷電。10-27 那次 <code>CPU 1 caller Halt/Restart</code> 看門狗逾時是當時還沒收口的狀態。</td></tr>
         <tr><th scope="row">觸感反饋</th><td><span class="s-warn">○</span></td><td>AP 端用 SPMI 直接驅動 PMIC HAP520 真的會震（44/44 次有震感）；UIKit / CoreHaptics 的要求被 <code>backboardd</code> 的使用者端 gate 擋下，核心端看不到 IPC。</td></tr>
         <tr><th scope="row">RTC</th><td><span class="s-warn">○</span></td><td>螢幕上顯示的時間來自啟動參數。PMK8350 的 RTC 歸 ADSP 所有，AP 端寫入被拒。</td></tr>
-        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td>Apple 的 13 個 kext 已裝進本核心並 start；Metal 側第一次交出裝置——<code>MTLCreateSystemDefaultDevice</code> 回傳 <code>Marble Adreno 725</code>，<code>newCommandQueue</code> 也回傳佇列（<code>acceleratorPort=0xa07</code>）。再往下撞到 Metal 自己的物件圖：佇列之後它會去讀真實 IOGPU 物件的 ivar，崩點在 <code>Metal.framework</code> 內部且不隨介面變化。後端 metal2vulkan 已在 CI 編好（231 個 <code>nmb_*</code>，鏈進外掛後 13.5 MB），真機載入執行通過，卡在沒有 Vulkan 驅動。絕不主動 collapse GPU。</td></tr>
+        <tr><th scope="row">GPU（Adreno 725 / gen7 GMU）</th><td><span class="s-warn">○</span></td><td><b>真有 GPU 提交了</b>：一次 <code>fillBuffer:range:value:</code> 走完 metal2vulkan → Turnip → NativeAdreno ABI → 核心 <code>NativeAdrenoSubmit</code> → CP（<code>buffers=1 bytes=1148</code>，讀回 <code>0xab</code>）。Apple 的 13 個 kext 已裝進本核心並 start；Metal 側第一次交出裝置——<code>MTLCreateSystemDefaultDevice</code> 回傳 <code>Marble Adreno 725</code>，<code>newCommandQueue</code> 也回傳佇列（<code>acceleratorPort=0xa07</code>）。再往下撞到 Metal 自己的物件圖：佇列之後它會去讀真實 IOGPU 物件的 ivar，崩點在 <code>Metal.framework</code> 內部且不隨介面變化。後端 metal2vulkan 已在 CI 編好（231 個 <code>nmb_*</code>，鏈進外掛後 13.5 MB），真機載入執行通過，卡在沒有 Vulkan 驅動。絕不主動 collapse GPU。</td></tr>
         <tr><th scope="row">藍牙</th><td><span class="s-bad">×</span></td><td>沒有做。無線共用同一顆 QCA6490，但 BT 的韌體／傳輸層還沒碰。</td></tr>
         <tr><th scope="row">基頻</th><td><span class="s-bad">×</span></td><td>還沒做過實機實驗。先決門檻是 306 MB 的 <code>mpss_region</code> 在我們 XNU 啟動時能否持有；真正的牆是 iOS 16 的 telephony 使用者態。</td></tr>
       </tbody>
@@ -231,6 +231,10 @@ clock set from marbletime=<span class="dim">1794588906</span>
         <p class="tl-date">2026-12-08</p>
         <h3>Metal 交出裝置：M0、M1，以及那堵牆</h3>
         <p>iOS 16.7 的 Metal 第一次在這台機器上回傳非 nil 的 <code>MTLDevice</code>：外掛契約只有四條——是 <code>_MTLDevice</code> 子類、宣告符合 <code>MTLDevice</code>、宣告符合私有的 <code>MTLDeviceSPI</code>、<code>-initWithAcceleratorPort:</code> 回傳非 nil；前三條的失敗是 <code>MTLAddDevice</code> 834/835 兩行斷言，第四條的失敗是一個空指標。<code>newCommandQueue</code> 隨後也交出了佇列（<code>acceleratorPort=0xa07</code>，否則 SkyLight 退回軟體合成）。再往下撞牆：佇列之後 Metal 要的是物件圖，崩點落進 <code>Metal.framework</code> 自己的 <code>__TEXT</code>，且給佇列補真實狀態後同一地址同一指令——那不是缺方法。於是轉後端：CI 裡編出 metal2vulkan 的 C 橋（231 個 <code>nmb_*</code>，<code>-dead_strip</code> 後 13.5 MB），鏈進外掛後真機跑通，<code>0x4d000041</code> 在 backboardd、mediaserverd 及其每次 respawn 裡都出現；失敗標記讀出來是 "Vul"，卡在沒有 Vulkan 驅動。</p>
+      </li>
+      <li>
+        <h3>GPU 執行了第一條 Metal 指令</h3>
+        <p>這一段從「橋回報 Vulkan 不可用」走到「Metal 的 blit 指令在 Adreno 725 的 CP 上執行完」。四道閘門依次拆掉：Turnip 從沒被鋪進 bundle（<code>0364</code> 寫了 staging 程式碼卻沒給 <code>libvulkan.bin</code> 在核心韌體表裡留槽位，補上 <code>0365</code> 才出現 <code>turnip staged error=0</code>）；<code>IOServiceOpen(0x4147)</code> 被我們自己的 <code>newUserClient</code> 拒絕（Turnip 用 <code>NativeAdrenoPluginOpenType</code> 開啟 GPU 用戶端，接進樹裡已有的 ABI 即通）；版本閘門證明 dylib 是 <b>ABI v2</b>（<code>cmp w8,#0x2</code>）；最後的拒絕來自橋的 <code>memory_types()</code> 而不是 <code>check()</code>——它用真實 buffer 的 <code>memoryTypeBits</code> 選型別，給 Turnip 補 <code>HOST_CACHED</code> 後 <code>types chosen</code> 通過。之後橋在所有行程裡開啟成功（<code>0x4d000042</code> 17 次），外掛補上真實 <code>MTLBuffer</code> 與編碼器，一次 <code>fillBuffer:range:value:</code> 走完 <code>MARBLE SUBMIT: buffers=1 bytes=1148</code>，讀回 <code>0xab</code>。present（<code>0x4d000033</code>）仍為 0。</p>
       </li>
     </ol>
   </div>
