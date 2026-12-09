@@ -868,3 +868,40 @@ iOS 16.7 的 Metal 第一次在这台机器上返回了非 nil 的 `MTLDevice`�
 下一步：Turnip（`libvulkan_freedreno.dylib`，mesa freedreno + 上游的 Darwin 后端，
 pin `c823a83e8f`），以及把内核侧一律回 0 的 accelerator client 换成 AdrenoPM4 的
 上下文/ring。详见 `docs/metal-m0-2026-12-08.md`。
+
+## 2026-12-09：GPU 执行了第一条 Metal 命令
+
+**开机 245–274（GPU 专用配额）。** 这一段从「桥报 Vulkan 不可用」走到
+「Metal 的 blit 命令在 Adreno 725 的 CP 上执行完」。
+
+1. **Turnip 从没被铺进 bundle**（245–248）。`0364` 只写了 staging 代码，
+   却没给 `libvulkan.bin` 在 `marble_kernel_firmware.c` 的 `files[]` 表里留槽位，
+   于是 `marble_kernel_firmware_get()` 永远失败、staging 静默跳过。
+   补上槽位（`0365`）后第一次看到
+   `MARBLE METAL: turnip staged error=0 bytes=17932592`。
+2. **`IOServiceOpen(0x4147)` 被我们自己拒了**（251–252）。Turnip 的 Darwin KNL
+   用 `NativeAdrenoPluginOpenType = 0x4147`（"AG"）打开 GPU 客户端，
+   而 `newUserClient` 只放行 `1` 和 `0x08000001`——返回 `0xe00002c7`。
+   把它接到树里本就存在的 `native_adreno_new_user_client()`（NTNL tunnel + 16 个
+   ABI 方法 + BO view + `clientMemoryForType`）之后，打开通过。
+3. **ABI 是 v2，不是 v1**（254）。`dw_open_connection` 里
+   `cmp w8, #0x2` 是硬性版本闸门；我们报 `abi=2` 正好匹配，版本假设排除。
+4. **内存类型那一层才是真闸门**（262–268）。桥的 `floor::check()` 对物理设备是
+   `accepted`，拒绝来自 `memory_types(device, capabilities)`——它用**真实 buffer**
+   的 `memoryTypeBits` 选类型。给 Turnip 打补丁把 `HOST_CACHED` 或进
+   「host visible + coherent」的类型后，`types chosen` 通过。
+   补丁经 `turnip.yml` 重编（CI run `48192551373`），并登记进 UniXNU 的补丁序列
+   才过得了它的守卫。
+5. **桥在所有进程里打开成功**（269）：`0x4d000042` 17 次，
+   `probe` / `backboardd` / `mediaserverd` 都拿到 Vulkan 设备与命令队列。
+6. **Metal 对象图补到能提交**（270–273）：`newBufferWithLength:` 原先直接返回
+   nil（插件里根本没有 MTLBuffer），补上 `nmb_buffer_new` 之后有了真实 BO；
+   命令缓冲/编码器接 `nmb_command_buffer_*` / `nmb_blit_encoder_new`。
+   一次 `fillBuffer:range:value:` 走完：
+   `MARBLE SUBMIT: buffers=1 queue=0 bytes=1148`，读回 `first=ab`。
+   **这是整条链路的第一次真实 GPU 提交**：
+   Metal → metal2vulkan → Turnip → NativeAdreno ABI → `NativeAdrenoSubmit` → CP。
+
+沿途的判据都留在 ring 里（`MARBLE FLOOR` / `MARBLE SUBMIT` / `MARBLE DEVINFO`），
+不再需要靠推断。下一步：present（`0x4d000033` 仍为 0）与 Metal 的对象图其余部分，
+参考项目 `AdrenoMetal` 的 `NativeAdrenoMetalPlugin.mm` 可对照。
