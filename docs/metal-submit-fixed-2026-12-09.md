@@ -133,3 +133,37 @@ MARBLE OPEN REFUSED: backboardd type=0x4147 capped=0 mount=1 opens=2
 
 结论：**先是一次 GPU 侧故障把 VM/ring poison，随后所有新连接被拒**。
 最可疑的是格式替换造成的"管线说 RGB10A2、附件实为 XR10 两平面"的写入。
+
+## 10. boot312–313：把参考项目的恢复链接到故障点上（不再冻结）
+
+boot312 加了恢复计数打印，结论很硬：
+
+```
+MARBLE VM POISON: vm=… status=0xb stage=30 high=107 hangs=0 restarts=0 failed=0
+```
+
+`hangs=0` —— 参考项目的 `nativeAdrenoHangcheck`（500 ms 轮询）**一次都没触发**，
+因为 SMMU 故障在下一次表操作（`observeCheap`）就被看到并毒化，远早于轮询周期。
+
+boot313 把同一套恢复（`endFault` + `NativeAdrenoSubmit::recover`，即 msm 的
+"context fault → GPU restart → replay"）**直接接到 `NativeAdrenoVm::fail()` 的 Fault 分支**：
+恢复成功就不毒化该地址空间，调用方拿到 `kIOReturnBusy`（可重试），VM 继续可用。
+
+```
+MARBLE RECOVER NOW: status=0 result=0 fence=75  replayed=0 guilty=0 fsr=0x80000002 far=0xc002c000
+MARBLE VM FAULT RECOVER: vm=… recovered=0
+```
+
+整轮统计（boot313）：
+
+| 指标 | boot306/311（毒化） | boot313（就地恢复） |
+|---|---|---|
+| VM POISON | 16 | **0** |
+| backboardd 崩溃 | 20+ | **0** |
+| OPEN REFUSED | 14 | **0** |
+| GPU 重启成功 | 0 | 13 次（`status=0`） |
+
+另一个重要线索：故障地址的低 20 位**恒为 `0x002c000`**，高位各不相同
+（`0xc002c000` / `0x6002c000` / `0xa002c000`）——说明越界访问落在
+"某个基址 + 0x2c000"，基址随客户端/提交变化，而不是固定常量。
+这为后续定位那个野地址提供了明确形状。
