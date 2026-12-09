@@ -32,7 +32,9 @@
 #include <string.h>
 
 /* The metal2vulkan bridge, when this build linked it (see bridge/). */
+#include "NativeMetalObjects.h"
 int marble_bridge_open(char *error, size_t error_size);
+NmbDevice *marble_bridge_device(void);
 int marble_bridge_linked(void);
 unsigned marble_bridge_error_tag(const char *text);
 
@@ -522,6 +524,148 @@ marble_buffer_status(id self, SEL _cmd)
 	return MTLCommandBufferStatusCompleted;
 }
 
+/* ---- buffers ------------------------------------------------------------ */
+
+/*
+ * The first Metal object with memory behind it.  The bridge allocates the BO
+ * through the NativeAdreno ABI, so the GPU address a command buffer needs and
+ * the CPU pointer the caller writes exist from the start; everything else in
+ * this bundle is still a stub.
+ */
+static NmbBuffer *
+marble_buffer_of(id self)
+{
+	Ivar ivar;
+
+	if (!self) {
+		return NULL;
+	}
+	ivar = class_getInstanceVariable(object_getClass(self), "_buffer");
+	return ivar ? *(NmbBuffer **)((char *)(__bridge void *)self +
+	    ivar_getOffset(ivar)) : NULL;
+}
+
+static NSUInteger
+marble_buffer_length(id self, SEL _cmd)
+{
+	NmbBuffer *buffer = marble_buffer_of(self);
+
+	(void)_cmd;
+	return buffer ? (NSUInteger)nmb_buffer_length(buffer) : 0;
+}
+
+static void *
+marble_buffer_contents(id self, SEL _cmd)
+{
+	NmbBuffer *buffer = marble_buffer_of(self);
+
+	(void)_cmd;
+	return buffer ? nmb_buffer_contents(buffer) : NULL;
+}
+
+static void
+marble_buffer_did_modify(id self, SEL _cmd, NSRange range)
+{
+	(void)self;
+	(void)_cmd;
+	/* The connection's BOs are CPU/GPU coherent (the kernel proves it at
+	 * boot), so a write needs no flush for the GPU to see it. */
+	(void)range;
+}
+
+static id
+marble_buffer_device(id self, SEL _cmd)
+{
+	(void)self;
+	(void)_cmd;
+	return (id)gDevice;
+}
+
+static void
+marble_buffer_dealloc(id self, SEL _cmd)
+{
+	NmbBuffer *buffer = marble_buffer_of(self);
+
+	(void)_cmd;
+	if (buffer) {
+		nmb_buffer_release(buffer);
+	}
+}
+
+static id
+marble_resource_buffer_class(void)
+{
+	static Class cls;
+
+	if (cls) {
+		return cls;
+	}
+	cls = objc_allocateClassPair([NSObject class], "MarbleBuffer", 0);
+	if (!cls) {
+		return Nil;
+	}
+	if (!class_addIvar(cls, "_buffer", sizeof(void *), 3, "^v")) {
+		return Nil;
+	}
+	class_addMethod(cls, @selector(length), (IMP)marble_buffer_length, "Q@:");
+	class_addMethod(cls, @selector(contents), (IMP)marble_buffer_contents, "^v@:");
+	class_addMethod(cls, @selector(didModifyRange:),
+	    (IMP)marble_buffer_did_modify, "v@:{_NSRange=QQ}");
+	class_addMethod(cls, @selector(device), (IMP)marble_buffer_device, "@@:");
+	class_addMethod(cls, sel_registerName("dealloc"),
+	    (IMP)marble_buffer_dealloc, "v@:");
+	marble_install_object_common(cls, "MTLBuffer");
+	objc_registerClassPair(cls);
+	return cls;
+}
+
+static id
+marble_buffer_wrap(NmbBuffer *backend)
+{
+	Class cls = marble_resource_buffer_class();
+	id buffer;
+	Ivar ivar;
+
+	if (!cls || !backend) {
+		return nil;
+	}
+	buffer = [cls alloc];
+	if (!buffer) {
+		nmb_buffer_release(backend);
+		return nil;
+	}
+	ivar = class_getInstanceVariable(cls, "_buffer");
+	*(NmbBuffer **)((char *)(__bridge void *)buffer + ivar_getOffset(ivar)) = backend;
+	return buffer;
+}
+
+static id
+marble_new_buffer_with_length(id self, SEL _cmd, NSUInteger length,
+    NSUInteger options)
+{
+	id buffer;
+	static int made;
+
+	(void)self;
+	(void)_cmd;
+	buffer = marble_buffer_wrap(marble_bridge_device() ?
+	    nmb_buffer_new(marble_bridge_device(), (uint64_t)length,
+	    (uint64_t)options, NULL) : NULL);
+	marble_mark_n(MARBLE_MARK_BUFFER_MADE, &made, 6);
+	return buffer;
+}
+
+static id
+marble_new_buffer_with_bytes(id self, SEL _cmd, const void *bytes,
+    NSUInteger length, NSUInteger options)
+{
+	(void)self;
+	(void)_cmd;
+	return marble_buffer_wrap(marble_bridge_device() ?
+	    nmb_buffer_new(marble_bridge_device(), (uint64_t)length,
+	    (uint64_t)options, bytes) : NULL);
+}
+
 /* ---- building the classes ---------------------------------------------- */
 
 static Class
@@ -681,6 +825,10 @@ marble_device_class(void)
 	    (IMP)marble_accelerator_port, "I@:");
 	class_addMethod(cls, @selector(newCommandQueue),
 	    (IMP)marble_new_command_queue, "@@:");
+	class_addMethod(cls, @selector(newBufferWithLength:options:),
+	    (IMP)marble_new_buffer_with_length, "@@:QQ");
+	class_addMethod(cls, @selector(newBufferWithBytes:length:options:),
+	    (IMP)marble_new_buffer_with_bytes, "@@:^vQQ");
 	class_addMethod(cls, @selector(newCommandQueueWithMaxCommandBufferCount:),
 	    (IMP)marble_new_command_queue, "@@:Q");
 	class_addMethod(cls, @selector(newCommandQueueWithDescriptor:),

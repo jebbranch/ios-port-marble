@@ -290,6 +290,46 @@ main(void)
 		emit("marblemetalprobe: newCommandQueue -> %s (%s)\n",
 		    queue ? "queue" : "nil",
 		    queue ? class_getName(object_getClass(queue)) : "-");
+
+		/*
+		 * The whole path in one boot: a buffer the GPU can see, a blit that
+		 * fills it, a commit that reaches the command processor, and the read
+		 * back.  Every step prints, so the ring says which one the backend
+		 * stops at instead of only that nothing was drawn.
+		 */
+		for (int round = 0; round < 2; round++) {
+			id<MTLBuffer> buffer = [device newBufferWithLength:4096
+			    options:MTLResourceStorageModeShared];
+			emit("marblemetalprobe: r%d newBufferWithLength -> %s\n", round,
+			    buffer ? "buffer" : "nil");
+			if (!buffer) {
+				continue;
+			}
+			memset([buffer contents], 0, 4096);
+			id<MTLCommandBuffer> command = [queue commandBuffer];
+			emit("marblemetalprobe: r%d commandBuffer -> %s err=%s\n", round,
+			    command ? "buffer" : "nil",
+			    command && command.error ? [[command.error description] UTF8String] : "-");
+			if (!command) {
+				continue;
+			}
+			id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+			emit("marblemetalprobe: r%d blitEncoder -> %s\n", round,
+			    blit ? "encoder" : "nil");
+			if (blit) {
+				[blit fillBuffer:buffer range:NSMakeRange(0, 4096) value:0xab];
+				[blit endEncoding];
+			}
+			[command commit];
+			emit("marblemetalprobe: r%d commit done, status=%ld\n", round,
+			    (long)command.status);
+			[command waitUntilCompleted];
+			const unsigned char *bytes = (const unsigned char *)[buffer contents];
+			emit("marblemetalprobe: r%d completed status=%ld err=%s first=%02x\n",
+			    round, (long)command.status,
+			    command.error ? [[command.error description] UTF8String] : "-",
+			    bytes ? bytes[0] : 0);
+		}
 	} else {
 		emit("marblemetalprobe: bundle %s\n",
 		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",

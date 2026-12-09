@@ -47,6 +47,17 @@ extern const char *nmb_last_error(void) __attribute__((weak_import));
  * fills error (when error_size allows) with something worth printing: the
  * reason the runtime refused, or the reason it was never linked.
  */
+/* The opened device, so the Metal objects built on it can allocate through the
+ * same backend.  One process opens one device; a second open returns the same
+ * one instead of replacing it. */
+static NmbDevice *gBridgeDevice;
+
+NmbDevice *
+marble_bridge_device(void)
+{
+	return gBridgeDevice;
+}
+
 int
 marble_bridge_open(char *error, size_t error_size)
 {
@@ -75,8 +86,8 @@ marble_bridge_open(char *error, size_t error_size)
 		}
 		return 0;
 	}
-	/* The device is the backend; the Metal objects built on it come next.
-	 * Keeping it alive for the process is the whole of this stage. */
+	/* The device is the backend; the Metal objects built on it come next. */
+	gBridgeDevice = device;
 	snprintf(error, error_size, "opened");
 	return 1;
 }
