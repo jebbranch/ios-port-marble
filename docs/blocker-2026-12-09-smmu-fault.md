@@ -5,7 +5,7 @@
 measurements that correction made possible.
 
 **Platform:** a phone running a hobby XNU port with a custom Adreno kernel driver.
-GPU: Adreno 730, chip ID `0x7030002`. Userspace graphics: a Metal frontend translating through
+GPU: Adreno 725, chip ID `0x7030002`. Userspace graphics: a Metal frontend translating through
 Vulkan (Mesa turnip plus a custom Darwin backend) into that kernel driver.
 
 **How it is run:** the kernel is booted as a RAM-only image; logs are read back from a ring buffer
@@ -164,7 +164,7 @@ own.
    an address?
 3. Is it worth putting the SMMU in stall mode to capture the transaction attributes and the block
    that issued it, rather than inferring from registers? What is the cheapest way to attribute a
-   fault to a specific GPU block on a730?
+   fault to a specific GPU block on a725?
 4. If the next step must be another boot or two, which measurement would you spend them on: scanning
    all live process VMs (not just the recent ring), logging every state-group buffer the CP reads,
    or forcing sysmem rendering to remove GMEM/binning from the picture?

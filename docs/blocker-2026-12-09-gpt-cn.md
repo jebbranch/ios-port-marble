@@ -4,7 +4,7 @@
 
 ## 一、背景
 
-一台手机在跑自制 XNU 移植，GPU 是 Adreno 730（chip `0x7030002`），内核里有一套自研的 Adreno KMD；
+一台手机在跑自制 XNU 移植，GPU 是 Adreno 725（chip `0x07030002`（Freedreno 表：0x07030002 = FD725，0x07030001 才是 FD730）），内核里有一套自研的 Adreno KMD；
 用户态是 Metal → Vulkan（Mesa turnip + 自研 Darwin 后端）→ KMD。内核以 RAM-only 镜像启动，日志从分区尾部的
 环形缓冲读回。每次实验必须整机重启，预算很紧（总共 350 次，已用 342 次）。
 

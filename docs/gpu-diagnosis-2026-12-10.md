@@ -1,0 +1,98 @@
+# GPU 诊断纠正与仪器化（2026-12-10）
+
+这份文档纠正 12-09 那几份 SMMU 故障报告里被证据推翻、或说得过头的结论，并记录为下一轮
+「纯诊断开机」补的仪器。**没有在本轮开机**：改的是内核代码与文档。
+
+## 1. 设备身份：Adreno 725，不是 730
+
+`boot344` 的 ring 打的是 `chip=7030002`，Freedreno 的设备表里：
+
+```
+0x07030002 -> FD725
+0x07030001 -> FD730     （KGSL, no speedbin data）
+```
+
+所以这台是 **Adreno 725（chip 0x07030002）**。之前所有文档里的 "Adreno 730 / a730"
+已改正。这不是措辞问题：该表为 725 启用了 `cmdbuf_start_a725_quirk`，按 730 推论会走错分支。
+
+## 2. 「VM 与硬件页表始终不一致」不成立
+
+`boot344` 的原始记录是 `same=1`（`MARBLE SNAP` 与 `MARBLE TABLE` 两处）。`same=0` 只出现在
+boot341–343 的部分轮次。准确表述是：
+
+> 跨轮次不稳定、尚未归因；不是恒定不一致。
+
+`MARBLE RINGTABLE` 现在把每轮每 ring 的 `executedTable()` 与 `last_submitted` 一起打出来，
+"表没切" / "切了但 fault 是后续描述符" / "fault 后观察时已被切走" 三者才能分开。
+
+## 3. boot344 的恢复是失败样本，不能写成"恢复成功"
+
+```
+MARBLE RECOVER NOW: status=0xe00002ca result=0xe00002d6 replayed=0 guilty=1
+MARBLE VM POISON:   ... recovered=0xe00002ca failed=1
+```
+
+`0xe00002ca` = I/O error，`0xe00002d6` = timeout。boot342/343 里的成功重放与失败/超时
+必须分轮次统计，不能汇总成"自愈链可用"。
+
+## 4. 「命令流零命中」要降级为「部分命中、尚未解码」
+
+扫描确实打出了 `MARBLE FAULT HIT ... value=0xe2c000` 这类记录——它们是**低 20 位
+`0x2c000` 的部分命中**，不是完整 64 位地址。日志现在把三种主张分开计数：
+
+```
+MARBLE FAULT HITS: ib=0 n=5 exact64=0 lowdword=0 partial20=5 far=0x10c002c000
+MARBLE FAULT HIT:  ib=0 buf=1 off=1234 value=0xe2c000 kind=partial20
+```
+
+## 5. 通用 walker 对 `CP_SET_DRAW_STATE` 的解析是错的（已撤回覆盖率声明）
+
+旧代码把任意 type-7 packet 的前三个 payload word 当成 `{addr_lo, addr_hi, count}`。
+`CP_SET_DRAW_STATE`(0x43) 的实际布局是**每 3 dword 一个条目**：
+
+```
+word0: COUNT(低 18 位) | GROUP_ID | SYSMEM(bit31)
+word1/word2: 目标地址（qw）
+```
+
+现在按 opcode 分开解析：
+
+| opcode | 包 | 处理 |
+|---|---|---|
+| 0x3f / 0x57 | CP_INDIRECT_BUFFER / CHAIN | `{addr_lo, addr_hi, dwords}`，跟随一层 |
+| 0x43 | CP_SET_DRAW_STATE | 每 3 dword 一个条目；仅 `SYSMEM` 且 `addr` 在 client VA 段时跟随，否则记为 GMEM 不跟随 |
+| 0x2f / 0x31 | CP_SET_BIN_DATA5 / CP_START_BIN | 只记录原始 payload，不当地址解析 |
+
+日志相应变成 `MARBLE IB INDIRECT` / `MARBLE IB DRAWSTATE` / `MARBLE IB BIN`，
+不再有"已覆盖状态组"的含混结论。
+
+## 6. `FSYNR0 & 0xffff` 不是 SID
+
+`FSYNR0`(0x68) 是访问属性（page level / WNR / PNU / stage-1 context-bank index 等）。
+context fault 的 stream/SSID 在 `CBFRSYNRA`。内核现在在 fault 点扫描
+`0x400 + 4*bank`（bank 0–63）并把非零项打成：
+
+```
+MARBLE CBFRSYNRA: bank=1 value=0x... ssid=0x...
+MARBLE CBFRSYNRA DONE: nonzero=1
+```
+
+同时 `last_fault_` 改为每次带地址的 fault 都刷新（此前保留第一次的值，导致后来的快照
+可能引用上一次 fault 的 FAR）。
+
+## 7. 本轮新增的仪器（一次开机即可回答「fault 时 CP 在跑什么」）
+
+| 日志 | 回答什么 |
+|---|---|
+| `MARBLE SNAP` | FSR/FAR/FSYNR0/TTBR0/CONTEXTIDR + `same` |
+| `MARBLE CBFRSYNRA` | 真正 fault 的 bank 与 SSID |
+| `MARBLE RINGTABLE: ring=N executed=… last_submitted=…` | CP 实际执行到的表 vs CPU 认为的表，以及该 ring 最新 fence |
+| `MARBLE RECOVER NOW` | 恢复结果（含失败码），按轮次统计 |
+| `MARBLE FAULT HITS … exact64/lowdword/partial20` | 命中性质分类 |
+| `MARBLE IB INDIRECT/DRAWSTATE/BIN` | 逐 opcode 的 IB 结构 |
+
+## 8. 明确不做的事（与建议一致）
+
+- 不把 fault 地址映射成 trap page：会把错误访问变成合法读，掩盖地址计算错误。
+- 不在证据不足时改成每进程独立 context bank：可用 bank、SID 路由与 CP 上下文切换要一起重做。
+- 诊断轮不混入恢复逻辑、页表策略、预抢占和用户态改动。

@@ -1,4 +1,4 @@
-# Adreno 730 SMMU 周期性故障 — 带路径与代码位置的完整说明（给 Codex）
+# Adreno 725 SMMU 周期性故障 — 带路径与代码位置的完整说明（给 Codex）
 
 > 说明：本文档包含本机绝对路径，便于直接打开对应文件核查。所有结论都来自实际开机日志，不是推测。
 
@@ -64,7 +64,7 @@ bash scripts/boot_one.sh images/diag-metalNNN.img metal-bootNNN
 
 ## 3. 现象与最终数据
 
-- GPU：Adreno 730，chip `0x7030002`；SMMU IDR0 `0x4c017e18`，sCR0 `0x2f0406`。
+- GPU：Adreno 725，chip `0x07030002`（Freedreno 表：0x07030002 = FD725，0x07030001 才是 FD730）；SMMU IDR0 `0x4c017e18`，sCR0 `0x2f0406`。
 - 客户端 VA：`0x100000000` 起，大小 `0xffff00000000`（48 位）。
 - GPU 流：SID `0/1/0x400/0x401` → context bank 20；GMU SID 5 → bank 21。
 - 故障地址（修正 FAR 位宽后）：`0x10c002c000`（多数）、`0x30a002c000`、`0x0a002c000`；

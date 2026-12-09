@@ -48,7 +48,7 @@ pointing at an address this VM does not map — which would be a second, indepen
    cause bits) once the transaction is stalled? Could the cause bits be consumed by the stall
    handshake, making the address we read belong to the *previous* fault?
 2. If `CP_IB1_BASE`/`REM_SIZE` are not reliable after a stall, is there a better source for "which
-   draw was in flight" on a730 — the SQE's context dump, the ROQ/MEQ, or the preemption record?
+   draw was in flight" on a725 — the SQE's context dump, the ROQ/MEQ, or the preemption record?
 3. Given only 11 buffers are CPU-visible, is it worth adding a slow path that reads the non-visible
    buffers through the SMMU/DRAM helper (bounded, a few MiB) to complete the content scan?
 4. With ~10 boots left, would you spend them on (a) completing the content scan, (b) attributing the

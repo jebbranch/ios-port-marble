@@ -1,8 +1,8 @@
-# Adreno 730 GPU 周期性 SMMU 故障：完整排查历程（2026-12-09）
+# Adreno 725 GPU 周期性 SMMU 故障：完整排查历程（2026-12-09）
 
 ## 一、背景
 
-- 设备：某手机，GPU 为 **Adreno 730**（chip `0x7030002`）。
+- 设备：某手机，GPU 为 **Adreno 725**（chip `0x07030002`（Freedreno 表：0x07030002 = FD725，0x07030001 才是 FD730））。
 - 系统：自制 XNU 移植（非 Android），内核里有自研的 Adreno 内核驱动（KMD）。
 - 用户态图形栈：Metal → 自研 Metal 前端 → Vulkan（Mesa turnip + 自研 Darwin 后端）→ KMD。
 - 启动方式：RAM-only 镜像 + `fastboot boot`；日志从分区尾部的环形缓冲读回。
