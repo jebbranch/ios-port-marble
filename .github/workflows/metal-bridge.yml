@@ -165,6 +165,20 @@ jobs:
           git log --oneline -1 | tee -a "$OUT/12-translator.txt"
           du -sh . | tee -a "$OUT/12-translator.txt"
 
+      - name: Report the floor's memory types
+        # The device is refused with "BelowFloor { missing: [SHARED_MEMORY] }"
+        # even though three independent client-side probes read a memory type
+        # with exactly HOST_VISIBLE|HOST_COHERENT|HOST_CACHED from the same
+        # dylib.  This prints what the runtime's own floor reads, which decides
+        # whether the difference is in the driver or in the runtime's view.
+        run: |
+          set -euxo pipefail
+          git -C unixnu/.cache/gpu-reference/metal2vulkan apply -v \
+            "$GITHUB_WORKSPACE/patches/mesa/0002-floor-report-memory.patch" \
+            2>&1 | tee "$OUT/12b-floor.txt"
+          grep -n "MARBLE FLOOR" unixnu/.cache/gpu-reference/metal2vulkan/crates/metal2vulkan-runtime/src/floor.rs \
+            | tee -a "$OUT/12b-floor.txt"
+
       - name: Build the bridge (static library)
         id: build
         # Records its own failure instead of raising, so the log below is always

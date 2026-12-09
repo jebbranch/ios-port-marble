@@ -1,0 +1,29 @@
+--- a/crates/metal2vulkan-runtime/src/floor.rs
++++ b/crates/metal2vulkan-runtime/src/floor.rs
+@@ -1116,10 +1116,26 @@
+     physical: vk::PhysicalDevice,
+     presentation: bool,
+ ) -> Result<Capabilities, BelowFloor> {
+     // SAFETY: the caller's contract.
+     let queried = unsafe { query(entry, instance, physical) };
++    // What the floor actually reads, because a device whose driver reports the
++    // needed memory type may still be refused here.
++    {
++        let memory = &queried.memory;
++        eprintln!(
++            "MARBLE FLOOR: version=0x{:x} types={}",
++            queried.version, memory.memory_type_count
++        );
++        for i in 0..memory.memory_type_count as usize {
++            eprintln!(
++                "MARBLE FLOOR: type {} flags=0x{:x}",
++                i,
++                memory.memory_types[i].property_flags.as_raw()
++            );
++        }
++    }
+     if presentation {
+         decide(&queried)
+     } else {
+         decide_for(&queried, false)
+     }
