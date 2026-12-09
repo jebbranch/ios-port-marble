@@ -294,11 +294,90 @@ main(void)
 						MemProps mp;
 						memset(&mp, 0, sizeof(mp));
 						memprops(phys, &mp);
-						emit("marblemetalprobe: vk memory types=%u heaps=%u\n",
+						emit("marblemetalprobe: vkA types=%u heaps=%u\n",
 						    mp.count, mp.heapCount);
 						for (unsigned i = 0; i < mp.count && i < 8; i++) {
-							emit("marblemetalprobe: vk type %u flags=0x%x heap=%u\n",
+							emit("marblemetalprobe: vkA type %u flags=0x%x heap=%u\n",
 							    i, mp.types[i].flags, mp.types[i].heap);
+						}
+
+						/* Probe A2: the 2-interface.  The runtime may read this one,
+						 * and if it disagrees with v1 that is the whole story. */
+						{
+							typedef struct { unsigned sType; const void *pNext; MemProps props; } Props2;
+							void (*mem2)(void *, Props2 *) =
+							    (void (*)(void *, Props2 *))icd(inst, "vkGetPhysicalDeviceMemoryProperties2");
+							emit("marblemetalprobe: vkA2 sym=%d\n", mem2 != 0);
+							if (mem2) {
+								Props2 p2;
+								memset(&p2, 0, sizeof(p2));
+								p2.sType = 1000059006u;
+								mem2(phys, &p2);
+								emit("marblemetalprobe: vkA2 types=%u heaps=%u\n",
+								    p2.props.count, p2.props.heapCount);
+								for (unsigned i = 0; i < p2.props.count && i < 8; i++) {
+									emit("marblemetalprobe: vkA2 type %u flags=0x%x heap=%u\n",
+									    i, p2.props.types[i].flags, p2.props.types[i].heap);
+								}
+							}
+						}
+
+						/* Probe C: after a VkDevice exists.  The runtime creates its
+						 * device before it checks the floor on some paths, so the
+						 * same query after creation is what it would see. */
+						{
+							typedef struct { unsigned sType; const void *pNext; unsigned flags;
+							    unsigned family; unsigned count; const float *prio; } QueueInfo;
+							typedef struct { unsigned sType; const void *pNext; unsigned flags;
+							    unsigned queueCount; const QueueInfo *queues; unsigned layerCount;
+							    const char *const *layers; unsigned extCount;
+							    const char *const *exts; const void *features; } DeviceCreateInfo;
+							int (*createDevice)(void *, const DeviceCreateInfo *, const void *, void **) =
+							    (int (*)(void *, const DeviceCreateInfo *, const void *, void **))icd(inst, "vkCreateDevice");
+							if (createDevice) {
+								float prio = 1.0f;
+								QueueInfo q = {2, 0, 0, 0, 1, &prio};
+								DeviceCreateInfo dci = {3, 0, 0, 1, &q, 0, 0, 0, 0, 0};
+								void *dev = 0;
+								int rc3 = createDevice(phys, &dci, 0, &dev);
+								emit("marblemetalprobe: vkC createDevice -> %d dev=%p\n", rc3, dev);
+								MemProps mp3;
+								memset(&mp3, 0, sizeof(mp3));
+								memprops(phys, &mp3);
+								for (unsigned i = 0; i < mp3.count && i < 8; i++) {
+									emit("marblemetalprobe: vkC type %u flags=0x%x heap=%u\n",
+									    i, mp3.types[i].flags, mp3.types[i].heap);
+								}
+							}
+						}
+
+						/* Probe B: a second instance built the way the runtime builds
+						 * it (apiVersion 1.3, no extensions), to see whether the
+						 * first instance's device is the odd one out. */
+						{
+							AppInfo app2 = {0, 0, "probe2", 1, "probe2", 1, (1u << 22) | (3u << 12)};
+							InstanceCreateInfo ci2 = {1, 0, 0, &app2, 0, 0, 0, 0};
+							void *inst2 = 0;
+							int rc4 = create(&ci2, 0, &inst2);
+							emit("marblemetalprobe: vkB createInstance -> %d inst=%p\n", rc4, inst2);
+							if (rc4 == 0 && inst2) {
+								int (*dev2)(void *, unsigned *, void **) =
+								    (int (*)(void *, unsigned *, void **))icd(inst2, "vkEnumeratePhysicalDevices");
+								void (*mem2)(void *, MemProps *) =
+								    (void (*)(void *, MemProps *))icd(inst2, "vkGetPhysicalDeviceMemoryProperties");
+								void *phys2 = 0;
+								unsigned n2 = 1;
+								if (dev2 && mem2 && dev2(inst2, &n2, &phys2) == 0 && phys2) {
+									MemProps mb;
+									memset(&mb, 0, sizeof(mb));
+									mem2(phys2, &mb);
+									emit("marblemetalprobe: vkB types=%u heaps=%u\n", mb.count, mb.heapCount);
+									for (unsigned i = 0; i < mb.count && i < 8; i++) {
+										emit("marblemetalprobe: vkB type %u flags=0x%x heap=%u\n",
+										    i, mb.types[i].flags, mb.types[i].heap);
+									}
+								}
+							}
 						}
 					}
 				}
