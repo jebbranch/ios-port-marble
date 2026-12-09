@@ -6,6 +6,7 @@
 // refuses fails its command buffer (status Error, handlers run) instead of being dropped. A selector this frontend does not implement is
 // reported through the missing-selector hook before the usual exception, so a hardware run names the gap.
 #include "MarbleSDKCompat.h"
+#include <stdio.h>
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <IOSurface/IOSurfaceRef.h>
@@ -6965,6 +6966,9 @@ extern "C" bool native_bridge_metal_system_cache(const char *reader,const uint32
  return false;
 }
 extern "C" id native_bridge_metal_open(const char *loader,const char *cache,uint64_t registryID,void (*missing)(const char *,const char *)) {
+ /* Stage markers on stderr: the ring keeps them, and the refusal that follows
+  * has no reason of its own. */
+ fprintf(stderr,"marble ref: enter loader=%s cache=%s\n",loader?loader:"(null)",cache?cache:"(null)");
  if(gDeviceObject)return gDeviceObject;
  const char *phase1=getenv("SHENG_PHASE1_OBS");
  gPhase1=phase1 && !strcmp(phase1,"1");
@@ -6983,7 +6987,9 @@ extern "C" id native_bridge_metal_open(const char *loader,const char *cache,uint
    if(fd!=STDERR_FILENO){dup2(fd,STDERR_FILENO);close(fd);}
   }
  }
+ fprintf(stderr,"marble ref: calling nmb_device_open\n");
  gDevice=nativeIsRenderServer()?nmb_device_open_with_worker_start(loader,cache,renderWorkerStart):nmb_device_open(loader,cache);
+ fprintf(stderr,"marble ref: nmb_device_open -> %s err=%s\n",gDevice?"device":"null",nmb_last_error()?nmb_last_error():"-");
  if(loader){gLoaderPath=loader;strlcpy(gPhase1LoaderPath,loader,sizeof gPhase1LoaderPath);}
  if(diagOn() && loader) {
   if(gpuTraceOn())if(void *library=dlopen(loader,RTLD_NOW|RTLD_NOLOAD))
@@ -7064,7 +7070,11 @@ extern "C" id native_bridge_metal_open(const char *loader,const char *cache,uint
 #if defined(__arm64e__)
  if(!base){NBLOG(@"native-metal: no _MTLDevice");return nil;}
 #else
- if(!base || class_getInstanceSize(base)!=536){NBLOG(@"native-metal: unexpected _MTLDevice ABI");return nil;}
+ /* The 536-byte size is iPadOS 17.7.11's _MTLDevice.  This system is iOS 16.7,
+  * whose class is a different size; the subclass adds no ivars and reads none of
+  * the base's, so any size is usable - report what we see instead of refusing. */
+ if(!base){NBLOG(@"native-metal: no _MTLDevice");return nil;}
+ fprintf(stderr,"marble ref: _MTLDevice size=%zu (expected 536)\n",(size_t)class_getInstanceSize(base));
 #endif
 #endif
  if(!base)base=[NSObject class];
