@@ -201,6 +201,39 @@ jobs:
             | tee "$OUT/12b-floor.txt"
           grep -n "%s" unixnu/scripts/build-adreno-metal-bridge.py | tee -a "$OUT/12b-floor.txt"
 
+      - name: Enable framebuffer fetch of extended-range attachments
+        # CoreAnimation's display pass renders into RGB10A8_2P_XR10 (an extended-range,
+        # two-plane colour attachment) and its downsample-blur fragment function reads that
+        # attachment through a framebuffer fetch.  The pinned translator refuses it twice: a
+        # pushed sampled view of such an attachment holds no raw codes to decode, and Metal's
+        # tile holds the earlier draw's half where the attachment holds codes.  This patch reads
+        # the attachment through the input-attachment form (whose image holds the codes, which
+        # the stage decodes) and accepts the one rounding step that difference costs.
+        #
+        # Recorded as the next patch of the bridge sequence, like the floor report above.
+        run: |
+          set -euxo pipefail
+          NAME=0098-runtime-xr-framebuffer-fetch.patch
+          mkdir -p unixnu/drivers/AdrenoMetal/bridge/patches
+          cp "$GITHUB_WORKSPACE/patches/mesa/0003-translator-xr-framebuffer-fetch.patch" \
+             "unixnu/drivers/AdrenoMetal/bridge/patches/$NAME"
+          python3 - "$NAME" <<'PY'
+          import pathlib, sys
+          name = sys.argv[1]
+          p = pathlib.Path('unixnu/scripts/build-adreno-metal-bridge.py')
+          s = p.read_text()
+          anchor = "    '0097-runtime-floor-report-memory.patch',\n"
+          if anchor not in s:
+              raise SystemExit('the floor report patch is not registered before this step')
+          s = s.replace(anchor, anchor + "    '%s',\n" % name, 1)
+          p.write_text(s)
+          print('registered', name)
+          PY
+          grep -n "extended.is_none()" "unixnu/drivers/AdrenoMetal/bridge/patches/$NAME" \
+            | tee "$OUT/12c-xrfetch.txt"
+          grep -n "0098-runtime-xr" unixnu/scripts/build-adreno-metal-bridge.py \
+            | tee -a "$OUT/12c-xrfetch.txt"
+
       - name: Build the bridge (static library)
         id: build
         # Records its own failure instead of raising, so the log below is always
