@@ -1,0 +1,15 @@
+== unixnu/build/mesa-tu-ios
+total 12128
+drwxr-xr-x  13 runner  staff      416 Dec  9 05:05 .
+drwxr-xr-x   4 runner  staff      128 Dec  9 05:04 ..
+-rw-r--r--   1 runner  staff   938196 Dec  9 05:05 .ninja_deps
+-rw-r--r--   1 runner  staff    72658 Dec  9 05:05 .ninja_log
+drwxr-xr-x   3 runner  staff       96 Dec  9 05:04 bin
+-rw-r--r--   1 runner  staff  2711826 Dec  9 05:04 build.ninja
+-rw-r--r--   1 runner  staff     2079 Dec  9 05:04 builtin-build-profile.json
+-rw-r--r--   1 runner  staff  2367302 Dec  9 05:04 compile_commands.json
+drwxr-xr-x   2 runner  staff       64 Dec  9 05:04 include
+drwxr-xr-x  14 runner  staff      448 Dec  9 05:04 meson-info
+drwxr-xr-x   4 runner  staff      128 Dec  9 05:04 meson-logs
+drwxr-xr-x  18 runner  staff      576 Dec  9 05:04 meson-private
+drwxr-xr-x  11 runner  staff      352 Dec  9 05:04 src

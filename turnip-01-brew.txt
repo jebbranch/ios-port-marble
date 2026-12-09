@@ -1,0 +1,76 @@
+[33mWarning:[0m ninja 1.13.2 is already installed and up-to-date.
+To reinstall 1.13.2, run:
+  brew reinstall ninja
+[33mWarning:[0m pkgconf 3.0.11 is already installed and up-to-date.
+To reinstall 3.0.11, run:
+  brew reinstall pkgconf
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest meson (1.12.1_1)
+✔︎ Bottle Manifest glslang (16.6.0)
+✔︎ Bottle Manifest bison (3.8.2)
+✔︎ Bottle Manifest flex (2.7.12)
+[34m==>[0m [1mWould install 4 formulae:[0m
+meson    1.12.1_1  (974.7KB)
+glslang  16.6.0    (936.3KB)
+bison    3.8.2     (1.1MB)
+flex     2.7.12    (495.3KB)
+[34m==>[0m [1mWould install 2 dependencies for glslang:[0m
+spirv-headers  1.4.363.0
+spirv-tools    1.4.363.0
+[32m==>[0m [1mFetching downloads for: [32mmeson[39m, [32mglslang[39m, [32mbison[39m and [32mflex[39m[0m
+✔︎ Bottle Manifest spirv-headers (1.4.363.0)
+✔︎ Bottle Manifest spirv-tools (1.4.363.0)
+✔︎ Bottle meson (1.12.1_1)
+✔︎ Bottle flex (2.7.12)
+✔︎ Bottle bison (3.8.2)
+✔︎ Bottle glslang (16.6.0)
+✔︎ Bottle spirv-tools (1.4.363.0)
+✔︎ Bottle spirv-headers (1.4.363.0)
+[34m==>[0m [1mPouring meson--1.12.1_1.all.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/meson/1.12.1_1: 269 files, 4.4MB
+[32m==>[0m [1mInstalling dependencies for glslang:[0m [32mspirv-headers[39m and [32mspirv-tools[39m[0m
+[32m==>[0m [1mInstalling glslang dependency: [32mspirv-headers[39m (1.4.363.0)[0m
+[34m==>[0m [1mPouring spirv-headers--1.4.363.0.all.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/spirv-headers/1.4.363.0: 98 files, 3.8MB
+[32m==>[0m [1mInstalling glslang dependency: [32mspirv-tools[39m (1.4.363.0)[0m
+[34m==>[0m [1mPouring spirv-tools--1.4.363.0.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/spirv-tools/1.4.363.0: 52 files, 10.5MB
+[32m==>[0m [1mInstalling [32mglslang[39m[0m
+[34m==>[0m [1mPouring glslang--16.6.0.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/glslang/16.6.0: 36 files, 3.2MB
+[34m==>[0m [1mPouring bison--3.8.2.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/bison/3.8.2: 100 files, 3.9MB
+[34m==>[0m [1mPouring flex--2.7.12.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/flex/2.7.12: 26 files, 1.8MB
+[32m==>[0m [1mCaveats[0m
+Bash completion has been installed to:
+  /opt/homebrew/etc/bash_completion.d
+[34m==>[0m [1mbison[0m
+bison is keg-only, which means it was not symlinked into /opt/homebrew,
+because macOS already provides this software and installing another version in
+parallel can cause all kinds of trouble.
+
+If you need to have bison first in your PATH, run:
+  printf '%s\n' export\ PATH\=/opt/homebrew/opt/bison/bin:\$PATH >> /Users/runner/.bash_profile
+
+For compilers to find bison you may need to set:
+  export LDFLAGS=-L/opt/homebrew/opt/bison/lib
+[34m==>[0m [1mflex[0m
+flex is keg-only, which means it was not symlinked into /opt/homebrew,
+because macOS already provides this software and installing another version in
+parallel can cause all kinds of trouble.
+
+If you need to have flex first in your PATH, run:
+  printf '%s\n' export\ PATH\=/opt/homebrew/opt/flex/bin:\$PATH >> /Users/runner/.bash_profile
+
+For compilers to find flex you may need to set:
+  export LDFLAGS=-L/opt/homebrew/opt/flex/lib
+  export CPPFLAGS=-I/opt/homebrew/opt/flex/include
+
+For pkgconf to find flex you may need to set:
+  export PKG_CONFIG_PATH=/opt/homebrew/opt/flex/lib/pkgconfig
+meson: 1.12.1
+ninja: 1.13.2
+glslang: Glslang Version: 11:16.6.0 ESSL Version: OpenGL ES GLSL 3.20 glslang Khronos. 16.6.0 
+bison: bison (GNU Bison) 3.8.2
+flex: flex 2.7.12

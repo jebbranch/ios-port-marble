@@ -1,0 +1,11 @@
+Checking patch src/freedreno/vulkan/tu_knl_darwin.cc...
+Hunk #1 succeeded at 2702 (offset 1140 lines).
+Applied patch src/freedreno/vulkan/tu_knl_darwin.cc cleanly.
+Checking patch src/freedreno/vulkan/tu_knl_darwin.cc...
+Applied patch src/freedreno/vulkan/tu_knl_darwin.cc cleanly.
+Checking patch src/freedreno/vulkan/tu_knl_darwin.cc...
+Applied patch src/freedreno/vulkan/tu_knl_darwin.cc cleanly.
+2744:            device->memory.types[i] |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+2746:             (host | VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
+2751:            host | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+2292:   fprintf(stderr, "turnip darwin submit: waits=%u signals=%u cmds=%u\n",

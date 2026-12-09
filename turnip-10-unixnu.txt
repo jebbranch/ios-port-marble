@@ -1,0 +1,5 @@
+Submodule 'drivers/Adreno740' (https://github.com/UniXNU/Adreno740.git) registered for path 'drivers/Adreno740'
+Cloning into '/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/drivers/Adreno740'...
+Submodule path 'drivers/Adreno740': checked out 'fabdf173f4de125f4e5d09c961539658694e95f6'
+-rw-r--r--  1 runner  staff  14477 Dec  9 05:03 unixnu/drivers/Adreno740/NativeAdrenoABI.h
+0ae5817 Merge pull request #353 from UniXNU/docs/boot-args-thermal-sched-gpu

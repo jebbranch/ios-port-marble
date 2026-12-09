@@ -1,0 +1,8 @@
+runner: Darwin iad20-fj920-35c1de74-ab29-4ce7-97c4-e7cabd13ae70-36C4D25E78E5.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE arm64
+xcode: Xcode 16.4 Build version 16F6 
+clang: Apple clang version 17.0.0 (clang-1700.0.13.5)
+python: Python 3.15.2
+meson: none
+ninja: /opt/homebrew/bin/ninja
+glslang: none
+df: /dev/disk2s1s1   320Gi    10Gi    44Gi    20%    426k  459M    0%   /

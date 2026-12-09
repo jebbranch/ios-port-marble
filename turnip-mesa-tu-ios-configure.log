@@ -1,0 +1,359 @@
+The Meson build system
+Version: 1.12.1
+Source dir: /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-work
+Build dir: /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/build/mesa-tu-ios
+Build type: cross build
+DEPRECATION: Option "shared-glapi" is deprecated
+Project name: mesa
+Project version: 26.2.0-devel
+C compiler for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang (clang 17.0.0 "Apple clang version 17.0.0 (clang-1700.0.13.5)")
+C linker for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ld64 1167.5
+C++ compiler for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ (clang 17.0.0 "Apple clang version 17.0.0 (clang-1700.0.13.5)")
+C++ linker for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ ld64 1167.5
+C compiler for the build machine: cc (clang 17.0.0 "Apple clang version 17.0.0 (clang-1700.0.13.5)")
+C linker for the build machine: cc ld64 1167.5
+C++ compiler for the build machine: c++ (clang 17.0.0 "Apple clang version 17.0.0 (clang-1700.0.13.5)")
+C++ linker for the build machine: c++ ld64 1167.5
+Build machine cpu family: aarch64
+Build machine cpu: aarch64
+Host machine cpu family: aarch64
+Host machine cpu: arm64
+Target machine cpu family: aarch64
+Target machine cpu: arm64
+Objective-C compiler for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang (clang 17.0.0)
+Objective-C linker for the host machine: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang ld64 1167.5
+Checking for size of "void*" : 8 
+.cache/mesa-work/meson.build:638: WARNING: cannot auto-detect -mtls-dialect when cross-compiling, using compiler default
+Dependency libglvnd for host machine skipped: feature glvnd disabled
+Program glslangValidator found: YES (/opt/homebrew/bin/glslangValidator)
+Dependency libva for host machine skipped: feature gallium-va disabled
+Program python3.16 found: NO
+Program python3.15 found: YES 3.15.2 3.15.2 (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-venv/bin/python3.15)
+Fetching value of define "ETIME" : 101 
+Compiler for C supports arguments -gsplit-dwarf: YES 
+Compiler for C supports link arguments -Wl,--gdb-index: NO 
+Checking for function "bswap32" : YES 
+Checking for function "bswap64" : YES 
+Checking for function "clz" : YES 
+Checking for function "clzll" : YES 
+Checking for function "ctz" : YES 
+Checking for function "expect" : YES 
+Checking for function "ffs" : YES 
+Checking for function "ffsll" : YES 
+Checking for function "popcount" : YES 
+Checking for function "popcountll" : YES 
+Checking for function "unreachable" : YES 
+Checking for function "types_compatible_p" : YES 
+Checking for function "__builtin_add_overflow" : YES 
+Checking for function "__builtin_add_overflow_p" : NO 
+Checking for function "__builtin_sub_overflow_p" : NO 
+Checking for function "__builtin_arm_get_fpscr" : NO 
+Checking for function "__builtin_arm_set_fpscr" : NO 
+Checking for function "__builtin_aarch64_get_fpcr" : NO 
+Checking for function "__builtin_aarch64_set_fpcr" : NO 
+Compiler for C supports function attribute const: YES 
+Compiler for C supports function attribute flatten: YES 
+Compiler for C supports function attribute malloc: YES 
+Compiler for C supports function attribute pure: YES 
+Compiler for C supports function attribute unused: YES 
+Compiler for C supports function attribute warn_unused_result: YES 
+Compiler for C supports function attribute weak: YES 
+Compiler for C supports function attribute format: YES 
+Compiler for C supports function attribute packed: YES 
+Compiler for C supports function attribute returns_nonnull: YES 
+Compiler for C supports function attribute alias: NO 
+Compiler for C supports function attribute noreturn: YES 
+Compiler for C supports function attribute optimize: NO 
+Compiler for C supports function attribute cold: YES 
+Compiler for C supports function attribute visibility:hidden: YES 
+Checking if "__uint128_t" compiles: YES 
+Checking for function "reallocarray" : NO 
+Checking for function "fmemopen" : YES 
+Checking if "gc-sections" links: NO 
+Compiler for C supports arguments -Werror=implicit-function-declaration: YES 
+Compiler for C supports arguments -Werror=missing-prototypes: YES 
+Compiler for C supports arguments -Werror=return-type: YES 
+Compiler for C supports arguments -Werror=empty-body: YES 
+Compiler for C supports arguments -Werror=incompatible-pointer-types: YES 
+Compiler for C supports arguments -Werror=int-conversion: YES 
+Compiler for C supports arguments -Wimplicit-fallthrough: YES 
+Compiler for C supports arguments -Wmisleading-indentation: YES 
+Compiler for C supports arguments -Wno-error=maybe-uninitialized: NO 
+Compiler for C supports arguments -Wno-missing-field-initializers: YES 
+Compiler for C supports arguments -Wno-format-truncation: YES 
+Compiler for C supports arguments -Wno-nonnull-compare: NO 
+Compiler for C supports arguments -fno-math-errno: YES 
+Compiler for C supports arguments -fno-trapping-math: YES 
+Compiler for C supports arguments -Qunused-arguments: YES 
+Compiler for C supports arguments -fno-common: YES 
+Compiler for C supports arguments -Wno-unknown-pragmas: YES 
+Compiler for C supports arguments -Wno-microsoft-enum-value: YES 
+Compiler for C supports arguments -Wno-unused-function: YES 
+Compiler for C supports arguments -Werror=format: YES 
+Compiler for C supports arguments -Wformat-security: YES 
+Compiler for C supports arguments -Werror=thread-safety: YES 
+Compiler for C supports arguments -Wno-unused-variable: YES 
+Compiler for C supports arguments -Wno-unused-but-set-variable: YES 
+Compiler for C supports arguments /wd4189: NO 
+Compiler for C++ supports arguments -Werror=return-type: YES 
+Compiler for C++ supports arguments -Werror=empty-body: YES 
+Compiler for C++ supports arguments -Wmisleading-indentation: YES 
+Compiler for C++ supports arguments -Wno-error=maybe-uninitialized: NO 
+Compiler for C++ supports arguments -Wno-non-virtual-dtor: YES 
+Compiler for C++ supports arguments -Wno-missing-field-initializers: YES 
+Compiler for C++ supports arguments -Wno-format-truncation: YES 
+Compiler for C++ supports arguments -fno-math-errno: YES 
+Compiler for C++ supports arguments -fno-trapping-math: YES 
+Compiler for C++ supports arguments -Qunused-arguments: YES 
+Compiler for C++ supports arguments -flifetime-dse=1: NO 
+Compiler for C++ supports arguments -Wno-unknown-pragmas: YES 
+Compiler for C++ supports arguments -Wno-microsoft-enum-value: YES 
+Compiler for C++ supports arguments -Werror=format: YES 
+Compiler for C++ supports arguments -Wformat-security: YES 
+Compiler for C++ supports arguments -Wno-unused-variable: YES 
+Compiler for C++ supports arguments -Wno-unused-but-set-variable: YES 
+Compiler for C++ supports arguments /wd4189: NO 
+Compiler for C supports arguments -Wno-override-init: YES 
+Compiler for C supports arguments -Wno-initializer-overrides: YES 
+Compiler for C supports arguments -Werror=pointer-arith: YES 
+Compiler for C supports arguments -Werror=vla: YES 
+Compiler for C supports arguments -Werror=gnu-empty-initializer: YES 
+Compiler for C supports arguments -Wgnu-pointer-arith: YES 
+Compiler for C++ supports arguments -Werror=pointer-arith: YES 
+Compiler for C++ supports arguments -Werror=vla: YES 
+Compiler for C++ supports arguments -Werror=gnu-empty-initializer: YES 
+Compiler for C++ supports arguments -Wgnu-pointer-arith: YES 
+Compiler for C supports arguments -Werror=date-time: YES 
+Compiler for C supports arguments -Werror=gnu-alignof-expression: YES 
+Compiler for C supports arguments -Werror=ignored-qualifiers: YES 
+Compiler for C supports arguments -Werror=implicit-fallthrough: YES 
+Compiler for C supports arguments -Werror=int-conversion: YES (cached)
+Compiler for C supports arguments -Werror=missing-prototypes: YES (cached)
+Compiler for C supports arguments -Werror=pragma-pack: YES 
+Compiler for C supports arguments -Werror=pragma-pack-suspicious-include: YES 
+Compiler for C supports arguments -Werror=sizeof-array-div: YES 
+Compiler for C supports arguments -Werror=string-plus-int: YES 
+Compiler for C supports arguments -Werror=unreachable-code-loop-increment: YES 
+Compiler for C++ supports arguments -D_LIBCPP_ENABLE_THREAD_SAFETY_ANNOTATIONS: YES 
+Compiler for C++ supports arguments -Werror=date-time: YES 
+Compiler for C++ supports arguments -Werror=gnu-alignof-expression: YES 
+Compiler for C++ supports arguments -Werror=ignored-qualifiers: YES 
+Compiler for C++ supports arguments -Werror=implicit-fallthrough: YES 
+Compiler for C++ supports arguments -Werror=pragma-pack: YES 
+Compiler for C++ supports arguments -Werror=pragma-pack-suspicious-include: YES 
+Compiler for C++ supports arguments -Werror=sizeof-array-div: YES 
+Compiler for C++ supports arguments -Werror=string-plus-int: YES 
+Compiler for C++ supports arguments -Werror=unreachable-code-loop-increment: YES 
+Compiler for C++ supports arguments -Werror=missing-prototypes: YES 
+Checking for function "__builtin_ia32_clflushopt" : NO 
+Checking if "GCC atomic builtins" compiles: YES 
+Checking if "GCC atomic builtins required -latomic" links: YES 
+Checking if "GCC 64bit atomics" with dependency  links: YES 
+Library ws2_32 found: NO
+Header "sys/sysmacros.h" has symbol "major" : NO 
+Header "sys/mkdev.h" has symbol "major" : NO 
+Check usable header "sched.h" : YES 
+Checking for function "sched_getaffinity" : NO 
+Check usable header "sys/sysctl.h" : YES 
+Check usable header "xlocale.h" : YES 
+Check usable header "linux/futex.h" : NO 
+Check usable header "endian.h" : YES 
+Check usable header "dlfcn.h" : YES 
+Check usable header "sys/shm.h" : YES 
+Check usable header "cet.h" : YES 
+Check usable header "pthread_np.h" : NO 
+Check usable header "poll.h" : YES 
+Check usable header "sys/inotify.h" : NO 
+Check usable header "linux/udmabuf.h" : NO 
+Checking for function "strtof" : YES 
+Checking for function "mkostemp" : YES 
+Checking for function "memfd_create" : NO 
+Checking for function "random_r" : NO 
+Checking for function "flock" : YES 
+Checking for function "strtok_r" : YES 
+Checking for function "getrandom" : NO 
+Checking for function "qsort_s" : NO 
+Checking for function "posix_fallocate" : NO 
+Checking for function "secure_getenv" : NO 
+Checking for function "sysconf" : YES 
+Checking if "GNU qsort_r" links: NO 
+Checking if "BSD qsort_r" links: YES 
+Header "time.h" has symbol "struct timespec" : YES 
+Checking for function "thrd_create" : NO 
+Header "errno.h" has symbol "program_invocation_name" : NO 
+Header "math.h" has symbol "issignaling" : NO 
+Checking for function "posix_memalign" : YES 
+Checking whether type "struct dirent" has member "d_type" : YES 
+Checking if "strtod has locale support" links: YES 
+Checking if "Bsymbolic" links: NO 
+Checking if "version-script" links: NO 
+Checking if "dynamic-list" links: NO 
+Compiler for C supports link arguments -Wl,--build-id=sha1: NO 
+Checking for function "dlopen" : YES 
+Checking for function "dladdr" with dependency : YES 
+Checking for function "dl_iterate_phdr" : NO 
+Checking for function "clock_gettime" : YES 
+WARNING: Found pkg-config '/usr/bin/false' but it failed when ran
+Found pkg-config: NO
+Found CMake: NO
+Run-time dependency zlib found: YES 1.2.12
+Run-time dependency libdisplay-info found: NO  (tried pkg-config, framework and cmake)
+Dependency libzstd for host machine skipped: feature zstd disabled
+Run-time dependency threads found: YES
+Checking for function "pthread_setaffinity_np" with dependency threads: NO 
+Library expat skipped: feature expat disabled
+Library m found: YES
+Run-time dependency libudev found: NO  (tried pkg-config, framework and cmake)
+Dependency llvm(modules: bitwriter, engine, mcdisassembler, mcjit, core, executionengine, scalaropts, transformutils, instcombine) for host machine skipped: feature llvm disabled
+Run-time dependency spirv-tools found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua54 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua5.4 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua-5.4 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua53 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua5.3 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua-5.3 found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency lua found: NO  (tried pkg-config, framework and cmake)
+Run-time dependency libelf found: NO  (tried pkg-config, framework and cmake)
+Library elf found: NO
+Dependency valgrind for host machine skipped: feature valgrind disabled
+Program bison found: YES (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-tools/bin/bison)
+Program bison found: YES 3.8.2 3.8.2 (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-tools/bin/bison)
+Program flex found: YES (/opt/homebrew/opt/flex/bin/flex)
+Program ln found: YES (/bin/ln)
+Library System skipped: feature libunwind disabled
+Library sensors skipped: feature lmsensors disabled
+Program nm found: YES (/usr/bin/nm)
+Program symbols-check.py found: YES (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-venv/bin/python3.15 /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-work/bin/symbols-check.py)
+Program install_megadrivers.py found: YES (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-venv/bin/python3.15 /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-work/bin/install_megadrivers.py)
+Compiler for C supports arguments -Wno-error: YES 
+Program decode.py found: YES (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-work/src/compiler/isaspec/decode.py)
+Program encode.py found: YES (/Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-work/src/compiler/isaspec/encode.py)
+Run-time dependency appleframeworks found: YES (QuartzCore, Metal)
+Run-time dependency libarchive found: NO  (tried pkg-config, framework and cmake)
+Looking for a fallback subproject for the dependency libarchive
+Automatic wrap-based subproject downloading is disabled
+Subproject libarchive is buildable: NO (disabling)
+Dependency libarchive for host machine from subproject libarchive found: NO (subproject failed to configure)
+Run-time dependency libxml-2.0 found: NO  (tried pkg-config, framework and cmake)
+Looking for a fallback subproject for the dependency libxml-2.0
+Automatic wrap-based subproject downloading is disabled
+Subproject libxml2 is buildable: NO (disabling)
+Dependency libxml-2.0 for host machine from subproject libxml2 found: NO (subproject failed to configure)
+Program gzip found: YES (/usr/bin/gzip)
+Run-time dependency libconfig found: NO  (tried pkg-config, framework and cmake)
+ncursesw6-config found: NO
+Run-time dependency curses found: NO  (tried pkg-config, pkg-config, pkg-config, pkg-config, config-tool and system)
+Run-time dependency appleframeworks found: YES (IOKit, CoreGraphics, Foundation, QuartzCore)
+Compiler for C++ supports arguments -fno-exceptions: YES 
+Compiler for C++ supports arguments -fno-rtti: YES 
+Compiler for C++ supports arguments -Wno-address-of-temporary: YES 
+Compiler for C++ supports arguments -Wno-array-bounds: YES 
+Compiler for C++ supports arguments -Wno-c++11-narrowing: YES 
+Compiler for C++ supports arguments -Wno-c99-designator: YES 
+Compiler for C++ supports arguments -Wno-class-memaccess: NO 
+Compiler for C++ supports arguments -Wno-missing-braces: YES 
+Compiler for C++ supports arguments -Wno-narrowing: YES 
+Compiler for C++ supports arguments -Wno-pointer-arith: YES 
+Compiler for C++ supports arguments -Wno-reorder-init-list: YES 
+Compiler for C++ supports arguments -Wno-sign-compare: YES 
+Compiler for C++ supports arguments -Wno-switch: YES 
+Compiler for C++ supports arguments -Wno-unused-function: YES 
+Compiler for C++ supports arguments -Wno-vla-cxx-extension: YES 
+Compiler for C++ supports arguments -Wno-writable-strings: YES 
+Compiler for C++ supports arguments -Wno-write-strings: YES 
+Program sphinx-build skipped: feature html-docs disabled
+Build targets in project: 150
+
+mesa 26.2.0-devel
+
+  Directories
+    prefix                : /usr/local
+    libdir                : lib
+    includedir            : include
+
+  Common C and C++ arguments
+    c_cpp_args            :
+
+  OpenGL
+    OpenGL                : NO
+    ES1                   : NO
+    ES2                   : NO
+    GLVND                 : NO
+
+  DRI
+    Platform              : apple
+    Driver dir            : /usr/local/lib/dri
+
+  GLX
+    Enabled               : NO
+    Provider              : None
+
+  EGL
+    Enabled               : NO
+
+  GBM
+    Enabled               : NO
+
+  Vulkan
+    Drivers               : freedreno
+    Platforms             : macos
+    ICD dir               : share/vulkan/icd.d
+    Intel Ray tracing     : NO
+
+  Video
+    Codecs                : NO
+    APIs                  : vulkan
+    Encoding              : NO
+
+  LLVM
+    Required              : disabled
+
+  Gallium
+    Enabled               : NO
+
+  Perfetto
+    Enabled               : NO
+
+  Teflon (TensorFlow Lite delegate)
+    Enabled               : NO
+
+  Subprojects (for host machine)
+    libarchive            : NO
+                            Automatic wrap-based subproject downloading is disabled
+    libxml2               : NO
+                            Automatic wrap-based subproject downloading is disabled
+
+  User defined options
+    Cross files           : /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/build/mesa-tu-ios.cross
+    b_ndebug              : true
+    build-tests           : false
+    buildtype             : release
+    egl                   : disabled
+    expat                 : disabled
+    freedreno-kmds        : darwin
+    gallium-drivers       : 
+    gbm                   : disabled
+    gles1                 : disabled
+    gles2                 : disabled
+    glx                   : disabled
+    libunwind             : disabled
+    llvm                  : disabled
+    lmsensors             : disabled
+    opengl                : false
+    platforms             : macos
+    shader-cache          : enabled
+    shared-glapi          : disabled
+    tools                 : 
+    tu-build-id           : f41383074af4165944c326206c401475d90253b5
+    tu-builtin-pack-header: 
+    tu-builtin-source-id  : d496d504fa00dafbe8412c893302eab79acfbd49627e9344327e3bbb1ff3fe02
+    tu-darwin-abi-dir     : /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/drivers/Adreno740
+    valgrind              : disabled
+    video-codecs          : 
+    vulkan-drivers        : freedreno
+    vulkan-layers         : 
+    wrap_mode             : nodownload
+    xmlconfig             : disabled
+    zstd                  : disabled
+
+Found ninja-1.13.2.git.kitware.jobserver-pipe-1 at /Users/runner/work/ios-port-marble/ios-port-marble/unixnu/.cache/mesa-venv/bin/ninja
