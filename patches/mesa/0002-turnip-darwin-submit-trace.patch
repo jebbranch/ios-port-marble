@@ -1,18 +1,37 @@
 --- a/src/freedreno/vulkan/tu_knl_darwin.cc
 +++ b/src/freedreno/vulkan/tu_knl_darwin.cc
-@@ -2270,6 +2270,11 @@
- {
+@@ -2246,8 +2246,17 @@
+          *fence = (uint32_t)reply.fence;
+          return VK_SUCCESS;
+       }
+-      if (kr != kIOReturnBusy)
++      if (kr != kIOReturnBusy) {
++         /* The call failed before the KMD saw a method: the connection's path
++          * (tunnel selector and size) decides it, not the command stream. */
++         fprintf(stderr, "turnip darwin submit: kr=0x%x method=%u in=%zu tunnel=%d selector=%u conn=%#x manifest=%d flags=0x%x\n",
++                 (unsigned)kr,
++                 use_manifest ? (unsigned)NativeAdrenoMethodSubmitManifest : (unsigned)NativeAdrenoMethodSubmit,
++                 use_manifest ? sizeof(mreq) : sizeof(mreq.base),
++                 (int)dw.tunnel, (unsigned)dw.selector, (unsigned)dw.conn,
++                 (int)use_manifest, (unsigned)dw.params.flags);
+          return vk_device_set_lost(&dev->vk, "submit failed: 0x%x", kr);
++      }
+       rec->busy++;
+ 
+       pthread_mutex_lock(&dw.lock);
+@@ -2271,6 +2280,11 @@
     struct tu_darwin_queue_submit *submit = (struct tu_darwin_queue_submit *)_submit;
     struct tu_device *dev = queue->device;
-+
+ 
 +   /* KNL entry diagnostic: was this submission reached, and with how much work? */
 +   fprintf(stderr, "turnip darwin submit: waits=%u signals=%u cmds=%u\n",
 +           wait_count, signal_count,
 +           (unsigned)util_dynarray_num_elements(&submit->commands, NativeAdrenoAbiSubmitBuffer));
- 
++
     /* Syncs belong to this client, whose Vulkan queues all use kernel queue 0.
      * That queue stays on one ring until its outstanding prefix completes, including
-@@ -2321,8 +2326,11 @@
+     * when its priority changes. A resolved fence therefore precedes this submission.
+@@ -2321,8 +2335,11 @@
           }
           uint32_t chunk_fence = 0;
           VkResult result = darwin_submit_chunk(queue, all + at, count, submit, total > NativeAdrenoAbiMaxBuffers, &chunk_fence, &rec);
