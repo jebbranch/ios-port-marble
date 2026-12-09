@@ -504,18 +504,6 @@ marble_buffer_present(id self, SEL _cmd, id drawable)
 	marble_mark_n(MARBLE_MARK_PRESENT, &presented, 6);
 }
 
-static id
-marble_buffer_no_encoder(id self, SEL _cmd, id descriptor)
-{
-	static int asked;
-
-	(void)self;
-	(void)descriptor;
-	marble_mark_n(MARBLE_MARK_ENCODER, &asked, 6);
-	os_log(marble_log(), "stage3: %s -> nil (no backend yet)", sel_getName(_cmd));
-	return nil;
-}
-
 static NSUInteger
 marble_buffer_status(id self, SEL _cmd)
 {
@@ -666,6 +654,147 @@ marble_new_buffer_with_bytes(id self, SEL _cmd, const void *bytes,
 	    (uint64_t)options, bytes) : NULL);
 }
 
+static void
+marble_one_arg(id self, SEL _cmd, id value)
+{
+	(void)self; (void)_cmd; (void)value;
+}
+
+static void
+marble_one_scalar(id self, SEL _cmd, unsigned long value)
+{
+	(void)self; (void)_cmd; (void)value;
+}
+
+static void
+marble_encoder_fill(id self, SEL _cmd, id buffer, NSRange range, unsigned char value)
+{
+	(void)self; (void)_cmd; (void)buffer; (void)range; (void)value;
+}
+
+static void
+marble_encoder_copy(id self, SEL _cmd, id from, unsigned long from_offset,
+    id to, unsigned long to_offset, unsigned long size)
+{
+	(void)self; (void)_cmd; (void)from; (void)from_offset; (void)to;
+	(void)to_offset; (void)size;
+}
+
+static void
+marble_encoder_set_buffer(id self, SEL _cmd, id buffer, unsigned long offset,
+    unsigned long index)
+{
+	(void)self; (void)_cmd; (void)buffer; (void)offset; (void)index;
+}
+
+static void
+marble_encoder_set_bytes(id self, SEL _cmd, const void *bytes,
+    unsigned long length, unsigned long index)
+{
+	(void)self; (void)_cmd; (void)bytes; (void)length; (void)index;
+}
+
+static void
+marble_encoder_dispatch(id self, SEL _cmd, struct { unsigned long a, b, c; } threads,
+    struct { unsigned long a, b, c; } per_threadgroup)
+{
+	(void)self; (void)_cmd; (void)threads; (void)per_threadgroup;
+}
+
+static void
+marble_encoder_draw(id self, SEL _cmd, unsigned long type,
+    unsigned long start, unsigned long count)
+{
+	(void)self; (void)_cmd; (void)type; (void)start; (void)count;
+}
+
+static void
+marble_encoder_viewport(id self, SEL _cmd,
+    struct { double a, b, c, d, e, f; } viewport)
+{
+	(void)self; (void)_cmd; (void)viewport;
+}
+
+static void
+marble_encoder_scissor(id self, SEL _cmd,
+    struct { unsigned long a, b, c, d; } rect)
+{
+	(void)self; (void)_cmd; (void)rect;
+}
+
+/* ---- command encoders ---------------------------------------------------- */
+
+/*
+ * The three encoders record nothing yet; they exist so the caller's sequence
+ * (encoder, fill/draw/set, endEncoding, commit) runs to the end.  A nil encoder
+ * took the probe down inside -blitCommandEncoder, which is why these answer with
+ * an object now.
+ */
+static Class gEncoderClass;
+
+static id
+marble_new_encoder(id self, SEL _cmd)
+{
+	static int made;
+	Class cls = gEncoderClass;
+
+	(void)self;
+	(void)_cmd;
+	if (!cls) {
+		cls = objc_allocateClassPair([NSObject class], "MarbleCommandEncoder", 0);
+		if (!cls) {
+			return nil;
+		}
+		class_addMethod(cls, @selector(device), (IMP)marble_queue_device, "@@:");
+		class_addMethod(cls, @selector(label), (IMP)marble_label, "@@:");
+		class_addMethod(cls, @selector(setLabel:), (IMP)marble_set_label, "v@:@");
+		class_addMethod(cls, @selector(endEncoding), (IMP)marble_noop, "v@:");
+		class_addMethod(cls, @selector(insertDebugSignpost:),
+		    (IMP)marble_set_label, "v@:@");
+		class_addMethod(cls, @selector(pushDebugGroup:),
+		    (IMP)marble_set_label, "v@:@");
+		class_addMethod(cls, @selector(popDebugGroup), (IMP)marble_noop, "v@:");
+		class_addMethod(cls, @selector(fillBuffer:range:value:),
+		    (IMP)marble_encoder_fill, "v@:@{_NSRange=QQ}C");
+		class_addMethod(cls, @selector(copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:),
+		    (IMP)marble_encoder_copy, "v@:@@Q@@Q");
+		class_addMethod(cls, @selector(setBuffer:offset:atIndex:),
+		    (IMP)marble_encoder_set_buffer, "v@:@@QQ");
+		class_addMethod(cls, @selector(setBytes:length:atIndex:),
+		    (IMP)marble_encoder_set_bytes, "v@:^vQQ");
+		class_addMethod(cls, @selector(setComputePipelineState:),
+		    (IMP)marble_one_arg, "v@:@");
+		class_addMethod(cls, @selector(dispatchThreadgroups:threadsPerThreadgroup:),
+		    (IMP)marble_encoder_dispatch, "v@:{_MTLSize=QQQ}{_MTLSize=QQQ}");
+		class_addMethod(cls, @selector(dispatchThreads:threadsPerThreadgroup:),
+		    (IMP)marble_encoder_dispatch, "v@:{_MTLSize=QQQ}{_MTLSize=QQQ}");
+		class_addMethod(cls, @selector(setRenderPipelineState:),
+		    (IMP)marble_one_arg, "v@:@");
+		class_addMethod(cls, @selector(setVertexBuffer:offset:atIndex:),
+		    (IMP)marble_encoder_set_buffer, "v@:@@QQ");
+		class_addMethod(cls, @selector(setFragmentBuffer:offset:atIndex:),
+		    (IMP)marble_encoder_set_buffer, "v@:@@QQ");
+		class_addMethod(cls, @selector(setVertexBytes:length:atIndex:),
+		    (IMP)marble_encoder_set_bytes, "v@:^vQQ");
+		class_addMethod(cls, @selector(setFragmentBytes:length:atIndex:),
+		    (IMP)marble_encoder_set_bytes, "v@:^vQQ");
+		class_addMethod(cls, @selector(drawPrimitives:vertexStart:vertexCount:),
+		    (IMP)marble_encoder_draw, "v@:QQQ");
+		class_addMethod(cls, @selector(setCullMode:), (IMP)marble_one_scalar, "v@:Q");
+		class_addMethod(cls, @selector(setFrontFacingWinding:),
+		    (IMP)marble_one_scalar, "v@:Q");
+		class_addMethod(cls, @selector(setViewport:),
+		    (IMP)marble_encoder_viewport, "v@:{_MTLViewport=dddddd}");
+		class_addMethod(cls, @selector(setScissorRect:),
+		    (IMP)marble_encoder_scissor, "v@:{_MTLScissorRect=QQQQ}");
+		marble_install_object_common(cls, NULL);
+		objc_registerClassPair(cls);
+		gEncoderClass = cls;
+	}
+	marble_mark_n(MARBLE_MARK_ENCODER, &made, 6);
+	return [gEncoderClass alloc];
+}
+
 /* ---- building the classes ---------------------------------------------- */
 
 static Class
@@ -780,15 +909,15 @@ marble_buffer_class(void)
 	    "v@:@");
 	class_addMethod(cls, @selector(popDebugGroup), (IMP)marble_noop, "v@:");
 	class_addMethod(cls, @selector(renderCommandEncoderWithDescriptor:),
-	    (IMP)marble_buffer_no_encoder, "@@:@");
+	    (IMP)marble_new_encoder, "@@:@");
 	class_addMethod(cls, @selector(computeCommandEncoder),
-	    (IMP)marble_buffer_no_encoder, "@@:");
+	    (IMP)marble_new_encoder, "@@:");
 	class_addMethod(cls, @selector(blitCommandEncoder),
-	    (IMP)marble_buffer_no_encoder, "@@:");
+	    (IMP)marble_new_encoder, "@@:");
 	class_addMethod(cls, @selector(computeCommandEncoderWithDescriptor:),
-	    (IMP)marble_buffer_no_encoder, "@@:@");
+	    (IMP)marble_new_encoder, "@@:@");
 	class_addMethod(cls, @selector(blitCommandEncoderWithDescriptor:),
-	    (IMP)marble_buffer_no_encoder, "@@:@");
+	    (IMP)marble_new_encoder, "@@:@");
 	marble_install_object_common(cls, "MTLCommandBuffer");
 	objc_registerClassPair(cls);
 	gBufferClass = cls;
