@@ -194,12 +194,12 @@ jobs:
           p.write_text(s)
           print('registered', name)
           PY
-          git -C unixnu/.cache/gpu-reference/metal2vulkan apply -v \
-            "$GITHUB_WORKSPACE/patches/mesa/0002-floor-report-memory.patch" \
-            2>&1 | tee "$OUT/12b-floor.txt"
-          grep -n "MARBLE FLOOR" \
-            unixnu/.cache/gpu-reference/metal2vulkan/crates/metal2vulkan-runtime/src/floor.rs \
-            | tee -a "$OUT/12b-floor.txt"
+          # The patch is not applied here: the script applies the recorded
+          # sequence itself once the tree matches the pin, and applying it
+          # early would make the tree match no recorded prefix.
+          grep -c "MARBLE FLOOR" "unixnu/drivers/AdrenoMetal/bridge/patches/$NAME" \
+            | tee "$OUT/12b-floor.txt"
+          grep -n "%s" unixnu/scripts/build-adreno-metal-bridge.py | tee -a "$OUT/12b-floor.txt"
 
       - name: Build the bridge (static library)
         id: build
