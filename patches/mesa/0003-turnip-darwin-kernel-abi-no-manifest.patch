@@ -1,0 +1,18 @@
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -2188,7 +2188,15 @@
+                     bool chunk_split, uint32_t *fence, struct tu_darwin_submit_rec *rec)
+ {
+    struct tu_device *dev = queue->device;
++   /* The Darwin ABI in this kernel is older than the header this driver was built with: bit 8 of the
++    * Query flags is NativeAdrenoParamsTaskCpuMap (not SubmitManifest) and method 19 is BoCpuMapTask
++    * (not SubmitManifest).  The kernel sets that bit for this tunnel client, so the feature test alone
++    * sent every submit to method 19, where the BoCpuMapTask size check answered kIOReturnBadArgument
++    * before the KMD logged anything - the frontend's vkQueueSubmit2 then reported DeviceLost.  Method
++    * 5 carries the same buffer list, so keep the manifest behind an explicit override. */
++   static const bool manifest_allowed = getenv("TU_DARWIN_SUBMIT_MANIFEST") != NULL;
+    const bool use_manifest =
++      manifest_allowed &&
+       (dw.params.flags & NativeAdrenoParamsSubmitManifest) != 0 &&
+       submit && submit->has_manifest;
+    NativeAdrenoAbiSubmitManifest mreq = {};

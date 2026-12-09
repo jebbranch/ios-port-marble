@@ -172,6 +172,9 @@ jobs:
         # Patch 0002: trace the KNL submit entry (waits/signals/commands) so a
         # submission lost before the kernel is distinguishable from one lost
         # inside Turnip.
+        # Patch 0003: this kernel's ABI predates the submit manifest (its flag
+        # bit 8 is TaskCpuMap and method 19 is BoCpuMapTask), so keep the
+        # manifest behind TU_DARWIN_SUBMIT_MANIFEST and submit with method 5.
         #
         # The build script verifies the tree against "pin + recorded patches"
         # by reverse-applying them (scripts/mesa_patch_identity.py), so an
@@ -181,7 +184,7 @@ jobs:
         # which reproduces the pinned source.
         run: |
           set -euxo pipefail
-          PATCHES="patches/mesa/0001-turnip-darwin-cached-coherent.patch patches/mesa/0002-turnip-darwin-submit-trace.patch"
+          PATCHES="patches/mesa/0001-turnip-darwin-cached-coherent.patch patches/mesa/0002-turnip-darwin-submit-trace.patch patches/mesa/0003-turnip-darwin-kernel-abi-no-manifest.patch"
           mkdir -p unixnu/patches/mesa
           for PATCH in $PATCHES; do
             cp "$GITHUB_WORKSPACE/$PATCH" "unixnu/$PATCH"
