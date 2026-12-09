@@ -33,6 +33,9 @@
 
 /* The metal2vulkan bridge, when this build linked it (see bridge/). */
 #include "NativeMetalObjects.h"
+#include <dlfcn.h>
+#include <sys/stat.h>
+#include <stdio.h>
 int marble_bridge_open(char *error, size_t error_size);
 NmbDevice *marble_bridge_device(void);
 int marble_bridge_linked(void);
@@ -313,6 +316,45 @@ marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
 	(void)_cmd;
 	gService = port;
 	marble_mark(MARBLE_MARK_INIT_ENTERED);
+	/*
+	 * Middle route: the reference frontend builds a full Metal object graph
+	 * ("NativeBridgeMetalDevice", an _MTLDevice subclass with every method)
+	 * once it has a device.  Handing its object back from -init is how this
+	 * plugin gets that graph without re-implementing it; Metal accepts a
+	 * substitute object from -init.
+	 */
+	{
+		typedef id (*RefOpen)(const char *, const char *, unsigned long long,
+		    void (*)(const char *, const char *));
+		extern id native_bridge_metal_open(const char *loader,
+		    const char *cache, unsigned long long registryID,
+		    void (*missing)(const char *, const char *)) __attribute__((weak));
+		char library[1024];
+		Dl_info info = {};
+		unsigned long long registryID = 0;
+
+		if (native_bridge_metal_open && dladdr((const void *)&marble_init_with_accelerator_port, &info) &&
+		    info.dli_fname && strrchr(info.dli_fname, '/')) {
+			const char *slash = strrchr(info.dli_fname, '/');
+			snprintf(library, sizeof library, "%.*s/libvulkan_freedreno.dylib",
+			    (int)(slash - info.dli_fname), info.dli_fname);
+			(void)IORegistryEntryGetRegistryEntryID(port, &registryID);
+			mkdir("/private/var/tmp/marble-metal-cache", 0700);
+			/* The absolute path the working plugin opens through: the
+			 * frontend's dladdr-derived one may differ (different bundle
+			 * view) and it reports no reason when the open fails. */
+			id device = ((RefOpen)native_bridge_metal_open)(
+			    "/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib",
+			    "/private/var/tmp/marble-metal-cache", registryID, NULL);
+			fprintf(stderr, "marblemetal: ref path=%s\n", library);
+			fprintf(stderr, "marblemetal: ref open -> %s err=%s\n",
+			    device ? "device" : "nil",
+			    device ? "-" : (nmb_last_error() ? nmb_last_error() : "-"));
+			if (device) {
+				return device;
+			}
+		}
+	}
 	kr = IOServiceOpen(port, mach_task_self(), 0x08000001, &gConnection);
 	os_log(marble_log(), "stage3: initWithAcceleratorPort: open %#x conn %#x",
 	    kr, (unsigned)gConnection);
