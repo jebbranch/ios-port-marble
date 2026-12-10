@@ -230,6 +230,19 @@ extern "C" void native_adreno_dump_ring_tables(void)
         const IOReturn status=ring->executedTable(&table);
         IOLog("MARBLE RINGTABLE: ring=%u executed=%#llx status=%#x last_submitted=%u\n",i,
             (unsigned long long)table,(unsigned)status,ring->lastSubmitted());
+        /* What the CP will load for this ring: the record holds the ring base, the fence address and
+         * the write pointer, so a bad GPU address we wrote ourselves shows up here first. */
+        {
+            uint8_t record[64]={0};
+            if(ring->writePreemptRecord(record)==kIOReturnSuccess) {
+                IOLog("MARBLE RECORD%u: %08x %08x %08x %08x %08x %08x %08x %08x\n",i,
+                    ((uint32_t *)record)[0],((uint32_t *)record)[1],((uint32_t *)record)[2],((uint32_t *)record)[3],
+                    ((uint32_t *)record)[4],((uint32_t *)record)[5],((uint32_t *)record)[6],((uint32_t *)record)[7]);
+                IOLog("MARBLE RECORD%uB: %08x %08x %08x %08x %08x %08x %08x %08x\n",i,
+                    ((uint32_t *)record)[8],((uint32_t *)record)[9],((uint32_t *)record)[10],((uint32_t *)record)[11],
+                    ((uint32_t *)record)[12],((uint32_t *)record)[13],((uint32_t *)record)[14],((uint32_t *)record)[15]);
+            }
+        }
     }
 }
 

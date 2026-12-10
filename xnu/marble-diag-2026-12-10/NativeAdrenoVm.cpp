@@ -744,6 +744,19 @@ void NativeAdrenoVm::faultNeighborhood(uint64_t far) const
     if(above) IOLog("MARBLE NEAR ABOVE: near_asid=%u iova=%#llx bytes=%llu gap=%#llx\n",
         above->asid,(unsigned long long)above->iova,(unsigned long long)above->bytes,
         (unsigned long long)(above->iova-far));
+    {
+        /* Where the address space as a whole ends: an address just past the highest allocation is a
+         * different bug from one in the middle of the window. */
+        const NativeAdrenoGlobalMap *top=nullptr;
+        for(uint32_t i=0;i<1024;++i) {
+            const NativeAdrenoGlobalMap &m=g_gmap[i];
+            if(!m.live) continue;
+            if(!top || m.iova+m.bytes>top->iova+top->bytes) top=&m;
+        }
+        if(top) IOLog("MARBLE NEAR TOP: asid=%u iova=%#llx bytes=%llu end=%#llx\n",top->asid,
+            (unsigned long long)top->iova,(unsigned long long)top->bytes,
+            (unsigned long long)(top->iova+top->bytes));
+    }
     IOLog("MARBLE NEAR DONE: far=%#llx global_live=%u own_asid=%u own_live=%u\n",
         (unsigned long long)far,live,asid(),owned);
 }

@@ -132,3 +132,38 @@ MARBLE CBFRSYNRA DONE: nonzero=1
   只能用驱动自己验证过的窗口读。
 - 诊断代码必须无指针、有边界、**限流**：一次 WaitFence 日志刷屏 349 行，
   直接把 fault 现场挤出环形日志（boot365 空手而归）。
+
+## 3. 第二轮（boot370–373）：地址在 VA 窗口之外 67 GB
+
+补了三样：preempt record 的实际内容、状态组的原始 `w0`、以及**全局最高映射**。
+
+```
+MARBLE RECORD0:  ae399d6e 00000000 00000000 00000000 0000020c 00000000 00000d3d 00000000
+MARBLE RECORD0B: 00300000 00000000 00200000 00000000 00000000 00000000 00300008 00000000
+MARBLE IB DRAWSTATE: depth=1 w0=0f200009 group=968 sysmem=0 addr=0x102730100 dwords=9
+MARBLE NEAR BELOW: near_asid=16 iova=0x107830000 bytes=7045120 end=0x107ee8000 delta=0xfb8144000
+MARBLE NEAR TOP:   asid=16 iova=0x107830000 bytes=7045120 end=0x107ee8000
+```
+
+- 我们写给 CP 的 preempt record 里**没有** `0xc002c000` 或 `0x10c002c000`；
+- 状态组解析现在是对的（`addr=0x102730100` 等都在 VA 段内），里面也没有该地址；
+- **全系统最高的映射只到 `0x107ee8000`**，故障地址比它高 **0xfb8144000 ≈ 67 GB**。
+
+所以这个地址不是"越界一点点"，也不在 VA 窗口的已用区里，而是**远在分配区之上**。
+它也不是我们任何结构里写出去的值——更像是 GPU 从一个描述符里读出来、再算出来的。
+
+### 剩下的可能性
+
+1. 某个描述符字段被当成地址（纹理/采样器/状态组里的基址 + 偏移）；
+2. 某个 32 位值与 64 位 VA 混用（`0x10c002c000` 的低 32 位恰好是 `0xc002c000`）；
+3. Turnip 侧把某个 size/offset 当成了地址。
+
+要区分这三者，内核侧已经没有更多便宜的证据了：需要把**命令流**本身解出来
+（参考项目自带 `OfflineMetalCommandWire.h` 与 `tools/decode-command-buffer-log.py`），
+或者按功能关掉前端的纹理/采样路径做二分。
+
+### 另记：开机偶发早退
+
+boot365 / 370 / 372 三次在 GLINK（音频/ADSP）阶段就复位，日志停在
+`MARBLE GLINK: ===== done =====` 后立刻 `PSCI SYSTEM_RESET`，没到 GPU 阶段。
+约 1/3 概率，与本轮改动无关（那几次的日志里连 GPU 初始化都没出现）。

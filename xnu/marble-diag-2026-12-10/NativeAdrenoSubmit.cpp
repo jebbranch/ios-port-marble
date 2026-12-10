@@ -484,8 +484,8 @@ static void NativeAdrenoScanIb(NativeAdrenoVm *vm,uint64_t iova,uint64_t bytes,u
                             const uint64_t addr=(uint64_t)ent[1]|((uint64_t)ent[2]<<32);
                             if(ds_logs<24) {
                                 ++ds_logs;
-                                IOLog("MARBLE IB DRAWSTATE: depth=%u group=%u sysmem=%u addr=%#llx dwords=%u\n",
-                                    depth,(unsigned)((ent[0]>>18)&UINT32_C(0x7ff)),(unsigned)sysmem,
+                                IOLog("MARBLE IB DRAWSTATE: depth=%u w0=%08x group=%u sysmem=%u addr=%#llx dwords=%u\n",
+                                    depth,ent[0],(unsigned)((ent[0]>>18)&UINT32_C(0x7ff)),(unsigned)sysmem,
                                     (unsigned long long)addr,count);
                             }
                             if(!sysmem || !count || count>UINT32_C(0x40000))continue;
