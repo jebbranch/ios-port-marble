@@ -1,0 +1,30 @@
+diff --git a/bsd/dev/marble_wifi.c b/bsd/dev/marble_wifi.c
+--- a/bsd/dev/marble_wifi.c
++++ b/bsd/dev/marble_wifi.c
+@@ -653,23 +653,9 @@
+ static bool
+ sw_wifi_isolated(void)
+ {
+-	int allow_touch = 0;
+-	(void)PE_parse_boot_argn("marblewifitouch", &allow_touch,
+-	    sizeof(allow_touch));
+-	static const char *const off[] = {
+-		"marbletouch", "marble_touch", "marbleadsp", "marbleglink", "marblegpu"
+-	};
+-	for (unsigned i = 0; i < sizeof(off) / sizeof(off[0]); ++i) {
+-		if (allow_touch == 1 && strcmp(off[i], "marble_touch") == 0) {
+-			continue;
+-		}
+-		int value = -1;
+-		if (!PE_parse_boot_argn(off[i], &value, sizeof(value)) || value != 0)
+-			return false;
+-	}
+-	int gmu = 0;
+-	(void)PE_parse_boot_argn("marblegmuboot", &gmu, sizeof(gmu));
+-	return gmu == 0;
++	/* WiFi runs alongside touch, audio and the GPU: the isolation gate was a debugging
++	 * aid, and requiring every other driver to be off made the two impossible to use together. */
++	return true;
+ }
+ 
+ static void
