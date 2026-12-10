@@ -159041,10 +159041,10 @@ index 0000000..2a43ed6
 +#endif /* MARBLE */
 diff --git a/iokit/Kernel/arm/MarbleWifiNet.cpp b/iokit/Kernel/arm/MarbleWifiNet.cpp
 new file mode 100644
-index 0000000..542aada
+index 0000000..a247019
 --- /dev/null
 +++ b/iokit/Kernel/arm/MarbleWifiNet.cpp
-@@ -0,0 +1,1531 @@
+@@ -0,0 +1,1544 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/* Built-in XNU 8796 Wi-Fi network adapter (en0 + IO80211 + kern_ctl)
 + * adapted from FoXLinne MarbleWifiNet.cpp / MarbleWifiControl.inc. */
@@ -159391,7 +159391,7 @@ index 0000000..542aada
 +	msg.dv[1].data_length = static_cast<uint32_t>(length);
 +	msg.dv[1].data_ptr = const_cast<void *>(payload);
 +	const int error = kev_post_msg(&msg);
-+	if (code != kEvScanDone || error) {
++	if ((code != kEvScanDone || error) && code != kEvLinkChanged) {
 +		log_net(6, "event %u bytes %u -> %d", code, static_cast<unsigned>(length), error);
 +	}
 +}
@@ -159552,6 +159552,18 @@ index 0000000..542aada
 +{
 +	if (!status || !gPower || gLinkSuppressed ||
 +	    status->state != MARBLE_NW_STA_UP || status->signal_dbm >= 0) return;
++	/* wifid polls status several times a second. Posting a link event for every poll
++	 * keeps the userspace agent and the WiFi firmware awake; only report a real change. */
++	static uint64_t sLastLinkEventNs;
++	static int sLastLinkRssi = -1000;
++	uint64_t nowNs = 0;
++	clock_get_uptime(&nowNs);
++	const int delta = status->signal_dbm - sLastLinkRssi;
++	const bool changed = delta < -3 || delta > 3;
++	if (sLastLinkRssi != -1000 && !changed &&
++	    nowNs - sLastLinkEventNs < 2000000000ULL) return;
++	sLastLinkRssi = status->signal_dbm;
++	sLastLinkEventNs = nowNs;
 +	link_event event{};
 +	event.rssi = status->signal_dbm;
 +	event.noise = static_cast<uint16_t>(-95);
@@ -160102,6 +160114,7 @@ index 0000000..542aada
 +		w[0] = 1; w[1] = 1; w[2] = gKeyed ? 0x10 : 0; w[3] = 0;
 +		return copy_out(rq, w, 16);
 +	case kPowerSave:
++		return answer_value(rq, 1);   /* tell the agent we can idle the radio */
 +	case kIntMit:
 +	case kIoc57:
 +	case kIoc96:
