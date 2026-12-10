@@ -3815,7 +3815,21 @@ static inline bool feDedupEnabled() {
  if(r.length && !t){[self.commandBuffer refuse:@"nil vertex texture array"];return;}
  for(NSUInteger k=0;k<r.length;k++)[self texture:t[k] index:r.location+k stage:1];
 }
-- (void)setFragmentTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i {[self texture:t index:i stage:2];}
+- (void)setFragmentTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i {
+ /* BISECT F: every fragment texture is one known-good 1x1, so a client texture's descriptor
+  * cannot be what the sampler reads. */
+ if(getenv("MARBLE_BISECT_DUMMY_FRAGMENT_TEXTURES")) {
+  static id<MTLTexture> dummy;
+  if(!dummy) {
+   MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+       width:1 height:1 mipmapped:NO];
+   d.usage=MTLTextureUsageShaderRead;
+   dummy=[gDeviceObject newTextureWithDescriptor:d];
+  }
+  if(dummy) {[self texture:dummy index:i stage:2];return;}
+ }
+ [self texture:t index:i stage:2];
+}
 - (void)setFragmentTextures:(const id<MTLTexture> __unsafe_unretained [])t withRange:(NSRange)r {
  for(NSUInteger k=0;k<r.length;k++)[self texture:t[k] index:r.location+k stage:2];
 }
