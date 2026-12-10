@@ -197,12 +197,32 @@ extern "C" void native_adreno_set_restart(NativeAdrenoRestart restart,void *cook
     g.restart=restart;g.restart_cookie=cookie;
     if(g.lock)IOLockUnlock(g.lock);
 }
+extern "C" uint64_t native_adreno_fault_address;
 /* The per-ring witness for a context fault: the table the CP reported executing (written by
  * CP_SMMU_TABLE_UPDATE into the fence page) and the newest fence the ring handed out. Printed
  * beside the fault so "table switch did not run" and "a later descriptor faulted" stay apart. */
 extern "C" void native_adreno_dump_ring_tables(void)
 {
     if(!g.submit) { IOLog("MARBLE RINGTABLE: no submit\n"); return; }
+    {
+        NativeAdrenoVm *table=g.submit->tableVmForReport();
+        if(table) {
+            uint32_t probe=0;
+            const IOReturn inTable=table->peekWords(native_adreno_fault_address&~UINT64_C(0xfff),&probe,1);
+            IOLog("MARBLE RING OWNER: table_vm=%p ttbr0=%#llx far_mapped=%u status=%#x\n",
+                (void *)table,(unsigned long long)table->ttbr0(),(unsigned)(inTable==kIOReturnSuccess),
+                (unsigned)inTable);
+        } else IOLog("MARBLE RING OWNER: table_vm=none\n");
+        /* A global or kernel-owned buffer is mapped in the kernel address space only; a stream
+         * that names it while a process table runs faults exactly like this. */
+        if(g.vm) {
+            uint32_t probe=0;
+            const IOReturn inKernel=g.vm->peekWords(native_adreno_fault_address&~UINT64_C(0xfff),&probe,1);
+            IOLog("MARBLE FAULT VMAP: kernel_vm=%p mapped=%u status=%#x far=%#llx\n",(void *)g.vm,
+                (unsigned)(inKernel==kIOReturnSuccess),(unsigned)inKernel,
+                (unsigned long long)native_adreno_fault_address);
+        }
+    }
     for(unsigned i=0;i<2;i++) {
         NativeAdrenoRing *ring=g.submit->ringForReport(i);
         if(!ring) { IOLog("MARBLE RINGTABLE: ring=%u absent\n",i); continue; }

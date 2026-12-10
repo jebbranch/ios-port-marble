@@ -343,6 +343,9 @@ marble_init_with_accelerator_port(id self, SEL _cmd, io_service_t port)
 			/* The absolute path the working plugin opens through: the
 			 * frontend's dladdr-derived one may differ (different bundle
 			 * view) and it reports no reason when the open fails. */
+			/* Experiment: force Turnip's sysmem rendering to tell whether the
+			 * unmapped GPU address comes from the GMEM/binning path. */
+			if(getenv("MARBLE_TU_SYSMEM")) setenv("TU_DEBUG","sysmem",1);
 			id device = ((RefOpen)native_bridge_metal_open)(
 			    "/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib",
 			    "/private/var/tmp/marble-metal-cache", registryID, NULL);

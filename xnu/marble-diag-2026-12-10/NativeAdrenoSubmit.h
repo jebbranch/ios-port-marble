@@ -51,6 +51,8 @@ public:
      * rewritten before each switch: the incoming ring's record carries the write pointer the CP resumes at. */
     /* Diagnostics: the ring a fault report should name, without exposing the scheduler. */
     NativeAdrenoRing *ringForReport(unsigned index) {return ring(index);}
+    /* Diagnostics: the address space the CP was told to run after the queued work. */
+    NativeAdrenoVm *tableVmForReport() const {return table_vm_;}
     struct PreemptSetup {
         NativeAdrenoPreemptIo io{};
         NativeAdrenoPreemptRings pages{};

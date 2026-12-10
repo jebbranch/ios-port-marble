@@ -235,28 +235,19 @@ IOReturn NativeAdrenoVm::fail(ArmSmmu4KStatus status)
                     (unsigned)fsr,(unsigned long long)far,(unsigned)lo,(unsigned)hi,(unsigned)syn,
                     (unsigned long long)ttr,(unsigned)t0,(unsigned)t1,(unsigned)cid,
                     (unsigned long long)ttbr0(),(unsigned)(ttr==ttbr0()));
-                /* FSYNR0 (0x68) carries the access attributes; the stream/SSID of a context
-                 * fault lives in CBFRSYNRA. Read the array itself rather than assuming which
-                 * bank is ours, and print only the entries that fired. */
-                {
-                    unsigned live=0;
-                    for(unsigned b=0;b<64;b++) {
-                        uint32_t v=0;
-                        if(io_.read32(io_.cookie,(size_t)(0x400+b*4),&v)==kIOReturnSuccess && v) {
-                            ++live;
-                            if(live<=8)
-                                IOLog("MARBLE CBFRSYNRA: bank=%u value=%#x ssid=%#x\n",b,(unsigned)v,
-                                    (unsigned)(v&UINT32_C(0xffff)));
-                        }
-                    }
-                    IOLog("MARBLE CBFRSYNRA DONE: nonzero=%u\n",live);
-                }
+                /* Enumerating every bank aborts: a bank this client does not hold can be
+                 * undecoded, and a read there faults the CPU (boot359/360 panicked in _read32).
+                 * The bank's own TTBR0, read above, is the witness that matters: it names the
+                 * table the hardware would walk, and MARBLE TABLE compares it with ours. */
+                IOLog("MARBLE OWNER: bank_table=%#llx vm_table=%#llx asid=%u fsynr=%#x\n",
+                    (unsigned long long)ttr,(unsigned long long)ttbr0(),asid(),(unsigned)syn);
             } else IOLog("MARBLE SNAP: no context offset\n");
         }
         native_adreno_fault_address=last_fault_;
         /* What each ring believes the CP last switched to, and the fence it had handed out: this
          * is the witness that separates "the switch never ran" from "the fault is later work". */
         native_adreno_dump_ring_tables();
+        faultNeighborhood(last_fault_);
         NativeAdrenoReportRangeMatches(this,last_fault_);
         scanContentsForFault();
         NativeAdrenoFaultIbDump();
@@ -723,6 +714,40 @@ IOReturn NativeAdrenoVm::map(NativeAdrenoMemory *memory,unsigned upper,uint64_t 
     record->handle=next_handle_++;*handle=record->handle;index_.insert(record->handle,(uint32_t)(record-mappings_));
     result_.complete=true;return kIOReturnSuccess;
 }
+void NativeAdrenoVm::faultNeighborhood(uint64_t far) const
+{
+    /* Across every address space, not just this one: the VM that observes a shared bank's fault is
+     * not always the VM that owns the stream (own_live=0 in boot368 while 211 mappings were live).
+     * A nearest mapping below the address names the buffer it ran off the end of. */
+    const uint64_t forms[2]={far,far&UINT64_C(0xffffffff)};
+    unsigned live=0,owned=0;
+    const NativeAdrenoGlobalMap *below=nullptr,*above=nullptr;
+    for(uint32_t i=0;i<1024;++i) {
+        const NativeAdrenoGlobalMap &m=g_gmap[i];
+        if(!m.live) continue;
+        ++live;
+        for(unsigned f=0;f<2;++f) {
+            if(forms[f]>=m.iova && forms[f]<m.iova+m.bytes) {
+                IOLog("MARBLE NEAR HIT: asid=%u form=%u iova=%#llx bytes=%llu off=%llu owner_asid=%u\n",
+                    asid(),f,(unsigned long long)m.iova,(unsigned long long)m.bytes,
+                    (unsigned long long)(forms[f]-m.iova),m.asid);
+            }
+        }
+        if(m.asid==asid()) ++owned;
+        if(m.iova<=far && (!below || m.iova>below->iova)) below=&m;
+        if(m.iova>far && (!above || m.iova<above->iova)) above=&m;
+    }
+    if(below) IOLog("MARBLE NEAR BELOW: near_asid=%u iova=%#llx bytes=%llu end=%#llx delta=%#llx\n",
+        below->asid,(unsigned long long)below->iova,(unsigned long long)below->bytes,
+        (unsigned long long)(below->iova+below->bytes),
+        (unsigned long long)(far-(below->iova+below->bytes)));
+    if(above) IOLog("MARBLE NEAR ABOVE: near_asid=%u iova=%#llx bytes=%llu gap=%#llx\n",
+        above->asid,(unsigned long long)above->iova,(unsigned long long)above->bytes,
+        (unsigned long long)(above->iova-far));
+    IOLog("MARBLE NEAR DONE: far=%#llx global_live=%u own_asid=%u own_live=%u\n",
+        (unsigned long long)far,live,asid(),owned);
+}
+
 IOReturn NativeAdrenoVm::unmap(uint64_t handle)
 {
     native_adreno_trace_stage=10;
