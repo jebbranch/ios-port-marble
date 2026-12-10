@@ -139663,10 +139663,10 @@ index 0000000..3aa764d
 +}
 diff --git a/iokit/Kernel/arm/MarbleAudio/MarbleAudio.cpp b/iokit/Kernel/arm/MarbleAudio/MarbleAudio.cpp
 new file mode 100644
-index 0000000..10a1f6c
+index 0000000..aa878d2
 --- /dev/null
 +++ b/iokit/Kernel/arm/MarbleAudio/MarbleAudio.cpp
-@@ -0,0 +1,701 @@
+@@ -0,0 +1,706 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +// marble: QUPv3 SE15 I2C, AW88263 at 0x34/0x35, reset GPIO1/120;
 +// audio clocks and route from the board DTS and original ACF Music profiles.
@@ -139748,7 +139748,11 @@ index 0000000..10a1f6c
 +bool command(const uint8_t *packet, unsigned bytes, uint32_t opcode) {
 +    if (!bytes || marble_adsp_send(channel, packet, bytes)) return false;
 +    ++marble_audio_stats[30];
-+    uint64_t deadline; clock_interval_to_deadline(2000, kMillisecondScale, &deadline);
++    /* After display sleep the ADSP wakes from a deeper idle and can take longer than
++     * 2 s to answer a PRM clock request; that timeout used to strand audio permanently. */
++    uint64_t deadline;
++    clock_interval_to_deadline(opcode == AR_OP_PRM_REQUEST ? 6000 : 2000,
++        kMillisecondScale, &deadline);
 +    IOLockLock(lock);
 +    for (;;) {
 +        if (stopping || !up) { IOLockUnlock(lock); return false; }
@@ -139772,6 +139776,7 @@ index 0000000..10a1f6c
 +            continue;
 +        }
 +        if (IOLockSleepDeadline(lock, &count, deadline, THREAD_UNINT) == THREAD_TIMED_OUT) {
++            IOLog("MarbleAudio: command timeout opcode=%u token=%u\n", opcode, token);
 +            ++marble_audio_stats[34]; IOLockUnlock(lock); return false;
 +        }
 +    }
