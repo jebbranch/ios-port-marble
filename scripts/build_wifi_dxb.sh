@@ -70,7 +70,14 @@ else
     git -C "$dxb" fetch -q --depth 1 https://github.com/blacktop/darwin-xnu-build "$dxb_rev"
     git -C "$dxb" checkout -q --detach "$dxb_rev"
 fi
-cp "$repo"/xnu/patches/*.patch "$repo"/xnu/patches/*.sh "$dxb/patches/"
+if [[ -n ${WIFI_UNIFIED_PATCH:-} ]]; then
+    # One authoritative patch replaces the numbered series: no skipped/corrupt patches.
+    [[ -f $WIFI_UNIFIED_PATCH ]] || die "WIFI_UNIFIED_PATCH not found: $WIFI_UNIFIED_PATCH"
+    cp "$WIFI_UNIFIED_PATCH" "$dxb/patches/0001-marble-unified.patch"
+    cp "$repo"/xnu/patches/*.sh "$dxb/patches/"
+else
+    cp "$repo"/xnu/patches/*.patch "$repo"/xnu/patches/*.sh "$dxb/patches/"
+fi
 
 # Keep the same arm64 libfirehose build as ordinary CI. The caller already
 # supplied Xcode, jq and KDK; do not run DXB's package-install path.
