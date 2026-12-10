@@ -75,6 +75,10 @@ if [[ -n ${WIFI_UNIFIED_PATCH:-} ]]; then
     [[ -f $WIFI_UNIFIED_PATCH ]] || die "WIFI_UNIFIED_PATCH not found: $WIFI_UNIFIED_PATCH"
     cp "$WIFI_UNIFIED_PATCH" "$dxb/patches/0001-marble-unified.patch"
     cp "$repo"/xnu/patches/*.sh "$dxb/patches/"
+    # The authoritative patch already carries the staged HFS / libpthread / BearSSL
+    # trees; DXB's staging scripts would create them first and make the patch look
+    # "already applied" and get skipped.
+    rm -f "$dxb"/patches/*-stage-*.sh
 else
     cp "$repo"/xnu/patches/*.patch "$repo"/xnu/patches/*.sh "$dxb/patches/"
 fi
