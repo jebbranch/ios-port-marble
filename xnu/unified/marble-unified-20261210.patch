@@ -20448,10 +20448,10 @@ index 0000000..5e07bbb
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_wifi.c b/bsd/dev/marble_wifi.c
 new file mode 100644
-index 0000000..d5fa8bf
+index 0000000..c1280c9
 --- /dev/null
 +++ b/bsd/dev/marble_wifi.c
-@@ -0,0 +1,772 @@
+@@ -0,0 +1,785 @@
 +/* SPDX-License-Identifier: BSD-2-Clause-Patent */
 +/*
 + * Marble QCA6490 / PCIe0 bring-up, ported from FoXLinne/UniXNU_marble
@@ -21116,9 +21116,22 @@ index 0000000..d5fa8bf
 +sw_wifi_runtime_thread(void *arg, wait_result_t wr)
 +{
 +	int rb = 0;
++	int delay_ms = 10000;
 +
 +	(void)arg;
 +	(void)wr;
++	/* marble_wifi_init() runs from the UFS boot hook, before IOKit has registered the
++	 * classes that the network half of the runtime instantiates. Calling it straight away
++	 * crashed in OSMetaClass::allocClassWithName with a bogus pointer. Let the rest of the
++	 * boot finish first; marblewifidelay=<ms> can shorten or lengthen the wait. */
++	(void)PE_parse_boot_argn("marblewifidelay", &delay_ms, sizeof(delay_ms));
++	if (delay_ms < 0) delay_ms = 0;
++	if (delay_ms > 120000) delay_ms = 120000;
++	if (delay_ms) {
++		printf("MARBLE WIFI: worker waiting %dms for IOKit\n", delay_ms);
++		marble_log_sync();
++		IOSleep((unsigned)delay_ms);
++	}
 +	int error = sw_wifi_phase2(3);
 +	printf("MARBLE WIFI: runtime exit errno=%d milestone=%u\n",
 +	    error, sw_wifi_milestone);
