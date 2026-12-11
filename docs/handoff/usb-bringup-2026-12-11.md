@@ -503,3 +503,26 @@ bDeviceClass、PTP 接口布局、接口字符串、端点数量。
 **下一步（明确）**：写一个几十行的 IOKit 小工具，直接 dump 真机的原始配置描述符
 （`IOUSBHostDevice` 的 `IOUSBConfigurationDescriptor` / 逐个 `IOUSBHostInterface`），
 拿到真机的完整字节序列后逐字段比对，不再靠 ioreg 的碎片信息推断。
+
+## 真机 iPhone X 的 USB 全量数据（2026-12-11 22:15 抓取）
+
+工具：`tools/usbdump/usbdump.c`（自己写的 IOKit 工具，dump 设备/接口/端点/字符串/驱动树）
+完整输出：`docs/handoff/real-iphone-usb-dump.txt`
+
+真机是 **4 个接口、bConfigurationValue = 5**：
+
+| # | 类/子类/协议 | 接口字符串 | 端点 | 驱动 |
+|---|---|---|---|---|
+| 0 | 6/1/1 | **"PTP"** | 3 | — |
+| 1 | 255/254/2 | **"Apple USB Multiplexor"** | 2 | usbmuxd（用户态独占） |
+| 2 | 2/13/0 | "NCM Control" | 0 | AppleUSBNCMControl |
+| 3 | 10/0/1 | "NCM Data" | 2 | AppleUSBNCMData |
+
+设备级属性：`bDeviceClass=0`、`bcdUSB=0x0200`、`bcdDevice=4102(0x1006)`、
+`UsbAppleDeviceECID=2662128523255854`、`UsbAppleDeviceUDID=<serial>`。
+
+复合驱动 `AppleUSBCDCCompositeDevice`（`com.apple.driver.usb.cdc`）的匹配条件
+`bDeviceClass=0 / SubClass=0 / Protocol=0` —— 我们符合。
+
+**据此对齐了两处**：接口 1 的字符串改成 `"Apple USB Multiplexor"`，
+`bConfigurationValue` 改成 **5**（原来 1）。
