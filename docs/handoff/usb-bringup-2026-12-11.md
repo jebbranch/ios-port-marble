@@ -526,3 +526,34 @@ bDeviceClass、PTP 接口布局、接口字符串、端点数量。
 
 **据此对齐了两处**：接口 1 的字符串改成 `"Apple USB Multiplexor"`，
 `bConfigurationValue` 改成 **5**（原来 1）。
+
+### 2026-12-11 22:42 重大进展：usbmuxd 开始和我们握手了
+
+用真机数据（`docs/handoff/real-iphone-usb-dump.txt`）对齐描述符后，三处关键改动：
+
+1. 接口 1 的字符串 → **"Apple USB Multiplexor"**（真机就是这个，不是 "Apple Mobile Device"）
+2. `bConfigurationValue` → **5**
+3. 补上 **NCM Control(2) / NCM Data(3)** 两个接口 + 端点
+
+结果（`tools/usbdump`）：
+
+```
+IOClass = AppleUSBCDCCompositeDevice      ← 和真机一样的复合驱动，之前是 AppleUSBHostCompositeDevice
+kUSBString = PTP / Apple USB Multiplexor / NCM Control / NCM Data
+IOUserClientCreator = pid 365, usbmuxd    ← usbmuxd 打开了我们的接口
+```
+
+usbmuxd 日志：
+
+```
+MuxInterfaceVersionSent send failed on 6870-00008030001d...: kIOReturnNoDevice
+```
+
+**usbmuxd 已经把我们建成设备对象（DeviceID 6870/6872/6877）并发起 VERSION 握手**，
+但写 OUT 端点失败。已经排除：端点配置顺序（改成升序）、厂商控制请求 STALL、
+ECM 遗留的中断通知（SET_INTERFACE 里的 ud_link_event 已删）。
+
+**当前唯一卡点**：`kIOReturnNoDevice` —— 接口在 usbmuxd 写入前被上层关掉了。
+下一步要查是谁关的：可能是 PTP 驱动初始化失败后释放接口，或某个控制请求没正确应答。
+设备侧日志（ring）这一轮没取，下次重启后先看 `MARBLE USB: setup ..` 序列，
+确认 macOS 在 open 之后到底发了什么。
