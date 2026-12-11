@@ -148,3 +148,12 @@ No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
 2. `ioreg -p IOUSB -l -w0` 是否有 `AppleT8011USB` / `AppleUSBDevice` 节点。
 3. 设备侧 ring 日志里是否有 `MARBLE USB:` 与 USB kext 的启动记录。
 4. 失败时对照坑 5（prelink 目录）和坑 6（控制器抢占）。
+
+## 实验记录
+
+### 2026-12-11 08:41 最小闭包（成功）
+
+- prelink 根：`IOGPUFamily` + `AppleUSBDeviceMux`
+- 结果：plist 20 个 kext，其中 USB 只有 `IOUSBDeviceFamily`、`AppleUSBCommon`、`AppleUSBDeviceMux`
+- 实机：**开机到 SpringBoard，无 panic**；Mac 侧未看到新设备（预期，控制器还没有 nub）
+- 结论：最小闭包可以安全带上，不会像全量闭包那样拖进 HID/网络/音频
