@@ -179,3 +179,12 @@ No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
 1. 处理 CDC 类请求（0xA1/0x21 的 SET/GET，尤其 0x43 packet filter、0x44 statistics）并向 0x82 发连接通知；
 2. 链路起来后，设备侧给 ifnet 配静态地址（或在 `ud_if_create` 里直接 SIOCAIFADDR）；
 3. 打通后用 raw frame 或 UDP 把 ring 日志推到主机，摆脱 TWRP 取日志。
+
+### 2026-12-11 09:12 零手工：DHCP + ping 通
+
+- `bsd/dev/marble_usb.c` 新增最小 DHCP 服务器（`ud_dhcp_thread`，端口 67）：
+  DISCOVER→OFFER、REQUEST→ACK，发 `192.168.7.1/24`、网关/服务器 `192.168.7.2`、租期 3600。
+- 回复socket 绑定 `192.168.7.2:67`，否则回包会走 Wi-Fi 的默认路由。
+- 实测：Mac `en14` 自动拿到 `inet 192.168.7.1 netmask 0xffffff00`，`status: active`；
+  `ping 192.168.7.2` 3/3 通，1.09 ms。
+- 关闭开关：`marbleusbdhcp=0`。
