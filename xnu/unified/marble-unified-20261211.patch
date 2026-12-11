@@ -19363,10 +19363,10 @@ index 0000000..8b0399d
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
 new file mode 100644
-index 0000000..07530b6
+index 0000000..650a9fd
 --- /dev/null
 +++ b/bsd/dev/marble_usb.c
-@@ -0,0 +1,1386 @@
+@@ -0,0 +1,1558 @@
 +/*
 + * MARBLE: USB bring-up, step 1 - read-only state probe.
 + *
@@ -19844,8 +19844,25 @@ index 0000000..07530b6
 +
 +static void ud_rx_arm(void);
 +static void ud_dump_rx(const uint8_t *p, uint32_t len);
++#define UMX_CONNS 4
++struct umx_conn {
++	bool     used;
++	uint16_t sport;                 /* host side port */
++	uint16_t dport;                 /* device port, e.g. lockdownd 62078 */
++	uint32_t tx_seq;                /* our next sequence number */
++	uint32_t rx_seq;                /* next byte we expect from the host */
++	socket_t so;
++};
++
++static struct umx_conn umx_conns[UMX_CONNS];
++static bool     umx_v2;                 /* host negotiated 2.x: 16-byte header */
++static uint16_t umx_tx_seq, umx_rx_seq;
++
 +static void ud_usbmux_queue(uint32_t version, uint32_t type, uint32_t tag,
 +    const uint32_t *extra, uint32_t words);
++static void ud_mux_tcp(uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack,
++    uint8_t flags, const void *data, uint32_t len);
++static void ud_mux_pump_thread(void *arg, wait_result_t wr);
 +static void ud_tx_kick_locked(void);
 +static void ud_link_event(bool up);
 +
@@ -20014,19 +20031,98 @@ index 0000000..07530b6
 +	if (ud.usbmux) {
 +		ud_dump_rx((const uint8_t *)(ud.dma + UD_RX), len);
 +		const uint32_t *raw = (const uint32_t *)(ud.dma + UD_RX);
-+		if (len >= 20) {
-+			const uint32_t ver = ntohl(raw[0]);
++		if (len >= 8) {
++			const uint32_t proto = ntohl(raw[0]);
 +			const uint32_t flen = ntohl(raw[1]);
-+			const uint32_t type = ntohl(raw[2]);
-+			const uint32_t tag = ntohl(raw[3]);
 +			static int frames;
 +			if (frames++ < 16) {
-+				printf("MARBLE USB: umx ver %u len %u type %u tag %u p0 %u\n",
-+				    ver, flen, type, tag, len >= 24 ? ntohl(raw[4]) : 0);
++				printf("MARBLE USB: mux proto %u len %u p0 %u p1 %u p2 %u\n",
++				    proto, flen, len >= 12 ? ntohl(raw[2]) : 0,
++				    len >= 16 ? ntohl(raw[3]) : 0, len >= 20 ? ntohl(raw[4]) : 0);
 +			}
-+			/* Acknowledge everything with RESULT(0) so the host keeps talking. */
-+			uint32_t result = 0;
-+			ud_usbmux_queue(ver, 1, tag, &result, 1);
++			if (proto == 6 && len >= (umx_v2 ? 36u : 28u)) {
++				const uint8_t *t = (const uint8_t *)(ud.dma + UD_RX) + (umx_v2 ? 16 : 8);
++				uint16_t sport = ntohs(*(const uint16_t *)(t + 0));
++				uint16_t dport = ntohs(*(const uint16_t *)(t + 2));
++				uint32_t seq = ntohl(*(const uint32_t *)(t + 4));
++				uint8_t flags = t[13];
++				uint32_t plen = len - (umx_v2 ? 36 : 28);
++				if (frames++ < 16) {
++					printf("MARBLE USB: mux tcp sport %u dport %u seq %u flags 0x%02x len %u\n",
++					    sport, dport, seq, flags, plen);
++				}
++				if (flags & 0x02) {             /* SYN: open a local connection */
++					struct umx_conn *c = NULL;
++					for (int i = 0; i < UMX_CONNS; i++) {
++						if (!umx_conns[i].used) { c = &umx_conns[i]; break; }
++					}
++					if (c != NULL) {
++						struct sockaddr_in sin;
++						bzero(&sin, sizeof(sin));
++						sin.sin_len = sizeof(sin);
++						sin.sin_family = AF_INET;
++						sin.sin_port = htons(dport);
++						sin.sin_addr.s_addr = htonl(0x0100007f);   /* 127.0.0.1 */
++						if (sock_socket(PF_INET, SOCK_STREAM, IPPROTO_TCP, NULL, NULL, &c->so) == 0 &&
++						    sock_connect(c->so, (struct sockaddr *)&sin, 0) == 0) {
++							c->used = true;
++							c->sport = sport;
++							c->dport = dport;
++							c->tx_seq = 0;
++							c->rx_seq = seq + 1;
++							thread_t th;
++							if (kernel_thread_start(ud_mux_pump_thread, c, &th) == KERN_SUCCESS) {
++								thread_deallocate(th);
++							}
++							/* SYN|ACK */
++							ud_mux_tcp(dport, sport, 0, seq + 1, 0x12, NULL, 0);
++							c->tx_seq = 1;
++							printf("MARBLE USB: mux tcp connect %u ok\n", dport);
++						} else if (c->so != NULL) {
++							sock_close(c->so);
++							c->so = NULL;
++						}
++					}
++				} else if ((flags & 0x10) && plen > 0) {   /* ACK carrying data */
++					for (int i = 0; i < UMX_CONNS; i++) {
++						struct umx_conn *c = &umx_conns[i];
++						if (!c->used || c->sport != sport || c->so == NULL) {
++							continue;
++						}
++						struct iovec iov = { .iov_base = (void *)((const uint8_t *)(ud.dma + UD_RX) + (umx_v2 ? 36 : 28)),
++						                     .iov_len = plen };
++						struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
++						size_t sent = 0;
++						sock_send(c->so, &msg, 0, &sent);
++						c->rx_seq += plen;
++					}
++				}
++				ud_rx_arm();
++				return;
++			}
++			/* The 20-byte frame is the mux VERSION handshake
++			 * {protocol=0, length=20, major, minor, pad}: the host asks
++			 * what device protocol we speak.  Answer VERSION 1.0 so it
++			 * stays on the simple 8-byte framing instead of the v2
++			 * sequence-number/magic variant. */
++			if (proto == 2) {                       /* SETUP: no reply needed */
++				ud_rx_arm();
++				return;
++			}
++			if (proto != 0) {                       /* CONTROL etc.: ignore */
++				ud_rx_arm();
++				return;
++			}
++			/* Answer 2.0: the host asked 2.8 and does not fall back to
++			 * the v1 framing, so match it and speak the 16-byte header. */
++			uint32_t answer[3] = { 2, 0, 0 };       /* major, minor, pad */
++			/* The reply itself still uses the pre-negotiation framing:
++			 * the host sent 20 bytes (8-byte header) and has not switched
++			 * to the 16-byte header yet.  Only after this does v2 apply. */
++			ud_usbmux_queue(0, 0, 0, answer, 3);
++			umx_v2 = true;
++			umx_tx_seq = 0;
++			umx_rx_seq = 0xffff;
 +		}
 +		ud_rx_arm();
 +		return;
@@ -20096,28 +20192,96 @@ index 0000000..07530b6
 +
 +static void ud_usbmux_kick(void);
 +
-+/* Mirror the header layout the host used: {version, length, type, tag, ...}. */
++/* ---- mux TCP: bridge a host connection to a local port ---------------- */
++/* One TCP frame: mux header + a 20-byte tcphdr + payload. */
 +static void
-+ud_usbmux_queue(uint32_t version, uint32_t type, uint32_t tag, const uint32_t *extra, uint32_t words)
++ud_mux_tcp(uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack,
++    uint8_t flags, const void *data, uint32_t len)
 +{
++	lck_mtx_lock(ud.lock);
++	int next = (umxq_tail + 1) % UMX_QLEN;
++	if (next == umxq_head || len > 1000) {
++		lck_mtx_unlock(ud.lock);
++		return;
++	}
++	uint8_t *p = umxq[umxq_tail];
++	const uint32_t hsz = umx_v2 ? 16 : 8;
++	uint32_t total = hsz + 20 + len;
++	*(uint32_t *)(p + 0) = htonl(6);                 /* MUX_PROTO_TCP */
++	*(uint32_t *)(p + 4) = htonl(total);
++	if (umx_v2) {
++		*(uint32_t *)(p + 8) = htonl(0xfeedface);
++		*(uint16_t *)(p + 12) = htons(umx_tx_seq++);
++		*(uint16_t *)(p + 14) = htons(umx_rx_seq);
++	}
++	uint8_t *t = p + hsz;
++	bzero(t, 20);
++	*(uint16_t *)(t + 0) = htons(sport);
++	*(uint16_t *)(t + 2) = htons(dport);
++	*(uint32_t *)(t + 4) = htonl(seq);
++	*(uint32_t *)(t + 8) = htonl(ack);
++	t[12] = 5 << 4;                                  /* data offset 20 bytes */
++	t[13] = flags;
++	*(uint16_t *)(t + 14) = htons(0x2000);           /* window */
++	if (len) {
++		memcpy(t + 20, data, len);
++	}
++	umxq_len[umxq_tail] = total;
++	umxq_tail = next;
++	ud_usbmux_kick();
++	lck_mtx_unlock(ud.lock);
++}
++
++/* Pump data the device service sends back to the host. */
++static void
++ud_mux_pump_thread(void *arg, wait_result_t wr __unused)
++{
++	struct umx_conn *c = (struct umx_conn *)arg;
++	uint8_t buf[512];
++	for (;;) {
++		if (!c->used || c->so == NULL) {
++			ud_sleep_ms(100);
++			continue;
++		}
++		struct iovec iov = { .iov_base = buf, .iov_len = sizeof(buf) };
++		struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
++		size_t got = 0;
++		if (sock_receive(c->so, &msg, 0, &got) != 0 || got == 0) {
++			ud_sleep_ms(50);
++			continue;
++		}
++		ud_mux_tcp(c->dport, c->sport, c->tx_seq, c->rx_seq, 0x10 /* ACK */, buf, (uint32_t)got);
++		c->tx_seq += (uint32_t)got;
++	}
++}
++
++/* The wire format here is usbmuxd's device ("mux") layer, not its user-space
++ * protocol: an 8-byte header {protocol, length} followed by the payload.
++ * VERSION packets carry {major, minor, padding}, so a handshake is 20 bytes. */
++static void
++ud_usbmux_queue(uint32_t protocol, uint32_t unused, uint32_t unused2,
++    const uint32_t *payload, uint32_t words)
++{
++	(void)unused;
++	(void)unused2;
 +	lck_mtx_lock(ud.lock);
 +	int next = (umxq_tail + 1) % UMX_QLEN;
 +	if (next == umxq_head) {
 +		lck_mtx_unlock(ud.lock);
 +		return;                          /* full: the host will retry */
 +	}
-+	uint32_t *w = (uint32_t *)umxq[umxq_tail];
-+	/* The host writes these fields big-endian (it is an htonl'd struct),
-+	 * but the length we keep for the memcpy below must stay host order -
-+	 * storing the htonl'd word made memcpy read 335 MB out of a 24-byte
-+	 * buffer and faulted in _memcpy. */
-+	const uint32_t total = 16 + 4 * words;
-+	w[0] = htonl(version);
-+	w[1] = htonl(total);
-+	w[2] = htonl(type);
-+	w[3] = htonl(tag);
++	uint8_t *p = umxq[umxq_tail];
++	const uint32_t hsz = umx_v2 ? 16 : 8;
++	const uint32_t total = hsz + 4 * words;
++	*(uint32_t *)(p + 0) = htonl(protocol);
++	*(uint32_t *)(p + 4) = htonl(total);
++	if (umx_v2) {
++		*(uint32_t *)(p + 8) = htonl(0xfeedface);
++		*(uint16_t *)(p + 12) = htons(umx_tx_seq++);
++		*(uint16_t *)(p + 14) = htons(umx_rx_seq);
++	}
 +	for (uint32_t i = 0; i < words; i++) {
-+		w[4 + i] = htonl(extra[i]);
++		*(uint32_t *)(p + hsz + 4 * i) = htonl(payload[i]);
 +	}
 +	umxq_len[umxq_tail] = total;
 +	umxq_tail = next;
@@ -20135,6 +20299,14 @@ index 0000000..07530b6
 +	memcpy((void *)(ud.dma + UD_TX), umxq[umxq_head], len);
 +	umxq_head = (umxq_head + 1) % UMX_QLEN;
 +	umx_busy = true;
++	static int txlogs;
++	if (txlogs++ < 8) {
++		uint32_t *w = (uint32_t *)umxq[umxq_head == 0 ? UMX_QLEN - 1 : umxq_head - 1];
++		printf("MARBLE USB: mux tx len %u proto %u magic %08x seq %u/%u\n",
++		    len, ntohl(w[0]), len >= 12 ? ntohl(w[2]) : 0,
++		    len >= 16 ? ntohs(*(uint16_t *)((uint8_t *)w + 12)) : 0,
++		    len >= 16 ? ntohs(*(uint16_t *)((uint8_t *)w + 14)) : 0);
++	}
 +	ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, len, TRBCTL_NORMAL);
 +}
 +

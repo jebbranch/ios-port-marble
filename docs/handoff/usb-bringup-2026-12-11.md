@@ -283,3 +283,13 @@ version=0   length=20      type=2(CONNECT) tag=9        port/pad
 - `ud_mux_tcp()` 组帧；收到 SYN 就 `sock_connect(127.0.0.1:dport)`，回 SYN|ACK
 - 每个连接一个线程 `ud_mux_pump_thread`，把本机服务的数据回传给主机
 - 收到带载荷的 ACK 时写进本机 socket
+
+### 2026-12-11 15:50 VERSION 应答必须用协商前的帧格式
+
+现象：回了 2.0，主机仍然沉默。日志里我们的应答是 **28 字节**（带了 v2 的 magic+序号），
+而主机发来的是 **20 字节**（8 字节头）。
+
+规则：**VERSION 应答本身仍用 v1 帧（8 字节头 + 12 字节 version 头 = 20 字节）**，
+协商成功之后才切到 v2（16 字节头 + magic 0xfeedface + tx/rx 序号）。
+
+修法：先 `ud_usbmux_queue(...)` 回包，**再**置 `umx_v2 = true`。
