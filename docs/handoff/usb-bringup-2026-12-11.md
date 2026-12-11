@@ -408,3 +408,21 @@ Wi-Fi 路径则由 lockdownd 自己开 TCP；我们两者都还没打通。
 
 下一步：查 Bonjour 广播的 `_usbmux._tcp` 端口（usbmuxd 用它建隧道），
 或回到 USB mux 那条路。
+
+### 2026-12-11 21:58 真机对照：lockdownd 在跑，但没有 TCP 监听
+
+真机（iPhone X，T8015，Darwin 22.3.0，root 可用）：
+
+```
+$ launchctl list | grep -i lockdown
+708  0  com.apple.mobile.lockdown        ← PID 708，正在运行
+$ which lsof netstat
+（都没有）
+```
+
+真机上 `lockdownd` 的传输是**内核 mux 层**（`AppleUSBDeviceMux`）给的，
+不是自己开 TCP 62078（Wi-Fi 同步时才另开）。这就解释了我们的移植里为什么
+usbmuxd 能发现设备、`Connect(62078)` 却被拒：lockdownd 起了，但没有传输通道。
+
+**结论：绕不开内核 mux 层。** 要么把 USB mux 打通（缺 `USBDeviceFunction=AppleUSBMux`），
+要么在移植里做一个虚拟 mux 通道给 lockdownd 用。
