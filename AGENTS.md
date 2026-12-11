@@ -1,7 +1,7 @@
 # marble / XNU 工作守则
 
-> **新会话第一入口**：[`docs/STATUS.md`](docs/STATUS.md)（现在在哪、下一步是什么）。
-> 按时间的编年史只有一份：[`docs/chronology.md`](docs/chronology.md)（要改日期就改那里）。
+> **新会话第一入口**：[`docs/status/STATUS.md`](docs/status/STATUS.md)（现在在哪、下一步是什么）。
+> 按时间的编年史只有一份：[`docs/status/chronology.md`](docs/status/chronology.md)（要改日期就改那里）。
 > 本文件只留操作守则、踩坑清单与已验证事实，不再堆历史结论。
 
 ## 0. 这是什么
@@ -12,7 +12,7 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 不刷 boot、不写 Android 分区表，只用 `fastboot boot`。
 
 当前主线是 Wi-Fi（0299–0303，总开机 83/120）；第 83 轮（`#311`）**实机全通硬件/MHI/固件/驱动栈（`firmware-and-stack-ready a=0x4 b=0x2d`、`runtime exit errno=0 milestone=5`）**：成功从 `RAMDisk` 借出 `amss.bin`/`board-2.bin`/`m3.bin`，完成 BHI DMA（`0x80000`）、45 次 MSI、`bhi-state a=0x2` 与 `ath11k` `stage=4`；音频暂停在 73/120；GPU 第二优先。
-详细状态以 `docs/STATUS.md` 为准。
+详细状态以 `docs/status/STATUS.md` 为准。
 
 ## 1. 设备红线（不可协商）
 
@@ -102,7 +102,7 @@ bash scripts/boot_one.sh images/<img> <label>
 ### GPU / Wi-Fi / 基带
 - 旧 XNU 8796 GPU 线仍冻结：kgsl-smmu 的 CB 页一碰整机挂死，CX 域电源未真正打通。
 - FoXLinne 的上游 iOS 18 GPU 实现可参考，但 iOS 16 适配未开始；不得整仓覆盖。
-- 2026-12-08 Metal 线（boot231–241，均已获授权单次启动）：**M0 达成**——`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部钉住：`_MTLDevice` 子类 + `MTLDevice`（`MTLAddDevice` 834 行断言）+ 私有 `MTLDeviceSPI`（835 行）+ `initWithAcceleratorPort:` 非 nil；`class_addProtocol` 就够，`conformsToProtocol:` 读协议表不读方法表。队列之后撞墙：崩进 `Metal.framework` 自身 `__TEXT`（`0x181a39c18`，`ldr x8,[x0]`，`x0=0`），给队列补真实状态后**同一地址同一指令**，说明 Metal 要对象图而非"长得像"。**禁止**再往队列加空壳方法，那不是解法。后端：CI（`.github/workflows/metal-bridge.yml`）按上游 pin 编出 `libadreno_metal_bridge.a`（231 个 `nmb_*`，130,795,032 B，`-dead_strip` 后 13.5 MB），链进插件后真机加载执行（`0x4d000041` 在 backboardd / mediaserverd 每次 respawn 都出现），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip（pin `c823a83e8f`）+ 内核侧 AdrenoPM4。预算 **241/300**，详见 `docs/metal-m0-2026-12-08.md`。
+- 2026-12-08 Metal 线（boot231–241，均已获授权单次启动）：**M0 达成**——`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部钉住：`_MTLDevice` 子类 + `MTLDevice`（`MTLAddDevice` 834 行断言）+ 私有 `MTLDeviceSPI`（835 行）+ `initWithAcceleratorPort:` 非 nil；`class_addProtocol` 就够，`conformsToProtocol:` 读协议表不读方法表。队列之后撞墙：崩进 `Metal.framework` 自身 `__TEXT`（`0x181a39c18`，`ldr x8,[x0]`，`x0=0`），给队列补真实状态后**同一地址同一指令**，说明 Metal 要对象图而非"长得像"。**禁止**再往队列加空壳方法，那不是解法。后端：CI（`.github/workflows/metal-bridge.yml`）按上游 pin 编出 `libadreno_metal_bridge.a`（231 个 `nmb_*`，130,795,032 B，`-dead_strip` 后 13.5 MB），链进插件后真机加载执行（`0x4d000041` 在 backboardd / mediaserverd 每次 respawn 都出现），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip（pin `c823a83e8f`）+ 内核侧 AdrenoPM4。预算 **241/300**，详见 `docs/status/metal/metal-m0-2026-12-08.md`。
 - Wi-Fi 当前主线：第 74 轮只读 handoff 通过；第 75 轮识别端点但旧 MSI 预检拒绝；第 76 轮参数错拼导致最可能的 launchd 平台 panic。第 77 轮已获授权并仅启动一次，参数修正后日志显示 launchd、SpringBoard/backboardd 运行；新身份 ring `marbletime=1796193033`、total=106288、seq=52。runtime 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 `map-smmu`；定位到剩余 MSI capability guard，缺拒绝前原值，不能断言具体 guard 条件。原始 BAR `0x60400004` 与冻结表的字面值不符，掩码后地址为 `0x60400000`，照实记判据失败。设备已回 recovery，预算 **77/120**；不得重复 boot77 或自动 boot78，详见 `verify/wifi-msi-boot77-plan/result.md`。
 - Wi-Fi 失败关闭：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；
   不能照抄参考机 bank/slot，不能因 MMIO 回读成功就放开 DMA。
@@ -155,16 +155,16 @@ bash scripts/boot_one.sh images/<img> <label>
 xnu/patches/                    XNU 的全部移植补丁（当前到 0303）
 shim/                           RAM-only 引导 shim（AArch64 裸机 + boot.img v4）
 scripts/                        取内核 / 打包 / 启动 / 拉日志 / Wi-Fi 构建
-docs/chronology.md              唯一编年史
-docs/STATUS.md                  当前状态
-docs/START-HERE.md              当前验证过的配方
-docs/audio-closeout.md          音频当前判决 + 证据索引
-docs/audio-hal-listen.md        0293→0298 / R1 合并记录
-docs/gpu-status.md              GPU 当前判决 + 原始日志索引
-docs/wifi-foxlinne-port.md      当前 Wi-Fi 移植
-docs/haptics-abi-2026-10-30.md  触感 ABI 与当前 gate
-docs/smmu-dead-ends.md          已证伪的 SMMU 路线
-docs/required-assets.md        自备文件与许可
+docs/status/chronology.md              唯一编年史
+docs/status/STATUS.md                  当前状态
+docs/handoff/START-HERE.md              当前验证过的配方
+docs/status/audio/audio-closeout.md          音频当前判决 + 证据索引
+docs/status/audio/audio-hal-listen.md        0293→0298 / R1 合并记录
+docs/status/gpu/gpu-status.md              GPU 当前判决 + 原始日志索引
+docs/handoff/wifi-foxlinne-port.md      当前 Wi-Fi 移植
+docs/reference/haptics-abi-2026-10-30.md  触感 ABI 与当前 gate
+docs/status/audio/smmu-dead-ends.md          已证伪的 SMMU 路线
+docs/reference/required-assets.md        自备文件与许可
 docs/traces/                    原始抓包与解析方法
 work/chain-tree/                常驻重建树
 work/archive/                   本地档案（不进公开仓库）

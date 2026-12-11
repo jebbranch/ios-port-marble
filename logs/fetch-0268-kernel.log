@@ -1,0 +1,5 @@
+release page: https://github.com/jebbranch/ios-port-marble/releases/expanded_assets/kernel-latest
+want sha256: 3fdd79e590d92e691302e140a9bc40e6060dea9c7aa0ac8d27f1283d126836ec
+CNTP_CTL occurrences: ['0x4a6348']
+patched CNTP_CTL at 0x4a6348
+ready: /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/kernel.adsp

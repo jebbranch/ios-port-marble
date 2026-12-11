@@ -1,0 +1,14 @@
+rebooting to bootloader...
+booting images/t1-tdmclk.img
+Sending 'boot.img' (50068 KB)                      OKAY [  1.187s]
+Booting                                            OKAY [  0.107s]
+Finished. Total time: 1.326s
+waiting for the kernel to reset (2-5 min)...
+SWEET GLINK: lpass read skipped (sweetglinkread=1)
+SWEET GLINK: ===== done =====
+SWEET GLINK: PSCI SYSTEM_RESET
+--- verdict ---
+SWEET GLINK: graph_open/vp-wr rsp op=0x1001000 status=0 hop=0x2001005 len=32
+SWEET SMMU: cb5 cba2r@0xa5f29814 = 0x1 (want 1)
+SWEET SMMU: ats1pr iova=0x1ffe8000 -> par=0 OK | +2M -> par=0 OK  mair=0xff cba2r=0x1 idr2=0x5111 tcr2=0x60
+SWEET SMMU: s1 cb5 cbar=0x1f000 sctlr=0xc00027 ttbr0=0xa3000000 tcr=0x3560 mair=0xff leaf=0x7c1 attr=0 off=0 smr=0x80001801 s2cr=0x5

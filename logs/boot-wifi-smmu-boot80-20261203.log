@@ -1,0 +1,17 @@
+product: marble
+Finished. Total time: 0.003s
+max-download-size: 805306368
+Finished. Total time: 0.004s
+booting images/shim-iosroot-adsp.img
+Sending 'boot.img' (63596 KB)                      OKAY [  1.507s]
+Booting                                            OKAY [  0.107s]
+Finished. Total time: 1.646s
+waiting for the kernel to reset (2-5 min)...
+wrote /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/logs/ring-wifi-smmu-boot80-20261203.txt 122234
+SWEET ADSP: disabled (sweetadsp=1)
+SWEET ADSP: ===== done =====
+--- verdict ---
+exec Siri
+exec xpcproxy
+exec bluetoothd
+SWEET USB: ue0 rx 427 tx 368 frames

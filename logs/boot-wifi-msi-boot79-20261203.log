@@ -1,0 +1,13 @@
+booting images/shim-iosroot-adsp.img
+Sending 'boot.img' (63596 KB)                      OKAY [  1.497s]
+Booting                                            OKAY [  0.107s]
+Finished. Total time: 1.632s
+waiting for the kernel to reset (2-5 min)...
+wrote /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/logs/ring-wifi-msi-boot79-20261203.txt 115569
+SWEET ADSP: disabled (sweetadsp=1)
+SWEET ADSP: ===== done =====
+--- verdict ---
+exec fairplayd.H2
+exec xpcproxy
+exec bluetoothd
+SWEET USB: ue0 rx 364 tx 320 frames
