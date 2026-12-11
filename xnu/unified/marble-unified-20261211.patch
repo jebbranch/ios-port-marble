@@ -15596,10 +15596,10 @@ index 0000000..0096660
 +}
 diff --git a/bsd/dev/marble_spmi.c b/bsd/dev/marble_spmi.c
 new file mode 100644
-index 0000000..6960195
+index 0000000..65d8202
 --- /dev/null
 +++ b/bsd/dev/marble_spmi.c
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,543 @@
 +/*
 + * SPMI access for the battery, the PMK8350 RTC (SID 0, 0x61xx) and the
 + * PM8350B haptics engine (SID 3, 0xf0xx..0xf2xx).
@@ -15893,7 +15893,8 @@ index 0000000..6960195
 +	    peripheral == 0x12 || peripheral == 0x13 || peripheral == 0x48 ||
 +	    peripheral == 0x61 || peripheral == 0x9d)) ||
 +	    (sid == 3 && (peripheral == 0xf0 || peripheral == 0xf1 ||
-+	    peripheral == 0xf2)))) {
++	    peripheral == 0xf2)) ||
++	    (sid == 2 && peripheral == 0xee))) {   /* PM8350C flash LED */
 +		return -1;
 +	}
 +	IOLockLock(sp_lock);
@@ -16054,6 +16055,7 @@ index 0000000..6960195
 +	    addr > 0xffffu ||
 +	    !((sid == 3 && (peripheral == 0xf0 || peripheral == 0xf1 ||
 +	    peripheral == 0xf2)) ||
++	    (sid == 2 && peripheral == 0xee) ||        /* PM8350C flash LED */
 +	    (sid == 0 && (peripheral == 0x61 || peripheral == 0x9d ||
 +	    peripheral == 0x13)))) {
 +		return -1;
