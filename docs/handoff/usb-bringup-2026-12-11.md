@@ -261,3 +261,25 @@ version=0   length=20      type=2(CONNECT) tag=9        port/pad
 修法：长度用主机序保存，只把写入帧的字段 `htonl`。
 
 修好后 90 秒设备稳定，不再 panic。
+
+## usbmux 的 mux 层（权威格式，来自 libimobiledevice/usbmuxd 的 device.c）
+
+那 20 字节不是 usbmuxd 协议，而是 **Apple 的 mux 层**（macOS 侧由 `AppleMobileDevice.kext`
+实现，真机侧由 `AppleUSBDeviceMux.kext` 实现）。`usbmuxd` 二进制的版本串是
+`AppleUSBDeviceMux-560`，可以佐证。
+
+| 层 | 结构 | 说明 |
+|---|---|---|
+| mux 头 | `{protocol:u32, length:u32}`，大端 | v1 只有 8 字节；v2+ 再加 `magic=0xfeedface, tx_seq:u16, rx_seq:u16` |
+| VERSION(0) | `{major, minor, padding}` | 主机发 `2.0`；设备回 1 或 2。**回 1 就不用处理 magic/序号/SETUP** |
+| SETUP(2) | 单字节 `\x07` | 仅 v2+，主机在版本确认后发 |
+| TCP(6) | 标准 `struct tcphdr`（20 字节） | `sport/dport/seq/ack/flags(13)/win(14)`，后面跟载荷 |
+| 建链 | 主机 SYN(dport=62078) → 设备 SYN\|ACK → 主机 ACK | 设备侧要把该端口桥到本机 TCP |
+
+常量：`SYN=0x02, ACK=0x10, RST=0x04`；初始窗口 131072（发送时 `>>8`）。
+
+我们的实现（`bsd/dev/marble_usb.c`）：
+- 回 VERSION 1.0 → 走 8 字节头
+- `ud_mux_tcp()` 组帧；收到 SYN 就 `sock_connect(127.0.0.1:dport)`，回 SYN|ACK
+- 每个连接一个线程 `ud_mux_pump_thread`，把本机服务的数据回传给主机
+- 收到带载荷的 ACK 时写进本机 socket
