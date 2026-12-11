@@ -557,3 +557,26 @@ ECM 遗留的中断通知（SET_INTERFACE 里的 ud_link_event 已删）。
 下一步要查是谁关的：可能是 PTP 驱动初始化失败后释放接口，或某个控制请求没正确应答。
 设备侧日志（ring）这一轮没取，下次重启后先看 `MARBLE USB: setup ..` 序列，
 确认 macOS 在 open 之后到底发了什么。
+
+### 2026-12-11 22:55 顺着 usbmuxd 的报错一路推进
+
+设备侧 ring 日志揭示了 macOS 在 open 之后的完整动作序列：
+
+```
+setup 02 03            CLEAR_FEATURE(ENDPOINT_HALT) ep3
+setup 02 01            CLEAR_FEATURE ep1
+setup 40 40 0960 00c8  Apple 充电电流协商（index 200..1900mA，递增）
+setup c0 45 ... len 4  Apple 读 ECID（重复几十次）
+```
+
+逐条修：
+
+| usbmuxd 报错 | 根因 | 修复 |
+|---|---|---|
+| `MuxInterfaceVersionSent ... kIOReturnNoDevice` | `0xc0/0x45` 读 ECID 无应答，macOS 反复重试后丢弃接口 | 回 4 字节 ECID |
+| `SetConfiguration failed: kIOReturnNotFound` | 描述符 `bConfigurationValue` 改成 5，但 SET_CONFIGURATION 只认 1 | 接受任意非零值；GET_CONFIGURATION 也回 5 |
+| `GetConfiguration failed: kIOReturnTimeout` | **当前卡点** | 待查 |
+
+**当前卡点**：`GetConfiguration @0x100000 failed: kIOReturnTimeout`。
+GET_CONFIGURATION 的应答（1 字节）没能完成控制传输。下一步查 EP0 状态机在这条路径上
+（data_in + n=1）为什么没有收尾——其他 GET（GET_STATUS/GET_DESCRIPTOR）是正常的。

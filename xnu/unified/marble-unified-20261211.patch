@@ -19363,10 +19363,10 @@ index 0000000..8b0399d
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
 new file mode 100644
-index 0000000..30ae0ee
+index 0000000..a4c8d06
 --- /dev/null
 +++ b/bsd/dev/marble_usb.c
-@@ -0,0 +1,1580 @@
+@@ -0,0 +1,1591 @@
 +/*
 + * MARBLE: USB bring-up, step 1 - read-only state probe.
 + *
@@ -19958,8 +19958,17 @@ index 0000000..30ae0ee
 +		 * shows up as UsbAppleDeviceECID) right after it opens the mux
 +		 * interface; stalling made it close the interface, which surfaced
 +		 * as kIOReturnNoDevice on usbmuxd's first write. */
++		/* macOS reads the ECID with a vendor GET (0xc0/0x45, 4 bytes).
++		 * Answering with nothing made it retry dozens of times and then
++		 * drop the interface (usbmuxd saw kIOReturnNoDevice). */
++		if (req == 0x45 && length >= 4) {
++			uint32_t ecid = 0x00097a3b;
++			memcpy(data, &ecid, 4);
++			n = 4;
++		} else {
++			n = 0;
++		}
 +		ok = true;
-+		n = 0;
 +	} else if (req == 6) {          /* GET_DESCRIPTOR */
 +		switch (value >> 8) {
 +		case 1: memcpy(data, ud_dev_desc, sizeof(ud_dev_desc)); n = sizeof(ud_dev_desc); break;
@@ -19972,12 +19981,14 @@ index 0000000..30ae0ee
 +		dwc_wr(DCFG, dcfg | ((uint32_t)(value & 0x7f) << 3));
 +		printf("MARBLE USB: address %u\n", value & 0x7f);
 +	} else if (req == 9) {          /* SET_CONFIGURATION */
-+		if (value == 1) {
++		/* The descriptor advertises bConfigurationValue 5 (like the real
++		 * iPhone), so accept any non-zero value instead of only 1. */
++		if (value != 0) {
 +			ud_configure();
 +		}
 +		printf("MARBLE USB: configured (%u)\n", value);
 +	} else if (req == 8) {          /* GET_CONFIGURATION */
-+		data[0] = ud.configured ? 1 : 0; n = 1;
++		data[0] = ud.configured ? 5 : 0; n = 1;
 +	} else if (req == 0) {          /* GET_STATUS */
 +		data[0] = 0; data[1] = 0; n = 2;
 +	} else if (req == 11) {         /* SET_INTERFACE */
