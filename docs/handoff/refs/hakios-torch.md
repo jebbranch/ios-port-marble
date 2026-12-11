@@ -34,3 +34,21 @@ EN_LED_CTRL 通道0 = 1
    `qcom,pm8350c-flash-led` 或 `leds` 节点
 3. 用户态那一跳是**必须做**的：不注入 mediaserverd，系统按钮不会亮；
    或者先做个 `/dev/marble-torch` + 自己写个小工具验证硬件
+
+## 2026-12-11 23:33 确认：marble 是同一颗芯片
+
+`logs/fdt/marble-live.dtb` 里有：
+
+```
+qcom,pm8350c-flash-led        ← 与 HakiOS 实现完全相同的 compatible
+flash-source / led-sources
+flash0_trigger .. flash3_trigger   ← 四通道，和参考实现一致
+pm8350_cam_flash_therm        ← 过温传感器也在
+qcom,camera-flash
+```
+
+结论：**硬件完全对得上**，寄存器表、电流参数（125mA / 12.5mA 步进）、
+通道 0 用法都可以直接照搬。移植工作量主要在：
+1. 把 HakiOS 的 SPMI 访问换成我们的 `marble_spmi.c` 通道
+2. 建 `/dev/marble-torch`（read/write uint32 0..1000）
+3. 用户态：注入 mediaserverd 绑 `FigFlashlight`，或先自己写工具验证硬件
