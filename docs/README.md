@@ -10,6 +10,7 @@
 - `HANDOFF-2026-11-05.md` / `HANDOFF-2026-12-07.md` 阶段性交接
 - `GPU-HANDOFF-2026-12-06.md` / `handoff-metal-2026-12-08.md` GPU 与 Metal 的交接
 - `wifi-ci-handoff.md` / `wifi-station-handoff.md` / `wifi-foxlinne-port.md` Wi-Fi 三条线的交接
+- `usb-bringup-2026-12-11.md` USB 设备模式：现状、已踩的 10 个坑、验证清单
 
 ## questions —— 待决问题与外部讨论
 

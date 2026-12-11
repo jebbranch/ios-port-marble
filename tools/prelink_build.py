@@ -19,6 +19,7 @@ kernel pointer has no symbol in our kernel, or if any rewritten word does not
 currently hold the Apple address it claims to.
 """
 import argparse
+import os
 import bisect
 import struct
 import subprocess
@@ -197,7 +198,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kernelcache")
     ap.add_argument("our_kernel")
-    ap.add_argument("--closure-of", default="com.apple.iokit.IOGPUFamily")
+    ap.add_argument("--closure-of", default="com.apple.iokit.IOGPUFamily",
+                    help="comma-separated bundle ids; the union of their closure is prelinked")
     ap.add_argument("--out-dir", default="out/prelink")
     args = ap.parse_args()
 
@@ -215,7 +217,15 @@ def main():
 
     entries = pi.prelink_index(macho, "<")
     ids = {e.get("CFBundleIdentifier"): e for e in entries}
-    names, _ = pi.closure(args.closure_of, ids)
+    names = []
+    for root in args.closure_of.split(","):
+        root = root.strip()
+        if not root:
+            continue
+        got, _ = pi.closure(root, ids)
+        for n in got:
+            if n not in names:
+                names.append(n)
 
     kexts = []
     for n in names:
@@ -330,6 +340,8 @@ def main():
             if new is None:
                 if in_closure(vaddr):
                     bad_name += 1
+                    if os.environ.get("PRELINK_DEBUG_MISSING"):
+                        print(f"  missing symbol: {apple[j][1]!r} at {vaddr:#x}")
                 return None, 0
             return "k", new
         if lo <= val < hi:

@@ -1,0 +1,134 @@
+# USB 设备模式 bring-up 笔记（2026-12-11）
+
+目标：在 iOS 里让手机作为 USB 设备被 Mac 看见，从而不再依赖"必须回 TWRP 才能取日志"。
+本文记录**已经踩过的坑**和**容易犯的错误**，避免下次重复。
+
+## 现状
+
+| 项 | 状态 |
+|---|---|
+| 自写 DWC3 探测（`bsd/dev/marble_usb.c`） | ✅ 只用 `marbleusb=1` 读状态，不改寄存器 |
+| 自写设备模式 step 2（EP0，`marbleusb=2`） | ⚠️ 代码在，但与 Apple 驱动**互斥**，见坑 6 |
+| 内核里的 Apple USB 设备栈 | ❌ 没有。我们用的是 macOS xnu 源码，`AppleUSBDevice`/`IOUSBDeviceFamily` 都不在 |
+| iPhone X 原版 kernelcache 里的 USB kext | ✅ 有 `AppleT8011USB`、`IOUSBDeviceFamily`、`AppleUSBDeviceMux`、`AppleEmbeddedUSB` |
+| prelink 是否带 USB | ❌ 默认只带 `IOGPUFamily` 闭包（20 kext）。已支持多闭包，见下 |
+
+## 真机匹配链（来自 Trogdor-ipadOS 的逆向笔记，与本机同一颗 T8011）
+
+```
+AppleT8011USBArbitrator   usb-complex,t8011        → AppleT8011USB
+AppleT8011USBPhy          otgphyctrl,t8011         → AppleT8011USB
+AppleEmbeddedUSBNub       由仲裁器发布             → AppleEmbeddedUSB
+AppleNubT8011USBXHCI      usb-xhci,t8011,score 10000
+```
+
+我们的 ADT 就是 iPhone X 的，这几个 compatible 字符串都在，所以理论上仲裁器和 PHY 驱动能自己匹配上。
+
+## 踩过的坑
+
+### 1. `_tty_trylock` 缺失，prelink 直接拒绝生成
+
+USB 设备闭包里有一个指针指向 `_tty_trylock`，而 macOS xnu 的 tty 层没有这个函数（iOS 专有）。
+`prelink_build.py` 的规则是"每个指针都必须能解析"，于是整个 prelink 构建失败：
+
+```
+missing symbol: '_tty_trylock' at 0xfffffff006d084f8
+refusing: not every pointer could be resolved
+```
+
+解决：在 `bsd/kern/tty.c` 里补一个非阻塞版本，并在 `bsd/sys/tty.h` 声明。
+
+```c
+int tty_trylock(struct tty *tp, int madef)
+{
+	(void)madef;
+	if (tp == NULL) return EINVAL;
+	return lck_mtx_try_lock(&tp->t_lock) ? 0 : EBUSY;
+}
+```
+
+### 2. `--closure-of` 默认只带 GPU 闭包
+
+`tools/prelink_build.py` 的默认根是 `com.apple.iokit.IOGPUFamily`，
+所以 plist 里只有 20 个 kext，USB 一个没有。已改成支持逗号分隔的多个根：
+
+```
+--closure-of com.apple.iokit.IOGPUFamily,com.apple.driver.AppleT8011USB,com.apple.driver.AppleUSBDeviceMux
+```
+
+结果：plist 30+ kext，USB 那套进去了。
+
+### 3. prelink 的 blob 大小不变，变的是 plist
+
+工具是**整段搬运 prelink 区**，所以 `prelink.bin` 始终约 48 MB，不管闭包含多少 kext。
+真正决定"哪些 kext 被注册"的是 `prelink.plist`。判断有没有带上某个驱动，**查 plist，不要查 bin**。
+
+### 4. 类名冲突：`IONetworkingFamily` 会撞我们自己的 Wi-Fi 类
+
+`iokit/Kernel/arm/MarbleWifiNet.cpp` 自己定义了 `IONetworkInterface`、`IO80211Interface`、
+`IONetworkStackUserClient`，与 Apple `IONetworkingFamily` 里的同名类冲突，两边同时注册会 panic。
+
+好消息：设备模式的闭包**不拉** `IONetworkingFamily`（实测 `AppleT8011USB`、`AppleUSBDeviceMux`、
+`IOUSBDeviceFamily` 的闭包里都没有）。**只要不去碰主机栈**（`AppleUSBXHCI`、hub、`IOUSBMassStorageDriver`、
+USB 网卡那几条），就不会撞。若将来要接主机栈，必须先把 Wi-Fi 那三个类改建在 Apple 原版类上。
+
+### 5. 换 USB prelink 时忘记同步换目录
+
+`scripts/mkimage.sh` 只认 `out/prelink/`。测 USB 版 prelink 时要：
+
+```bash
+mv out/prelink out/prelink-gpuonly      # 留底
+cp -R out/prelink-usb out/prelink       # 换成带 USB 的
+```
+
+忘了这一步，打出来的镜像还是旧 prelink —— 现象是"改了 prelink 但开机日志一模一样"。
+
+### 6. `marbleusb=2` 会和 Apple 驱动抢控制器
+
+我们自己的 step 2 会做 soft reset、重建 EP0、重启控制器；Apple 的 `AppleT8011USB` 也要初始化同一个控制器。
+两边同时动，结果是控制器状态被对方破坏，表现是"谁都没起来"。
+
+**规则**：测 Apple 栈时，启动参数用 `marbleusb=1`（只读探测）或 `marbleusb=0`。
+想测我们自己的 EP0 实现，就必须确保 Apple 的 USB kext 不在 prelink 里。
+
+### 7. 默认 cmdline 里 `marbleusb` 出现了两次
+
+基础 cmdline 是 `... marbleusb=2 marbleusb=1 ...`。`PE_parse_boot_argn` 取**第一个**，
+所以默认值实际是 2（设备模式）。打包时传 `marbleusb=1` 会把两处一起改掉（脚本用 `re.sub` 全替换）。
+
+### 8. 编译树被移动后 make 直接报错
+
+`build/` 里的依赖路径是**绝对路径**。把 `dxb-build-10` 改名为 `trees/dev` 之后：
+
+```
+No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
+```
+
+解决：留一个指向新位置的符号链接（`dxb-build-10 → trees/dev`），不要为此重编整棵树。
+
+### 9. `make install` 结尾的 `config_all` 报错是噪音
+
+链接其实已经完成，`config_all` 在符号通配符（`wild:` 行）上报错。
+用 `make -k` 越过即可，内核文件在 `build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/kernel.development.marble`。
+
+### 10. 忘了 `MARBLE_WIFI_EMBEDDED=1` 会静默丢 Wi-Fi
+
+`makedefs/MakeInc.def` 靠这个变量决定是否链接 `marble_wifi_bundle.o`。
+不给的话内核照样编出来，只是 `_marble_wifi_runtime_start` 没了 —— 表现为"Wi-Fi 突然不工作"。
+
+## 容易犯的错误（尚未踩，但一定会踩）
+
+1. **拿别的内核的 prelink 配新内核**：内核一变（哪怕只加一个符号），指针表就变了。必须重算。
+2. **以为 USB 起来后 `adb` 就能用**：`adb` 走的是 Android 的 adbd 协议，iOS 上没有。USB 通了之后应该是
+   Mac 侧看到设备（`system_profiler SPUSBDataType`）或走 `usbmuxd`；验证要用 Mac 侧，不是 `adb devices`。
+3. **忘了 VBUS/ID 条件**：DWC3 只有在看到有效 VBUS session 时才连 D+ 上拉。ABL 留下的状态不一定够，
+   必要时要在 QSCRATCH 里强制（`dwc3_qcom_vbus_override_enable` 的做法）。
+4. **boot-args 607 字节上限**：加参数前先量长度，超了会被静默截断，症状是"某个参数没生效"。
+5. **闭包里拉进 `AppleMobileFileIntegrity`**：它和我们这套 AMFI 策略冲突。若闭包里有，需要加进跳过列表。
+
+## 验证清单（每次开机后）
+
+1. Mac 上 `system_profiler SPUSBDataType` 是否出现新设备（厂商/产品 ID）。
+2. `ioreg -p IOUSB -l -w0` 是否有 `AppleT8011USB` / `AppleUSBDevice` 节点。
+3. 设备侧 ring 日志里是否有 `MARBLE USB:` 与 USB kext 的启动记录。
+4. 失败时对照坑 5（prelink 目录）和坑 6（控制器抢占）。
