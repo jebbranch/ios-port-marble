@@ -19363,7 +19363,7 @@ index 0000000..8b0399d
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
 new file mode 100644
-index 0000000..650a9fd
+index 0000000..9b5e564
 --- /dev/null
 +++ b/bsd/dev/marble_usb.c
 @@ -0,0 +1,1558 @@
@@ -20115,7 +20115,7 @@ index 0000000..650a9fd
 +			}
 +			/* Answer 2.0: the host asked 2.8 and does not fall back to
 +			 * the v1 framing, so match it and speak the 16-byte header. */
-+			uint32_t answer[3] = { 2, 0, 0 };       /* major, minor, pad */
++			uint32_t answer[3] = { 2, 8, 0 };       /* echo the host 2.8 */
 +			/* The reply itself still uses the pre-negotiation framing:
 +			 * the host sent 20 bytes (8-byte header) and has not switched
 +			 * to the 16-byte header yet.  Only after this does v2 apply. */

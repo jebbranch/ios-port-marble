@@ -293,3 +293,26 @@ version=0   length=20      type=2(CONNECT) tag=9        port/pad
 协商成功之后才切到 v2（16 字节头 + magic 0xfeedface + tx/rx 序号）。
 
 修法：先 `ud_usbmux_queue(...)` 回包，**再**置 `umx_v2 = true`。
+
+## 当前状态（2026-12-11 16:20）
+
+已验证可用：
+- USB 设备模式枚举，480 Mb/s，`system_profiler` 显示 `iPhone` / `Apple Inc.` / `05ac:12a8`
+- mux VERSION 收发（主机 20 字节 2.8；我们回 20 字节 v1 帧）
+
+未打通：主机收到 VERSION 应答后不再发 SETUP/TCP。已排除的假设：
+- 帧字节序（大端，已确认）
+- 应答长度（28 → 20，已修）
+- 应答版本号（1.0 → 2.0 → 2.8，均无后续帧）
+
+下一步候选（按可能性）：
+1. **描述符结构**：真机是复合设备（接口 0 = PTP class 6，接口 1 = Apple Mobile Device），
+   我们只有单接口在 index 0。Apple 的 `AppleMobileDevice.kext` 可能按 `bInterfaceNumber=1`
+   或按"存在 PTP 接口"匹配。需要给 DWC3 再配一对端点（EP3/EP4）做 PTP 接口。
+2. **序列号格式**：真机 UDID 是 40 位小写 hex（`835a7fd8...`），我们是 `00008030...` 大写。
+   usbmuxd 可能用 UDID 做键并要求格式。
+3. **借 Apple 的实现**：prelink `AppleUSBDeviceMux` + `IOUSBDeviceFamily`，让 Apple 的设备侧
+   mux 接管（需要给 `AppleUSBDevice` 提供控制器 nub）。
+
+调试工具（真机参照）：iPhone X（T8015）已开 SSH，`mobile` / `iphone`，端口 2222。
+注意：SSH 通道（爱思助手）只接受**单个**命令参数，带 `;` 的命令要用整体引号。
