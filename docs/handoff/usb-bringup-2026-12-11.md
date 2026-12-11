@@ -157,3 +157,11 @@ No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
 - 结果：plist 20 个 kext，其中 USB 只有 `IOUSBDeviceFamily`、`AppleUSBCommon`、`AppleUSBDeviceMux`
 - 实机：**开机到 SpringBoard，无 panic**；Mac 侧未看到新设备（预期，控制器还没有 nub）
 - 结论：最小闭包可以安全带上，不会像全量闭包那样拖进 HID/网络/音频
+
+### 2026-12-11 08:54 USB 设备模式枚举成功
+
+- 根因 1：默认 cmdline 里 `marbleusb=2 marbleusb=1` 重复，`PE_parse_boot_argn` **后者覆盖前者**
+  （不是取第一个），实际值是 1 → 设备模式从未启动。已从 `scripts/mkimage.sh` 的基础 cmdline 删掉重复项。
+- 根因 2：`gadget_start()` 里 `pmap_find_phys()` 失败是**静默 return**，看起来像"从未启动"。已加打印。
+- 结果：Mac 侧 `system_profiler` 看到 `VID 0x1209 / PID 0x0001`、Manufacturer `ios-marble`、
+  Serial `0001`、Up to 480 Mb/s。**iOS 侧 USB 设备模式枚举通了。**

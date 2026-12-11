@@ -38,7 +38,7 @@ PY
 #   cs_debug=0    - bsd/kern/kern_cs.c:87 initialises int cs_debug = 0
 #   marblekeys=1   - xnu/patches/0060-marble-keys...:marble_keys_init() starts at
 #                   int enabled = 1, so only marblekeys=0 changes anything
-CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marbleusb=1 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblebatt=1 marbleglink=1 marblereboot=1'
+CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblebatt=1 marbleglink=1 marblereboot=1'
 for a in "$@"; do
   if [[ "$a" == *=* ]]; then
     key="${a%%=*}"
