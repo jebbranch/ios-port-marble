@@ -206,3 +206,27 @@ MARBLE USB: dhcp bind failed tx=49 rx=0  # EADDRNOTAVAIL
 **下次的正确做法**（不走 socket 栈）：
 用 `ifnet_output()` 直接发原始以太网帧，自定义 EtherType（如 0x88B5），
 Mac 侧 `tcpdump -i en14 -e -X` 直接看。这条路不经过 IPv4/UDP/路由，确定性强得多。
+
+### 2026-12-11 09:53 被 macOS 识别为 iPhone
+
+把描述符换成 Apple 身份后，`system_profiler SPUSBDataType` 直接显示：
+
+```
+iPhone:
+  Product ID: 0x12a8
+  Vendor ID: 0x05ac (Apple Inc.)
+  Manufacturer: Apple Inc.
+  Serial Number: 00008030000A1B2C3D4E5F60718293A4B5C6D7E
+  Speed: Up to 480 Mb/s
+```
+
+改的三处（都在 `bsd/dev/marble_usb.c`）：
+
+1. 设备描述符：`05ac:12a8`（iPhone X 的 VID/PID），bcdDevice 0x0100；
+2. 配置描述符：单接口，class `0xff/0xfe/0x02`（Apple Mobile Device），批量 OUT `0x01` / IN `0x82` 各 512；
+3. 字符串：`Apple Inc.` / `iPhone` / 40 位 UDID 形态的序列号。
+
+因此 ECM 的 DHCP 与 livelog 线程默认关闭（`marbleusbdhcp=0`、`marbleusblog=0`），需要时可用启动参数打开。
+
+下一步：usbmux 帧协议（16 字节头 `{version=1, type, tag, len}`），把 CONNECT(62078) 桥到本机
+lockdownd（日志里已确认 `exec lockdownd` 在跑）。
