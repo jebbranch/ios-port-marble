@@ -370,3 +370,24 @@ mux 驱动才会挂上；否则 usbmuxd 看不到设备（这与观察完全一�
 
 下一步建议：反汇编 `IOUSBHostFamily` 找 `USBDeviceFunction` 的赋值点，
 或抓一次真机握手看它的接口字符串/描述符到底长什么样。
+
+### 2026-12-11 21:47 【突破】usbmuxd 已经能列出移植设备（走 Network）
+
+`tools/usbmux_list.py` 输出：
+
+```
+devices: 2
+ - 1271d79bc53063fab1acbcfb1a96144ad063acd2  pid None  id 6852  Network   ← 移植设备
+ - 835a7fd8f0b901ea0183f4cae555fc22bd53ad1c  pid 4776  id 6846  USB       ← 真机 iPhone X
+```
+
+- 我们的设备被 usbmuxd 认成 iOS 设备，**连接类型是 Network**（不是 USB）
+- UDID `1271d79b...` 来自移植系统自己的 KeyStore，**不是** USB 描述符里那个伪造序列号
+- 原因：我们跑的是真 iOS 用户态，`_usbmux._tcp` 的 Bonjour 广播是系统自己发的，
+  usbmuxd 通过 Wi-Fi 发现并接受了它
+
+**结论：lockdownd 已经可达，不必先啃 USB mux。**
+
+下一步：通过 usbmuxd 的 Connect(DeviceID, 62078) 与 lockdownd 对话。
+注意 `Connect` 的应答解析还没对（拿到 `1836597052`，说明我按 `<IHH` 发、按 `I` 读的布局有问题），
+需要按 usbmuxd 用户态协议逐字段对齐后再测。
