@@ -426,3 +426,30 @@ usbmuxd 能发现设备、`Connect(62078)` 却被拒：lockdownd 起了，但没
 
 **结论：绕不开内核 mux 层。** 要么把 USB mux 打通（缺 `USBDeviceFunction=AppleUSBMux`），
 要么在移植里做一个虚拟 mux 通道给 lockdownd 用。
+
+### 2026-12-11 21:58 【更正】那台 Network 设备不是我们
+
+前一条"突破"作废。证据：
+
+```
+我们的设备：仍在 USB 上枚举（serial 0000803...，无 adb，说明跑着 iOS）
+usbmuxd ListDevices：只剩真机 835a...（USB）
+```
+
+移植设备还活着，那台 `1271d79b...`（Network）却自己消失了 → 它是局域网里别的 iOS 设备，
+不是我们的。**结论：usbmuxd 至今没有接受我们的设备。**
+
+usbmuxd 是用户态程序，从二进制里能读到它的匹配线索：
+
+```
+kIOUSBNotEnoughPipesErr: not enough pipes in interface
+%s attempting to pre-pair with device on interface %s
+IOUSBInterface
+```
+
+它用老的 `IOUSBInterface` 枚举接口，并要求接口有足够的 pipe（端点）。
+我们的厂商接口只有 2 个（bulk IN/OUT），PTP 接口 **0 个**——
+真机 PTP 接口有 3 个（bulk IN/OUT + interrupt）。
+
+**下一个要试的**：把 PTP 接口补成真机的样子（3 个端点），厂商接口保持 2 个。
+需要给 DWC3 多配两个端点（EP3/EP4），并把 usbmux 数据通路从 EP1/EP2 挪到 EP3/EP4。
