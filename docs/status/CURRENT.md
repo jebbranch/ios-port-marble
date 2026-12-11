@@ -29,8 +29,8 @@
 ## 两条线
 
 - **release 线**：`trees/release/` 只放可启动产物与配方。当前稳定可玩镜像是
-  `images/shim-stable-audio.img`（音频 + 触摸 + CPU 渲染，无 Wi-Fi）。
-  三合一镜像 `images/shim-all3-wifi.img` 现在属于 **dev**，因为 1 号问题未解决。
+  `trees/release/images/shim-stable-audio.img`（音频 + 触摸 + CPU 渲染，无 Wi-Fi）。
+  三合一镜像 `trees/release/images/shim-all3-wifi.img` 现在属于 **dev**，因为 1 号问题未解决。
 - **dev 线**：`trees/dev`（原 `dxb-build-10`），唯一权威编译树，可增量 `make install`。
   改动先进这里，稳定后再导出成 `xnu/unified/marble-unified-*.patch`。
 
