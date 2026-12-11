@@ -580,3 +580,36 @@ setup c0 45 ... len 4  Apple 读 ECID（重复几十次）
 **当前卡点**：`GetConfiguration @0x100000 failed: kIOReturnTimeout`。
 GET_CONFIGURATION 的应答（1 字节）没能完成控制传输。下一步查 EP0 状态机在这条路径上
 （data_in + n=1）为什么没有收尾——其他 GET（GET_STATUS/GET_DESCRIPTOR）是正常的。
+
+## 2026-12-11 23:20 CPU halt/quiesce 实现（不再 panic）
+
+长跑 panic：`MARBLE CPU: CPU halt/suspend is not implemented @MarbleCPU.cpp:263`。
+`haltCPU()` / `quiesceCPU()` 一直是 **panic 占位实现**，系统跑久了（空闲/休眠尝试）
+走到这里就崩。
+
+参考实现来自同 SoC 家族的 **FoXLinne-UniXNU_marble**（`ios18/sources/ArmCpu/ArmCpu.cpp`）：
+
+```cpp
+void quiesceCPU(void) { enableCPUTimeBase(false); msr icc_igrpen1_el1, 0 }
+void haltCPU(void)    { quiesceCPU(); setCPUState(Stopped); msr daifset,#15; for(;;) wfi; }
+```
+
+已移植到 `MarbleCPU.cpp`：关虚拟定时器 → 关 Group-1 中断 → 标记 Stopped → 屏蔽中断 → WFI 停放。
+停放的核心不再空转，热和耗电都有改善；**但整机 suspend 仍未实现**（屏幕灭了还是进不了睡眠）。
+
+### 整机 suspend 的现成框架（GitHub）
+
+`https://github.com/UniXNU/ArmCpu/` 已经做了 platform sleep：
+
+- `platform-sleep=1` 启用 suspend，前提是板级内核提供 `arm64_platform_sleep_hook`、
+  固件提供 PSCI conduit
+- 板子用 `armcpu_sleep_register` 注册唤醒源 + prepare/restore/periodic tick 回调
+  （布局见 `ArmCpuSleep.h`）
+- **从核走 PSCI CPU_OFF**；主核只开着已注册的唤醒源等待，对被拒绝的中断做确认，
+  反复触发的中断会被屏蔽
+- `platform-sleep-wake-after=N` 用虚拟定时器绝对时间做唤醒
+
+顺带一条 marble 相关情报：官方设备页记录过一个坑——Gunyah 会把 EL1 的
+`CNTP_CTL_EL0` 写操作当作 UNDEF（`instr d51be228`），修法是
+`marble-virtual-timer-only.patch`（只用虚拟定时器）。我们如果也碰到 timer 相关的
+panic，先查这个。
