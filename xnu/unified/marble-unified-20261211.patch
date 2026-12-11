@@ -19363,10 +19363,10 @@ index 0000000..8b0399d
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
 new file mode 100644
-index 0000000..3ec642b
+index 0000000..07530b6
 --- /dev/null
 +++ b/bsd/dev/marble_usb.c
-@@ -0,0 +1,1291 @@
+@@ -0,0 +1,1386 @@
 +/*
 + * MARBLE: USB bring-up, step 1 - read-only state probe.
 + *
@@ -19405,6 +19405,7 @@ index 0000000..3ec642b
 +#include <net/if_media.h>
 +#include <net/dlil.h>
 +#include <sys/kern_event.h>
++#include <sys/reboot.h>
 +
 +extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 +void marble_usb_probe(void);
@@ -19843,6 +19844,8 @@ index 0000000..3ec642b
 +
 +static void ud_rx_arm(void);
 +static void ud_dump_rx(const uint8_t *p, uint32_t len);
++static void ud_usbmux_queue(uint32_t version, uint32_t type, uint32_t tag,
++    const uint32_t *extra, uint32_t words);
 +static void ud_tx_kick_locked(void);
 +static void ud_link_event(bool up);
 +
@@ -20010,6 +20013,21 @@ index 0000000..3ec642b
 +	ud_sync(UD_RX, UD_FRAME_MAX);
 +	if (ud.usbmux) {
 +		ud_dump_rx((const uint8_t *)(ud.dma + UD_RX), len);
++		const uint32_t *raw = (const uint32_t *)(ud.dma + UD_RX);
++		if (len >= 20) {
++			const uint32_t ver = ntohl(raw[0]);
++			const uint32_t flen = ntohl(raw[1]);
++			const uint32_t type = ntohl(raw[2]);
++			const uint32_t tag = ntohl(raw[3]);
++			static int frames;
++			if (frames++ < 16) {
++				printf("MARBLE USB: umx ver %u len %u type %u tag %u p0 %u\n",
++				    ver, flen, type, tag, len >= 24 ? ntohl(raw[4]) : 0);
++			}
++			/* Acknowledge everything with RESULT(0) so the host keeps talking. */
++			uint32_t result = 0;
++			ud_usbmux_queue(ver, 1, tag, &result, 1);
++		}
 +		ud_rx_arm();
 +		return;
 +	}
@@ -20067,6 +20085,57 @@ index 0000000..3ec642b
 +		ud.tx_frames++;
 +		ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, (uint32_t)len, TRBCTL_NORMAL);
 +	}
++}
++
++/* ---- usbmux replies ------------------------------------------------- */
++#define UMX_QLEN 8
++static uint8_t  umxq[UMX_QLEN][24];
++static uint32_t umxq_len[UMX_QLEN];
++static int      umxq_head, umxq_tail;
++static bool     umx_busy;
++
++static void ud_usbmux_kick(void);
++
++/* Mirror the header layout the host used: {version, length, type, tag, ...}. */
++static void
++ud_usbmux_queue(uint32_t version, uint32_t type, uint32_t tag, const uint32_t *extra, uint32_t words)
++{
++	lck_mtx_lock(ud.lock);
++	int next = (umxq_tail + 1) % UMX_QLEN;
++	if (next == umxq_head) {
++		lck_mtx_unlock(ud.lock);
++		return;                          /* full: the host will retry */
++	}
++	uint32_t *w = (uint32_t *)umxq[umxq_tail];
++	/* The host writes these fields big-endian (it is an htonl'd struct),
++	 * but the length we keep for the memcpy below must stay host order -
++	 * storing the htonl'd word made memcpy read 335 MB out of a 24-byte
++	 * buffer and faulted in _memcpy. */
++	const uint32_t total = 16 + 4 * words;
++	w[0] = htonl(version);
++	w[1] = htonl(total);
++	w[2] = htonl(type);
++	w[3] = htonl(tag);
++	for (uint32_t i = 0; i < words; i++) {
++		w[4 + i] = htonl(extra[i]);
++	}
++	umxq_len[umxq_tail] = total;
++	umxq_tail = next;
++	ud_usbmux_kick();
++	lck_mtx_unlock(ud.lock);
++}
++
++static void
++ud_usbmux_kick(void)
++{
++	if (umx_busy || umxq_head == umxq_tail || !ud.configured) {
++		return;
++	}
++	uint32_t len = umxq_len[umxq_head];
++	memcpy((void *)(ud.dma + UD_TX), umxq[umxq_head], len);
++	umxq_head = (umxq_head + 1) % UMX_QLEN;
++	umx_busy = true;
++	ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, len, TRBCTL_NORMAL);
 +}
 +
 +/* Dump the first bytes of a bulk-IN packet as hex, so the host's usbmuxd
@@ -20264,8 +20333,13 @@ index 0000000..3ec642b
 +	}
 +	if (ep == EP_TX && type == 1) {
 +		lck_mtx_lock(ud.lock);
-+		ud.tx_busy = false;
-+		ud_tx_kick_locked();
++		if (ud.usbmux) {
++			umx_busy = false;
++			ud_usbmux_kick();
++		} else {
++			ud.tx_busy = false;
++			ud_tx_kick_locked();
++		}
 +		lck_mtx_unlock(ud.lock);
 +		return;
 +	}
@@ -20567,6 +20641,21 @@ index 0000000..3ec642b
 +	}
 +}
 +
++/* marblereset=<seconds>: come back to recovery on our own, so a host-side
++ * loop can boot the image, wait, and then pull the ring without a human. */
++static void
++ud_reset_thread(void *arg, wait_result_t wr __unused)
++{
++	int secs = (int)(intptr_t)arg;
++	for (int i = 0; i < secs * 10; i++) {
++		ud_sleep_ms(100);
++	}
++	/* RB_QUICK skips if_down_all(): the shimmed WiFi/USB ifnets are not
++	 * safe under a full interface teardown (panic in ifnet_attach.cold). */
++	printf("MARBLE USB: marblereset firing after %d s\n", secs);
++	reboot_kernel(RB_QUICK, NULL);
++}
++
 +static void
 +marble_usb_gadget_start(vm_offset_t dwc)
 +{
@@ -20653,6 +20742,12 @@ index 0000000..3ec642b
 +	}
 +	int dhcp = 0;
 +	PE_parse_boot_argn("marbleusbdhcp", &dhcp, sizeof(dhcp));
++	int reset_after = 0;
++	PE_parse_boot_argn("marblereset", &reset_after, sizeof(reset_after));
++	if (reset_after > 0 &&
++	    kernel_thread_start(ud_reset_thread, (void *)(intptr_t)reset_after, &thread) == KERN_SUCCESS) {
++		thread_deallocate(thread);
++	}
 +	if (dhcp && ud.ifp != NULL && kernel_thread_start(ud_dhcp_thread, NULL, &thread) == KERN_SUCCESS) {
 +		thread_deallocate(thread);
 +	}
