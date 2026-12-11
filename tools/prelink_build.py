@@ -91,6 +91,14 @@ DROP_BUILTIN = {
     # both keeps IOGPUFamily loadable; its AMFI calls resolve to kernel exports.
     "com.apple.security.AppleImage4",
     "com.apple.driver.AppleMobileFileIntegrity",
+    # Families our kernel already builds in.  The USB device closure reaches
+    # them through IOAccessoryManager -> AppleOnboardSerial, and registering
+    # Apple's copy duplicates a class the kernel has: IOHIDEventService
+    # panicked, and IONetworkingFamily carries IONetworkInterface /
+    # IONetworkStackUserClient, which our Wi-Fi shim defines itself.
+    "com.apple.iokit.IOHIDFamily",
+    "com.apple.iokit.IONetworkingFamily",
+    "com.apple.iokit.IOSkywalkFamily",
 }
 
 DROP_LIBS = set(DROP_BUILTIN)   # dependency edges that no longer have an entry

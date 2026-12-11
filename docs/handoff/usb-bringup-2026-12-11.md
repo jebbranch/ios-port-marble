@@ -63,7 +63,23 @@ int tty_trylock(struct tty *tp, int madef)
 工具是**整段搬运 prelink 区**，所以 `prelink.bin` 始终约 48 MB，不管闭包含多少 kext。
 真正决定"哪些 kext 被注册"的是 `prelink.plist`。判断有没有带上某个驱动，**查 plist，不要查 bin**。
 
-### 4. 类名冲突：`IONetworkingFamily` 会撞我们自己的 Wi-Fi 类
+### 4a. 全量闭包会撞 `IOHIDEventService`（已实测 panic）
+
+第一次把 `AppleT8011USB` 整条链加进 prelink，开机直接 panic：
+
+```
+OSMetaClass: Kext com.apple.iokit.IOHIDFamily class IOHIDEventService
+is a duplicate; kext __kernel__ already has a class by that name.
+```
+
+我们内核里 `iokit/Kernel/arm/hid/` 手写了 `IOHIDEventService`（触摸靠它），
+Apple 的 `IOHIDFamily` 被 `IOAccessoryManager → AppleOnboardSerial` 链条拖进来后同名冲突。
+
+处理：把 `IOHIDFamily` / `IONetworkingFamily` / `IOSkywalkFamily` 加进 `DROP_BUILTIN`，
+让指针解析回内核自带的实现。**注意**：这样能过启动，但会顺带把 Apple 的音频/HID
+personality 挂到我们的类上，用户态音频服务会受影响——所以最终没有采用全量闭包。
+
+### 4b. 类名冲突：`IONetworkingFamily` 会撞我们自己的 Wi-Fi 类
 
 `iokit/Kernel/arm/MarbleWifiNet.cpp` 自己定义了 `IONetworkInterface`、`IO80211Interface`、
 `IONetworkStackUserClient`，与 Apple `IONetworkingFamily` 里的同名类冲突，两边同时注册会 panic。
