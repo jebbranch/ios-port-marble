@@ -188,3 +188,21 @@ No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
 - 实测：Mac `en14` 自动拿到 `inet 192.168.7.1 netmask 0xffffff00`，`status: active`；
   `ping 192.168.7.2` 3/3 通，1.09 ms。
 - 关闭开关：`marbleusbdhcp=0`。
+
+### 2026-12-11 09:47 实时日志流：暂停（根因已定位）
+
+现象：`ping 192.168.7.2` 通、DHCP 时好时坏，但 UDP 日志一包都收不到。日志里两条明确错误：
+
+```
+MARBLE USB: livelog send err 13          # EACCES
+MARBLE USB: dhcp bind failed tx=49 rx=0  # EADDRNOTAVAIL
+```
+
+- `err 13`：内核 socket 对**广播目的地址**的发送限制，`SO_BROADCAST` 在 `sock_setsockopt` 上似乎未生效；
+  带 `msg_name` 的 `sock_send` 也验证过不通，改成 `sock_connect` + 无 `msg_name` 后仍是 13。
+- `tx=49`：绑定 `192.168.7.2:67` 时该地址还没落到接口上（线程启动早于地址生效）。
+- 单播路径更早就失败过（设备侧 ARP 解析不到 192.168.7.1）。
+
+**下次的正确做法**（不走 socket 栈）：
+用 `ifnet_output()` 直接发原始以太网帧，自定义 EtherType（如 0x88B5），
+Mac 侧 `tcpdump -i en14 -e -X` 直接看。这条路不经过 IPv4/UDP/路由，确定性强得多。
