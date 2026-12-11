@@ -19363,10 +19363,10 @@ index 0000000..8b0399d
 +#endif /* ARM64_BOARD_CONFIG_MARBLE */
 diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
 new file mode 100644
-index 0000000..9b5e564
+index 0000000..5b1bc63
 --- /dev/null
 +++ b/bsd/dev/marble_usb.c
-@@ -0,0 +1,1558 @@
+@@ -0,0 +1,1559 @@
 +/*
 + * MARBLE: USB bring-up, step 1 - read-only state probe.
 + *
@@ -19806,18 +19806,19 @@ index 0000000..9b5e564
 + * pid.codes test ID, not a product.
 + */
 +static const uint8_t ud_dev_desc[18] = {
-+	18, 1, 0x00, 0x02, 0x02, 0x00, 0x00, 64,
-+	0xac, 0x05, 0xa8, 0x12, 0x00, 0x01, 1, 2, 3, 1,   /* 05ac:12a8, iPhone */
++	18, 1, 0x00, 0x02, 0x00, 0x00, 0x00, 64,   /* bDeviceClass 0 = composite */
++	0xac, 0x05, 0xa8, 0x12, 0x06, 0x10, 1, 2, 3, 1,   /* 05ac:12a8, bcdDevice 0x1006 */
 +};
 +static const uint8_t ud_cfg_desc[32] = {
-+	9, 2, 32, 0, 1, 1, 0, 0x80, 250,                /* config: 1 interface, 500 mA */
-+	9, 4, 0, 0, 2, 0xff, 0xfe, 0x02, 0,             /* Apple Mobile Device (vendor) */
++	9, 2, 32, 0, 2, 1, 0, 0x80, 250,                /* config: 2 interfaces */
++	9, 4, 0, 0, 0, 0x06, 0x01, 0x01, 0,             /* if0: PTP (no endpoints) */
++	9, 4, 1, 0, 2, 0xff, 0xfe, 0x02, 0,             /* if1: Apple Mobile Device */
 +	7, 5, 0x01, 0x02, 0x00, 0x02, 0,                /* ep 0x01 bulk OUT, 512 */
 +	7, 5, 0x82, 0x02, 0x00, 0x02, 0,                /* ep 0x82 bulk IN, 512 */
 +};
 +/* The host side's MAC (ECM iMACAddress); the phone's own is ..:02 */
 +static const char *const ud_strings[] = {
-+	NULL, "Apple Inc.", "iPhone", "00008030000A1B2C3D4E5F60718293A4B5C6D7E", "02005E77EE01",
++	NULL, "Apple Inc.", "iPhone", "00008030001d54540a05002e1b2c3d4e5f607182", "02005E77EE01",
 +};
 +static const uint8_t ud_phone_mac[ETHER_ADDR_LEN] = { 0x02, 0x00, 0x5e, 0x77, 0xee, 0x02 };
 +

@@ -341,3 +341,32 @@ devices: 0
 
 **下一步最有价值的一步**：用真机 + `tcpdump -i XHC20` 抓一次完整握手（需要 sudo），
 对照我们的 IN 包在时序/长度上差在哪。用户真机已断开（MacBook 只有两个 Type-C，要给电脑充电）。
+
+### 2026-12-11 21:17 排除的另外三项 + 一条重要线索
+
+三项都改了、都用 `tools/usbmux_list.py` 验证，**结果仍是 `devices: 0`**：
+
+| 改动 | 结果 |
+|---|---|
+| `bcdDevice` 0x0100 → **0x1006**（对齐真机 `Version 10.06`） | 枚举显示正确，usbmuxd 仍 0 |
+| 序列号改小写 40 位 hex | 枚举正确，usbmuxd 仍 0 |
+| `bDeviceClass` 0x02(CDC) → **0x00(复合)** | 主机 `ioreg` 确认 `bDeviceClass = 0`，usbmuxd 仍 0 |
+| 加空 PTP 接口在 index 0，厂商接口挪到 1 | 枚举正常，usbmuxd 仍 0 |
+
+**关键线索**：`/System/Library/Extensions/AppleUSBDeviceMux.kext` 的匹配条件是
+
+```
+IOProviderClass = IOUSBDeviceInterface
+IOPropertyMatch  = { USBDeviceFunction = AppleUSBMux }
+```
+
+也就是说，必须先由**主机侧的复合驱动**给接口打上 `USBDeviceFunction=AppleUSBMux`，
+mux 驱动才会挂上；否则 usbmuxd 看不到设备（这与观察完全一致）。
+
+所以真正要查的是：**`USBDeviceFunction` 这个属性由谁、按什么规则设置**。
+它不在 `AppleUSBHostCompositeDevice` 的字符串里，可能在 `IOUSBHostFamily` 的
+`AppleUSBHostDevice`/`IOUSBDeviceInterface` 创建逻辑里，按接口的
+(class, subclass, protocol) 或接口字符串（iInterface）映射。
+
+下一步建议：反汇编 `IOUSBHostFamily` 找 `USBDeviceFunction` 的赋值点，
+或抓一次真机握手看它的接口字符串/描述符到底长什么样。
