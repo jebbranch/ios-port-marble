@@ -135,10 +135,10 @@ index 4427401..d34607f 100644
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
-index a77bd10..64719fc 100644
+index a77bd10..79dc035 100644
 --- a/bsd/conf/files.arm64
 +++ b/bsd/conf/files.arm64
-@@ -23,3 +23,7 @@ bsd/dev/arm64/disassembler.c	optional config_dtrace
+@@ -23,3 +23,8 @@ bsd/dev/arm64/disassembler.c	optional config_dtrace
  bsd/dev/arm64/sdt_arm.c		optional config_dtrace
  
  bsd/kern/bsd_stubs.c		standard
@@ -146,6 +146,7 @@ index a77bd10..64719fc 100644
 +bsd/dev/marble_prelink.c	standard
 +bsd/dev/marble_metal_install.c	standard
 +bsd/dev/marble_audio_install.c	standard
++bsd/dev/marble_torch.c	standard
 diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
 new file mode 100644
 index 0000000..badbb01
@@ -2469,10 +2470,10 @@ index 0000000..01dbf37
 +#endif
 diff --git a/bsd/dev/marble_glink.c b/bsd/dev/marble_glink.c
 new file mode 100644
-index 0000000..dd12396
+index 0000000..159dfc2
 --- /dev/null
 +++ b/bsd/dev/marble_glink.c
-@@ -0,0 +1,10006 @@
+@@ -0,0 +1,10012 @@
 +/*
 + * MARBLE: minimal GLINK-over-SMEM client for the ADSP GPR router.
 + *
@@ -12169,6 +12170,12 @@ index 0000000..dd12396
 +	 * mistaken for the one that was just pushed.  Bump it every change. */
 +	printf("MARBLE AUDIO: build v97 (battery refresh worker)\n");
 +
++	/* Flash LED bring-up is boot-arg gated (marbletorch=), so it is safe to
++	 * offer it here next to the other SPMI users. */
++	{
++		extern void marble_torch_start(void);
++		marble_torch_start();
++	}
 +	/* RTC first, then haptics; dumps afterwards in case one NAKs.
 +	 * The boot buzz is opt-in now (marblehap=1); normal boots stay quiet. */
 +	g_clock_from_bootarg();
