@@ -316,3 +316,28 @@ version=0   length=20      type=2(CONNECT) tag=9        port/pad
 
 调试工具（真机参照）：iPhone X（T8015）已开 SSH，`mobile` / `iphone`，端口 2222。
 注意：SSH 通道（爱思助手）只接受**单个**命令参数，带 `;` 的命令要用整体引号。
+
+### 2026-12-11 16:26 决定性结论：usbmuxd 不认这台设备
+
+新增工具 `tools/usbmux_list.py`：直接向 `/var/run/usbmuxd` 发 `ListDevices`（用户态协议，不需要 root），
+**设备运行期间**就能判断主机有没有收下它，不用重启取日志。
+
+实测（设备枚举为 `05ac:12a8 iPhone` 的同时）：
+
+```
+$ python3 tools/usbmux_list.py
+devices: 0
+```
+
+也就是说：`system_profiler` 认，但 **usbmuxd 的列表里没有它**——VERSION 之后设备就被丢弃了。
+
+已排除：字节序、应答长度（20）、版本号（1.0/2.0/2.8 都试过）、应答内容（与主机请求逐字节一致）。
+
+因此下一步不是继续调版本号，而是要查"我们的 IN 应答有没有真的被主机读到"：
+- 可能 IN 端点配置与描述符不一致（EP2 0x82，声明 512）；
+- 可能缺少 ZLP（长度是 512 整数倍才需要，20 不需要）；
+- 也可能 `AppleMobileDevice.kext` 对 `bcdDevice`（我们是 0x0100，真机 0x1006）或
+  复合接口布局（真机有 PTP 接口在 index 0）有要求。
+
+**下一步最有价值的一步**：用真机 + `tcpdump -i XHC20` 抓一次完整握手（需要 sudo），
+对照我们的 IN 包在时序/长度上差在哪。用户真机已断开（MacBook 只有两个 Type-C，要给电脑充电）。
