@@ -230,3 +230,16 @@ iPhone:
 
 下一步：usbmux 帧协议（16 字节头 `{version=1, type, tag, len}`），把 CONNECT(62078) 桥到本机
 lockdownd（日志里已确认 `exec lockdownd` 在跑）。
+
+### 2026-12-11 10:45 `marblereset` 会让内核 panic（不要用）
+
+想法：加 `marblereset=<秒>` 让设备进入用户态后自己重启回 recovery，这样主机侧可以脚本轮询取日志。
+实测两次都 panic：
+
+- `reboot_kernel(RB_AUTOBOOT)`：先走 `if_down_all()`，我们自己 shim 的 ifnet（Wi-Fi / USB）
+  经不起完整拆除，lr 落在 ifnet 的冷路径（`ifnet_attach.cold` 一带）。
+- 改成 `reboot_kernel(RB_QUICK)` 跳过 `if_down_all()`，仍然 panic（pc `0xfffffe0007d7e274`，
+  lr `0xfffffe00075e6314`；ring 只剩早期 233 行，说明崩在很早的路径上）。
+
+结论：**这个移植里不要用内核主动重启**。需要回 recovery 时人工长按。
+代码保留（默认不触发），但文档标注为不可用。
