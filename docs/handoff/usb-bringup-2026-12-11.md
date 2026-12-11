@@ -391,3 +391,20 @@ devices: 2
 下一步：通过 usbmuxd 的 Connect(DeviceID, 62078) 与 lockdownd 对话。
 注意 `Connect` 的应答解析还没对（拿到 `1836597052`，说明我按 `<IHH` 发、按 `I` 读的布局有问题），
 需要按 usbmuxd 用户态协议逐字段对齐后再测。
+
+### 2026-12-11 21:55 usbmuxd 侧 Connect 到 62078 被拒
+
+`tools/lockdown_probe.py`（走 `/var/run/usbmuxd`，不需要 root）：
+
+| 步骤 | 结果 |
+|---|---|
+| ListDevices | 2 台，其中我们的设备 `ConnectionType=Network` |
+| Connect(DeviceID=数字, 62078) | `Result Number 2`（RESULT_BADDEV） |
+| Connect(DeviceID=UDID 字符串, 62078) | `Result Number 5` |
+
+结论：usbmuxd 认得出设备，但**连不上 62078**。最可能的原因是我们这套移植里
+lockdownd 没有在 TCP 62078 上监听——真机的 62078 是由内核 mux 层接管的，
+Wi-Fi 路径则由 lockdownd 自己开 TCP；我们两者都还没打通。
+
+下一步：查 Bonjour 广播的 `_usbmux._tcp` 端口（usbmuxd 用它建隧道），
+或回到 USB mux 那条路。
