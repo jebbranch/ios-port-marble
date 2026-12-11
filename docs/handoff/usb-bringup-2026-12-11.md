@@ -479,3 +479,27 @@ bDeviceClass、PTP 接口布局、接口字符串、端点数量。
 
 下一步唯一有效的办法：**反汇编 usbmuxd 的设备枚举函数**（用户态二进制，符号可能还在），
 找出它按什么条件筛设备——PID 列表、配置值、接口号、还是别的。
+
+### 2026-12-11 22:12 两条新证据
+
+1. **usbmuxd 从没打开过我们的接口**：`ioreg` 里 `IOUserClientCreator` / `UsbExclusiveOwner`
+   只出现在真机 `835a...` 上（`pid 365, usbmuxd`）。我们的设备它连 open 都没做过，
+   确认卡在**枚举匹配**，不是协议层。
+
+2. **真机 iPhone X 有 3 个接口**（开了个人热点时）：
+
+   | 接口号 | 类/子类/协议 | 含义 |
+   |---|---|---|
+   | 1 | 255/254/2 | Apple Mobile Device（mux 在 **接口 1**） |
+   | 2 | 2/13/0 | CDC-ECM（个人热点网卡） |
+
+   我们目前是 2 个接口（PTP 在 0、vendor 在 1），接口号对齐，但没有第三个。
+
+3. `IOUSBDeviceFamily.kext` 的 plist 显示接口功能名（`AppleUSBMux` / `AppleUSBNCMControl` /
+   `AppleUSBNCMData`）来自 `DeviceDescription.ConfigurationDescriptors[].Interfaces`，
+   匹配 `IOProviderClass = IOUSBDeviceController` + `ConfigurationType`。
+   这是**设备侧**（Mac 当设备时）的机制，说明"功能名"是设备端声明的，不是主机猜的。
+
+**下一步（明确）**：写一个几十行的 IOKit 小工具，直接 dump 真机的原始配置描述符
+（`IOUSBHostDevice` 的 `IOUSBConfigurationDescriptor` / 逐个 `IOUSBHostInterface`），
+拿到真机的完整字节序列后逐字段比对，不再靠 ioreg 的碎片信息推断。
