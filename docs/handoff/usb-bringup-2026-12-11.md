@@ -165,3 +165,17 @@ No rule to make target '.../dxb-build-10/dxb/xnu/bsd/kern/tty.c'
 - 根因 2：`gadget_start()` 里 `pmap_find_phys()` 失败是**静默 return**，看起来像"从未启动"。已加打印。
 - 结果：Mac 侧 `system_profiler` 看到 `VID 0x1209 / PID 0x0001`、Manufacturer `ios-marble`、
   Serial `0001`、Up to 480 Mb/s。**iOS 侧 USB 设备模式枚举通了。**
+
+### 2026-12-11 08:56 macOS 建起 USB 网卡
+
+- 描述符做的是 **CDC-ECM**：通信接口 0（中断 IN 0x82）+ 数据接口 1 alt1（批量 IN 0x81 / OUT 0x01，512 字节）
+- 设备 MAC `02:00:5e:77:ee:02`，主机 MAC 由 iMACAddress 字符串给出 `02:00:5e:77:ee:01`
+- macOS 结果：`networksetup` 出现 `Hardware Port: Marble iOS (USB Ethernet) / Device: en14`
+- 但 `ifconfig en14` 是 `status: inactive`：ECM 的链路状态要靠设备侧发
+  CDC "connection speed change" 通知 + 回应 `SET_ETHERNET_PACKET_FILTER` 等类请求，
+  目前 `ud_setup()` 还没处理这些。
+
+下一步（按顺序）：
+1. 处理 CDC 类请求（0xA1/0x21 的 SET/GET，尤其 0x43 packet filter、0x44 statistics）并向 0x82 发连接通知；
+2. 链路起来后，设备侧给 ifnet 配静态地址（或在 `ud_if_create` 里直接 SIOCAIFADDR）；
+3. 打通后用 raw frame 或 UDP 把 ring 日志推到主机，摆脱 TWRP 取日志。
