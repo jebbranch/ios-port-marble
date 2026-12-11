@@ -453,3 +453,29 @@ IOUSBInterface
 
 **下一个要试的**：把 PTP 接口补成真机的样子（3 个端点），厂商接口保持 2 个。
 需要给 DWC3 多配两个端点（EP3/EP4），并把 usbmux 数据通路从 EP1/EP2 挪到 EP3/EP4。
+
+### 2026-12-11 22:08 PTP 补成 3 端点后：仍被 usbmuxd 过滤在枚举阶段
+
+描述符现在是真机结构（`ioreg` 确认）：
+
+| 接口 | bNumEndpoints |
+|---|---|
+| 0 = PTP (6/1/1) | **3**（0x01 OUT / 0x82 IN / 0x85 INT） |
+| 1 = Apple Mobile Device (0xff/0xfe/0x02) | 2（0x03 OUT / 0x84 IN，usbmux 走这两个） |
+
+usbmuxd 仍只列真机。**用 root 读它的日志**（`log show --predicate 'process == "usbmuxd"'`）：
+
+```
+HandleUSBMuxConnect ... connect to 6509:62078 failed, no such device
+HandleUSBMuxConnect ... connect to 6640:62078 failed, no such device
+MuxSendToClient ... 6846-835a7fd8...  (真机，正常)
+```
+
+**日志里完全没有我们的设备**（没有 "pre-pair with device on interface" 之类），
+说明它在**枚举阶段就被过滤**，没进入设备列表。
+
+已排除的假设累计：字节序、应答长度、版本号(1.0/2.0/2.8)、bcdDevice、UDID 格式、
+bDeviceClass、PTP 接口布局、接口字符串、端点数量。
+
+下一步唯一有效的办法：**反汇编 usbmuxd 的设备枚举函数**（用户态二进制，符号可能还在），
+找出它按什么条件筛设备——PID 列表、配置值、接口号、还是别的。
