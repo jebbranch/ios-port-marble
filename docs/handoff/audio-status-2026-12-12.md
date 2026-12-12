@@ -37,3 +37,31 @@
 现在的 capture-only bridge 只是**调试通道**，本来就不是发声方案。
 把 periods/stream + 功放接起来后的播放路径，才是真正的"应用音频出扬声器"，
 它会自然取代现有方案——因为它就是现有方案的下一段。
+
+## 2026-12-12 14:14 实测 `marblehalbridge=1`
+
+镜像：`images/shim-audio1.img`（只改启动参数，内核未变）
+
+```
+MARBLE MARK: halbridge v1 node=/dev/marble-audio ring=65536 capture-only   ✅ 节点建立
+MARBLE HAL <计数> = 0                                                      ❌ HAL 从未写入
+MARBLE AUDIO: HAL staged binary=0 plist=0 bytes=87408/937                   HAL 插件已安装
+MARBLE CLIENTS 里 coreaudio 计数 = 0                                        ❌ coreaudiod 没在跑
+```
+
+三个事实：
+1. `/dev/marble-audio` 建出来了 ✓
+2. 安装器把 HAL 插件放下了（binary 87408 字节 + plist 937 字节）✓
+3. **`coreaudiod` 完全没有用户客户端** → 它根本没启动，所以没人加载 HAL 插件
+
+## 结论：卡在 coreaudiod 没起来
+
+不是节点问题、不是插件没装，是**音频守护进程本身没跑**。
+没有 coreaudiod，HAL 插件就没人加载，`/dev/marble-audio` 永远等不到写入。
+
+下一步要查 coreaudiod 为什么不起：
+- 它依赖 IOAudio2/AppleHDA 之类的音频驱动；我们没有任何音频 IOKit 驱动 → 可能直接退出
+- 需要一次**进程列表 dump**（当前 dump 只覆盖"有用户客户端的服务"，看不到没连任何东西的进程）
+
+实现：在已有的 registry dump 旁边加一个 `proc` 遍历，打印所有 BSD 进程名，
+确认 coreaudiod 是否存在、是否存在又退出。
