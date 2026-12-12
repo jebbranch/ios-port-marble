@@ -1,0 +1,27 @@
+{
+  "source_commit": "5a1a6f8e88eecb6374b1c938ce003043ba4e05be",
+  "raw_kernel": "/Volumes/\u6570\u636e\u76d8/marble-wifi-20261201.zooEQTtT/trees/dev/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/kernel.development.marble",
+  "raw_kernel_sha256": "f62acc107c84e85e71fd708633df22eae3e67527b79384f2414ad8207a3eee83",
+  "kernel_sha256": "fe1858f8415d56fac0d8cec79c0b89390328dc06cb094c0d70bca49b35329c7c",
+  "image": "/Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/images/audio-hang-check2-20261212.img",
+  "image_sha256": "92a992d705a04e26a0588210087bd791337a7f5b592e6f8887599e9815bbbec9",
+  "cmdline": "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblebatt=0 marbleglink=1 marblereboot=1 marbleprelink=1 marblebringup=2 marblegpu=0 marblelisten=0 marblebufs=30 marblehalcheck=0 marbletime=1797084930",
+  "check": 0,
+  "closure_ids": [
+    "com.apple.iokit.IOSlowAdaptiveClockingFamily",
+    "com.apple.iokit.IOStorageFamily",
+    "com.apple.iokit.IOReportFamily",
+    "com.apple.driver.AppleARMPlatform",
+    "com.apple.iokit.CoreAnalyticsFamily",
+    "com.apple.driver.ApplePMGR",
+    "com.apple.kec.corecrypto",
+    "com.apple.iokit.IOCryptoAcceleratorFamily",
+    "com.apple.kext.CoreTrust",
+    "com.apple.iokit.IOGPUFamily"
+  ],
+  "prelink_sha256": {
+    "prelink.bin": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f",
+    "prelink.rel": "fe9e8292833c66b0218a474bd8c6cf41968c55b7dd08aa0e47b48b7b32a01e67",
+    "prelink.plist": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+  }
+}

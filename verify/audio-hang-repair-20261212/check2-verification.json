@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "cmdline_bytes": 489,
+  "marbletime": "1797084930",
+  "kernel_segments": [
+    "__TEXT",
+    "__DATA_CONST",
+    "__TEXT_EXEC",
+    "__KLD",
+    "__LASTDATA_CONST",
+    "__KLDDATA",
+    "__DATA",
+    "__BOOTDATA",
+    "__LINKINFO",
+    "__LINKEDIT"
+  ],
+  "markers": 6,
+  "device_access": false,
+  "image": "/Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/images/audio-hang-check2-20261212.img",
+  "image_sha256": "92a992d705a04e26a0588210087bd791337a7f5b592e6f8887599e9815bbbec9"
+}
