@@ -344,3 +344,38 @@ legacy trap = 0
 `method[6]` 是它要的第一样东西。我们目前对所有 selector 返回 NULL，所以它重试了 36 次。
 要实现 selector 6 并返回合法数据，再看它是否推进到下一个 selector。
 方法：先返回 kIOReturnSuccess + 清零的输出缓冲，观察它是否前进（协议探路法）。
+
+## 2026-12-12 17:05 回到 ampguard 主线：listen 路径 panic 在 g_drain
+
+镜像 `images/shim-listen75.img`（`marblelisten=1 marblehalstream=1 marbletdmvendor=7`）。
+日志 `logs/ring-panic2.txt` 最后一行：
+
+```
+MARBLE MARK: halstream guard v2 pass=0 s1ap=0
+```
+
+然后 panic。符号化（对 `out/kernel.scal1`）：
+
+```
+pc 0xfffffe00075ef88c -> _g_drain +0x124
+lr 0xfffffe00075eab54 -> _g_client_pump +0x100
+```
+
+**崩在 glink 音频泵自己的代码里，不是今天新写的 IOAudio2 代码。**
+
+### 判断
+
+`halstream guard v2 pass=0` 说明 glink 侧的前置条件没满足，
+但 `g_client_pump` 仍然进了 `g_drain()`；`g_drain` 里循环调用 `g_rx_one()`，
+在通道没就绪时大概率解引用了空指针。
+
+### 下一步（安全修复）
+
+1. 在 `g_client_pump` 入口检查 guard 结果，`pass=0` 时直接返回，不进 drain
+2. 或让 `g_rx_one()` 在 `g_rx_*` 为空时返回 -1 而不是解引用
+3. 修完再看 `tdmclk v2 request rc=` 是否出现——那才是第 74 枪要验的 PRM 时钟
+
+### 注意
+
+今天上午那次 listen74（漏了 `marblehalstream=1`）没有 panic，只是音频图没跑；
+补上该参数后音频图真的跑起来，才暴露出这个 drain 崩溃。**这是前进，不是退步。**
