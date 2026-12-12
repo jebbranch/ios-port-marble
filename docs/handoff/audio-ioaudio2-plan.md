@@ -270,3 +270,23 @@ mediaserverd 不认我们的设备，原因候选：
 
 下一步应先把 1 排除：让这些服务在 mediaserverd 之前就 publish（目前挂在 SPMI 初始化之后，
 可能太晚），或者在 publish 时补上 MISSING 的那几个 AOP 键。
+
+## 2026-12-12 15:44 更正：mediaserverd 以前确实 open 过我们的设备
+
+`iokit/KernelConfigTables.cpp` 的注释写着：
+
+> A working iPhone X has eleven IOAudio2Device nodes and mediaserverd holds eight
+> IOAudio2DeviceUserClient instances, while **three boots of this probe published
+> one node and got one open** — so 8-vs-1 was a statement about how many nodes
+> existed, not about the client's intent.
+
+⇒ "发布 1 个节点 → 拿到 1 次 open" 是**已实测过的事实**。
+所以 15:41 那轮 0 次 open，最可能是**按键 dump 的时机太早**（mediaserverd 还没起来），
+不是设备不被认。
+
+另外确认：这些服务挂在 `IOResources` 下（`KernelConfigTables.cpp` 的匹配表），
+启动在内核第 108 行——**时序不是问题**（比用户态早得多），假设 1 排除。
+
+### 重跑条件
+
+同一个镜像，开机后**等 90 秒**再按音量键触发 dump，然后回 recovery 读。
