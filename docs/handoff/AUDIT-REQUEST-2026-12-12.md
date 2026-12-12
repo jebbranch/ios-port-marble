@@ -217,3 +217,45 @@ marblehalbridge=1    守卫要求
 守卫（`g_hal_guards()`）要求上述 `one[]` 六项为 1、`zero[]` 若干项为 0、
 `tdmvendor=7`、`s1ap=3`，否则打印 `pass=0`。实测 `pass=0` 不影响音频图运行，
 但会影响功放初始化（`init`/`profiles`）。
+
+---
+
+## 8. 补充（20:10）：崩溃发生在异步 RX 路径，不是轮询循环
+
+按外部审阅意见加了"解析前记录 RX 头"的打印（`MARBLE RXH`），重跑 `marblebringup=2`。
+`logs/ring-rxh.txt` 尾部：
+
+```
+MARBLE RXH: cmd=0xe p1=0x3 p2=0x70 tail=2880 avail=64 len=16384
+MARBLE RXH: cmd=0x9 p1=0x3 p2=0x5 tail=2888 avail=56 len=16384
+MARBLE RXH: cmd=0xe p1=0x3 p2=0x70 tail=2944 avail=56 len=16384
+MARBLE RXH: cmd=0x9 p1=0x3 p2=0x6 tail=2952 avail=48 len=16384
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+```
+
+**注意：`stage=pre-poll` 没有出现。** 上一轮（`ring-xf.txt`）它是出现了的。
+
+`sent` 与 `pre-poll` 之间在代码里只有 for 循环初始化，没有任何调用。所以这一轮的
+崩溃点比上一轮**更早**，且不在轮询循环内部。
+
+### 两种解释
+
+1. **异步 RX**：`g_hal_send()` 返回后、主线程还没进循环，ADSP 的 OPEN 响应到达，
+   在中断/回调上下文里崩溃（外部审阅意见的第 1 项）。
+2. **上一轮的 `pre-poll` 是竞态窗口里偶尔打出来的**，实际崩溃点一直在 `sent` 之后。
+
+两种解释都指向同一件事：**故障在 RX 侧，且可能与主线程并发。**
+
+### 仍未确认
+
+- `g_rx_one()` 是否有中断上下文调用者（需要查中断注册点）
+- `g_hal_ctrl_*` 这组全局在 RX 回调与主线程之间是否有同步
+- 复位类型（panic vs watchdog），需要 `ESR_EL1/FAR_EL1`
+
+### 已排除
+
+- `g_hal_poll()` 本身：它只有 `g_drain(0)` + `marble_audio_stream_tick()`，
+  后者在 `stream_active == 0` 时什么都不做。
+- `g_hal_send()` 的长度分片：OPEN 40 字节、span 56，远小于 `g_tx_len`；
+  且 `sent` 已经打印，说明它返回成功。
