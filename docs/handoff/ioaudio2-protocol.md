@@ -65,3 +65,30 @@ struct IOAudio2DeviceEvent { uint32 id; uint32 type; /* 4cc */ uint32 args; };
 4. 加属性 `io buffer frame size`（例如 512）
 5. 启动一个周期性读取：从缓冲区取 PCM → 喂给 AudioReach
 6. 功放（AW88261）在 stream active 时上电
+
+## 2026-12-12 16:54 实测：参数是"直接按标量传"，不是结构体
+
+打三个槽位的原始值（`logs/ring-slot1.txt`）：
+
+```
+MARBLE AUDIO2: setStreamActive stream=0 active=0 p1=0xc8 p2=0x1 p3=0xfffffe301b2f7790
+MARBLE AUDIO2: setStreamActive stream=0 active=0 p1=0xc8 p2=0x0 p3=0xfffffe301b237790
+```
+
+- **p1 = 0xc8 = 200** → streamId，正好是我们 Speaker 节点声明的 stream ID
+- **p2 = 1 / 0** → active（1=激活，0=停止）
+- p3 是内核对象指针，本调用不用
+
+⇒ `IOExternalMethod` 派发时把标量**直接放在前两个槽位**，而不是传一个
+`IOExternalMethodArguments *`。这也解释了之前的 panic：把 reference 当结构体解引用了。
+
+### 意义
+
+mediaserverd **确实在激活我们的 Speaker 输出流（stream 200）**。
+协议走到这里，下一步它就会来映射 `0x10000000 + 200` 的缓冲区并往里写 PCM。
+
+### 教训
+
+遇到 `IOExternalMethod` 的自定义 handler，先打原始槽位值，不要假设是
+`IOExternalMethodArguments *`。这个移植里 `_shim_io_connect_method_scalarI_scalarO`
+走的正是"标量直传"路径。
