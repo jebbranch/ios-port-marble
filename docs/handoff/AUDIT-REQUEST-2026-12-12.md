@@ -1,0 +1,219 @@
+# 音频路径崩溃审计请求（2026-12-12）
+
+这份文档只写**观察到的事实**和**已做过的实验**，推测部分单独标注。
+目的是让外部审阅者（人或模型）在不了解本项目的情况下，也能判断问题在哪。
+
+---
+
+## 1. 项目背景
+
+- 目标：把 iOS 16（iPhone X / d22ap / 20H392 kernelcache）跑在 Android 手机（代号 marble）上。
+- 手段：自己编译 XNU（基于 `xnu-8796.141.3`），以 `fastboot boot` 方式加载一个自制的 boot 镜像。
+- 状态：系统能启动到用户态，显示、触摸、USB 可用；Wi-Fi 部分可用；音频尚未出声。
+
+### 1.1 与本问题相关的既有实现
+
+代码在 `bsd/dev/` 下，几个关键文件：
+
+| 文件 | 作用 |
+|---|---|
+| `marble_glink.c` | GLINK/GPR 协议（与 ADSP 通信），约 10000 行 |
+| `marble_audio_stream.c` | 音频流：从 HAL 桥取 PCM，提交 period 给 DSP |
+| `marble_audio_periods.c` | period 队列、PCM 打包 |
+| `marble_audio_bridge.c` | `/dev/marble-audio` 字符设备，HAL 写入点 |
+| `marble_audio.c` | ADSP/AudioReach 相关辅助 |
+| `marble_i2c.c` | AW88266 功放（I2C） |
+
+### 1.2 硬件音频链路（已确认的部分）
+
+```
+HAL(用户态) → /dev/marble-audio → marble_audio_bridge
+  → marble_audio_stream (period 提交)
+  → g_apm_data_buffer()  (APM_CMD_DATA_BUFFER_V2, GLINK 发给 DSP)
+  → ADSP(AudioReach) → TDM/I2S → AW88266 ×2 → 扬声器
+```
+
+---
+
+## 2. 当前问题
+
+**现象**：带 `marblebringup=2` 启动时，设备进入用户态后卡住，然后自行复位（看门狗/panic 复位）。不是人为重启。
+
+**日志**（ring buffer，最后 5 行，之后就是复位）：
+
+```
+MARBLE GLINK: shm mapped pa=0xa2e00000 mode=offset va=0xfffffe494e3f8000
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=0
+```
+
+解读：图 OPEN 请求**发送成功**，第一次轮询正常（`ready=0` 表示还没收到回包），
+之后在轮询循环里复位。
+
+`MARBLE STAGE` / `MARBLE XFER` 是我这次为定位临时加的打印，分别加在
+`g_hal_bringup()` 和 `g_hal_xfer_reply()` 里。
+
+---
+
+## 3. 关键函数（实际代码）
+
+### 3.1 `g_hal_xfer_reply()` —— 发请求、等回包
+
+```c
+g_hal_xfer_reply(const uint8_t *packet, uint32_t bytes, uint32_t opcode,
+    uint32_t source, uint32_t token, uint32_t rsp_opcode, uint32_t rsp_key,
+    const char *what)
+{
+	g_hal_ctrl_token = token;
+	g_hal_ctrl_source = source;
+	g_hal_ctrl_remote = g_le32(packet + 12);
+	g_hal_ctrl_rsp_opcode = rsp_opcode;
+	g_hal_ctrl_rsp_key = rsp_key;
+	g_hal_ctrl_status = 0xffffffffu;
+	g_hal_ctrl_ready = 0;
+	g_hal_ctrl_pending = 1;
+	if (g_hal_send(packet, bytes) != 0) {
+		g_hal_ctrl_pending = 0;
+		printf("MARBLE HALSTREAM: ctrl %s send failed\n", what);
+		return -1;
+	}
+	for (uint32_t waited = 0; waited < 5000u; waited += 5u) {
+		g_hal_poll();
+		if (g_hal_ctrl_ready) {
+			uint32_t status = g_hal_ctrl_status;
+			g_hal_ctrl_pending = 0;
+			printf("MARBLE MARK: halstream ctrl v1 %s op=%#x status=%#x\n",
+			    what, opcode, status);
+			marble_log_sync();
+			return status == 0u ? 0 : -1;
+		}
+		g_wait(5u);
+	}
+	g_hal_ctrl_pending = 0;
+	printf("MARBLE HALSTREAM: ctrl %s timeout\n", what);
+	marble_log_sync();
+	return -1;
+}
+```
+
+### 3.2 `g_drain()` / `g_rx_avail()` / `g_rx_advance()` —— RX 读取
+
+```c
+g_drain(unsigned budget_ms)
+{
+	int seen = 0;
+	unsigned waited = 0;
+	for (;;) {
+		int got = 0;
+		if (g_rx_mtx) lck_mtx_lock(g_rx_mtx);
+		while (got < 256 && g_rx_one() == 0) { seen++; got++; }
+		if (g_rx_mtx) lck_mtx_unlock(g_rx_mtx);
+		if (waited >= budget_ms || got >= 256) break;
+		if (!got) { g_wait(5); waited += 5; }
+	}
+	return seen;
+}
+
+g_rx_avail(void)
+{
+	uint32_t head = g_rd(g_desc_off + 12);
+	uint32_t tail = g_rd(g_desc_off + 8);
+	if (head < tail) return g_rx_len - tail + head;
+	return head - tail;
+}
+
+g_rx_advance(uint32_t n)
+{
+	uint32_t tail = g_rd(g_desc_off + 8);
+	tail = (tail + n) % g_rx_len;
+	g_wr(g_desc_off + 8, tail);
+}
+```
+
+`g_rx_one()` 会调用 `g_rx_avail()`、`g_fifo_read(g_rx_off, g_rx_len, tail, hdr, 8)`、
+按 cmd 分发，最后 `g_rx_advance(8)`。
+
+相关全局：`static uint32_t g_desc_off, g_desc_len;` / `g_rx_off, g_rx_len;`
+（静态初始值都是 0，在链路初始化时才赋值。）
+
+---
+
+## 4. 已做过的实验（按时间顺序，全部有日志）
+
+| # | 改动 / 启动参数 | 结果 |
+|---|---|---|
+| 1 | `marblelisten=1 marblehalbridge=1`（无 `marblehalstream`） | 音频图**没跑**，`ampguard init=0`，不复位 |
+| 2 | 同上 + `marbles1ap=3` | 仍 `pass=0`，不复位 |
+| 3 | 补全守卫六项 `marblehalbridge/pcm/descsep/s1/iova/shmhi=1` + `tdmvendor=7` + `s1ap=3` | `pass=2 init=1 profiles=2`，**音频图跑起来**，不复位 |
+| 4 | 上一条 + `marbletdmclk=2` | TDM 时钟请求发出，`attr=4` 被拒 `status=0x1` |
+| 5 | 把时钟请求改为遍历 attr/root | **`attr=1` 成功，`rc=0`**，仍不复位 |
+| 6 | 加 `marblesine`（内核 1 kHz 正弦，供 `marble_pcm_stage()`） | 正弦没跑（流路径未进入） |
+| 7 | 把上述参数固化成 `marblebringup=1` | **复位**（当时 profile 同时开了 halstream） |
+| 8 | 拆分：`=1` 不含 halstream | **稳定**：`pass=2 init=1 profiles=2`、`rc=0`、ADSP 完整加载、不复位 |
+| 9 | `=2`（含 halstream） | **复位**，日志只到 `stage=entry` |
+| 10 | 在 `g_hal_xfer_reply` 加打点后重跑 `=2` | 复位，日志到 `stage=polled ready=0` |
+
+### 4.1 曾经符号化过的 panic
+
+在第 7 步之前，`marblehalstream=1` 但守卫不全时，设备 panic：
+
+```
+panic pc 0xfffffe00075ef88c  lr 0xfffffe00075eab54
+符号化（对同一内核二进制）：
+pc → _g_drain +0x124
+lr → _g_client_pump +0x100
+```
+
+据此我给 `g_rx_avail()` / `g_rx_advance()` / `g_drain()` 加了三处就绪判断
+（`g_desc_off == 0 || g_rx_len == 0` 时返回）。**加完后第 9、10 步仍然复位**，
+说明那三处不是第 9/10 步的根因。
+
+---
+
+## 5. 我目前**不知道**的
+
+1. 第 10 步的复位发生在 `g_hal_poll()` 的哪一步（是读到数据、解析、还是写描述符）。
+2. `g_hal_poll()` 是否有入口就绪判断（我还没读它的实现）。
+3. 回包处理路径和 `g_rx_one()` 是否共用同一套 `g_rx_*` 状态。
+4. 为什么 `=1`（不跑 `g_hal_bringup`）完全稳定，而一旦发 OPEN 就崩——
+   OPEN 与之前成功的 TDM 时钟请求走的是同一个 `g_hal_xfer_reply()`，
+   而时钟请求（第 5 步）**成功且不复位**。
+
+第 4 点是最关键的矛盾：**同一个函数，TDM 时钟请求能成功，graph OPEN 会崩。**
+
+---
+
+## 6. 希望得到的判断
+
+1. 同一 `g_hal_xfer_reply()` 里，为什么 `tdmclk` 请求能过、`graph OPEN` 会崩？
+   差异可能在：包长度（OPEN 40 字节 vs 时钟 60 字节）、目标服务
+   （`GPR_PRM_SERVICE` vs APM）、或 `g_hal_send()` 的分片逻辑。
+2. 在 `g_hal_poll()` 里，最可能在哪个位置产生非法访问？
+3. 是否应该假设 `g_hal_poll()` 与 `g_drain()` 需要相同的入口就绪判断？
+4. 有没有更有效的定位手段（例如把 `g_hal_poll` 的每一步写成独立 marker，
+   或者临时把 OPEN 换成更短的包试探）。
+
+---
+
+## 7. 附：本次涉及的启动参数含义
+
+```
+marbleprelink=1      预链接内核
+marblebringup=1      guard + tdmclk + 正弦（稳定）
+marblebringup=2      再加上 halstream 的 g_hal_bringup()（会复位）
+marbletdmvendor=7    TDM 厂商模式（守卫要求）
+marbles1ap=3         S1AP 模式（守卫要求）
+marbleshmhi=1        共享内存高地址映射（守卫要求）
+marbleiova=1         IOVA 模式（守卫要求）
+marbledescsep=1      描述符分离（守卫要求）
+marblepcm=1          SMMU stage-2 PCM 页映射（守卫要求）
+marbles1=1           守卫要求
+marblehalbridge=1    守卫要求
+```
+
+守卫（`g_hal_guards()`）要求上述 `one[]` 六项为 1、`zero[]` 若干项为 0、
+`tdmvendor=7`、`s1ap=3`，否则打印 `pass=0`。实测 `pass=0` 不影响音频图运行，
+但会影响功放初始化（`init`/`profiles`）。
