@@ -318,3 +318,29 @@ MARBLE CLIENTS: AppleAOPButtonHapticsServiceUserClient <- pid 59, backboardd
 
 下一步：给 `IOAudio2Device` 造一个 engine/stream，让它开始发 IO 请求，
 那时 `externalMethod` 才会出现 selector 序列。
+
+## 2026-12-12 16:00 【突破】补上 output streams 后，mediaserverd 开始调用我们的设备
+
+镜像 `images/shim-str1.img`。改动：给 Speaker 节点补上真机同款属性
+（`output streams` 里 LPCM 48k/16bit/2ch，stream ID 200，`sample rate` 定点 48k，
+`output latency` 40，`device name` CS35L26）。数值照抄 `ioservice.txt:13094`。
+
+结果（`logs/ring-str1.txt`）：
+
+```
+MARBLE AUDPROBE: streams published on Speaker      ✅ 属性生效
+legacy method 调用数 = 36   （此前一直是 0）        ✅ 客户端开始说话
+全部是 method[6]，来自 pid 30 (mediaserverd)
+legacy trap = 0
+```
+
+### 意义
+
+**这是整条 iOS 音频链第一次真正向我们的设备发起请求。** 之前的 open 只是建立连接，
+现在是它按 IOAudio2 协议在问东西。
+
+### 下一步
+
+`method[6]` 是它要的第一样东西。我们目前对所有 selector 返回 NULL，所以它重试了 36 次。
+要实现 selector 6 并返回合法数据，再看它是否推进到下一个 selector。
+方法：先返回 kIOReturnSuccess + 清零的输出缓冲，观察它是否前进（协议探路法）。
