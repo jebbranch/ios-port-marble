@@ -116,3 +116,39 @@ HAL 插件已装 → 但没有 coreaudiod 去加载它 → 无音频设备 → �
 - 若是"按需启动"（Mach service 触发），那只要有一个客户端连接就会拉起，
   说明问题在更上层（没有客户端）
 - 若是崩溃在 dyld 阶段（无 crash report），需要看 `logd` 的早期日志
+
+## 2026-12-12 15:14 【更正】coreaudiod / hapticd 在真机上也不存在
+
+用户建议直接查真机（同版本 iOS 20H392，iPhone X，root SSH 可读）：
+用 `pymobiledevice3 usbmux forward 2222 22` 自建隧道（i4Tools 的通道没开时可用）。
+
+真机实测：
+
+```
+launchctl list           → 559 个 job
+  com.apple.timesync.audioclocksyncd   ✅ 753
+  com.apple.audio.toolbox.reporting    ✅ 767
+  coreaudiod                            ❌ 不存在
+  hapticd                               ❌ 不存在
+/Library/Audio/Plug-Ins/HAL/            ❌ 不存在
+/System/Library/Audio/Plug-Ins/         ❌ 不存在
+```
+
+**所以"coreaudiod/hapticd 没起来"不是我们的缺陷——iOS 16 上根本没有这两个东西。**
+上一轮的根因判断作废。
+
+## iOS 的真实音频/触感架构
+
+- 音频：`mediaserverd` + 内核里的 Apple 音频驱动（IOAudio2 / AppleHDA），
+  kext 都在 kernelcache 里，`/System/Library/Extensions` 不存在
+- 触感：内核 `AppleHapticsSupport` + AOP，没有独立守护进程
+
+## 因此我们的空档在哪
+
+我们的移植里 **没有 Apple 的音频 IOKit 驱动**（IOAudio2/AppleHDA 那套），
+`mediaserverd` 找不到可用的输出设备，所以：
+- 不会有音频设备 → 无声
+- 既然没有设备，HAL 插件那套思路在 iOS 上也不成立（那是 macOS 的机制）
+
+下一步真正该做的：确认 mediaserverd 通过哪个 IOKit 服务找音频设备
+（IOAudio2Device 的 user client），再决定是伪造该服务还是移植驱动。
