@@ -379,3 +379,39 @@ lr 0xfffffe00075eab54 -> _g_client_pump +0x100
 
 今天上午那次 listen74（漏了 `marblehalstream=1`）没有 panic，只是音频图没跑；
 补上该参数后音频图真的跑起来，才暴露出这个 drain 崩溃。**这是前进，不是退步。**
+
+## 2026-12-12 17:13 【主线突破】守卫通过，音频图跑起来，两颗功放初始化成功
+
+镜像 `images/shim-listen77.img`，boot-args 补齐了 `g_hal_guards()` 的**全部条件**：
+
+```
+marblehalbridge=1 marblepcm=1 marbledescsep=1 marbles1=1 marbleiova=1 marbleshmhi=1
+marbletdmvendor=7 marbles1ap=3   (+ marblelisten=1)
+```
+
+日志 `logs/ring-listen77.txt`：
+
+```
+MARBLE MARK: listen v1 awcfg-sent=1                              ← 音频图第一次真正跑
+MARBLE MARK: ampguard v1 pass=2 skip=1 init=1 profiles=2 rstA=1 rstB=1
+```
+
+`init=1 profiles=2` = **两颗 AW88266 都加载了 profile**，`rstA=1 rstB=1` = 复位已释放。
+这是 11 月 8 日收尾以来第一次在真机上把功放真正配起来。
+
+### 关键教训（写进 guard 的语义）
+
+`g_hal_guards()` 有三组条件：
+- `zero[]`：`marblebatt marblei2c marbleamp marblegpu marbleexp ...` 必须 **0**
+- `one[]`：`marblehalbridge marblepcm marbledescsep marbles1 marbleiova marbleshmhi` 必须 **1**
+- 附加：`marbletdmvendor=7`、`marbles1ap=3`、`marbleshmflag=4`、`marbleshmflag size 0/0x5000`
+
+之前每轮 `pass=0` 都是因为 `one[]` 里那六个没给。**`marblehalstream` 不是这组里的**。
+
+### 还没到的
+
+- `MARBLE MARK: tdmclk v2 request rc=` **没出现** → 0298 的 PRM 时钟请求这条路径没被执行
+- 没有 panic（这次日志完整）
+
+下一步：查 `g_prm_vote_clock_ex()` 的调用条件（0298 说它必须在图 OPEN 前请求），
+确认它为什么没被走到。
