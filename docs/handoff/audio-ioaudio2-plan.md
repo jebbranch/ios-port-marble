@@ -40,3 +40,59 @@
 - ❌ 补 DT `/product/audio`：ep4 已证明不是门槛（`docs/status/audio/audio-hal-bridge.md` §8）
 - ❌ 找 coreaudiod / HAL 插件目录：iOS 上不存在（同版本真机已核）
 - ❌ 等 AppleEmbeddedAudio 自己 match：它依赖 AOP+MCA+CS35L26，marble 没有（F7）
+
+## 2026-12-12 15:23 头文件核查结果（改变第 1 步的做法）
+
+macOS SDK 里有 `IOKit/audio/` 目录，但内容只有 **v1 API**：
+
+```
+IOAudioDevice.h  IOAudioEngine.h  IOAudioControl.h  IOAudioDefines.h  IOAudioDebug.h
+```
+
+**没有 `IOAudio2Device.h`。** 而我们内核里：`IOAudio2Device` 有 45 个符号，
+`IOAudioEngine`（v1）**0 个**。也就是说：
+
+- v1 的头文件有，但对应的类不在我们内核里 → 用不上
+- 我们需要的 `IOAudio2Device` 头文件不存在于 SDK，kext 本体闭源
+
+⇒ 第 1 步从"下载开源头文件"改成"**从 kernelcache 符号重建最小接口声明**"。
+
+## 细化后的步骤（每步一个 commit，失败也提交）
+
+### 第 1 步：重建 IOAudio2Device 的最小接口
+- `nm out/kernel.key1 | grep IOAudio2Device` 拿到全部符号（构造/析构/vtable/start/stop/newUserClient）
+- 只声明我们子类需要覆写的那几个（`start`、`stop`、`newUserClient`、构造析构）
+- 落成 `iokit/Kernel/arm/hid/MarbleIOAudio2Min.h`，**明确标注这是按符号重建的，不是苹果原头**
+- 验证：能编译通过一个空子类（`class X : public IOAudio2Device {}`）并链接
+
+### 第 2 步：写 MarbleAudio2Device
+- `start()` 不调用苹果的重初始化，自己 `registerService()`
+- 打 `MARBLE AUDIO2: published`
+- 验证：编译通过 + 镜像里 `strings` 能查到该 marker（门禁检查，不开机）
+
+### 第 3 步：开机验证能被 mediaserverd 看到
+- 判据：ring 出现 `MARBLE AUDIO2: published`，且 **mediaserverd 的 open 计数 > 0**
+- 若没有 open：查它等的到底是 `IOAudio2Device` 类匹配还是某个属性匹配（前史文档 §5 的
+  `IOServiceFirstPublish` 记录显示它按类名等）
+
+### 第 4 步：拿 selector 序列
+- user client 里把每次 `externalMethod(selector)` 打出来
+- 判据：ring 里有连续的 selector 列表 → 这就是 mediaserverd 的接口清单
+
+### 第 5 步：建 speaker 输出 engine
+- 48 kHz / S16 / 2ch，声明为 speaker
+- 判据：mediaserverd 开始要 buffer（出现 IO 请求）
+
+### 第 6 步：接 AudioReach
+- 把拿到的 PCM 喂进 `marble_audio_periods.c`（已通的 WR/DONE 协议）
+- 判据：DSP 侧收到非静音数据
+
+### 第 7 步：功放
+- 移植 AW88261 上电/增益时序（mayfly 参考）
+- 判据：用户听到声音
+
+## 风险与止损
+
+- 第 1 步是逆行重建，**可能发现 IOAudio2Device 的构造需要苹果私有参数**，那时要改走
+  "在 IOAudio2Device 的子类里完全接管 start"或者退回"自研非苹果栈"。
+- 每个步骤都以"ring 里有对应证据"为止损点，拿不到证据就停下来改方案，不硬往下推。
