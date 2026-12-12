@@ -92,3 +92,35 @@ mediaserverd **确实在激活我们的 Speaker 输出流（stream 200）**。
 遇到 `IOExternalMethod` 的自定义 handler，先打原始槽位值，不要假设是
 `IOExternalMethodArguments *`。这个移植里 `_shim_io_connect_method_scalarI_scalarO`
 走的正是"标量直传"路径。
+
+## 2026-12-12 17:01 完整启停周期确认，但缓冲区还没被映射
+
+`logs/ring-scal1.txt`：
+
+```
+6 × MARBLE AUDIO2: setStreamActive stream=200 active=1
+6 × MARBLE AUDIO2: setStreamActive stream=200 active=0
+```
+
+**mediaserverd 在我们的 Speaker 流（200）上完成了 6 次完整启停。**
+调用前的日志也印证了参数形状：
+
+```
+sel=6 sin=2 sout=0   in[0]=0xc8   in[1]=0x1
+```
+
+### 还没到的部分
+
+- `map requested type=0` 出现 71 次，**全部是 type 0**（状态页）
+- **没有任何 `type=0x100000c8`（流缓冲区）的请求**
+- `start` / `end`（selector 0/1）一次都没调
+
+映射请求的顺序显示：Speaker 激活之后，它转去 map **Hawking** 和 **Actuator**
+这两个节点的 type 0——也就是它在遍历我们发布的所有节点。
+
+### 下一步要试的
+
+1. **用真正的音乐播放**（不是音量条预览）：预览是短音，可能不走缓冲区
+2. 若仍不映射：检查 `output streams` 里是否还缺键（真机那条还有 `controls`、
+   `input streams`、`SpeakerCalibrationData` 等）
+3. 或者它在等 `start`（selector 0）：我们目前没收到，说明它认为设备还没 ready
