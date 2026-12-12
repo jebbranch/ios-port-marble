@@ -1,0 +1,100 @@
+{
+  "passed": true,
+  "mode": "stream",
+  "gates": {
+    "raw_text_window": true,
+    "identity": true,
+    "guard": true,
+    "effective_configuration": true,
+    "amp_bypass": true,
+    "s1_permissions": true,
+    "s1_mapping": true,
+    "shared_memory": true,
+    "graph": true,
+    "controls": true,
+    "done_and_active_reset": true,
+    "teardown": true,
+    "stream_mode": true,
+    "stream_ownership": true,
+    "digital_signal_and_limit": true,
+    "awcfg_bypass": true,
+    "no_forbidden_paths": true,
+    "ordered_reset": true
+  },
+  "total": 164093,
+  "sequence": 337,
+  "marbletime": "1797084930",
+  "image_sha256": "92a992d705a04e26a0588210087bd791337a7f5b592e6f8887599e9815bbbec9",
+  "raw_sha256": "380fdb87a79a187b5423c347a2c80dfdc7128a3e7747308a3e2472fc211960fe",
+  "text_sha256": "eff0675608badb1f0b4d23e4fba349b7a5581f060489f2a81b3b86301dfaf797",
+  "controls": {
+    "open": [
+      [
+        "0x1001000",
+        0
+      ]
+    ],
+    "prepare": [
+      [
+        "0x1001001",
+        0
+      ]
+    ],
+    "start": [
+      [
+        "0x1001002",
+        0
+      ]
+    ],
+    "stop": [
+      [
+        "0x1001003",
+        0
+      ]
+    ],
+    "close": [
+      [
+        "0x1001004",
+        0
+      ]
+    ],
+    "unmap": [
+      [
+        "0x100100d",
+        0
+      ]
+    ]
+  },
+  "stream": {
+    "result": 0,
+    "attempted": 30,
+    "sent": 30,
+    "done": 30,
+    "reject": 0,
+    "fault": 0,
+    "source": 4096,
+    "silence": 26624,
+    "peak_in": 8000,
+    "peak_out": 250
+  },
+  "forbidden_counts": {
+    "MARBLE MARK: ampwrite": 0,
+    "MARBLE MARK: ampguard": 0,
+    "pcm tone start": 0,
+    "pcm tone done": 0,
+    "data_buffer send": 0,
+    "panic(cpu": 0,
+    "Debugger called:": 0,
+    "stage-2 programming skipped": 0,
+    "MARBLE HALSTREAM: ctrl ": 0,
+    "missing verified S1 mapping": 0,
+    "invalid configuration; no GLINK or OPEN": 0,
+    "halcheck v1": 0,
+    "MARBLE HALSTREAM: pre-play": 0
+  },
+  "not_claimed": [
+    "speaker output",
+    "audibility",
+    "platform reset source of old failures"
+  ]
+}

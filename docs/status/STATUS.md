@@ -9,9 +9,10 @@
 
 `marblebringup=2` 的 OOB OPEN hang 已完成第一轮修复验证：profile 默认参数现在
 传到实际 S1/IOVA/SHM 消费者，HAL 入口不能绕过 guard；额外协议 owner 被拒绝。
-保持 RX parser/intent/try_lock 不变，OPEN、CLOSE、UNMAP 实机全部 `status=0`，
-随后按 `marblereboot=1` 主动复位返回正常 Android。
-本任务启动 1 次，下一轮仅关闭 control-only 开关，验证最多 30 个数字 buffer。
+保持 RX parser/intent/try_lock 不变，OPEN、CLOSE、UNMAP 实机全部 `status=0`；
+完整控制生命周期与最多 30 个数字 buffer 也已通过：30/30 DONE、reject/fault=0，
+随后按 `marblereboot=1` 主动复位返回正常 Android。本任务新增启动共 2 次。
+测试输入是内核正弦，不是 HAL 用户态 PCM；功放关闭，尚无新的出声结论。
 见 [修复与证据](../handoff/audio-hang-repair-2026-12-12.md)。
 下文旧“音频暂停 73/120”不再代表本次授权及当前阶段；12 月 9 日参考音频栈出声
 记录在 chronology，与这次 bounded HAL 控制链路分开计证据。

@@ -58,6 +58,10 @@ total=`156870`、sequence=`232`，raw/text 有效窗口逐字节一致。
 同样的 `RX_DONE / avail=8` 后收到 OPEN 应答，实机否定了原文“半包”解释。
 详见 [`check1-result`](../../verify/audio-hang-repair-20261212/check1-result.md)。
 
-接下来仅切换 `marblehalcheck=0` 验证完整 bounded 数字流，仍不开功放。
-每次启动独立冻结 criteria 和镜像身份，结果另存 result，不能事后修改 criteria。
-本任务已新增启动 1 次；历史全工程总计缺少 12 月 12 日统一账本，不编造绝对次数。
+第二轮也通过：与 check1 同内核/prelink，只切 `marblehalcheck=0`；OPEN/PREPARE/START/
+STOP/CLOSE/UNMAP 六项均 `status=0`，30/30 buffer DONE、reject/fault=0，正常
+teardown 后主动 reset 回 Android。输入是内核正弦 1024 帧，衰减 1/32 后峰值 250；
+其余 26624 帧静音，功放未开、HAL PCM 未证明。详见
+[`check2 result`](../../verify/audio-hang-repair-20261212/check2-result.md)。
+本任务累计新增启动 2 次；历史绝对总账未统一，不外推预算总数。
+源码配置缺陷与修复效果已实机确认；旧轮最终硬件复位的具体来源仍未知。

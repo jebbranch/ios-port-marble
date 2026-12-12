@@ -1207,6 +1207,14 @@ check1 只启动一次：image SHA `0794e230…bad51f4`，新 ring
 旧轮的最终硬件复位源仍未知，不能凭无 panic 文本认定 watchdog。
 详见 [check1 result](../../verify/audio-hang-repair-20261212/check1-result.md)。
 
-本任务新增 1 次；12 月 9 日账本 357/500 后，12 月 12 日旧测试缺统一次数，
-因此不声称当前全工程绝对计数。用户授权必要实机测试，并要求 cmdline 自动复位；
-返回 recovery 或正常 Android 都有效。下一步只切 `marblehalcheck=0` 验证 bounded 数字流。
+check2 使用相同源码/内核/prelink，只将 `marblehalcheck=0`。镜像 SHA
+`92a992d7…9815bbbec9`，ring `marbletime=1797084930`、total=`164093`、seq=`337`。
+OPEN/PREPARE/START/STOP/CLOSE/UNMAP 六条控制应答全 `status=0`；数字路径
+`attempted=30 sent=30 done=30 reject=0 fault=0`；`source=4096 silence=26624`
+（一次内核合成 1 kHz tone，其余静音），输入/输出峰值 8000/250。功放保持关闭，
+没有 HAL 用户态 PCM 或听感证据。teardown 全通过，记录主动 PSCI 复位并返回 Android。
+因此当前结论是：profile/S1/IOVA/SHM 与入口 guard 修复后，原 OOB hang 场景及
+完整 bounded 数字 buffer 所有权链路两轮通过；旧轮具体硬件复位来源仍未知。
+check2 判据及结果见 [`criteria`](../../verify/audio-hang-repair-20261212/check2-criteria.md)
+与 [`result`](../../verify/audio-hang-repair-20261212/check2-result.md)。新增总计 2 次；
+旧工程绝对开机总数未统一，不伪造预算数字。
