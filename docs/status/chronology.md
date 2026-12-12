@@ -1188,7 +1188,7 @@ bash scripts/mkimage.sh marbleprelink=1 marblegpu=0 marblegpudelay=2000 marble-a
 bash scripts/boot_one.sh images/audio-a14.img metal-audio14
 ```
 
-## 2026-12-12 HAL OOB OPEN hang：配置缺陷修复，check1 通过
+## 2026-12-12 HAL OOB OPEN hang：配置缺陷修复，check1/check2 通过
 
 两份 AUDIT-REQUEST 把 `cmd=0xe` 错认作半个 TX_DATA、把 `0x9` 错认作 intent
 请求；实际分别是 RX_DONE_W_REUSE 与 TX_DATA，真正 intent 请求为 `0x7`。
