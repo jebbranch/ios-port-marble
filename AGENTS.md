@@ -14,6 +14,26 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 当前主线是 Wi-Fi（0299–0303，总开机 83/120）；第 83 轮（`#311`）**实机全通硬件/MHI/固件/驱动栈（`firmware-and-stack-ready a=0x4 b=0x2d`、`runtime exit errno=0 milestone=5`）**：成功从 `RAMDisk` 借出 `amss.bin`/`board-2.bin`/`m3.bin`，完成 BHI DMA（`0x80000`）、45 次 MSI、`bhi-state a=0x2` 与 `ath11k` `stage=4`；音频暂停在 73/120；GPU 第二优先。
 详细状态以 `docs/status/STATUS.md` 为准。
 
+## 0.5 内核是 macOS 的，用户态是 iOS —— 不要用 macOS 的思维
+
+内核源码来自 XNU，但跑在上面的**用户态是真正的 iOS**（20H392）。两边的服务模型
+差得很远，用 macOS 的先验去推断 iOS 会走弯路。已经踩过的例子（2026-12-12）：
+
+| 想法（macOS 思维） | iOS 的事实 |
+|---|---|
+| "音频要靠 `coreaudiod`" | iOS **没有** `coreaudiod`；音频由 `mediaserverd` + 内核音频驱动完成 |
+| "HAL 插件放在 `/Library/Audio/Plug-Ins/HAL`" | iOS **没有**这个目录；`AudioServerPlugIn` 是 macOS 的机制 |
+| "触感靠 `hapticd` 守护进程" | iOS **没有** `hapticd`；触感在内核 `AppleHapticsSupport` + AOP 里 |
+| "进程没起来 → 一定是我们移植缺失" | 先查同版本真机：真机上也没有，就不算缺陷 |
+
+**规矩**：任何"某个守护进程/某套框架没跑"的结论，先用同版本真机（iPhone X, 20H392,
+root SSH）核对一遍再下判断。真机连不上的时候可以自建隧道：
+
+```bash
+pymobiledevice3 usbmux forward 2222 22
+sshpass -p 'iphone' ssh -p 2222 root@127.0.0.1
+```
+
 ## 1. 设备红线（不可协商）
 
 - **只允许 `fastboot boot`**。禁止 `flash` / `erase` / `format` / `set_active` /
@@ -26,6 +46,15 @@ iOS 16.7.16 用户态跑到 **Redmi Note 12 Turbo（marble / SM7475 / Snapdragon
 - 死机只建议用户**长按电源**；不做「再等等看」以外的补救。
 - 仓库不含 Apple / Qualcomm / Xiaomi 的二进制固件、IPSW、HFS 用户态镜像。
 - 不提交设备私密数据；公开文档统一用 `$SERIAL` 或 `<your-device>`。
+
+## 1.5 提交纪律
+
+- **一步一 commit**：每个步骤做完就提交，**无论成败**。失败的探测、被否掉的假设
+  同样要提交（写清"试了什么、结论是什么"），这样后来人不会重走。
+- 提交信息写**结论**而不是动作（"torch: INT_RT_STS 报 0x30，缺 VPH 供电"
+  优于 "update torch driver"）。
+- **取得重大成果后先询问用户是否 push**，不要自作主张推送；日常小步提交留在本地即可。
+- 文档与结论写进仓库（`docs/handoff/`），不要只留在对话里。
 
 ## 2. 构建 → 验证 → 开机
 
