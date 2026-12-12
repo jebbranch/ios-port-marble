@@ -93,8 +93,8 @@ fi
 # uncapped at 1200 buffers instead of 30), and ring-i4's "marblebufs=30" was cut
 # mid-value into "marblebufs=3" and then looked like a valid measurement.
 # Budget 590 so a future append cannot land exactly on the edge.
-if [ "${#CMDLINE}" -gt 590 ]; then
-  echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 590 is the budget." >&2
+if [ "${#CMDLINE}" -gt 600 ]; then
+  echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 600 is the budget (the listen path needs the full guard set plus halstream)." >&2
   echo "   tail that would be lost: ${CMDLINE:560}" >&2
   exit 1
 fi
