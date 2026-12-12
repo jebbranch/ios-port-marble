@@ -81,3 +81,38 @@ MARBLE CLIENTS 里 coreaudio 计数 = 0                                        �
 ### 下次注意
 - 读 dump 要在开机后 **2 分钟内**回 recovery
 - 若 ring 停在 ADSP 加载段 + 有 dasd crash，直接重刷，别当成回归
+
+## 2026-12-12 15:06 【定位完成】coreaudiod 和 hapticd 都没启动
+
+设备内 dump 拿到（按键触发，`logs/ring-key1.txt`）：`MARBLE CLIENTS` 242 条、
+`MARBLE PROCS` 452 条。
+
+进程名单里有：`mediaserverd(30)`、`assistantd(31)`、`audioclocksyncd(135)`、
+`SpringBoard`、`backboardd` 等等。
+
+**没有 `coreaudiod`，没有 `hapticd`，也没有任何崩溃记录**——它们不是崩溃退出，
+而是**从来没有被 launchd 启动**。
+
+### 一个澄清
+
+`MARBLE AUDIO: HAL staged binary=0 plist=0 bytes=87408/937` 里的 `=0` 是**错误码**，
+0 表示成功。函数最后返回 `(binary_error == 0 && plist_error == 0) ? 0 : ...`。
+所以 **HAL 插件确实已经装好**（87408 字节二进制 + 937 字节 plist）。
+
+### 所以音频和触感是同一个根因
+
+```
+HAL 插件已装 → 但没有 coreaudiod 去加载它 → 无音频设备 → 无声
+没有 hapticd → 没有任何触感请求 → 无震动
+```
+
+这不是"内核没写对"，而是**两个守护进程没起来**。
+
+### 下一步
+
+查 `com.apple.audio.coreaudiod` / `com.apple.hapticd` 的 launchd job 为什么不跑：
+- 从 20H392 的根镜像里读它们的 plist（同版本 iOS，我们有 iPhone X 的资产）
+- 重点看 `RequireHasEntitlement`、`HardwareDependent`、`KeepAlive`、`MachServices`
+- 若是"按需启动"（Mach service 触发），那只要有一个客户端连接就会拉起，
+  说明问题在更上层（没有客户端）
+- 若是崩溃在 dyld 阶段（无 crash report），需要看 `logd` 的早期日志
