@@ -286,7 +286,9 @@ jobs:
                    "MARBLE MARK: ibat " \
                    "MARBLE MARK: ibat sweep sid=" \
                    "MARBLE AUDPROBE: gate flag=" \
-                   "handed 0x10000 zeros" \
+                   "MARBLE AUDPROBE: %s status map type=%u shared bytes=0x10000" \
+                   "MARBLE AUDIO2 PCM: mapped stream=%u frames=%u bytes=%u" \
+                   "MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x" \
                    "registered uid=" \
                    "aop keys published bit2=" \
                    "on uid=" \

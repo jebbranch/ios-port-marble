@@ -1220,3 +1220,23 @@ check2 判据及结果见 [`criteria`](../../verify/audio-hang-repair-20261212/c
 旧工程绝对开机总数未统一，不伪造预算数字。注意两轮 `marbleaudioprobe` 均为关；
 check2 的 PCM 是内核合成音，未验证 mediaserverd/IOAudio2。后续用户选择低延迟的
 IOAudio2 mapped-buffer 路线；旧 AudioServerPlugIn `/dev/marble-speaker` 路线不再混入。
+
+## 2026-12-13 IOAudio2 stream buffer mapping：完成本地实现与 build，未上机
+
+从 iPhone X 20H392 kernelcache 还原 `IOAudio2Family` 并静态反汇编
+`IOAudio2DeviceUserClient::clientMemoryForType`：低 4 位组 0（type 0/1）返回同一个
+per-user-client `0x10000` 状态描述符；组 1 以低 28 位作为 stream ID 转发给输出流映射
+方法，因此 stream 200 的映射类型是 `0x100000c8`。status 字段与 sample ownership
+协议仍未确认，不依据未知字段驱动 feeder。
+
+`MarbleAudioProbe.cpp` 已为 stream 200 预建 512 帧 × 4 B = 2048 B 的共享映射缓冲，
+只处理精确的 `0x100000c8`；type 0/1 改为复用每个 user client 的一个状态描述符。
+selector 6 的 active=0 只读输出 512 帧摘要（nonzero/peak/hash），不打印 PCM、
+不送 AudioReach、不操作功放，也不触碰旧 `/dev/marble-speaker` 插件。
+
+完整本地 XNU 编译成功，最终 kernel SHA256 为
+`9df736fcef47a63b0d27bb7623c07fda37f00d938c8670ea3a7b73d72f62b903`；三个新增 marker
+各 1 次，新增代码无编译警告。`IOMethod` 函数指针转换与未用 `marble_a2_args` 警告
+在基线已存在。未打包 IOAudio2 专属镜像、未启动设备；真实 mediaserverd PCM 与
+AudioReach feeder 仍未验证。下一步先冻结 criteria，再打带 `marbleaudioprobe=1`
+和 `marblereboot=1` 的专属镜像，实测 `0x100000c8` map 和 stop witness。

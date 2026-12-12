@@ -5,6 +5,22 @@
 
 ## 一句话
 
+IOAudio2 的映射数据面已完成本地实现与编译，尚未上机；用户态 PCM 到 AudioReach 尚未接通。
+
+## 最新（2026-12-13，IOAudio2 PCM 映射实现，待实机验证）
+
+已从 20H392 kernelcache 还原并确认 IOAudio2 的映射分派：type 0/1 为每个 user client
+共享的 64 KiB 状态描述符；`0x10000000 + streamId` 是流缓冲映射，stream 200 对应
+`0x100000c8`。本地 `MarbleAudioProbe` 已改为一个共享的 512 帧/S16 双声道缓冲区，
+只接受该类型；停流时只读记录 buffer 摘要。完整本地 XNU build 通过，内核含新 markers。
+**尚未打 IOAudio2 专属镜像或启动设备；尚无 mediaserverd PCM map/写入证据，也没有接入
+AudioReach，更没有功放/听感验证。**
+
+下一步：冻结 IOAudio2 专属镜像判据、打包 `marbleaudioprobe=1` 且 `marblereboot=1`
+的候选镜像，验证真实 playback 是否请求 `0x100000c8` 并写入 buffer；收集到真实 PCM 后
+再接 bounded AudioReach feeder，功放保持关闭。两条用户态路线继续隔离：旧
+AudioServerPlugIn/`/dev/marble-speaker` 不得进入 IOAudio2 路径。
+
 ## 最新（2026-12-12，HAL hang 修复）
 
 `marblebringup=2` 的 OOB OPEN hang 已完成第一轮修复验证：profile 默认参数现在

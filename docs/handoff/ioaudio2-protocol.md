@@ -124,3 +124,26 @@ sel=6 sin=2 sout=0   in[0]=0xc8   in[1]=0x1
 2. 若仍不映射：检查 `output streams` 里是否还缺键（真机那条还有 `controls`、
    `input streams`、`SpeakerCalibrationData` 等）
 3. 或者它在等 `start`（selector 0）：我们目前没收到，说明它认为设备还没 ready
+
+## 2026-12-13：20H392 kernelcache 静态 ABI 交叉核对
+
+用本地 `tools/prelink_info.py` / `tools/prelink_rehydrate.py` 还原
+`work/iphone-x-recon/artifacts/kernelcache-20H392.macho` 中的
+`com.apple.iokit.IOAudio2Family`，再用 Xcode 自带 ARM64 反汇编器核对
+`IOAudio2DeviceUserClient::clientMemoryForType`（映射地址 `0xfffffff0059543fc`）：
+
+- 按 `type >> 28` 分派。高位为 0 的 type 0/1 返回同一个 user-client 状态描述符；
+  user-client 初始化在对象偏移 `+0x90` 建立 `0x10000` 字节缓冲区。
+- 高位为 1 时，先取低 28 位，再交给设备的输出流映射方法；所以 stream 200 的真实
+  请求类型是 `0x100000c8`，不是任意 `>=0x10000000` 的 type。
+- 高位为 2/3 走其它映射方法，当前单 Speaker probe 不应把它们误当 PCM 输出缓冲。
+
+这只确认了映射选择和长度契约；状态缓冲区内字段/所有权协议仍未从二进制或实测确认，
+不写猜测的 sample cursor。现有 probe 已按此把 type 0/1 改成每个 user client 复用同一
+状态描述符，并为 512 帧、S16 双声道（2048 B）预建一个 stream-200 缓冲区；仅允许
+`0x100000c8` 映射，停止时只读记录非零样本数、峰值和 hash，不输出 PCM 内容。
+
+**此刻只通过完整本地 XNU 编译，尚未打 IOAudio2 专属镜像/开机；仍没有 mediaserverd
+PCM 映射或 AudioReach 输入证据。** 这些改动没有调用 `/dev/marble-speaker`，也没有启用
+功放。下一道验证门是新镜像里出现 `type=0x100000c8` 映射及 stop witness；之后才把同一
+IOAudio2 缓冲接入 bounded AudioReach feeder，并单独证明 PCM 帧、峰值、ownership 和 DONE。
