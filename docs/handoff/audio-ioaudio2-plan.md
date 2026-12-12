@@ -215,3 +215,26 @@ MARBLE MARK: halbridge v1 node=/dev/marble-audio
 先解决 `init=0 profiles=0`：查 `marble_i2c.c` 里 `se15_aw_init()` 为什么没成功
 （`pass=1` 说明只探测了 1 次，`skip=1` 说明 bit-bang 被跳过）。
 这很可能是启动参数组合差异（这一版没带 `marbleamp*` 相关参数），不是代码回归。
+
+## 2026-12-12 15:39 用户听到声音，但日志证明不是我们那套
+
+用户在设置里拉铃声音量条时听到了声音。但这一轮的日志显示：
+
+```
+MARBLE AUDPROBE: IOAudio2Device start uid=Speaker
+MARBLE AUDPROBE: gate flag=0 exp=0        ← 门是关的，服务未注册
+MARBLE HAL（桥写入）= 0
+MARBLE I2C: geni amp = 0                  ← 功放一次没碰
+AW88 = 0
+```
+
+`AUDPROBE` 那 7 条是 `start()` 里的**无条件日志**（代码注释写明 "Unconditional,
+ahead of the gate"），紧随其后的 `gate flag=0` 说明 `registerService()` 没执行。
+
+⇒ **没有任何已记录路径能产生声音**。最可能是功放上电瞬态/爆音，或与音频栈无关的提示音。
+
+### 单变量验证
+
+只开 `marbleaudioprobe=1` 重打一版，再拉一次音量条：
+- 有声音 + `registered` + `IOAudio2DeviceUserClient <- pid N, mediaserverd` ⇒ 我们这套通了
+- 只有 `registered` 没有 open ⇒ 设备发布了但 mediaserverd 不认
