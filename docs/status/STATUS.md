@@ -16,8 +16,9 @@ IOAudio2 的映射数据面已完成本地实现与编译，尚未上机；用�
 **尚未打 IOAudio2 专属镜像或启动设备；尚无 mediaserverd PCM map/写入证据，也没有接入
 AudioReach，更没有功放/听感验证。**
 
-下一步：冻结 IOAudio2 专属镜像判据、打包 `marbleaudioprobe=1` 且 `marblereboot=1`
-的候选镜像，验证真实 playback 是否请求 `0x100000c8` 并写入 buffer；收集到真实 PCM 后
+下一步：按 [`verify/ioaudio2-probe-20261213/criteria.md`](../../verify/ioaudio2-probe-20261213/criteria.md)
+执行已冻结的 `marbleaudioprobe=1`、`marblereboot=1` 候选镜像，验证真实 playback 是否请求
+`0x100000c8` 并写入 buffer；收集到真实 PCM 后
 再接 bounded AudioReach feeder，功放保持关闭。两条用户态路线继续隔离：旧
 AudioServerPlugIn/`/dev/marble-speaker` 不得进入 IOAudio2 路径。
 
