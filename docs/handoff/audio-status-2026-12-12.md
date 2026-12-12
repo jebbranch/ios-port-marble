@@ -152,3 +152,40 @@ launchctl list           → 559 个 job
 
 下一步真正该做的：确认 mediaserverd 通过哪个 IOKit 服务找音频设备
 （IOAudio2Device 的 user client），再决定是伪造该服务还是移植驱动。
+
+## 2026-12-12 15:20 真机内核里的音频栈（我们要对齐的目标）
+
+从同版本 kernelcache（20H392）的符号统计：
+
+| 类 | 出现次数 | 作用 |
+|---|---|---|
+| `AppleSecondaryAudio` | 40 | 次级音频路径 |
+| `AppleEmbeddedAudio` | 27 | **嵌入式音频主驱动** |
+| `AppleAOPAudio*`（Service/DeviceNode/Provider/Firmware/LPMicInDevice） | 32/25/23/15/29 | AOP 音频（麦克风、低功耗） |
+| `AppleARMDMAAudioDevice` / `AppleARMIISAudioDevice` | 30/20 | DMA / I2S 引擎 |
+| `AppleCSCodecMikeyBusAudio` | 19 | 苹果自家 MikeyBus 编解码器 |
+| `AppleUSBAudio` | 35 | USB 音频 |
+
+结构是：`AppleEmbeddedAudio` 作为主驱动，向上给 mediaserverd 提供设备；
+向下接 `AppleARMIISAudioDevice`（I2S）+ 编解码器（MikeyBus）。
+
+## 为什么我们的移植没有音频设备
+
+这些类在我们内核里**是存在的**（同为苹果 kernelcache），但它们靠**设备树节点**匹配：
+
+- `arm-io/i2s*`（I2S 控制器节点）
+- 编解码器节点（`codec` / MikeyBus）
+- AOP 相关节点
+
+marble 的设备树里**没有这些苹果专有节点**（我们是高通平台，音频走 Q6/AudioReach），
+所以这些驱动一个都 match 不上 → mediaserverd 看不到任何输出设备 → 无声。
+
+## 两条路
+
+1. **伪造平台节点/服务**：让 `AppleEmbeddedAudio` 能 attach 到一个虚拟 I2S 引擎，
+   我们把它的 PCM 收下来，转给 AudioReach 或直接推功放。
+   工作量中等，但能复用苹果整条用户态链路（音量、路由、AudioToolbox 全免费）。
+2. **完全自研**：自己做一个 IOAudio2 设备给 mediaserverd 用。工作量大得多。
+
+初步倾向第 1 条：只要给 `AppleEmbeddedAudio` 一个能匹配的 provider，
+上层几乎不用改。
