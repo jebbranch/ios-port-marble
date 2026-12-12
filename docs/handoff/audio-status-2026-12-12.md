@@ -189,3 +189,26 @@ marble 的设备树里**没有这些苹果专有节点**（我们是高通平台
 
 初步倾向第 1 条：只要给 `AppleEmbeddedAudio` 一个能匹配的 provider，
 上层几乎不用改。
+
+## 2026-12-12 15:22 重要：之前的调查已经把这件事做通了 90%
+
+`docs/status/audio/audio-hal-bridge.md`（2026-11-02，2026-11-13 更新）是这条线的完整前史，
+其中已复核的关键结论：
+
+1. **`/product/audio` 不是门槛**：ep4 实验补了该节点，mediaserverd 仍然解析不到；
+   文档 §8 明确写"已补，ep4 证明不是门槛"。
+2. **mediaserverd 是活的**（F1–F4），它缺的是"下面没有任何它认识的音频设备"。
+3. **苹果认的那个设备依赖 AOP + MCA + CS35L26，marble 物理上没有**（F7）。
+4. 因此路线只能是：**自己造一个 Apple 认识的 IOAudio2 设备**，把 PCM 灌进已经打通的
+   AudioReach（F10：DSP 真收到过我们的 PCM）。
+5. **"发布一个苹果名字的驱动，iOS 用户态真的会来 open"已被证明过一次**（F11，
+   `AppleSPUHaptics*` 被打开过）——不是推测。
+
+也就是说今天我从 kernelcache 推出来的方向（伪造 provider 让 AppleEmbeddedAudio 匹配），
+前人已经用实验否掉了"补 DT 就行"这条，**正解是造 IOAudio2 设备**。
+
+## 下一步（明确）
+
+按 F9 的样板（`MarbleHaptics.cpp`：发布服务 + user client + 把每次调用打出来）
+写一个最小 IOAudio2Device：先只让它被 mediaserverd open 并打出 selector，
+再决定后面怎么把 PCM 接进 AudioReach。
