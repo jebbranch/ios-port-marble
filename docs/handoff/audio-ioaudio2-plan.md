@@ -189,3 +189,29 @@ opcode `0x0100100f`、clock id `0x204` 都在。
 
 ⇒ 重打一个 `marblelisten=1` 的镜像即可跑第 74 枪，
 判据见 `audio-hallisten-0298-2026-11-15.md` 末尾那 6 条。
+
+## 2026-12-12 15:37 第 74 枪：**没有执行**
+
+镜像 `images/shim-listen74.img`（`marblelisten=1` + `marblehalbridge=1`，
+boot-args 已核实含 `marblelisten=1`，共 496 字节，未超限）。设备 15:32 启动。
+
+日志 `logs/ring-listen74.txt`：
+
+```
+MARBLE MARK 总数 = 5
+MARBLE MARK: ampguard v1 pass=1 skip=1 init=0 profiles=0 rstA=0 rstB=0
+MARBLE MARK: halbridge v1 node=/dev/marble-audio
+```
+
+- `tdmcfg` / `listen v1` / `PRM 0x204` 相关 marker **一条都没有**
+  → 音频图那一段根本没跑
+- `ampguard ... init=0 profiles=0` → **功放没有初始化**，profile 没加载
+
+所以这一轮"没声音"的原因是**功放压根没被配起来**，与第 72 枪（功放配置成功但没时钟）
+不是同一个状态，第 74 枪的判据**未被检验**。
+
+## 下一步
+
+先解决 `init=0 profiles=0`：查 `marble_i2c.c` 里 `se15_aw_init()` 为什么没成功
+（`pass=1` 说明只探测了 1 次，`skip=1` 说明 bit-bang 被跳过）。
+这很可能是启动参数组合差异（这一版没带 `marbleamp*` 相关参数），不是代码回归。
