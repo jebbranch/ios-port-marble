@@ -45,3 +45,36 @@ MARBLE HAPTICS: AppleHapticsSupport chain AppleHapticsSupportCallan<-...<-OSObje
 44/44 有震感；`marble_vibe_sysctl` 可手动触发；`marble_haptics_kick()` 按键触发。
 
 所以缺的真的只是"最后一跳"：把 AOP 端点的请求 → 马达。
+
+## 2026-12-12 12:14 更正：不能用 usbdump 查我们自己的设备
+
+`tools/usbdump` 读的是 **macOS 的 IORegistry**，只能看到挂在 Mac 上的 USB 设备
+（所以真机 iPhone 可以查）。我们的移植设备是另一台机器，Mac 看不到它内部的服务树——
+之前拿 usbdump 查"我们设备"的接口属性，查到的其实是 Mac 眼里的 USB 描述符。
+
+**要在设备内部查"谁打开了哪个 IOService"，必须在设备内核里做。**
+
+## 实测：伪造的服务从没被打开
+
+`logs/ring-torch5.txt` 计数：
+
+| 标记 | 次数 | 含义 |
+|---|---|---|
+| `MARBLE HAPTICS`（注册/attach） | 40 | 服务注册 + AppleHapticsSupportCallan attach |
+| `MARBLE HAP:`（直驱序列） | 19 | `g_haptics_try()` 自检/按键，不是 iOS |
+| `externalMethod` | **0** | 没有用户态调用 |
+| `haptics_props` | **0** | 没有属性写入 |
+
+结论：用户打字/开关/返回主屏幕的触感请求**没有到达我们伪造的服务**。
+
+## 下一步（具体实现）
+
+在设备内核加一个延迟 dump（开机 60s 后）：
+
+1. 遍历 `kIOServicePlane` 的所有服务
+2. 对每个服务读 `IOUserClientCreator` 属性
+3. 打印「服务类名 ← pid, 进程名」
+
+判读：
+- 若 `hapticd`/`mediaserverd` 连的是 `AppleSPUHaptics*` → 我们的服务被打开但方法号不匹配（好办）
+- 若连的是别的（AOP/SPU 邮箱服务）→ 需要伪造 AOP 邮箱，工作量完全不同
