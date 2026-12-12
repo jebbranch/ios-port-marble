@@ -65,3 +65,21 @@ teardown 后主动 reset 回 Android。输入是内核正弦 1024 帧，衰减 1
 [`check2 result`](../../verify/audio-hang-repair-20261212/check2-result.md)。
 本任务累计新增启动 2 次；历史绝对总账未统一，不外推预算总数。
 源码配置缺陷与修复效果已实机确认；旧轮最终硬件复位的具体来源仍未知。
+
+## 后续用户态路线边界
+
+用户明确选择延迟较低的 **IOAudio2 / mediaserverd mapped-buffer** 路线，不再使用
+旧 AudioServerPlugIn / `/dev/marble-speaker` / `marble-audio=3` 播放栈。不要把两套
+user client、缓冲区 ABI、时钟或功放状态机拼在一起。
+
+check1/check2 都没有启用 `marbleaudioprobe`（ring 是 `gate flag=0 exp=0`），也没有
+IOAudio2 user-client open、selector 或 audio-buffer map；check2 的 `MARBLE SINE`
+来自内核自身。它们只验证 `marblebringup=2` 的 GLINK/AudioReach 后端。
+
+较早的 IOAudio2 实验已证明 mediaserverd 能 open Speaker，并以 selector 6 激活
+stream 200；当时未观察到 `clientMemoryForType(0x100000c8)` 请求。因此低延迟路线
+目前只证明控制握手，**PCM 还未从 mediaserverd 到达内核，更未接到 AudioReach**。
+后续应独立实现/验证 IOAudio2 stream memory 的所有权与消费，再接现有 bounded
+AudioReach 后端；在真实 PCM 通过格式、帧数和峰值判据前保持功放关闭。详见
+[`audio-ioaudio2-plan`](audio-ioaudio2-plan.md) 与
+[`ioaudio2-protocol`](ioaudio2-protocol.md)。

@@ -13,6 +13,9 @@
 完整控制生命周期与最多 30 个数字 buffer 也已通过：30/30 DONE、reject/fault=0，
 随后按 `marblereboot=1` 主动复位返回正常 Android。本任务新增启动共 2 次。
 测试输入是内核正弦，不是 HAL 用户态 PCM；功放关闭，尚无新的出声结论。
+下一阶段按用户选择走 IOAudio2/mediaserverd 映射缓冲路线；较早实验到过
+stream 200 激活，但尚未观察到音频缓冲映射或真实 PCM。旧 AudioServerPlugIn/
+`/dev/marble-speaker` 播放栈不纳入本轮。
 见 [修复与证据](../handoff/audio-hang-repair-2026-12-12.md)。
 下文旧“音频暂停 73/120”不再代表本次授权及当前阶段；12 月 9 日参考音频栈出声
 记录在 chronology，与这次 bounded HAL 控制链路分开计证据。

@@ -1217,4 +1217,6 @@ OPEN/PREPARE/START/STOP/CLOSE/UNMAP 六条控制应答全 `status=0`；数字路
 完整 bounded 数字 buffer 所有权链路两轮通过；旧轮具体硬件复位来源仍未知。
 check2 判据及结果见 [`criteria`](../../verify/audio-hang-repair-20261212/check2-criteria.md)
 与 [`result`](../../verify/audio-hang-repair-20261212/check2-result.md)。新增总计 2 次；
-旧工程绝对开机总数未统一，不伪造预算数字。
+旧工程绝对开机总数未统一，不伪造预算数字。注意两轮 `marbleaudioprobe` 均为关；
+check2 的 PCM 是内核合成音，未验证 mediaserverd/IOAudio2。后续用户选择低延迟的
+IOAudio2 mapped-buffer 路线；旧 AudioServerPlugIn `/dev/marble-speaker` 路线不再混入。
