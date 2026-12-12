@@ -65,3 +65,19 @@ MARBLE CLIENTS 里 coreaudio 计数 = 0                                        �
 
 实现：在已有的 registry dump 旁边加一个 `proc` 遍历，打印所有 BSD 进程名，
 确认 coreaudiod 是否存在、是否存在又退出。
+
+## 2026-12-12 14:39 进程 dump 两次都没拿到：ring 覆盖 + 早期崩溃
+
+1. **第一次（ring-procs1）**：设备跑了 9 分钟才回 recovery，Wi-Fi 扫描日志
+   （`MARBLE WIFI NET: scan result ...`）把 ring 里 60 秒处的 dump 覆盖了，
+   `MARBLE CLIENTS` / `MARBLE PROCS` 都是 0。**结论：读 dump 必须开机后 2 分钟内回 recovery。**
+2. **第二次（ring-procs2）**：ring 只有 2030 行、停在与 ADSP 加载阶段，并有
+   ```
+   CRASH dasd[299] sig 6 code 0x0 ... Process[299] crashed: dasd. Too many corpses being created.
+   ```
+   系统在早期就没走完（SPMI 初始化未完成 → dump 线程根本没启动）。
+   同一镜像上两次都是好启动，判断为**偶发**，不是 dump 代码问题。
+
+### 下次注意
+- 读 dump 要在开机后 **2 分钟内**回 recovery
+- 若 ring 停在 ADSP 加载段 + 有 dasd crash，直接重刷，别当成回归
