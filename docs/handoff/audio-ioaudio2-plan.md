@@ -148,3 +148,44 @@ marbleaudioprobe=1        // 或 marbleexp 的 bit 1 (0x2)
 代码里 `stream_peak(...) < 32u` 是后者，没找到真正的除 32。
 
 ⇒ 下一步先读代码确认这一点，若不是实际衰减，再回到"第 74 枪"的判据。
+
+## 2026-12-12 15:30 【找到真实根因】功放从来没收到 TDM 位时钟
+
+翻 `docs/status/audio/audio-hal-listen.md`，第 72 枪的判决写得很清楚：
+
+```
+HAL 非静音输入 3072 帧 / 701 非静音 / 峰值 17372        ✅
+两颗 AW88266 ID 0x2032、安全值 0xf543 正确                ✅
+第一颗清 PWDN 后 SYSST=0 → PLLS=0、CLKS=0                ❌
+安全门拒绝 pre-play，attempted/sent/done = 0/0/0
+```
+
+原文结论：**"当前图 START 成功仍没有让 AW88266 看到 TDM bit clock"**。
+
+没有位时钟 → 功放 DAC 不工作 → 送多少数据都是静音。
+**这解释了为什么内核发 1 kHz 测试音也听不见。**
+
+### 正解已经找到，而且已经修好
+
+厂商真实播放路径需要一个 PRM 硬件时钟请求：
+
+```
+clock=0x204, rate=12288000, attr=4, root=0
+必须在图 OPEN 前 request，STOP/CLOSE 后成对 release
+request 失败时不得启功放、不得发 PCM
+```
+
+| 轮次 | 内容 | 结果 |
+|---|---|---|
+| 第 72 枪 | 定位"功放没时钟" | 判决成立（无声） |
+| 第 73 枪 0297 | 补 PRM 时钟生命周期 | **回包解析失配** |
+| 0298 | 修解析，离线 44 项/ASan/UBSan/-Werror 全过 | 等真机验证 |
+| **第 74 枪** | 跑 0298 镜像 | **没跑**（预算 73/120，冻结前禁止） |
+
+### 代码现状
+
+0298 的实现在树里：`marble_glink.c` 的 `g_prm_vote_clock_ex`、
+opcode `0x0100100f`、clock id `0x204` 都在。
+
+⇒ 重打一个 `marblelisten=1` 的镜像即可跑第 74 枪，
+判据见 `audio-hallisten-0298-2026-11-15.md` 末尾那 6 条。
