@@ -305,3 +305,53 @@ MARBLE XFER: open stage=sent
 2. 复位前最后一条 marker 属于哪个线程
 3. OPEN 的响应是否真的进了 `g_rx_one`（`MARBLE RXH` 在 `sent` 之后没再出现，
    说明响应可能**还没到**就复位了——这与"处理响应时崩"不符，需要下一轮确认）
+
+---
+
+## 10. 20:22 【根因方向】RX ring 卡在半个 TX_DATA 头上，导致永久等待
+
+`logs/ring-tl.txt`（加了 try_lock 和 RXH 打印）：
+
+```
+MARBLE XFER: open stage=pre-poll
+MARBLE RXH: cmd=0xe p1=0x3 p2=0x70 tail=3024 avail=8 len=16384
+MARBLE XFER: open stage=polled ready=0
+（卡死，无 panic，看门狗复位）
+```
+
+### 机制
+
+`g_rx_one()` 里 TX_DATA / TX_DATA_CONT 的处理：
+
+```c
+if (avail < 16) {
+    return -1;                 /* 头都没读全，不消费 */
+}
+...
+if (avail < 16 + chunk) {
+    return -1;                 /* 负载没到，不消费 */
+}
+```
+
+日志里 `avail = 8`，连 16 字节的完整头都不够 ⇒ 返回 -1 ⇒
+`g_drain()` 的 `while (got < 256 && g_rx_one() == 0)` 立刻退出、**ring 不前进** ⇒
+ring 永远停在同一个位置 ⇒ OPEN 的响应永远等不到 ⇒ 用户态卡死 ⇒ 看门狗复位。
+
+**这与"不打印 panic、直接卡死后重启"完全一致**——不是崩溃，是永久等待。
+
+### 为什么只有 8 字节
+
+TX_DATA 的负载要靠 RX intent 才能送达（`cmd=0x9` = RX_INTENT_REQ，日志里
+p2 从 0x5 递增到 0x7）。若 intent 供给不足，远端就只发得出头、发不出体。
+
+### 下一步（三个具体检查）
+
+1. `CMD_RX_INTENT_REQ` 的处理：我们是否真的回 ACK 并交出 buffer
+   （日志里 `cmd=0x9` 出现多次，但**没有对应的 ACK 打印**）
+2. `g_rx_one()` 返回 -1 时，`g_drain()` 是否应该继续尝试而不是退出
+3. `avail` 的计算是否把「已占用但未消费」的空间算对了
+
+### 已排除
+
+- try_lock 改动没有改变行为（仍卡死）⇒ 不是自死锁
+- `g_drain` 就绪判断、`g_hal_send` 分片、`g_hal_poll` 内容，均已有证据排除
