@@ -238,3 +238,35 @@ ahead of the gate"），紧随其后的 `gate flag=0` 说明 `registerService()`
 只开 `marbleaudioprobe=1` 重打一版，再拉一次音量条：
 - 有声音 + `registered` + `IOAudio2DeviceUserClient <- pid N, mediaserverd` ⇒ 我们这套通了
 - 只有 `registered` 没有 open ⇒ 设备发布了但 mediaserverd 不认
+
+## 2026-12-12 15:41 门打开后的实测：设备注册成功，但 mediaserverd 一次都没来 open
+
+镜像 `images/shim-probe2.img`（`marbleaudioprobe=1`），日志 `logs/ring-probe2.txt`：
+
+```
+MARBLE AUDPROBE: gate flag=1 exp=0
+MARBLE AUDPROBE: aop keys published bit2=0 cpf=0 isps=0 MISSING
+MARBLE AUDPROBE: AppleAOPAudioController registered
+MARBLE AUDPROBE: IOAudio2Device registered uid=Speaker
+MARBLE AUDPROBE: AppleEmbeddedAudioDevice registered uid=Codec
+MARBLE AUDPROBE: AppleActuatorSecondaryAudio registered uid=Actuator
+```
+
+`MARBLE CLIENTS` 共 242 条（dump 正常执行），其中匹配
+`IOAudio2|AOP|Actuator|Embedded` 的条目数 = **0**。
+
+⇒ **服务都发布成功了，但 mediaserverd 从来没打开过任何一个。**
+
+同一轮：拉铃声音量条**没有声音**（门开与不开都一样）。
+
+### 结论
+
+"发布一个苹果名字的服务，iOS 就会来用"这件事在音频上**不成立**（与触感那次不同）。
+mediaserverd 不认我们的设备，原因候选：
+
+1. **时序**：它在启动早期按 `IOServiceFirstPublish` 等过一轮，我们的注册发生在窗口之后
+2. **属性缺失**：`aop keys ... MISSING` 说明它要的 AOP 属性键没齐
+3. 它在别处已经判定"没有音频硬件"，之后不再扫描
+
+下一步应先把 1 排除：让这些服务在 mediaserverd 之前就 publish（目前挂在 SPMI 初始化之后，
+可能太晚），或者在 publish 时补上 MISSING 的那几个 AOP 键。
