@@ -259,3 +259,49 @@ MARBLE XFER: open stage=sent
   后者在 `stream_active == 0` 时什么都不做。
 - `g_hal_send()` 的长度分片：OPEN 40 字节、span 56，远小于 `g_tx_len`；
   且 `sent` 已经打印，说明它返回成功。
+
+---
+
+## 9. 并发审计结果（20:15，纯代码，未开机）
+
+### 9.1 `g_drain()` 有两个调用线程
+
+| 线程 | 路径 |
+|---|---|
+| bringup / 主线程 | `g_hal_poll()` → `g_drain(0)`；`g_hal_send()` 的重试循环里也调 `g_hal_poll()` |
+| `g_client_pump` 线程 | `while (!g_client_stop) { …; g_drain(5); g_wait(5); }`（`marble_glink.c:1212`） |
+
+此外 `g_wait_flag()` / `g_wait_riid()` 内部也各调 `g_drain(0)`。
+
+### 9.2 锁存在，创建时机早于泵启动
+
+```
+153:  static lck_mtx_t *g_rx_mtx;
+9771: if (g_rx_mtx == NULL) { … g_rx_mtx = lck_mtx_alloc_init(…) }
+```
+
+`g_rx_mtx` 在 GLINK 初始化里创建，`marble_glink_client_start()` 在之后才启动泵线程，
+所以"锁还没建就并发"这个假设**不成立**。
+
+`g_drain()` 里的 `if (g_rx_mtx)` 判断仍然保留着（防御式写法），目前不会走进空分支。
+
+### 9.3 未发现 `g_drain` 的重入
+
+`g_send()` 内**没有** `g_drain` / `g_wait_riid` / `g_hal_poll` 调用，
+所以"持锁处理 cmd 时再调 g_drain 造成自死锁"这条**没有证据**。
+
+`g_hal_send()` 的重试循环会调 `g_hal_poll()` → `g_drain(0)`，但那是在未持锁时，
+不构成重入。
+
+### 9.4 结论：并发是可能，但还没被证明
+
+目前只能说"RX 有两条线程在跑"，**不能证明**复位由竞争引起。
+若要证实，需要在 `g_drain` 的加锁/解锁和 `g_rx_one` 的每次读取处加
+**线程 id + 时间戳**的 marker，看复位前最后一个 marker 属于哪个线程。
+
+### 9.5 仍未确认（下一步）
+
+1. 复位类型：panic 还是 watchdog（决定是内存错误还是死锁）
+2. 复位前最后一条 marker 属于哪个线程
+3. OPEN 的响应是否真的进了 `g_rx_one`（`MARBLE RXH` 在 `sent` 之后没再出现，
+   说明响应可能**还没到**就复位了——这与"处理响应时崩"不符，需要下一轮确认）
