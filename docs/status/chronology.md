@@ -1237,6 +1237,10 @@ selector 6 的 active=0 只读输出 512 帧摘要（nonzero/peak/hash），不�
 完整本地 XNU 编译成功，最终 kernel SHA256 为
 `9df736fcef47a63b0d27bb7623c07fda37f00d938c8670ea3a7b73d72f62b903`；三个新增 marker
 各 1 次，新增代码无编译警告。`IOMethod` 函数指针转换与未用 `marble_a2_args` 警告
-在基线已存在。未打包 IOAudio2 专属镜像、未启动设备；真实 mediaserverd PCM 与
-AudioReach feeder 仍未验证。下一步先冻结 criteria，再打带 `marbleaudioprobe=1`
-和 `marblereboot=1` 的专属镜像，实测 `0x100000c8` map 和 stop witness。
+在基线已存在。已打包但尚未启动 IOAudio2 专属镜像
+`images/audio2-probe-20261213.img`，SHA256
+`0dee2a7df9519d24fda4d6053478674611e665e75448d719ac19304281144b79`，cmdline 491 字节、
+`marbletime=1797098781`；真实 mediaserverd PCM 与 AudioReach feeder 仍未验证。实机前置
+核验已通过：Android `sys.boot_completed=1`，HFSX `HX`/4096 B/total `4194304`/free
+`431566`，旧 ring 身份 `marbletime=1797084930`。下一步才是单次 `fastboot boot`，实测
+`0x100000c8` map 和 stop witness。

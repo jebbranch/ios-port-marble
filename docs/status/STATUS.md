@@ -13,7 +13,9 @@ IOAudio2 的映射数据面已完成本地实现与编译，尚未上机；用�
 共享的 64 KiB 状态描述符；`0x10000000 + streamId` 是流缓冲映射，stream 200 对应
 `0x100000c8`。本地 `MarbleAudioProbe` 已改为一个共享的 512 帧/S16 双声道缓冲区，
 只接受该类型；停流时只读记录 buffer 摘要。完整本地 XNU build 通过，内核含新 markers。
-**尚未打 IOAudio2 专属镜像或启动设备；尚无 mediaserverd PCM map/写入证据，也没有接入
+候选镜像 `images/audio2-probe-20261213.img` 已冻结，SHA-256
+`0dee2a7df9519d24fda4d6053478674611e665e75448d719ac19304281144b79`，cmdline 491 字节，
+`marbletime=1797098781`。**尚未启动设备；仍无 mediaserverd PCM map/写入证据，也没有接入
 AudioReach，更没有功放/听感验证。**
 
 下一步：按 [`verify/ioaudio2-probe-20261213/criteria.md`](../../verify/ioaudio2-probe-20261213/criteria.md)
