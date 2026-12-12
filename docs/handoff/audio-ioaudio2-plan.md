@@ -96,3 +96,32 @@ IOAudioDevice.h  IOAudioEngine.h  IOAudioControl.h  IOAudioDefines.h  IOAudioDeb
 - 第 1 步是逆行重建，**可能发现 IOAudio2Device 的构造需要苹果私有参数**，那时要改走
   "在 IOAudio2Device 的子类里完全接管 start"或者退回"自研非苹果栈"。
 - 每个步骤都以"ring 里有对应证据"为止损点，拿不到证据就停下来改方案，不硬往下推。
+
+## 2026-12-12 15:26 【推翻自己】假 IOAudio2 设备早就写好了
+
+`iokit/Kernel/arm/hid/MarbleAudioProbe.cpp`（758 行，已在 `iokit/conf/files.arm64`
+编译列表里）已经包含整套：
+
+| 类 | 作用 |
+|---|---|
+| `MarbleAudioUCBase : IOUserClient` | 基类，逐次打印调用 |
+| `AppleAOPAudioUserClient` | AOP 音频 user client |
+| `AppleAOPAudioController : IOService` | **mediaserverd 等的那个服务** |
+| `IOAudio2DeviceUserClient` | IOAudio2 的 user client |
+| `MarbleAudioDevice : IOService` | 带 `marbleDeviceUID()` 的设备基类 |
+| `IOAudio2Device : MarbleAudioDevice` | 同名设备类，UID = "Speaker" |
+
+之前 `nm` 看到的那 45 个 `IOAudio2Device` 符号**就是我们自己的**，不是苹果的。
+
+### 开关
+
+```c
+marbleaudioprobe=1        // 或 marbleexp 的 bit 1 (0x2)
+```
+
+没开时日志打 `MARBLE AUDIO: disabled`——我们之前每轮都是这个状态。
+
+### 所以计划要改
+
+不用写新代码，先**把开关打开**跑一轮，看这套假栈能不能被 mediaserverd 认。
+原计划的第 1、2 步（重建头文件、写子类）**作废**。
