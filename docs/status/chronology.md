@@ -1187,3 +1187,26 @@ bash scripts/mkimage.sh marbleprelink=1 marblegpu=0 marblegpudelay=2000 marble-a
 
 bash scripts/boot_one.sh images/audio-a14.img metal-audio14
 ```
+
+## 2026-12-12 HAL OOB OPEN hang：配置缺陷修复，check1 通过
+
+两份 AUDIT-REQUEST 把 `cmd=0xe` 错认作半个 TX_DATA、把 `0x9` 错认作 intent
+请求；实际分别是 RX_DONE_W_REUSE 与 TX_DATA，真正 intent 请求为 `0x7`。
+源码审计及离线执行确认尾包应前进 8 字节，不应跳包、加 intent 或无限 spin。
+
+真实缺陷是 profile=2 直接进 HAL 而绕过 guard，且底层 S1/IOVA/SHM 消费者仍只读
+原始 cmdline，profile 未提供默认值。新增共享 resolver、恢复历史验证过的
+IOVA `0x1ffe8000` / SHM high=1 / AP=3，统一 guard 并拒绝电池/第二协议 owner。
+新增 `marblehalcheck=1`，只做 OPEN/CLOSE/UNMAP，无功放/PCM 提交。
+源码提交 `5a1a6f8`（本地 dxb），固定 overlay、工具及冻结判据提交 `2729258`。
+
+check1 只启动一次：image SHA `0794e230…bad51f4`，新 ring
+`marbletime=1797082397`、total=`156870`、seq=`232`。三条控制应答均 0，
+`halcheck open=1 close=0 unmap=0`，主动 `PSCI SYSTEM_RESET` 后返回正常 Android。
+同样 `RX_DONE / avail=8` 之后实际收到 OPEN 成功回复，实机否定“半包卡死”。
+旧轮的最终硬件复位源仍未知，不能凭无 panic 文本认定 watchdog。
+详见 [check1 result](../../verify/audio-hang-repair-20261212/check1-result.md)。
+
+本任务新增 1 次；12 月 9 日账本 357/500 后，12 月 12 日旧测试缺统一次数，
+因此不声称当前全工程绝对计数。用户授权必要实机测试，并要求 cmdline 自动复位；
+返回 recovery 或正常 Android 都有效。下一步只切 `marblehalcheck=0` 验证 bounded 数字流。

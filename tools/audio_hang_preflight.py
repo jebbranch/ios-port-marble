@@ -20,22 +20,31 @@ def main():
     args = ap.parse_args()
     state = subprocess.check_output(['adb', '-s', args.serial, 'get-state'],
                                     text=True, timeout=10).strip()
-    assert state == 'recovery', state
+    assert state in ('recovery', 'device'), state
+    if state == 'device':
+        assert adb(args.serial, 'getprop sys.boot_completed').strip() == b'1'
+        assert b'uid=0(root)' in adb(args.serial, 'su -c id')
+
+    def root_read(command):
+        if state == 'device':
+            command = "su -c '" + command + "'"
+        return adb(args.serial, command)
+
     model = adb(args.serial, 'getprop ro.product.device').decode().strip()
     assert model == 'marble', model
-    geometry = adb(args.serial, 'cat /sys/class/block/sda33/start /sys/class/block/sda33/size')
+    geometry = root_read('cat /sys/class/block/sda33/start /sys/class/block/sda33/size')
     sectors_start, sectors_size = map(int, geometry.split())
     assert (sectors_start, sectors_size) == (24858624, 470183896)
     volume_block = 0x3603600 - sectors_start // 8
     assert sectors_start % 8 == 0 and volume_block == 53529600
-    volume = adb(args.serial, 'dd if=/dev/block/sda33 bs=4096 skip=%d count=1 2>/dev/null' % volume_block)
+    volume = root_read('dd if=/dev/block/sda33 bs=4096 skip=%d count=1 2>/dev/null' % volume_block)
     assert len(volume) == 4096
     header = volume[1024:1536]
     signature = header[:2]
     assert signature in (b'H+', b'HX'), signature
     block_size, total_blocks, free_blocks = struct.unpack_from('>III', header, 40)
     assert block_size in (4096, 8192, 16384) and 0 < free_blocks < total_blocks
-    ring = adb(args.serial, 'dd if=/dev/block/sda33 bs=4096 skip=58771962 count=1 2>/dev/null')
+    ring = root_read('dd if=/dev/block/sda33 bs=4096 skip=58771962 count=1 2>/dev/null')
     magic, version, size, total, seq = struct.unpack_from('<8sIIQQ', ring)
     assert magic in (b'SWEETLOG', b'MARBLELO') and version == 1 and size == 4194304
     # Keep the raw serial out of committed/public evidence.

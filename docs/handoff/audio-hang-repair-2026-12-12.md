@@ -52,5 +52,12 @@ S16 值，共 136656 项断言通过。严格 stub 使用
 
 ## 当前判决
 
-本地修复与检查完成，尚未启动修复镜像。每次实机启动需独立冻结 criteria 和镜像身份，
-结果另存 result，不能事后修改 criteria。
+第一轮实机通过：`OPEN / CLOSE / UNMAP` 全部 `status=0`，随后主动
+`PSCI SYSTEM_RESET` 并返回正常 Android。新 ring `marbletime=1797082397`、
+total=`156870`、sequence=`232`，raw/text 有效窗口逐字节一致。
+同样的 `RX_DONE / avail=8` 后收到 OPEN 应答，实机否定了原文“半包”解释。
+详见 [`check1-result`](../../verify/audio-hang-repair-20261212/check1-result.md)。
+
+接下来仅切换 `marblehalcheck=0` 验证完整 bounded 数字流，仍不开功放。
+每次启动独立冻结 criteria 和镜像身份，结果另存 result，不能事后修改 criteria。
+本任务已新增启动 1 次；历史全工程总计缺少 12 月 12 日统一账本，不编造绝对次数。

@@ -1,0 +1,71 @@
+{
+  "passed": true,
+  "mode": "control",
+  "gates": {
+    "raw_text_window": true,
+    "identity": true,
+    "guard": true,
+    "effective_configuration": true,
+    "amp_bypass": true,
+    "s1_permissions": true,
+    "s1_mapping": true,
+    "shared_memory": true,
+    "graph": true,
+    "controls": true,
+    "done_and_active_reset": true,
+    "control_only_summary": true,
+    "no_forbidden_paths": true,
+    "ordered_reset": true
+  },
+  "total": 156870,
+  "sequence": 232,
+  "marbletime": "1797082397",
+  "image_sha256": "0794e2304e6654b05c3e0668bfed7f0f6bb9a755180a49ae56a200adebad51f4",
+  "raw_sha256": "7a92482778a538ebc9f4f4344873e4893e5fc4ed548bd29a8b19eecf22f7e95d",
+  "text_sha256": "9938c3455a850aa4d6cd50cec3dbe8dbcf56b27921ce6eb65b4712a21dbd6284",
+  "controls": {
+    "open": [
+      [
+        "0x1001000",
+        0
+      ]
+    ],
+    "close": [
+      [
+        "0x1001004",
+        0
+      ]
+    ],
+    "unmap": [
+      [
+        "0x100100d",
+        0
+      ]
+    ]
+  },
+  "stream": null,
+  "forbidden_counts": {
+    "MARBLE MARK: ampwrite": 0,
+    "MARBLE MARK: ampguard": 0,
+    "pcm tone start": 0,
+    "pcm tone done": 0,
+    "data_buffer send": 0,
+    "panic(cpu": 0,
+    "Debugger called:": 0,
+    "stage-2 programming skipped": 0,
+    "MARBLE HALSTREAM: ctrl ": 0,
+    "missing verified S1 mapping": 0,
+    "invalid configuration; no GLINK or OPEN": 0,
+    "MARBLE HALSTREAM: sent=": 0,
+    "MARBLE HALSTREAM: ready ": 0,
+    "MARBLE SINE:": 0,
+    "halstream ctrl v1 prepare ": 0,
+    "halstream ctrl v1 start ": 0,
+    "halstream ctrl v1 stop ": 0
+  },
+  "not_claimed": [
+    "speaker output",
+    "audibility",
+    "platform reset source of old failures"
+  ]
+}
