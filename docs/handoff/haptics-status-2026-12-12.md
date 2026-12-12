@@ -78,3 +78,36 @@ MARBLE HAPTICS: AppleHapticsSupport chain AppleHapticsSupportCallan<-...<-OSObje
 判读：
 - 若 `hapticd`/`mediaserverd` 连的是 `AppleSPUHaptics*` → 我们的服务被打开但方法号不匹配（好办）
 - 若连的是别的（AOP/SPU 邮箱服务）→ 需要伪造 AOP 邮箱，工作量完全不同
+
+## 2026-12-12 12:30 设备内 dump 结果：触感服务没有任何用户端
+
+新增 `MarbleHaptics.cpp` 里的 `marble_dump_clients_start()`：开机 60 秒后遍历
+`kIOServicePlane`，打印所有带 `IOUserClientCreator` 的服务。
+
+实测（`logs/ring-hap1.txt`，162 条）：
+
+```
+RootDomainUserClient <- pid 30, mediaserverd
+RootDomainUserClient <- pid 40, powerd
+AppleKeyStoreUserClient <- pid 113, securityd
+...
+```
+
+**没有任何一条指向触感相关服务**：没有 `AppleSPUHapticsAudioUC`、没有
+`AppleSPUHapticsManagerUC`、没有 `AppleHapticsSupport`，**连 `hapticd` 都没出现**。
+
+结论：iOS 的触感请求既没有走到我们伪造的 AOP 服务，也没有建立任何 IOKit 用户端。
+真实路径应该是 **AOP 共享内存/邮箱**，我们没模拟，请求在 AppleHapticsSupportCallan
+之后就消失了。
+
+## 因此方向要换（重要）
+
+优先级文档里"HakiOS AudioServerPlugIn `Actuator`"指的是**用户态音频 HAL 插件里的
+Actuator 端点**——CoreHaptics 的请求经音频 HAL 下来，插件再写字符设备给马达。
+
+这条路不依赖 AOP 硬件模拟，和"触感走音频"的说法一致，是当前唯一可行的方向。
+
+下一步：
+1. 查我们现在有没有 AudioServerPlugIn（音频那条线做过）
+2. 若有，在插件里加 Actuator 端点；若没有，先做插件骨架
+3. 插件把触感请求写 `/dev/marble-haptic`，内核侧接 `g_haptics_try()` 的时序
