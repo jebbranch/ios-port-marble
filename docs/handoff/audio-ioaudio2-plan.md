@@ -290,3 +290,31 @@ mediaserverd 不认我们的设备，原因候选：
 ### 重跑条件
 
 同一个镜像，开机后**等 90 秒**再按音量键触发 dump，然后回 recovery 读。
+
+## 2026-12-12 15:52 【重大】mediaserverd 确实打开了我们的 IOAudio2Device
+
+上一轮 0 次 open 是**我自己的 dump 截断**（`found >= 120` 就 break）。把上限提到 400 后
+（`images/shim-cap1.img`，`logs/ring-cap1.txt`，342 条客户端）：
+
+```
+MARBLE CLIENTS: IOAudio2DeviceUserClient <- pid 30, mediaserverd   （多条）
+MARBLE CLIENTS: AppleSPUHapticsAudioUC <- pid 59, backboardd
+MARBLE CLIENTS: AppleAOPButtonHapticsServiceUserClient <- pid 59, backboardd
+```
+
+⇒ **iOS 的音频栈接受我们的假设备**，mediaserverd（pid 30）持有多个
+`IOAudio2DeviceUserClient` 实例。
+
+### 顺带更正触感
+
+`AppleSPUHapticsAudioUC` / `AppleAOPButtonHapticsServiceUserClient` 由 **backboardd(59)**
+打开——所以触感的服务**是被使用的**。今天早上"从没被打开"的结论同样是 dump 截断造成的假象。
+
+### 当前状态
+
+- open ✓
+- `externalMethod` 计数仍为 **0** → 客户端只是持有连接，还没有发起调用
+  （因为设备没有 engine/stream，没有可播放的通道）
+
+下一步：给 `IOAudio2Device` 造一个 engine/stream，让它开始发 IO 请求，
+那时 `externalMethod` 才会出现 selector 序列。
