@@ -150,6 +150,18 @@ bash scripts/boot_one.sh images/<img> <label>
 
 ## 6. 环境与工具
 
+### 外部参考资料（先查再逆向）
+
+| 来源 | 用途 |
+|---|---|
+| https://theapplewiki.com/wiki/Dev:IOAudio2Device | **IOAudio2 的完整 selector 表、内存映射布局、通知结构**。查它比反汇编 kernelcache 快一个数量级——kernelcache 是去符号的，`nm` 拿不到 IOAudio2 的符号 |
+| https://theapplewiki.com/wiki/Dev: | 其他内核类的同类页面，遇到陌生 kext 先在这里搜 |
+
+2026-12-12 实测：mediaserverd 反复调 selector 6，Wiki 上直接写明那是
+`setStreamActive(streamId, active)`，还给出了 `0x10000000 + streamId` 的缓冲区映射规则。
+
+
+
 - GitHub HTTPS/网页/API 经常炸；SSH 推通常能过。没有 `gh` CLI。
 - CI 只在 push 到 `main` 且路径含 `xnu/patches/**` 或 workflow 时触发。
 - runner 类失败（`Job is waiting for a hosted runner to come online`）表示作业根本没进 Build；
