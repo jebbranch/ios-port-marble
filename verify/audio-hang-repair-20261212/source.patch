@@ -1,0 +1,359 @@
+diff --git a/bsd/dev/marble_audio_boot.h b/bsd/dev/marble_audio_boot.h
+new file mode 100644
+index 0000000..ee67e32
+--- /dev/null
++++ b/bsd/dev/marble_audio_boot.h
+@@ -0,0 +1,8 @@
++#ifndef MARBLE_AUDIO_BOOT_H
++#define MARBLE_AUDIO_BOOT_H
++
++/* Explicit boot arguments win; profile 2 supplies the bounded HAL defaults. */
++int marble_bringup_profile(void);
++int marble_audio_boot_argn(const char *name, void *value, int size);
++
++#endif
+diff --git a/bsd/dev/marble_audio_bridge.c b/bsd/dev/marble_audio_bridge.c
+index a8e34dd..7dd0e98 100644
+--- a/bsd/dev/marble_audio_bridge.c
++++ b/bsd/dev/marble_audio_bridge.c
+@@ -24,6 +24,7 @@
+ #include <libkern/libkern.h>
+ #include <miscfs/devfs/devfs.h>
+ #include <pexpert/pexpert.h>
++#include "marble_audio_boot.h"
+ 
+ extern void marble_log_append(const char *c, int size);
+ 
+@@ -306,7 +307,7 @@ marble_audio_bridge_init(void)
+ 	if (bridge_enabled) {
+ 		return;
+ 	}
+-	(void)PE_parse_boot_argn("marblehalbridge", &enabled, sizeof(enabled));
++	(void)marble_audio_boot_argn("marblehalbridge", &enabled, sizeof(enabled));
+ 	if (!enabled) {
+ 		return;
+ 	}
+diff --git a/bsd/dev/marble_glink.c b/bsd/dev/marble_glink.c
+index 2c03506..fdf0b44 100644
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -35,8 +35,7 @@
+ #include <arm/caches_internal.h>
+ #include <vm/vm_kern.h>
+ #include "marble_audio_stream.h"
+-
+-int marble_bringup_profile(void);   /* marblebringup: see the definition */
++#include "marble_audio_boot.h"
+ 
+ extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
+     vm_offset_t end, vm_prot_t prot, unsigned int flags);
+@@ -4989,7 +4988,7 @@ g_smmu_probe(void)
+ 	{
+ 		int s1 = 0;
+ 
+-		(void)PE_parse_boot_argn("marbles1", &s1, sizeof(s1));
++		(void)marble_audio_boot_argn("marbles1", &s1, sizeof(s1));
+ 		if (s1) {
+ 			int cbn = 5, iova_mode = 0;
+ 			int s1_ns = 0, s1_ttbr1 = 0, s1_tcr2 = 0, wide = 0;
+@@ -5004,7 +5003,7 @@ g_smmu_probe(void)
+ 
+ 			(void)PE_parse_boot_argn("marbles1cb", &cbn,
+ 			    sizeof(cbn));
+-			(void)PE_parse_boot_argn("marbleiova", &iova_mode,
++			(void)marble_audio_boot_argn("marbleiova", &iova_mode,
+ 			    sizeof(iova_mode));
+ 			/* Empirical knobs for the walk itself; each is a
+ 			 * candidate explanation for the persistent TF. */
+@@ -5016,7 +5015,7 @@ g_smmu_probe(void)
+ 			    sizeof(s1_ttbr1));
+ 			(void)PE_parse_boot_argn("marbles1tbl", &s1_tbl,
+ 			    sizeof(s1_tbl));
+-			(void)PE_parse_boot_argn("marbles1va", &s1_va,
++			(void)marble_audio_boot_argn("marbles1va", &s1_va,
+ 			    sizeof(s1_va));
+ 			(void)PE_parse_boot_argn("marbles1pa", &s1_pa,
+ 			    sizeof(s1_pa));
+@@ -5117,7 +5116,7 @@ g_smmu_probe(void)
+ 			{
+ 				int s1_ap = 0;
+ 
+-				(void)PE_parse_boot_argn("marbles1ap", &s1_ap, sizeof(s1_ap));
++				(void)marble_audio_boot_argn("marbles1ap", &s1_ap, sizeof(s1_ap));
+ 				if (s1_ap >= 1 && s1_ap <= 3) {
+ 					s1_leaf &= ~(3ull << 6);
+ 					s1_leaf |= ((uint64_t)s1_ap) << 6;
+@@ -5988,7 +5987,7 @@ g_apm_graph_open_shm(uint32_t src_port, const uint8_t *payload, uint32_t len,
+ 	uint32_t pkt_size = sizeof(pkt);
+ 	int descsep = 0;
+ 
+-	(void)PE_parse_boot_argn("marbledescsep", &descsep, sizeof(descsep));
++	(void)marble_audio_boot_argn("marbledescsep", &descsep, sizeof(descsep));
+ 	if (descsep) {
+ 		int nowait = 0;
+ 		uint32_t dbb = 0;
+@@ -7774,7 +7773,7 @@ g_audio_graph_cfg_vp(uint32_t src_port)
+ 		int tdm_w24 = 0;
+ 		uint32_t tdm_mf_w1 = 0x00030020u;
+ 
+-		(void)PE_parse_boot_argn("marbletdmvendor", &tdm_w24,
++		(void)marble_audio_boot_argn("marbletdmvendor", &tdm_w24,
+ 		    sizeof(tdm_w24));
+ 		if (tdm_w24 & 8) {
+ 			tdm_mf_w1 = 0x00030018u;
+@@ -7957,7 +7956,7 @@ g_audio_graph_cfg_vp(uint32_t src_port)
+ 		int tdmsup = 0;
+ 		int tp_shown = 0;
+ 
+-		(void)PE_parse_boot_argn("marbletdmvendor", &tdmsup,
++		(void)marble_audio_boot_argn("marbletdmvendor", &tdmsup,
+ 		    sizeof(tdmsup));
+ 		(void)PE_parse_boot_argn("marbletdmpwr", &tp_shown,
+ 		    sizeof(tp_shown));
+@@ -8011,7 +8010,7 @@ g_audio_graph_cfg_vp(uint32_t src_port)
+ 	{
+ 		int halstream = 0, listen = 0;
+ 
+-		(void)PE_parse_boot_argn("marblehalstream", &halstream, sizeof(halstream));
++		(void)marble_audio_boot_argn("marblehalstream", &halstream, sizeof(halstream));
+ 		(void)PE_parse_boot_argn("marblelisten", &listen, sizeof(listen));
+ 		if (!halstream || listen) {
+ 			(void)g_apm_set_cfg(src_port, G_VP_AW_IID, 0x10013d2a, aw,
+@@ -9559,12 +9558,7 @@ g_hal_tdm_clock(int request)
+ 	return rc;
+ }
+ 
+-/*
+- * One switch instead of a dozen: the listen bring-up needs marblelisten,
+- * marblehalstream, the six guard flags, tdmclk=2 and a tone source, which
+- * together cost ~180 bytes of a 607-byte boot-args field.  Baked into the
+- * kernel so the field stays free for the experiment of the day.
+- */
++/* Profile 1 retains the legacy diagnostic. Profile 2 owns the bounded HAL. */
+ int
+ marble_bringup_profile(void)
+ {
+@@ -9579,49 +9573,97 @@ marble_bringup_profile(void)
+ 	return cached;
+ }
+ 
++int
++marble_audio_boot_argn(const char *name, void *value, int size)
++{
++	static const struct {
++		const char *name;
++		uint64_t value;
++	} defaults[] = {
++		{ "marblehalstream", 1 }, { "marblehalbridge", 1 },
++		{ "marblepcm", 1 }, { "marbledescsep", 1 },
++		{ "marbles1", 1 }, { "marbleiova", 1 },
++		{ "marbleshmhi", 1 }, { "marbles1ap", 3 },
++		{ "marbles1va", 0x1ffe8000u }, { "marbletdmvendor", 7 },
++		{ "marblei2c", 0 }, { "marbleamp", 0 }
++	};
++
++	if (PE_parse_boot_argn(name, value, size)) {
++		return 1;
++	}
++	if (marble_bringup_profile() != 2 || value == NULL) {
++		return 0;
++	}
++	for (uint32_t i = 0; i < sizeof(defaults) / sizeof(defaults[0]); i++) {
++		if (strcmp(name, defaults[i].name) != 0) {
++			continue;
++		}
++		if (size == (int)sizeof(uint32_t)) {
++			*(uint32_t *)value = (uint32_t)defaults[i].value;
++		} else if (size == (int)sizeof(uint64_t)) {
++			*(uint64_t *)value = defaults[i].value;
++		} else {
++			return 0;
++		}
++		return 1;
++	}
++	return 0;
++}
++
+ static int
+ g_hal_guards(void)
+ {
+ 	static const char *const zero[] = {
+ 		"marblebatt", "marblei2c", "marbleamp", "marbleampfirst",
+ 		"marbleampverify", "marblenowait", "marbledbb", "marbleexp",
+-		"marblegpu", "marblegmuboot", "marblehap", "marblesmp", "marblereboot",
+-		"marblemfc", "marblemfcget", "marblevcfg2", "marbleep4308", "marbletdmclk"
++		"marblegpu", "marblegmuboot", "marblehap", "marblesmp", "marble-audio",
++		"marblemfc", "marblemfcget", "marblevcfg2", "marbleep4308", "marbletdmclk",
++		"marbles1off", "marbles1empty", "marbles1out", "marbles1pa"
+ 	};
+ 	static const char *const one[] = {
+ 		"marblehalbridge", "marblepcm", "marbledescsep", "marbles1",
+ 		"marbleiova", "marbleshmhi"
+ 	};
+ 	int pass = 1, flag, tdmsup = 0, i2c = 1, amp = 1, listen = 0;
+-	int shmflag = 4, region = 0, s1ap = 0;
++	int shmflag = 4, region = 0, s1ap = 0, shmhi = 0, reboot = 0, check = 0;
++	uint64_t s1va = 0;
+ 
+ 	for (uint32_t i = 0; i < sizeof(zero) / sizeof(zero[0]); i++) {
+ 		flag = 0;
+-		(void)PE_parse_boot_argn(zero[i], &flag, sizeof(flag));
++		(void)marble_audio_boot_argn(zero[i], &flag, sizeof(flag));
+ 		if (flag != 0) {
+ 			pass = 0;
+ 		}
+ 	}
+ 	for (uint32_t i = 0; i < sizeof(one) / sizeof(one[0]); i++) {
+ 		flag = 0;
+-		(void)PE_parse_boot_argn(one[i], &flag, sizeof(flag));
+-		if (flag != 1 && !marble_bringup_profile()) {
++		(void)marble_audio_boot_argn(one[i], &flag, sizeof(flag));
++		if (flag != 1) {
+ 			pass = 0;
+ 		}
+ 	}
+-	(void)PE_parse_boot_argn("marbletdmvendor", &tdmsup, sizeof(tdmsup));
+-	(void)PE_parse_boot_argn("marblei2c", &i2c, sizeof(i2c));
+-	(void)PE_parse_boot_argn("marbleamp", &amp, sizeof(amp));
++	(void)marble_audio_boot_argn("marbletdmvendor", &tdmsup, sizeof(tdmsup));
++	(void)marble_audio_boot_argn("marblei2c", &i2c, sizeof(i2c));
++	(void)marble_audio_boot_argn("marbleamp", &amp, sizeof(amp));
+ 	(void)PE_parse_boot_argn("marbleshmflag", &shmflag, sizeof(shmflag));
+ 	(void)PE_parse_boot_argn("marbleshmsize", &region, sizeof(region));
+-	(void)PE_parse_boot_argn("marbles1ap", &s1ap, sizeof(s1ap));
++	(void)marble_audio_boot_argn("marbles1ap", &s1ap, sizeof(s1ap));
++	(void)marble_audio_boot_argn("marbles1va", &s1va, sizeof(s1va));
++	(void)marble_audio_boot_argn("marbleshmhi", &shmhi, sizeof(shmhi));
+ 	(void)PE_parse_boot_argn("marblelisten", &listen, sizeof(listen));
++	(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++	(void)PE_parse_boot_argn("marblehalcheck", &check, sizeof(check));
+ 	if (tdmsup != 7 || i2c != 0 || amp != 0 || shmflag != 4 ||
+ 	    (region != 0 && region != 0x5000) || s1ap != 3 ||
+-	    (listen != 0 && listen != 1)) {
++	    s1va != 0x1ffe8000u || (listen != 0 && listen != 1) ||
++	    (reboot != 0 && reboot != 1) || (check != 0 && check != 1) ||
++	    (check && listen) || g_client_recv != NULL) {
+ 		pass = 0;
+ 	}
+ 	printf("MARBLE MARK: halstream guard v2 pass=%d s1ap=%d\n", pass, s1ap);
++	printf("MARBLE MARK: halcfg v1 profile=%d pass=%d iova=%#llx hi=%d tdm=%d rb=%d check=%d\n",
++	    marble_bringup_profile(), pass, (unsigned long long)s1va,
++	    shmhi, tdmsup, reboot, check);
+ 	marble_log_sync();
+ 	return pass;
+ }
+@@ -9636,7 +9678,7 @@ g_hal_bringup(void)
+ 	struct marble_audio_stream_ops run_ops = ops;
+ 	uint8_t open[40];
+ 	uint32_t source = 0x2010u, opcode = 0x01001000u, token = 0x4a001000u;
+-	int listen = 0, tdm_clock = 0, released = -1;
++	int listen = 0, tdm_clock = 0, released = -1, check = 0;
+ 	int opened = 0, stopped = -1, closed = -1, unmapped = -1;
+ 
+ 	printf("MARBLE STAGE: bringup stage=entry\n");
+@@ -9647,6 +9689,7 @@ g_hal_bringup(void)
+ 	}
+ 	g_hal_started_once = 1;
+ 	(void)PE_parse_boot_argn("marblelisten", &listen, sizeof(listen));
++	(void)PE_parse_boot_argn("marblehalcheck", &check, sizeof(check));
+ 	if (listen) {
+ 		run_ops.pre_play = g_hal_listen_start;
+ 		run_ops.post_play = g_hal_listen_stop;
+@@ -9662,6 +9705,12 @@ g_hal_bringup(void)
+ 		marble_log_sync();
+ 		return;
+ 	}
++	if (g_s1_cbn < 0 || g_s1_win == 0 || g_map_addr != 0x1ffe8000u ||
++	    g_map_pa == 0 || g_shm_pa != g_map_pa || g_shm_hi != 1) {
++		printf("MARBLE HALSTREAM: missing verified S1 mapping; no OPEN\n");
++		marble_log_sync();
++		return;
++	}
+ 	/* Vendor ordering: the exact 0x204 vote precedes GRAPH_OPEN. */
+ 	if (listen) {
+ 		if (g_hal_tdm_clock(1) != 0) {
+@@ -9709,6 +9758,20 @@ g_hal_bringup(void)
+ 	opened = 1;
+ 	printf("MARBLE STAGE: bringup stage=open-ok\n");
+ 	marble_log_sync();
++	if (check) {
++		closed = g_hal_graph_ctrl(source, 0x01001004u, "close");
++		if (closed == 0) {
++			unmapped = g_hal_unmap();
++		}
++		printf("MARBLE MARK: halcheck v1 open=%d close=%d unmap=%d\n",
++		    opened, closed, unmapped);
++		marble_log_sync();
++		if (closed == 0 && unmapped == 0) {
++			g_shm_mapped = 0;
++			marble_audio_stream_finish();
++		}
++		return;
++	}
+ 	g_audio_graph_cfg_vp(source); /* AW cal bypassed; no new gain records */
+ 	printf("MARBLE STAGE: bringup stage=cfg-ok\n");
+ 	marble_log_sync();
+@@ -9749,10 +9812,13 @@ marble_glink_probe(void)
+ 	int enabled = 0;
+ 	int rc;
+ 	int halstream = 0;
++	int profile = marble_bringup_profile();
+ 
+-	(void)PE_parse_boot_argn("marblehalstream", &halstream, sizeof(halstream));
+-	if (halstream && (halstream != 1 || !g_hal_guards())) {
+-		return;
++	(void)marble_audio_boot_argn("marblehalstream", &halstream, sizeof(halstream));
++	if (profile < 0 || profile > 2 || halstream < 0 || halstream > 1 ||
++	    (profile == 2 && halstream != 1) || (halstream && !g_hal_guards())) {
++		printf("MARBLE HALSTREAM: invalid configuration; no GLINK or OPEN\n");
++		goto out;
+ 	}
+ 	if (!halstream) {
+ 		g_cmddb_dump();
+@@ -9768,7 +9834,7 @@ marble_glink_probe(void)
+ 		marble_smp_start();
+ 	}
+ 
+-	(void)PE_parse_boot_argn("marbleshmhi", &g_shm_hi, sizeof(g_shm_hi));
++	(void)marble_audio_boot_argn("marbleshmhi", &g_shm_hi, sizeof(g_shm_hi));
+ 	if (g_shm_hi) {
+ 		printf("MARBLE GLINK: shm high word %#x\n", g_shm_hi);
+ 	}
+@@ -9904,14 +9970,8 @@ marble_glink_probe(void)
+ 	}
+ 	g_drain(100);
+ 
+-	/* Clocks the AP needs before it may read inside those macros. */
+-	/*
+-	 * Split the profile so one round changes one thing: 1 = guard + tdmclk
+-	 * + tone (safe, boots), 2 = also the halstream bring-up, which reset
+-	 * the device at "shm mapped" when it was switched on together with
+-	 * everything else.
+-	 */
+-	if (halstream || marble_bringup_profile() >= 2) {
++	/* The same resolved owner was checked before touching GLINK. */
++	if (halstream) {
+ 		g_hal_bringup();
+ 		goto out;
+ 	}
+diff --git a/bsd/dev/marble_i2c.c b/bsd/dev/marble_i2c.c
+index 7ae577b..1134933 100644
+--- a/bsd/dev/marble_i2c.c
++++ b/bsd/dev/marble_i2c.c
+@@ -18,6 +18,7 @@
+ #include <machine/machine_routines.h>
+ #include <pexpert/pexpert.h>
+ #include <libkern/libkern.h>
++#include "marble_audio_boot.h"
+ 
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ extern void marble_log_sync(void);
+@@ -1049,7 +1050,7 @@ marble_i2c_probe_amps(void)
+ 	uint32_t spksw_cfg = 0, spksw_io = 0;
+ 	int halstream = 0;
+ 
+-	(void)PE_parse_boot_argn("marblehalstream", &halstream, sizeof(halstream));
++	(void)marble_audio_boot_argn("marblehalstream", &halstream, sizeof(halstream));
+ 	if (halstream) {
+ 		printf("MARBLE MARK: halstream amp-bypass v1 before MMIO\n");
+ 		return;

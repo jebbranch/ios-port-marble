@@ -1,0 +1,850 @@
+MARBLE MARK: halstream guard v2 pass=1 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=1 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE HALSTREAM: graph already attempted; no restart
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0x3
+MARBLE HALSTREAM: open not acknowledged; mapping retained
+MARBLE MARK: halstream teardown v2 open=0 stop=-1 close=-1 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=0
+MARBLE HALSTREAM: ctrl open timeout
+MARBLE HALSTREAM: open not acknowledged; mapping retained
+MARBLE MARK: halstream teardown v2 open=0 stop=-1 close=-1 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0x3
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=-1 close=0 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0x3
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=-1 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0x3
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE HALSTREAM: ctrl open send failed
+MARBLE HALSTREAM: open not acknowledged; mapping retained
+MARBLE MARK: halstream teardown v2 open=0 stop=-1 close=-1 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0
+MARBLE MARK: listen tdmclk v2 release rc=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0
+MARBLE MARK: listen tdmclk v2 release rc=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0
+MARBLE MARK: listen tdmclk v2 release rc=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0
+MARBLE MARK: listen tdmclk v2 release rc=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0x3
+MARBLE MARK: listen tdmclk v2 request rc=-1
+MARBLE HALSTREAM: TDM clock request refused; no graph or amplifier start
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=0
+MARBLE HALSTREAM: ctrl tdmclk-request timeout
+MARBLE MARK: listen tdmclk v2 request rc=-1
+MARBLE HALSTREAM: TDM clock request refused; no graph or amplifier start
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=0
+MARBLE HALSTREAM: ctrl tdmclk-request timeout
+MARBLE MARK: listen tdmclk v2 request rc=-1
+MARBLE HALSTREAM: TDM clock request refused; no graph or amplifier start
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0x3
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0
+MARBLE MARK: listen tdmclk v2 release rc=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0x3
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE MARK: halstream teardown v2 open=1 stop=-1 close=0 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0x3
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=-1 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE XFER: tdmclk-request stage=pre-send
+MARBLE XFER: tdmclk-request stage=sent
+MARBLE XFER: tdmclk-request stage=pre-poll
+MARBLE XFER: tdmclk-request stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-request op=0x100100f status=0
+MARBLE MARK: listen tdmclk v2 request rc=0
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE STAGE: bringup stage=cfg-ok
+MARBLE XFER: prepare stage=pre-send
+MARBLE XFER: prepare stage=sent
+MARBLE XFER: prepare stage=pre-poll
+MARBLE XFER: prepare stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 prepare op=0x1001001 status=0
+MARBLE XFER: start stage=pre-send
+MARBLE XFER: start stage=sent
+MARBLE XFER: start stage=pre-poll
+MARBLE XFER: start stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 start op=0x1001002 status=0
+MARBLE STAGE: bringup stage=start-ok
+MARBLE XFER: stop stage=pre-send
+MARBLE XFER: stop stage=sent
+MARBLE XFER: stop stage=pre-poll
+MARBLE XFER: stop stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 stop op=0x1001003 status=0
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: tdmclk-release stage=pre-send
+MARBLE XFER: tdmclk-release stage=sent
+MARBLE XFER: tdmclk-release stage=pre-poll
+MARBLE XFER: tdmclk-release stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 tdmclk-release op=0x1001010 status=0x3
+MARBLE MARK: listen tdmclk v2 release rc=-1
+MARBLE MARK: halstream teardown v2 open=1 stop=0 close=0 tdmrel=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE HALSTREAM: mapping/clock preflight failed
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=1
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=0 s1ap=0
+MARBLE MARK: halcfg v1 profile=0 pass=0 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=0
+MARBLE MARK: halstream guard v2 pass=1 s1ap=3
+MARBLE MARK: halcfg v1 profile=0 pass=1 iova=0x1ffe8000 hi=1 tdm=7 rb=0 check=1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0
+MARBLE MARK: halcheck v1 open=1 close=0 unmap=0
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0x3
+MARBLE MARK: halcheck v1 open=1 close=-1 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE MARK: halstream graph v1 bytes=856 off=0x4000
+MARBLE XFER: open stage=pre-send
+MARBLE XFER: open stage=sent
+MARBLE XFER: open stage=pre-poll
+MARBLE XFER: open stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 open op=0x1001000 status=0
+MARBLE STAGE: bringup stage=open-ok
+MARBLE XFER: close stage=pre-send
+MARBLE XFER: close stage=sent
+MARBLE XFER: close stage=pre-poll
+MARBLE XFER: close stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 close op=0x1001004 status=0
+MARBLE XFER: unmap stage=pre-send
+MARBLE XFER: unmap stage=sent
+MARBLE XFER: unmap stage=pre-poll
+MARBLE XFER: unmap stage=polled ready=1
+MARBLE MARK: halstream ctrl v1 unmap op=0x100100d status=0x3
+MARBLE MARK: halcheck v1 open=1 close=0 unmap=-1
+MARBLE STAGE: bringup stage=entry
+MARBLE HALSTREAM: missing verified S1 mapping; no OPEN
+MARBLE STAGE: bringup stage=entry
+MARBLE HALSTREAM: missing verified S1 mapping; no OPEN
+{"passed":true,"checks":62,"actual_adapter":true,"dsp":"mock-only"}

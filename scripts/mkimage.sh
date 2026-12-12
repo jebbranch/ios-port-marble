@@ -93,8 +93,8 @@ fi
 # uncapped at 1200 buffers instead of 30), and ring-i4's "marblebufs=30" was cut
 # mid-value into "marblebufs=3" and then looked like a valid measurement.
 # Budget 590 so a future append cannot land exactly on the edge.
-if [ "${#CMDLINE}" -gt 600 ]; then
-  echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 600 is the budget (the listen path needs the full guard set plus halstream)." >&2
+if [ "${#CMDLINE}" -gt 590 ]; then
+  echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 590 is the budget." >&2
   echo "   tail that would be lost: ${CMDLINE:560}" >&2
   exit 1
 fi
@@ -140,10 +140,11 @@ fi
 # Route A: the prelink blob and its rebind table ride along only when the boot
 # asks for them, so a normal image stays byte-identical.
 PRE_ARGS=()
+PRELINK_DIR="${PRELINK_DIR:-$OUT/prelink}"
 if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1'; then
-  [ -f "$OUT/prelink/prelink.bin" ] || {
-    echo "missing $OUT/prelink/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
-  PRE_ARGS=(--prelink "$OUT/prelink")
+  [ -f "$PRELINK_DIR/prelink.bin" ] || {
+    echo "missing $PRELINK_DIR/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
+  PRE_ARGS=(--prelink "$PRELINK_DIR")
 fi
 # The Metal plugin bundle rides in the blob too, so replacing it never needs a
 # kernel rebuild.  Missing bundle is not fatal: the kernel logs one line and

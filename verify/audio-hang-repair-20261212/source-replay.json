@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "base": "e7215031caac0b22bba007fadbd55390d3f47d7e",
+  "files": [
+    {
+      "file": "bsd/dev/marble_glink.c",
+      "sha256": "ae650411bf668228b82996e26c9528de1736c8801b56cfcaee0853325840e65a"
+    },
+    {
+      "file": "bsd/dev/marble_i2c.c",
+      "sha256": "9717488e9f76c936ee86edcecb4451b6eece8e80cf164d6f82822a9ffe351333"
+    },
+    {
+      "file": "bsd/dev/marble_audio_bridge.c",
+      "sha256": "bc9a5296f28ff997bce93420f69a0e2efdcc0cb2442fa171bfe9d88078806f80"
+    },
+    {
+      "file": "bsd/dev/marble_audio_boot.h",
+      "sha256": "c85a10fca2b32819a6e4a6e222167c58b0fdb62a68ff22ab45711a79b2b4bfb2"
+    }
+  ],
+  "scope": "local dxb audio overlay; baseline.patch supplies the three pre-existing files",
+  "canonical_ci_series": false,
+  "source_patch_sha256": "c4f1ad38dd237304b884967440b26022705618bfc6bc9ccbabca128d17983ff7"
+}

@@ -67,6 +67,14 @@ static uint32_t g_hal_ctrl_token, g_hal_ctrl_source, g_hal_ctrl_remote;
 static uint32_t g_hal_ctrl_rsp_opcode,g_hal_ctrl_rsp_key,g_hal_ctrl_status;
 static int g_hal_ctrl_pending, g_hal_ctrl_ready;
 static int g_hal_started_once;
+static int g_s1_cbn = 5;
+static vm_offset_t g_s1_win = 1;
+static uint64_t g_map_addr = 0x1ffe8000u, g_map_pa = 0xa2fe8000u;
+static uint32_t g_shm_hi = 1;
+static void (*g_client_recv)(void *, const uint8_t *, uint32_t);
+static void *g_client_ctx;
+int marble_bringup_profile(void);
+int marble_audio_boot_argn(const char *, void *, int);
 struct g_riid { uint32_t id; int in_use; };
 static struct g_riid remote={112,0};
 struct message { uint32_t bytes; uint8_t packet[68]; };
@@ -134,13 +142,14 @@ static void g_audio_graph_cfg_vp(uint32_t source) {assert(source==0x2010);}
 static void g_send_tx_data(uint32_t iid,const uint8_t *packet,uint32_t bytes);
 static int PE_parse_boot_argn(const char *name,void *out,int size) {
  static const char *ones[]={"marblehalbridge","marblepcm","marbledescsep","marbles1","marbleiova","marbleshmhi"};
- int value=0;assert(size==4);
+ uint64_t value=0;assert(size==4 || size==8);
  for(unsigned i=0;i<sizeof(ones)/sizeof(ones[0]);i++) if(!strcmp(name,ones[i]))value=1;
  if(!strcmp(name,"marbletdmvendor"))value=7;
  if(!strcmp(name,"marbleshmflag"))value=4;
  if(!strcmp(name,"marbles1ap"))value=3;
+ if(!strcmp(name,"marbles1va"))value=0x1ffe8000u;
  if(bad_flag && !strcmp(name,bad_flag))value=bad_flag_value;
- memcpy(out,&value,4);return 1;
+ memcpy(out,&value,(size_t)size);return 1;
 }
 '''
 
@@ -232,7 +241,8 @@ static void reset(int new_mode) {
  stream_active=stream_once=0;stream_sent=0;
  virtual_us=0;event_read=event_write=wire_data=wire_controls=0;
  g_shm_va=(vm_offset_t)(uintptr_t)fake_memory;
- g_shm_pa=0x11ffd0000ull;g_shm_mapped=0;g_shm_offset_mode=1;g_shm_handle=0xb0d7f408;
+ g_shm_pa=g_map_pa;g_shm_mapped=0;g_shm_offset_mode=1;g_shm_handle=0xb0d7f408;
+ g_s1_cbn=5;g_s1_win=1;g_shm_hi=1;
  remote.in_use=0;mode=new_mode;muted=0;supply=1;clock_failure=ctrl_failure=0;
  tdm_request_failure=tdm_release_failure=tdm_wrong_reply=0;
  tdm_requests=tdm_releases=0;
@@ -361,8 +371,12 @@ int main(void) {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path)
+    parser.add_argument("--source", type=Path,
+                        help="current XNU source root (defaults to historical replay trees)")
     args = parser.parse_args()
-    source = GLINK.read_text()
+    stream = args.source / "bsd/dev" if args.source else STREAM
+    glink = args.source / "bsd/dev/marble_glink.c" if args.source else GLINK
+    source = glink.read_text()
     match = re.search(
         r"static const uint8_t g_graph_vp_wr_dec_cnv\[856\]\s*=\s*\{.*?\};",
         source, re.S)
@@ -375,14 +389,33 @@ def main():
         "g_hal_graph_ctrl", "g_hal_unmap", "g_hal_tdm_clock",
         "g_hal_guards", "g_hal_bringup",
     ]
+    if "\nmarble_audio_boot_argn(" in source:
+        names = ["marble_bringup_profile", "marble_audio_boot_argn"] + names
     code = SUPPORT + "\n"
-    code += body((STREAM / "marble_audio_periods.h").read_text()) + "\n"
-    code += body((STREAM / "marble_audio_stream.h").read_text()) + "\n"
-    code += body((STREAM / "marble_audio_periods.c").read_text()) + "\n"
-    code += body((STREAM / "marble_audio_stream.c").read_text()) + "\n"
+    code += body((stream / "marble_audio_periods.h").read_text()) + "\n"
+    code += body((stream / "marble_audio_stream.h").read_text()) + "\n"
+    code += body((stream / "marble_audio_periods.c").read_text()) + "\n"
+    code += body((stream / "marble_audio_stream.c").read_text()) + "\n"
     code += match.group() + "\n"
     code += "\n".join(function(source, name) for name in names)
-    code += "\n" + MOCKS_AND_TESTS
+    tests = MOCKS_AND_TESTS
+    if "\nmarble_audio_boot_argn(" in source:
+        extra = r'''
+ reset(0);bad_flag="marblehalcheck";bad_flag_value=1;
+ ok(g_hal_guards()==1);g_hal_bringup();
+ ok(wire_controls==3 && wire_data==0 && g_shm_mapped==0);
+ reset(0);bad_flag="marblehalcheck";bad_flag_value=1;fail_opcode=0x01001004;
+ g_hal_bringup();ok(wire_controls==2 && wire_data==0 && g_shm_mapped==1);
+ reset(0);bad_flag="marblehalcheck";bad_flag_value=1;fail_opcode=0x0100100d;
+ g_hal_bringup();ok(wire_controls==3 && wire_data==0 && g_shm_mapped==1);
+ reset(0);g_s1_win=0;g_hal_bringup();ok(wire_controls==0 && wire_data==0);
+ reset(0);g_shm_hi=0;g_hal_bringup();ok(wire_controls==0 && wire_data==0);
+'''
+        anchor = ' printf("{\\"passed\\":true'
+        if anchor not in tests:
+            raise ValueError("host test result anchor missing")
+        tests = tests.replace(anchor, extra + anchor, 1)
+    code += "\n" + tests
     with tempfile.TemporaryDirectory(prefix="halstream-host-") as folder:
         cfile, exe = Path(folder) / "test.c", Path(folder) / "test"
         corefile, coreexe = Path(folder) / "core.c", Path(folder) / "core"
@@ -392,8 +425,8 @@ def main():
         core_code = (
             "#include <assert.h>\n#include <stdint.h>\n#include <stdio.h>\n"
             "#include <limits.h>\n#include <string.h>\n" +
-            body((STREAM / "marble_audio_periods.h").read_text()) + "\n" +
-            body((STREAM / "marble_audio_periods.c").read_text()) + "\n" +
+            body((stream / "marble_audio_periods.h").read_text()) + "\n" +
+            body((stream / "marble_audio_periods.c").read_text()) + "\n" +
             body(core_test)
         )
         corefile.write_text(core_code)

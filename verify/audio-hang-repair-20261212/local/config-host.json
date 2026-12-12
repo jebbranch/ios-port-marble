@@ -1,0 +1,301 @@
+{
+  "passed": true,
+  "cases": 26,
+  "device_access": false,
+  "compiler": [
+    "clang",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Wformat=2",
+    "-Werror"
+  ],
+  "results": [
+    {
+      "name": "profile2-complete-defaults",
+      "accepted": 1,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "profile2-auto-reset",
+      "accepted": 1,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "profile2-control-only",
+      "accepted": 1,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "old-failing-battery-enabled",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "profile2-explicit-disable",
+      "accepted": 0,
+      "halstream": 0,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 0
+    },
+    {
+      "name": "explicit-incomplete-hal",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 0,
+      "iova": 0,
+      "hi": 0,
+      "bridge": 0,
+      "va": 0,
+      "guard_runs": 1
+    },
+    {
+      "name": "legacy-profile1",
+      "accepted": 1,
+      "halstream": 0,
+      "s1": 0,
+      "iova": 0,
+      "hi": 0,
+      "bridge": 0,
+      "va": 0,
+      "guard_runs": 0
+    },
+    {
+      "name": "normal-boot",
+      "accepted": 1,
+      "halstream": 0,
+      "s1": 0,
+      "iova": 0,
+      "hi": 0,
+      "bridge": 0,
+      "va": 0,
+      "guard_runs": 0
+    },
+    {
+      "name": "unknown-profile",
+      "accepted": 0,
+      "halstream": 0,
+      "s1": 0,
+      "iova": 0,
+      "hi": 0,
+      "bridge": 0,
+      "va": 0,
+      "guard_runs": 0
+    },
+    {
+      "name": "reject-marbles1",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 0,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbleiova",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 0,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbleshmhi",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 0,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbles1ap",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbles1va",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 4831739904,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbletdmvendor",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marblehalbridge",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 0,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbledescsep",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marblepcm",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marblei2c",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbleamp",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marble-audio",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbles1off",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marbles1empty",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marblereboot",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "reject-marblehalcheck",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    },
+    {
+      "name": "control-only-rejects-listen",
+      "accepted": 0,
+      "halstream": 1,
+      "s1": 1,
+      "iova": 1,
+      "hi": 1,
+      "bridge": 1,
+      "va": 536772608,
+      "guard_runs": 1
+    }
+  ]
+}
