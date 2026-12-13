@@ -286,6 +286,7 @@ jobs:
                    "MARBLE MARK: ibat " \
                    "MARBLE MARK: ibat sweep sid=" \
                    "MARBLE AUDPROBE: gate flag=" \
+                   "MARBLE AUDIO2: setStreamActive stream=%u active=%u" \
                    "MARBLE AUDPROBE: %s status map type=%u shared bytes=0x10000" \
                    "MARBLE AUDIO2 PCM: mapped stream=%u frames=%u bytes=%u" \
                    "MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x" \

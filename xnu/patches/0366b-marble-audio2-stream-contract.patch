@@ -1,0 +1,263 @@
+diff --git a/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp b/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
+index b7c4b67..5cf3cf9 100644
+--- a/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
++++ b/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
+@@ -257,6 +257,22 @@ MarbleAudioUCBase::clientMemoryForType(UInt32 type, IOOptionBits *options,
+ 	 * the real audio stack actually expects instead of silently absorbing any
+ 	 * number it asks for.
+ 	 */
++	/*
++	 * Type 0x10000000 + streamId is the stream's sample buffer
++	 * (theapplewiki: size = "io buffer frame size" x bytes per frame).
++	 * 512 frames x 4 bytes (S16 stereo) = 2048; give 4 KB of headroom.
++	 */
++	if (type >= 0x10000000u && memory != NULL && marble_audio_probe_enabled()) {
++		buf = IOBufferMemoryDescriptor::withCapacity(0x1000,
++		    kIODirectionInOut, true);
++		if (buf == NULL) {
++			return kIOReturnNoMemory;
++		}
++		*memory = buf;
++		IOLog("MARBLE AUDPROBE: %s stream buffer type=%#x handed 0x1000\n",
++		    getName(), (unsigned)type);
++		return kIOReturnSuccess;
++	}
+ 	if ((type != 0 && type != 1) || memory == NULL ||
+ 	    !marble_audio_probe_enabled()) {
+ 		IOLog("MARBLE AUDPROBE: %s map refused type=%u\n", getName(),
+@@ -516,21 +532,151 @@ public:
+ 	    IOService **targetP, UInt32 index) APPLE_KEXT_OVERRIDE;
+ 	virtual IOExternalTrap * getTargetAndTrapForIndex(
+ 	    IOService **targetP, UInt32 index) APPLE_KEXT_OVERRIDE;
++	/* IOAudio2 selectors, see docs/handoff/ioaudio2-protocol.md */
++	IOReturn a2Start(void *, void *, void *, void *, void *);
++	IOReturn a2End(void *, void *, void *, void *, void *);
++	IOReturn a2Control(void *, void *, void *, void *, void *);
++	IOReturn a2Ack(void *, void *, void *, void *, void *);
++	IOReturn a2Rate(void *, void *, void *, void *, void *);
++	IOReturn a2Format(void *, void *, void *, void *, void *);
++	IOReturn a2Active(void *, void *, void *, void *, void *);
++private:
++	IOExternalMethod fMethod;
+ };
+ OSDefineMetaClassAndStructors(IOAudio2DeviceUserClient, MarbleAudioUCBase);
+ 
++
++
++/*
++ * The five-void* shape is IOMethod's, not IOExternalMethodArguments': IOKit
++ * calls (target->*func)(arguments, reference, 0, 0, 0), so the argument struct
++ * is the FIRST slot.  Using the second one dereferenced the reference and
++ * panicked at a2Active+0x10 (pc fffffe0007b8a684).
++ */
++#define MARBLE_A2_ARGS(p1)  ((IOExternalMethodArguments *)(p1))
++
++/* IOKit calls (target->*func)(arguments, reference, 0, 0, 0); reading the
++ * reference as a struct panicked at a2Active+0x10, so the slot is checked
++ * before use - a wrong guess must not take the machine down again. */
++static IOExternalMethodArguments *
++marble_a2_args(void *p)
++{
++	uintptr_t v = (uintptr_t)p;
++
++	if (v < 0xffff000000000000ULL) {
++		return NULL;
++	}
++	return (IOExternalMethodArguments *)p;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Start(void *, void *, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: start (pid %d)\n", fPid);
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2End(void *, void *, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: end (pid %d)\n", fPid);
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Control(void *p1, void *p2, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: setControlValue id=%u value=%u\n",
++	    (unsigned)(uintptr_t)p1, (unsigned)(uintptr_t)p2);
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Ack(void *, void *, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: ackConfigChange\n");
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Rate(void *p1, void *, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: setSampleRate %llu\n",
++	    (unsigned long long)(uintptr_t)p1);
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Format(void *p1, void *p2, void *, void *, void *)
++{
++	IOLog("MARBLE AUDIO2: setStreamFormat stream=%u p2=%p\n",
++	    (unsigned)(uintptr_t)p1, p2);
++	return kIOReturnSuccess;
++}
++
++IOReturn
++IOAudio2DeviceUserClient::a2Active(void *p1, void *p2, void *p3, void *, void *)
++{
++	/*
++	 * IOExternalMethod hands the scalars in the first slots themselves:
++	 * observed p1=0xc8 (stream 200) and p2=1/0 (active), not a pointer to
++	 * IOExternalMethodArguments.  Reading a struct here is what panicked.
++	 */
++	UInt32 stream = (UInt32)(uintptr_t)p1;
++	UInt32 active = (UInt32)(uintptr_t)p2;
++
++	IOLog("MARBLE AUDIO2: setStreamActive stream=%u active=%u\n",
++	    (unsigned)stream, (unsigned)active);
++	return kIOReturnSuccess;
++}
++
++/* scalar in/out counts per selector: IOUserClient::externalMethod compares
++ * these against the client's arguments and returns kIOReturnBadArgument on a
++ * mismatch, so a zero here silently swallows every call. */
++static const struct { UInt32 in; UInt32 out; } sMarbleA2Counts[7] = {
++	{ 0, 0 },   /* 0 start */
++	{ 0, 0 },   /* 1 end */
++	{ 2, 0 },   /* 2 setControlValue(controlId, value) */
++	{ 0, 0 },   /* 3 acknowledgeConfigChange */
++	{ 1, 0 },   /* 4 setSampleRate(rate) */
++	{ 1, 0 },   /* 5 setStreamFormat(streamId, struct) */
++	{ 2, 0 },   /* 6 setStreamActive(streamId, active) */
++};
++
++static const IOMethod sMarbleA2Funcs[7] = {
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Start),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2End),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Control),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Ack),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Rate),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Format),
++	(IOMethod)(&IOAudio2DeviceUserClient::a2Active),
++};
++
+ IOExternalMethod *
+ IOAudio2DeviceUserClient::getTargetAndMethodForIndex(IOService **targetP,
+     UInt32 index)
+ {
+ 	IOLog("MARBLE AUDPROBE: legacy method[%u] requested by pid %d\n",
+ 	    (unsigned) index, fPid);
++	if (index < (sizeof(sMarbleA2Funcs) / sizeof(sMarbleA2Funcs[0]))) {
++		fMethod.object = this;
++		fMethod.func = sMarbleA2Funcs[index];
++		fMethod.flags = 0;
++		fMethod.count0 = sMarbleA2Counts[index].in;
++		fMethod.count1 = sMarbleA2Counts[index].out;
++		if (targetP != NULL) {
++			*targetP = this;
++		}
++		return &fMethod;
++	}
+ 	if (targetP != NULL) {
+ 		*targetP = NULL;
+ 	}
+ 	return NULL;
+ }
+ 
++
+ IOExternalTrap *
+ IOAudio2DeviceUserClient::getTargetAndTrapForIndex(IOService **targetP,
+     UInt32 index)
+@@ -590,6 +736,73 @@ public:
+ };
+ OSDefineMetaClassAndStructors(MarbleAudioDevice, IOService);
+ 
++
++/*
++ * mediaserverd learns what a node can do from its properties, not from
++ * selectors: on a working iPhone X the Speaker node carries "output streams"
++ * with an LPCM format list, "sample rate", "output latency" and
++ * "device name".  Our node only had "device UID", which is why the client
++ * opened it and then never called anything.  Values below are copied from
++ * that node (ioservice.txt:13094): stream ID 200, starting channel 1,
++ * 48 kHz fixed point = 48000 << 32.
++ */
++#define MARBLE_FIXED_48K 206158430208000ULL
++#define MARBLE_FORMAT_LPCM 1819304813U
++
++static OSDictionary *
++marble_lpcm_format(UInt32 bytes_per_frame, UInt32 bits, UInt32 flags)
++{
++	OSDictionary *fmt = OSDictionary::withCapacity(9);
++	if (fmt == NULL) {
++		return NULL;
++	}
++	fmt->setObject("bytes per frame", OSNumber::withNumber(bytes_per_frame, 32));
++	fmt->setObject("channels per frame", OSNumber::withNumber((UInt32)2, 32));
++	fmt->setObject("bits per channel", OSNumber::withNumber(bits, 32));
++	fmt->setObject("format flags", OSNumber::withNumber(flags, 32));
++	fmt->setObject("max sample rate", OSNumber::withNumber(MARBLE_FIXED_48K, 64));
++	fmt->setObject("min sample rate", OSNumber::withNumber(MARBLE_FIXED_48K, 64));
++	fmt->setObject("bytes per packet", OSNumber::withNumber(bytes_per_frame, 32));
++	fmt->setObject("frames per packet", OSNumber::withNumber((UInt32)1, 32));
++	fmt->setObject("format ID", OSNumber::withNumber(MARBLE_FORMAT_LPCM, 32));
++	return fmt;
++}
++
++static void
++marble_publish_streams(IOService *device)
++{
++	OSArray *formats = OSArray::withCapacity(3);
++	OSDictionary *stream = OSDictionary::withCapacity(3);
++	OSArray *streams = OSArray::withCapacity(1);
++
++	if (formats == NULL || stream == NULL || streams == NULL) {
++		if (formats) formats->release();
++		if (stream) stream->release();
++		if (streams) streams->release();
++		return;
++	}
++	formats->setObject(marble_lpcm_format(4, 16, 12));
++	formats->setObject(marble_lpcm_format(8, 20, 4));
++	formats->setObject(marble_lpcm_format(8, 32, 4));
++	stream->setObject("stream ID", OSNumber::withNumber((UInt32)200, 32));
++	stream->setObject("starting channel", OSNumber::withNumber((UInt32)1, 32));
++	stream->setObject("available formats", formats);
++	streams->setObject(stream);
++
++	device->setProperty("output streams", streams);
++	device->setProperty("sample rate", OSNumber::withNumber(MARBLE_FIXED_48K, 64));
++	device->setProperty("output latency", OSNumber::withNumber((UInt32)40, 32));
++	device->setProperty("device name", "CS35L26");
++	device->setProperty("safety-offset-seed-divisor", OSNumber::withNumber((UInt32)750, 32));
++	/* The stream buffer size is this many frames x bytes per frame. */
++	device->setProperty("io buffer frame size", OSNumber::withNumber((UInt32)512, 32));
++
++	formats->release();
++	stream->release();
++	streams->release();
++	IOLog("MARBLE AUDPROBE: streams published on %s\n", device->getName());
++}
++
+ const char *
+ MarbleAudioDevice::marbleDeviceUID(void)
+ {
+@@ -628,6 +841,9 @@ MarbleAudioDevice::start(IOService *provider)
+ 	 * file invented, has zero occurrences in that dump.
+ 	 */
+ 	setProperty("device UID", uid);
++	if (strcmp(uid, "Speaker") == 0) {
++		marble_publish_streams(this);
++	}
+ 	registerService();
+ 	IOLog("MARBLE AUDPROBE: %s registered uid=%s\n", cname, uid);
+ 	return true;
