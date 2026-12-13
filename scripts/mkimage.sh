@@ -174,11 +174,11 @@ if [ -n "${RINGTONE_FILE:-}" ] && [ -f "$RINGTONE_FILE" ]; then
   RING_ARGS=(--ringtone "$OUT/audio-payload/ringtone.bin")
 fi
 MUSIC_ARGS=()
-if [ -f "$OUT/audio-payload/music.bin" ]; then
+if [[ " $CMDLINE " != *" marbleaudioinstall=0 "* ]] && [ -f "$OUT/audio-payload/music.bin" ]; then
   MUSIC_ARGS=(--music "$OUT/audio-payload/music.bin")
 fi
 METAL_ARGS=()
-if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1' &&
+if [[ " $CMDLINE " != *" marblemetal=0 "* ]] && printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1' &&
    [ -f "$ROOT/userland/metal/out/metal.bin" ]; then
   METAL_ARGS=(--metal "$ROOT/userland/metal/out")
 fi

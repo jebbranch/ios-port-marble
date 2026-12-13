@@ -1,0 +1,21 @@
+diff --git a/bsd/dev/marble_glink.c b/bsd/dev/marble_glink.c
+index fdf0b44..215948c 100644
+--- a/bsd/dev/marble_glink.c
++++ b/bsd/dev/marble_glink.c
+@@ -9841,6 +9841,16 @@ marble_glink_probe(void)
+ 
+ 	(void)PE_parse_boot_argn("marbleglink", &enabled, sizeof(enabled));
+ 	if (!enabled) {
++		int probe = 0, reboot = 0;
++
++		(void)PE_parse_boot_argn("marbleaudioprobe", &probe, sizeof(probe));
++		(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++		/* A timed IOAudio2 observation needs the existing reset tail, but
++		 * must never enter the default GLINK graph / amp / tone path. */
++		if (probe == 1 && reboot == 1) {
++			printf("MARBLE AUDIO2: isolated glink=%d reboot=%d\n", enabled, reboot);
++			goto out;
++		}
+ 		printf("MARBLE GLINK: disabled (marbleglink=1)\n");
+ 		return;
+ 	}
