@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import struct
 import subprocess
 
@@ -17,6 +16,8 @@ RAW = SOURCE.parent / 'build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/kernel.development
 KC = ROOT.parent / 'iphone-x-recon/artifacts/kernelcache-20H392.macho'
 BASE_MANIFEST = ROOT / 'verify/audio-hang-repair-20261212/check2-manifest.json'
 MARKERS = (
+    'MARBLE WPA: staging disabled',
+    'MARBLE WPA: restore=%d path=%s',
     'MARBLE AUDIO2: isolated glink=%d reboot=%d',
     'MARBLE AUDIO2: notify uid=%s pid=%d type=%u set=%u ref=%#llx rc=%#x',
     'MARBLE AUDIO2 VM: target_pid=%d current=%u type=%#x ok=%u bytes=%llu',
@@ -28,6 +29,9 @@ ARGS = (
     'marblelisten=0', 'marblebatt=0', 'marblegpu=0', 'marblebufs=30',
     'marblereboot=1', 'marbleglink=0', 'marbleaudioinstall=0',
     'marblemetal=0', 'marbleamp=0', 'marblei2c=0', 'marbleadspdelay=120000',
+    # WPA is embedded in the kernel even when the RAMDisk has no Wi-Fi files.
+    # Its default shim cannot boot without a later replacement by Metal.
+    'sweetwpa=0',
 )
 
 
@@ -43,9 +47,15 @@ def run(command, log, env):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('label', default='audio2-notify-map-20261213', nargs='?')
+    ap.add_argument('label', default='audio2-restore-0369-20261213', nargs='?',
+                    help='new output basename, without .img')
     args = ap.parse_args()
     assert re.fullmatch(r'[a-z0-9-]+', args.label)
+    if not __debug__:
+        ap.error('image validation requires Python assertions')
+    candidate = ROOT / 'images' / (args.label + '.img')
+    if candidate.exists():
+        ap.error('refusing to overwrite an existing candidate')
     assert SOURCE.is_dir() and RAW.is_file() and KC.is_file() and BASE_MANIFEST.is_file()
     folder = ROOT / 'out' / args.label
     folder.mkdir(exist_ok=False)
@@ -75,10 +85,7 @@ def main():
         buildlog / 'prelink.log', env)
     run(['bash', 'scripts/mkimage.sh', *ARGS], buildlog / 'image.log', env)
 
-    candidate = ROOT / 'images' / (args.label + '.img')
-    assert not candidate.exists()
-    shutil.copy2(ROOT / 'images/shim-iosroot-adsp.img', candidate)
-    image = candidate.read_bytes()
+    image = (ROOT / 'images/shim-iosroot-adsp.img').read_bytes()
     assert image[:8] == b'ANDROID!'
     locations = [m.start() for m in re.finditer(b'MARBLEXN', image)
                  if struct.unpack_from('<I', image, m.start() + 8)[0] == 1]
@@ -90,7 +97,10 @@ def main():
     words = cmdline.split()
     flags = dict(word.split('=', 1) for word in words if '=' in word)
     assert len(flags) == sum('=' in word for word in words)
-    assert all(flags.get(item.split('=', 1)[0]) == item.split('=', 1)[1] for item in ARGS)
+    for item in ARGS:
+        key, value = item.split('=', 1)
+        assert words.count(key) == 0 and flags.get(key) == value, item
+    assert re.fullmatch(r'[1-9][0-9]{9}', flags['marbletime'])
     assert len(cmdline.encode()) <= 590
     assert not any(token in flags for token in (
         'marble-audio', 'marblehalstream', 'marbleampfirst', 'marbletdmclk',
@@ -131,8 +141,11 @@ def main():
     for name in ('prelink.bin', 'prelink.rel', 'prelink.plist'):
         assert files[name] == digest((prelink / name).read_bytes())
 
+    with candidate.open('xb') as output:
+        output.write(image)
+    assert candidate.read_bytes() == image
     manifest = {
-        'passed': True, 'image': str(candidate), 'image_sha256': digest(image),
+        'passed': True, 'image': str(candidate.relative_to(ROOT)), 'image_sha256': digest(image),
         'raw_kernel_sha256': digest(raw), 'kernel_sha256': digest(kernel),
         'cmdline': cmdline, 'cmdline_bytes': len(cmdline.encode()),
         'marbletime': flags['marbletime'], 'source_commit': subprocess.check_output(
