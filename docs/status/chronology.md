@@ -1283,3 +1283,10 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 `launchd_cache_loader` 平台二进制校验失败。内置 WPA 安装了 50,904 B shim，
 `marblemetal=0` 使后续覆盖没有发生。Recovery 核对 `.real` 与 20H392 原件一致。
 未到 mediaserverd、流映射或定时复位，未重试。[判决与证据](../../verify/ioaudio2-notify-20261213/result.md)。
+
+## 2026-12-13 原生 Speaker 流首次映射成功
+
+仅增加 `sweetwpa=0`，`marbletime=1797160325`。loader 恢复成功，`mediaserverd[28]`
+注册 Speaker 通知并 3 次成功映射 `0x100000c8`，每次 2048 B。selector 6 激活 15 次，
+停用 16 次，停用时缓冲均为零。操作者手动重启回 Recovery。旧插件仍在根卷上。
+[实机结果](../../verify/ioaudio2-restore-20261213/result.md)。

@@ -147,3 +147,10 @@ sel=6 sin=2 sout=0   in[0]=0xc8   in[1]=0x1
 PCM 映射或 AudioReach 输入证据。** 这些改动没有调用 `/dev/marble-speaker`，也没有启用
 功放。下一道验证门是新镜像里出现 `type=0x100000c8` 映射及 stop witness；之后才把同一
 IOAudio2 缓冲接入 bounded AudioReach feeder，并单独证明 PCM 帧、峰值、ownership 和 DONE。
+
+## 0369 已确认 Speaker 映射
+
+[实机记录](../../verify/ioaudio2-restore-20261213/result.md) 已取代上述待验证状态。
+同一 mediaserverd 先映射 65536 B 状态页，再注册通知，随后映射 stream 200。启动后
+还出现了一次 32 B 输入的 selector 3。输出 2048 B 的映射成功三次，未见 selector 0/1。
+每次停用时缓冲为零。后续工作需分别证明播放时数据、提交边界与后端消费。

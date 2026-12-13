@@ -5,10 +5,17 @@
 
 ## 一句话
 
-IOAudio2 0369 首次启动停在 launchd，尚无用户态 PCM 映射证据。下一步先恢复原版 loader，
-再验证 mediaserverd 通知、VM 映射和 PCM 写入。AudioReach 与听测尚未接通。
+`mediaserverd` 已成功映射 IOAudio2 Speaker 流。尚未看到 StartIO 或非零输出，
+AudioReach 与原生 IOAudio2 尚未接通。下一步验证格式协商和实际路由。
 
-## 最新（2026-12-13，IOAudio2 0369，启动依赖阻断了映射验证）
+## 最新（2026-12-13，0369 恢复后已通过流映射）
+
+`sweetwpa=0` 后 `restore=0`，iOS 进入桌面。`mediaserverd[28]` 成功注册通知并三次完成
+`0x100000c8` 的真实 VM 映射。16 次停用快照均为零，未见引擎启动。操作者手动重启回
+Recovery。旧 HAL 安装器虽已停用，两处旧插件配置仍留在根卷上。详见
+[映射判决](../../verify/ioaudio2-restore-20261213/result.md)。
+
+## 前一轮（2026-12-13，IOAudio2 0369，启动依赖阻断了映射验证）
 
 0367 候选没有收到 `0x100000c8` 请求；复核 20H392 CoreAudio 开连接路径后发现，它会在
 映射前注册通知，而 XNU 基类默认返回 `kIOReturnUnsupported`。0369 为 IOAudio2 user client
