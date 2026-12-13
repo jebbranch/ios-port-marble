@@ -1276,3 +1276,10 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 `marbleamp=0`、`marblegpu=0`；无 AudioReach 发送，无旧 AudioServerPlugIn 路线。记录此时仍
 未实机验证，不声称通知已过、PCM 已映射或已写入。若无身份匹配 ring 或设备不自动回 Android，
 按冻结判据停止、不自动重试。
+
+## 2026-12-13 IOAudio2 0369 首轮在 launchd 中止
+
+实际启动一次。`marbletime=1797142739` 的有效窗口止于 launchd 早期，屏幕显示
+`launchd_cache_loader` 平台二进制校验失败。内置 WPA 安装了 50,904 B shim，
+`marblemetal=0` 使后续覆盖没有发生。Recovery 核对 `.real` 与 20H392 原件一致。
+未到 mediaserverd、流映射或定时复位，未重试。[判决与证据](../../verify/ioaudio2-notify-20261213/result.md)。

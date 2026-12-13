@@ -5,9 +5,10 @@
 
 ## 一句话
 
-IOAudio2 的映射数据面已完成本地实现与编译，尚未上机；用户态 PCM 到 AudioReach 尚未接通。
+IOAudio2 0369 首次启动停在 launchd，尚无用户态 PCM 映射证据。下一步先恢复原版 loader，
+再验证 mediaserverd 通知、VM 映射和 PCM 写入。AudioReach 与听测尚未接通。
 
-## 最新（2026-12-13，IOAudio2 通知注册与真实 VM map 观测，待单次实机验证）
+## 最新（2026-12-13，IOAudio2 0369，启动依赖阻断了映射验证）
 
 0367 候选没有收到 `0x100000c8` 请求；复核 20H392 CoreAudio 开连接路径后发现，它会在
 映射前注册通知，而 XNU 基类默认返回 `kIOReturnUnsupported`。0369 为 IOAudio2 user client
@@ -22,11 +23,10 @@ stream 200 接受 `0x100000c8`。通知成功本身不是 map 成功证据。
 `marbletime=1797142739`。已读本地、GitHub 上的 IOAudio2 对照和 AppleWiki 协议资料；
 不同版本/设备实现只用作 ABI 线索，不直接移植。
 
-**候选和本轮判据已提交冻结，尚未启动。** 下一步严格按
-[`verify/ioaudio2-notify-20261213/criteria.md`](../../verify/ioaudio2-notify-20261213/criteria.md)
-执行最多一次 RAM-only `fastboot boot`，以身份匹配 ring 中 `type=0x100000c8` 的真实 VM
-map 成功行为判据；功放、GLINK、I2C、GPU、旧 AudioServerPlugIn 路径全保持关闭。PCM 写入、
-AudioReach 和听感仍是后续独立门。
+**本候选已启动一次，禁止重跑。** 内置 WPA 写入无签名 loader，Metal 已关闭，launchd
+在启动 mediaserverd 前 panic。Recovery 下的 `.real` 备份与原版 20H392 文件一致。
+下一候选仅增加 `sweetwpa=0`，让现有恢复逻辑回写原版 loader。见
+[实机判决](../../verify/ioaudio2-notify-20261213/result.md)。
 
 ## 最新（2026-12-12，HAL hang 修复）
 
