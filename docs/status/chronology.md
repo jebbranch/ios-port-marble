@@ -1290,3 +1290,9 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 注册 Speaker 通知并 3 次成功映射 `0x100000c8`，每次 2048 B。selector 6 激活 15 次，
 停用 16 次，停用时缓冲均为零。操作者手动重启回 Recovery。旧插件仍在根卷上。
 [实机结果](../../verify/ioaudio2-restore-20261213/result.md)。
+
+## 2026-12-13 固定 Speaker S16，确认激活期采样仍为零
+
+0370 `marbletime=1797166901`，映射保持成功。17000 次读取含 107 次 active，缓冲和状态页
+前八个字均未见非零。mediaserverd 早于原生流打开查找过旧 speaker 设备节点。
+[结果与限制](../../verify/ioaudio2-s16-20261213/result.md)。

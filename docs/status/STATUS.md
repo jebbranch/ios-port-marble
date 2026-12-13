@@ -5,8 +5,13 @@
 
 ## 一句话
 
-`mediaserverd` 已成功映射 IOAudio2 Speaker 流。尚未看到 StartIO 或非零输出，
-AudioReach 与原生 IOAudio2 尚未接通。下一步验证格式协商和实际路由。
+`mediaserverd` 已成功映射 IOAudio2 Speaker 流。0370 固定 S16 后，17000 次采样仍全零，
+其中 107 次处于激活状态。未见 StartIO。下一步隔离历史 HAL，核对实际路由。
+
+## 0370 格式已修正，旧设备节点仍被查找
+
+PID 28 在原生 Speaker 映射前查找过 `/dev/marble-speaker`，未找到节点。映射成功三次，
+本轮仅见 selector 3 和 6。详见[采样与路由判决](../../verify/ioaudio2-s16-20261213/result.md)。
 
 ## 最新（2026-12-13，0369 恢复后已通过流映射）
 
