@@ -23,6 +23,13 @@ MARKERS = (
     'MARBLE AUDIO2 VM: target_pid=%d current=%u type=%#x ok=%u bytes=%llu',
     'MARBLE AUDIO2 PCM: descriptor stream=%u frames=%u bytes=%u',
     'MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x',
+    'MARBLE AUDIO2 FORMAT: ok=%u stream=%u rate=%llu frames=%u bpf=%u',
+    'MARBLE AUDIO2 CALL: pid=%d sel=%u sin=%u sout=%u in=%u out=%u rc=%#x',
+    'MARBLE AUDIO2 LIVE: pid=%d reads=%u active=%u nz=%u changes=%u peak=%u status=%#x',
+    'MARBLE AUDIO2 LIVE: exit pid=%d reads=%u active=%u nz=%u changes=%u peak=%u status=%#x',
+    'MARBLE AUDIO2 LIVE: no buffer pid=%d',
+    'MARBLE AUDIO2 LIVE: unavailable pid=%d count=%u',
+    'MARBLE AUDIO2 LEGACY: pid=%d sink=%s found=%d',
 )
 ARGS = (
     'marbleprelink=1', 'marbleaudioprobe=1', 'marblebringup=0',
@@ -47,7 +54,7 @@ def run(command, log, env):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('label', default='audio2-restore-0369-20261213', nargs='?',
+    ap.add_argument('label', default='audio2-s16-0370-20261213', nargs='?',
                     help='new output basename, without .img')
     args = ap.parse_args()
     assert re.fullmatch(r'[a-z0-9-]+', args.label)
