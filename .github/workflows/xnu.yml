@@ -289,7 +289,9 @@ jobs:
                    "MARBLE AUDIO2: isolated glink=%d reboot=%d" \
                    "MARBLE AUDIO2: setStreamActive stream=%u active=%u" \
                    "MARBLE AUDPROBE: %s status map type=%u shared bytes=0x10000" \
-                   "MARBLE AUDIO2 PCM: mapped stream=%u frames=%u bytes=%u" \
+                   "MARBLE AUDIO2: notify uid=%s pid=%d type=%u set=%u ref=%#llx rc=%#x" \
+                   "MARBLE AUDIO2 VM: target_pid=%d current=%u type=%#x ok=%u bytes=%llu" \
+                   "MARBLE AUDIO2 PCM: descriptor stream=%u frames=%u bytes=%u" \
                    "MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x" \
                    "registered uid=" \
                    "aop keys published bit2=" \

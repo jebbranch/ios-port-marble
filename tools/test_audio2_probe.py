@@ -75,6 +75,165 @@ int main(void) {
 ''', 'clang')
 
 
+def probe_test(temp):
+    src = (temp / AUDIO).read_text()
+    vm = (temp / IOUC).read_text()
+
+    def piece(begin, end):
+        i = src.index(begin)
+        return src[i:src.index(end, i)]
+
+    start = vm.index('\t/* clientMemoryForType only supplies a descriptor.')
+    vm_log = vm[start:vm.index('#endif', start)]
+    check(temp, 'mapping', r'''
+#include <cassert>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+using UInt32 = uint32_t;
+using IOOptionBits = uint32_t;
+using io_user_reference_t = uint64_t;
+// The host SDK defines the userspace port name. XNU uses an ipc_port pointer.
+using test_kernel_port = int*;
+#define mach_port_t test_mach_port_t
+using mach_port_t = test_kernel_port;
+using task_t = int;
+using IOReturn = int;
+struct OSDictionary {};
+constexpr int kIOReturnSuccess=0, kIOReturnUnsupported=1, kIOReturnNotReady=2,
+              kIOReturnBadArgument=3, kIOReturnNoMemory=4;
+constexpr int kIOMemoryKernelUserShared=0x10000, kIODirectionInOut=3, page_size=16384;
+#define MACH_PORT_NULL nullptr
+#define IPC_PORT_DEAD ((mach_port_t)~uintptr_t(0))
+static std::string log_text;
+void marble_log_append(const char *str, int size) { log_text.append(str,size); }
+#define IOLog(...) do { if (false) std::printf(__VA_ARGS__); } while (0)
+static bool enabled = true, fail_alloc = false;
+static int live = 0;
+static int task_pid(task_t task) { return task; }
+static int current_task() { return 30; }
+static bool marble_audio_probe_enabled() { return enabled; }
+struct IOBufferMemoryDescriptor {
+    std::vector<uint8_t> data;
+    int refs=1;
+    static IOBufferMemoryDescriptor *withOptions(unsigned flags, size_t length, unsigned align) {
+        assert(flags == (kIODirectionInOut | kIOMemoryKernelUserShared) && align == page_size);
+        if (fail_alloc) return nullptr;
+        ++live;
+        return new IOBufferMemoryDescriptor{std::vector<uint8_t>(length)};
+    }
+    void *getBytesNoCopy() { return data.data(); }
+    size_t getSize() { return data.size(); }
+    void retain() { ++refs; }
+    void release() { assert(refs>0); if (--refs == 0) { --live; delete this; } }
+};
+using IOMemoryDescriptor = IOBufferMemoryDescriptor;
+struct IOUserClient {
+    const char *uid="Speaker", *className="IOAudio2DeviceUserClient";
+    bool inactive=false;
+    bool initWithTask(task_t,void*,UInt32,OSDictionary*) { return true; }
+    void releaseNotificationPort(mach_port_t p) { assert(p && *p>0); --*p; }
+    void free() {}
+    void terminate() { inactive=true; }
+    bool isInactive() { return inactive; }
+    const char *getName() { return className; }
+    const char *getClassName() { return className; }
+    IOUserClient *getMetaClass() { return this; }
+};
+const char *marble_audio_provider_uid(IOUserClient *c) { return c->uid; }
+struct MarbleAudioUCBase: IOUserClient {
+    int fPid;
+    IOBufferMemoryDescriptor *fStatusBuffer, *fPCMBuffer;
+    bool initWithTask(task_t,void*,UInt32,OSDictionary*);
+    IOReturn clientMemoryForType(UInt32,IOOptionBits*,IOMemoryDescriptor**);
+    void free();
+};
+struct IOAudio2DeviceUserClient: MarbleAudioUCBase {
+    mach_port_t fNotifyPort=nullptr;
+    io_user_reference_t fNotifyRef=0;
+    IOReturn registerNotificationPort(mach_port_t,UInt32,io_user_reference_t);
+    IOReturn clientClose();
+    void free();
+};
+static void vm_result(IOUserClient *client, unsigned memory_type, task_t into_task,
+                      IOMemoryDescriptor *map) {
+''' + vm_log + '\n}\n' + piece('#define MARBLE_AUDIO2_STREAM_ID', '/*\n * Defined at the bottom') + \
+        piece('bool\nMarbleAudioUCBase::initWithTask', 'IOReturn\nMarbleAudioUCBase::externalMethod') + \
+        piece('IOReturn\nMarbleAudioUCBase::clientMemoryForType', 'IOReturn\nMarbleAudioUCBase::clientClose') + \
+        piece('IOReturn\nIOAudio2DeviceUserClient::registerNotificationPort', 'IOReturn\nIOAudio2DeviceUserClient::a2Start') + r'''
+int main() {
+    IOAudio2DeviceUserClient a,b;
+    assert(a.initWithTask(30,nullptr,0,nullptr) && b.initWithTask(31,nullptr,0,nullptr));
+    assert(a.fStatusBuffer!=b.fStatusBuffer && a.fStatusBuffer->getSize()==65536);
+    int p=2,q=1;
+    assert(a.registerNotificationPort(&p,0,0x100000029ull)==0 && a.fNotifyRef==0x100000029ull);
+    assert(a.registerNotificationPort(&q,1,0)==kIOReturnUnsupported && a.fNotifyPort==&p);
+    assert(a.registerNotificationPort(IPC_PORT_DEAD,0,0)==kIOReturnBadArgument);
+    assert(a.registerNotificationPort(&p,0,42)==0 && p==1);
+    assert(a.registerNotificationPort(&q,0,43)==0 && p==0);
+    assert(a.registerNotificationPort(nullptr,0,44)==0 && a.fNotifyRef==0 && q==0);
+    IOOptionBits opts=37;
+    IOMemoryDescriptor *mem=nullptr;
+    for (unsigned i: {0u,1u}) {
+        assert(a.clientMemoryForType(i,&opts,&mem)==0 && !opts && mem==a.fStatusBuffer);
+        mem->release();
+    }
+    for (unsigned i: {2u,0x10000000u,0x10000064u,0x100000c9u,0x200000c8u,0xffffffffu})
+        assert(a.clientMemoryForType(i,&opts,&mem)==kIOReturnUnsupported);
+    constexpr unsigned type=0x100000c8;
+    for (const char *uid: {"Codec","Hawking","Actuator","Loopback","AppleAOPAudioController"}) {
+        b.uid=uid;
+        assert(b.clientMemoryForType(type,&opts,&mem)==kIOReturnUnsupported && !b.fPCMBuffer);
+    }
+    assert(a.clientMemoryForType(type,&opts,nullptr)==kIOReturnUnsupported);
+    enabled=false;
+    assert(a.clientMemoryForType(type,&opts,&mem)==kIOReturnUnsupported);
+    assert(a.registerNotificationPort(nullptr,0,0)==kIOReturnNotReady);
+    enabled=true;
+    fail_alloc=true;
+    assert(a.clientMemoryForType(type,&opts,&mem)==kIOReturnNoMemory && !a.fPCMBuffer);
+    fail_alloc=false;
+    assert(a.clientMemoryForType(type,&opts,&mem)==0 && mem->getSize()==2048 && !opts);
+    auto *pcm=mem;
+    mem->release();
+    assert(a.clientMemoryForType(type,nullptr,&mem)==0 && mem==pcm && pcm->refs==2);
+    b.uid="Speaker";
+    IOMemoryDescriptor *other=nullptr;
+    assert(b.clientMemoryForType(type,nullptr,&other)==0 && other!=pcm);
+    other->release();
+    log_text.clear();
+    vm_result(&a,type,30,pcm);
+    assert(log_text.find("target_pid=30 current=1 type=0x100000c8 ok=1 bytes=2048")!=std::string::npos);
+    vm_result(&a,type,31,nullptr);
+    assert(log_text.find("target_pid=31 current=0 type=0x100000c8 ok=0 bytes=0")!=std::string::npos);
+    log_text.clear();
+    b.className="other";
+    vm_result(&b,type,31,other);
+    marble_audio2_pcm_stop_witness(nullptr);
+    assert(log_text.empty());
+    marble_audio2_pcm_stop_witness(pcm);
+    assert(log_text.find("nonzero=0 peak=0 hash=0xd2063dc5")!=std::string::npos);
+    pcm->data[1]=0x80;
+    pcm->data.back()=0x7f;
+    marble_audio2_pcm_stop_witness(pcm);
+    assert(log_text.find("nonzero=2 peak=32768")!=std::string::npos);
+    assert(other->data[1]==0 && pcm->data[1]==0x80);
+    p=q=1;
+    assert(a.registerNotificationPort(&p,0,29)==0 && b.registerNotificationPort(&q,0,30)==0);
+    assert(a.clientClose()==0 && !p && a.isInactive());
+    assert(a.registerNotificationPort(nullptr,0,0)==kIOReturnNotReady);
+    a.free(); b.free();
+    assert(!q && live==1 && pcm->refs==1);
+    pcm->release();
+    assert(!live);
+    puts("PASS: notify lifetime, map types, per-client isolation, VM outcomes and S16 stop snapshots");
+}
+''')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('source', type=Path)
@@ -83,6 +242,7 @@ def main():
         temp = Path(dirname)
         replay(args.source.resolve(), temp)
         reset_test(temp)
+        probe_test(temp)
 
 
 if __name__ == '__main__':

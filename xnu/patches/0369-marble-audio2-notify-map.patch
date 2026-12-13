@@ -1,0 +1,320 @@
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+index cf6218e..6cb89f5 100644
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -46,6 +46,7 @@
+ #include <libkern/OSDebug.h>
+ #include <DriverKit/OSAction.h>
+ #include <sys/proc.h>
++#include <kern/task.h>
+ #include <sys/kauth.h>
+ #include <sys/codesign.h>
+ #include <sys/code_signing.h>
+@@ -4717,6 +4718,23 @@ is_io_connect_map_memory_into_task
+ 		IORWLockWrite(&client->lock);
+ 	}
+ 	map = client->mapClientMemory64( memory_type, into_task, flags, *address );
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* clientMemoryForType only supplies a descriptor. Observe the actual
++	 * createMappingInTask result, while the mapping is still retained. */
++	if ((memory_type == 0 || (memory_type >> 28) == 1) &&
++	    !strcmp(client->getMetaClass()->getClassName(), "IOAudio2DeviceUserClient")) {
++		extern void marble_log_append(const char *, int);
++		char line[176];
++		int target_pid = into_task ? task_pid(into_task) : -1;
++		int n = snprintf(line, sizeof(line),
++		    "MARBLE AUDIO2 VM: target_pid=%d current=%u type=%#x ok=%u bytes=%llu\n",
++		    target_pid, (unsigned)(into_task == current_task()),
++		    memory_type, (unsigned)(map != NULL), map ? (unsigned long long)map->getSize() : 0ull);
++		if (n > 0 && n < (int)sizeof(line)) {
++			marble_log_append(line, n);
++		}
++	}
++#endif
+ 	if (client->defaultLocking) {
+ 		IORWLockUnlock(&client->lock);
+ 	}
+diff --git a/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp b/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
+index 7b32cf9..e69708f 100644
+--- a/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
++++ b/iokit/Kernel/arm/hid/MarbleAudioProbe.cpp
+@@ -20,16 +20,8 @@
+  *     following.  Publishing an Apple-named IOService is not a guess here, it is
+  *     a measured path.
+  *
+- * What this step asks is one binary question: does mediaserverd (or anything
+- * else on the audio side) call IOServiceOpen on these names?  Everything here is
+- * therefore inert - no PCM, no GLINK, no GPIO, nothing plays and nothing can
+- * hang.  It is also off unless asked for: without marbleaudioprobe=1 the classes
+- * never call registerService(), so a boot that does not want this experiment is
+- * byte-for-byte the boot it had before.
+- *
+- * Unknown selectors are acknowledged with zeroed outputs so that a client that
+- * does get as far as issuing calls keeps going and we capture the whole
+- * sequence - the same reason the haptics probe does it.
++ * Observe the real IOAudio2 client through the shared output mapping. This
++ * probe does not submit samples to a DSP or control any audio hardware.
+  */
+ 
+ #include <IOKit/IOLib.h>
+@@ -41,11 +33,14 @@
+ #include <libkern/c++/OSNumber.h>
+ #include <libkern/c++/OSCollectionIterator.h>
+ #include <kern/task.h>
++#include <libkern/libkern.h>
++#include <stdarg.h>
+ 
+ /* kern/boot_params.h is not on this file's include path (it failed CI that way),
+  * so declare the one kernel entry point we need, the way MarbleHaptics.cpp declares
+  * marble_haptics_kick(). */
+ extern "C" int PE_parse_boot_argn(const char *name, void *value, int length);
++extern "C" void marble_log_append(const char *, int);
+ 
+ #define MARBLE_AUDIO_OPEN_LIMIT 8
+ #define MARBLE_AUDIO2_STREAM_ID 200u
+@@ -61,37 +56,33 @@ class MarbleAudioDevice;
+  * This is the IOAudio2/mediaserverd mapping only.  Do not bridge it through
+  * /dev/marble-speaker or the legacy AudioServerPlugIn payload.
+  */
+-static IOBufferMemoryDescriptor *gMarbleAudio2PCMBuffer;
++static void marble_a2_log(const char *, ...) __attribute__((format(printf, 1, 2)));
+ 
+-static bool
+-marble_audio2_prepare_pcm_buffer(void)
++static void
++marble_a2_log(const char *format, ...)
+ {
+-	IOBufferMemoryDescriptor *buf;
+-
+-	if (gMarbleAudio2PCMBuffer != NULL) {
+-		return true;
+-	}
+-	buf = IOBufferMemoryDescriptor::withCapacity(MARBLE_AUDIO2_PCM_BYTES,
+-	    kIODirectionInOut, true);
+-	if (buf == NULL) {
+-		return false;
++	char line[192];
++	va_list ap;
++
++	va_start(ap, format);
++	int n = vsnprintf(line, sizeof(line), format, ap);
++	va_end(ap);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
+ 	}
+-	buf->retain(); /* the service owns one reference for its lifetime */
+-	gMarbleAudio2PCMBuffer = buf;
+-	return true;
+ }
+ 
+-/* Read-only stop witness: the user has relinquished the active stream. */
++/* A read-only snapshot. Silence here says nothing about earlier samples. */
+ static void
+-marble_audio2_pcm_stop_witness(void)
++marble_audio2_pcm_stop_witness(IOBufferMemoryDescriptor *pcm)
+ {
+ 	const uint8_t *raw;
+ 	uint32_t nonzero = 0, peak = 0, hash = 2166136261u;
+ 
+-	if (gMarbleAudio2PCMBuffer == NULL) {
++	if (pcm == NULL) {
+ 		return;
+ 	}
+-	raw = (const uint8_t *)gMarbleAudio2PCMBuffer->getBytesNoCopy();
++	raw = (const uint8_t *)pcm->getBytesNoCopy();
+ 	if (raw == NULL) {
+ 		return;
+ 	}
+@@ -112,7 +103,7 @@ marble_audio2_pcm_stop_witness(void)
+ 			peak = magnitude;
+ 		}
+ 	}
+-	IOLog("MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x\n",
++	marble_a2_log("MARBLE AUDIO2 PCM: stop stream=%u frames=%u nonzero=%u peak=%u hash=%#x\n",
+ 	    MARBLE_AUDIO2_STREAM_ID, MARBLE_AUDIO2_FRAME_COUNT, nonzero, peak,
+ 	    hash);
+ }
+@@ -214,6 +205,7 @@ protected:
+ 	/* subclasses log who they are serving (see IOAudio2DeviceUserClient) */
+ 	int fPid;
+ 	IOBufferMemoryDescriptor *fStatusBuffer;
++	IOBufferMemoryDescriptor *fPCMBuffer;
+ };
+ 
+ OSDefineMetaClassAndStructors(MarbleAudioUCBase, IOUserClient);
+@@ -232,13 +224,14 @@ MarbleAudioUCBase::initWithTask(task_t owningTask, void *securityID,
+ 	 */
+ 	fPid = owningTask ? task_pid(owningTask) : -1;
+ 	fStatusBuffer = NULL;
++	fPCMBuffer = NULL;
+ 	if (!IOUserClient::initWithTask(owningTask, securityID, type,
+ 	    properties)) {
+ 		return false;
+ 	}
+ 	if (marble_audio_probe_enabled()) {
+-		fStatusBuffer = IOBufferMemoryDescriptor::withCapacity(0x10000,
+-		    kIODirectionInOut, true);
++		fStatusBuffer = IOBufferMemoryDescriptor::withOptions(
++		    kIODirectionInOut | kIOMemoryKernelUserShared, 0x10000, page_size);
+ 		if (fStatusBuffer == NULL) {
+ 			return false;
+ 		}
+@@ -323,19 +316,25 @@ MarbleAudioUCBase::clientMemoryForType(UInt32 type, IOOptionBits *options,
+ 	 * On 20H392, IOAudio2DeviceUserClient dispatches type 0 to its status map
+ 	 * and type 0x1xxxxxxx to the owning output-stream buffer method.  The only
+ 	 * stream we publish is 200, so only 0x100000c8 is a PCM buffer request here.
+-	 * Reuse one descriptor: returning a fresh page for each map would give the
+-	 * kernel and mediaserverd different buffers and could never deliver PCM.
++	 * Keep mappings per open. Never share samples across clients or UIDs.
+ 	 */
+ 	if (memory != NULL && marble_audio_probe_enabled() &&
+-	    type == MARBLE_AUDIO2_STREAM_TYPE) {
+-		if (gMarbleAudio2PCMBuffer == NULL) {
+-			IOLog("MARBLE AUDIO2 PCM: map before buffer setup type=%#x\n",
+-			    (unsigned)type);
+-			return kIOReturnNotReady;
++	    type == MARBLE_AUDIO2_STREAM_TYPE &&
++	    strcmp(marble_audio_provider_uid(this), "Speaker") == 0) {
++		if (fPCMBuffer == NULL) {
++			fPCMBuffer = IOBufferMemoryDescriptor::withOptions(
++			    kIODirectionInOut | kIOMemoryKernelUserShared,
++			    MARBLE_AUDIO2_PCM_BYTES, page_size);
++			if (fPCMBuffer == NULL) {
++				return kIOReturnNoMemory;
++			}
+ 		}
+-		gMarbleAudio2PCMBuffer->retain(); /* this mapping owns its reference */
+-		*memory = gMarbleAudio2PCMBuffer;
+-		IOLog("MARBLE AUDIO2 PCM: mapped stream=%u frames=%u bytes=%u\n",
++		if (options != NULL) {
++			*options = 0;
++		}
++		fPCMBuffer->retain();
++		*memory = fPCMBuffer;
++		marble_a2_log("MARBLE AUDIO2 PCM: descriptor stream=%u frames=%u bytes=%u\n",
+ 		    MARBLE_AUDIO2_STREAM_ID, MARBLE_AUDIO2_FRAME_COUNT,
+ 		    MARBLE_AUDIO2_PCM_BYTES);
+ 		return kIOReturnSuccess;
+@@ -364,6 +363,10 @@ MarbleAudioUCBase::clientMemoryForType(UInt32 type, IOOptionBits *options,
+ void
+ MarbleAudioUCBase::free(void)
+ {
++	if (fPCMBuffer != NULL) {
++		fPCMBuffer->release();
++		fPCMBuffer = NULL;
++	}
+ 	if (fStatusBuffer != NULL) {
+ 		fStatusBuffer->release();
+ 		fStatusBuffer = NULL;
+@@ -600,6 +603,11 @@ AppleAOPAudioController::setProperties(OSObject *properties)
+ class IOAudio2DeviceUserClient : public MarbleAudioUCBase {
+ 	OSDeclareDefaultStructors(IOAudio2DeviceUserClient);
+ public:
++	using MarbleAudioUCBase::registerNotificationPort;
++	virtual IOReturn registerNotificationPort(mach_port_t port, UInt32 type,
++	    io_user_reference_t refCon) APPLE_KEXT_OVERRIDE;
++	virtual IOReturn clientClose(void) APPLE_KEXT_OVERRIDE;
++	virtual void free(void) APPLE_KEXT_OVERRIDE;
+ 	virtual IOExternalMethod * getTargetAndMethodForIndex(
+ 	    IOService **targetP, UInt32 index) APPLE_KEXT_OVERRIDE;
+ 	virtual IOExternalTrap * getTargetAndTrapForIndex(
+@@ -613,32 +621,61 @@ public:
+ 	IOReturn a2Format(void *, void *, void *, void *, void *);
+ 	IOReturn a2Active(void *, void *, void *, void *, void *);
+ private:
++	mach_port_t fNotifyPort = MACH_PORT_NULL;
++	io_user_reference_t fNotifyRef = 0;
+ 	IOExternalMethod fMethod;
+ };
+ OSDefineMetaClassAndStructors(IOAudio2DeviceUserClient, MarbleAudioUCBase);
+ 
++/* Both MIG entry points call the full-width overload under the client write
++ * lock. CoreAudio 20H392 aborts _OpenConnection before _MapIOBuffers when
++ * setting a non-null port fails. Each successful registration transfers a
++ * send right, including replacements with the same port. */
++IOReturn
++IOAudio2DeviceUserClient::registerNotificationPort(mach_port_t port, UInt32 type,
++    io_user_reference_t refCon)
++{
++	IOReturn rc = kIOReturnSuccess;
++
++	if (type != 0) {
++		rc = kIOReturnUnsupported;
++	} else if (isInactive() || !marble_audio_probe_enabled()) {
++		rc = kIOReturnNotReady;
++	} else if (port == (mach_port_t)IPC_PORT_DEAD) {
++		rc = kIOReturnBadArgument;
++	} else {
++		mach_port_t old = fNotifyPort;
++		fNotifyPort = port;
++		fNotifyRef = port == MACH_PORT_NULL ? 0 : refCon;
++		if (old != MACH_PORT_NULL) {
++			releaseNotificationPort(old);
++		}
++	}
++	marble_a2_log("MARBLE AUDIO2: notify uid=%s pid=%d type=%u set=%u ref=%#llx rc=%#x\n",
++	    marble_audio_provider_uid(this), fPid, (unsigned)type,
++	    (unsigned)(port != MACH_PORT_NULL), (unsigned long long)fNotifyRef, (unsigned)rc);
++	return rc;
++}
+ 
+-
+-/*
+- * The five-void* shape is IOMethod's, not IOExternalMethodArguments': IOKit
+- * calls (target->*func)(arguments, reference, 0, 0, 0), so the argument struct
+- * is the FIRST slot.  Using the second one dereferenced the reference and
+- * panicked at a2Active+0x10 (pc fffffe0007b8a684).
+- */
+-#define MARBLE_A2_ARGS(p1)  ((IOExternalMethodArguments *)(p1))
+-
+-/* IOKit calls (target->*func)(arguments, reference, 0, 0, 0); reading the
+- * reference as a struct panicked at a2Active+0x10, so the slot is checked
+- * before use - a wrong guess must not take the machine down again. */
+-static IOExternalMethodArguments *
+-marble_a2_args(void *p)
++IOReturn
++IOAudio2DeviceUserClient::clientClose(void)
+ {
+-	uintptr_t v = (uintptr_t)p;
++	if (fNotifyPort != MACH_PORT_NULL) {
++		releaseNotificationPort(fNotifyPort);
++		fNotifyPort = MACH_PORT_NULL;
++		fNotifyRef = 0;
++	}
++	terminate();
++	return kIOReturnSuccess;
++}
+ 
+-	if (v < 0xffff000000000000ULL) {
+-		return NULL;
++void
++IOAudio2DeviceUserClient::free(void)
++{
++	if (fNotifyPort != MACH_PORT_NULL) {
++		releaseNotificationPort(fNotifyPort);
+ 	}
+-	return (IOExternalMethodArguments *)p;
++	MarbleAudioUCBase::free();
+ }
+ 
+ IOReturn
+@@ -700,7 +737,7 @@ IOAudio2DeviceUserClient::a2Active(void *p1, void *p2, void *p3, void *, void *)
+ 	IOLog("MARBLE AUDIO2: setStreamActive stream=%u active=%u\n",
+ 	    (unsigned)stream, (unsigned)active);
+ 	if (stream == MARBLE_AUDIO2_STREAM_ID && active == 0) {
+-		marble_audio2_pcm_stop_witness();
++		marble_audio2_pcm_stop_witness(fPCMBuffer);
+ 	}
+ 	return kIOReturnSuccess;
+ }
+@@ -917,10 +954,6 @@ MarbleAudioDevice::start(IOService *provider)
+ 	 */
+ 	setProperty("device UID", uid);
+ 	if (strcmp(uid, "Speaker") == 0) {
+-		if (!marble_audio2_prepare_pcm_buffer()) {
+-			IOLog("MARBLE AUDIO2 PCM: buffer allocation failed stream=%u\n",
+-			    MARBLE_AUDIO2_STREAM_ID);
+-		}
+ 		marble_publish_streams(this);
+ 	}
+ 	registerService();

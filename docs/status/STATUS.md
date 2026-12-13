@@ -7,22 +7,26 @@
 
 IOAudio2 的映射数据面已完成本地实现与编译，尚未上机；用户态 PCM 到 AudioReach 尚未接通。
 
-## 最新（2026-12-13，IOAudio2 PCM 映射实现，待实机验证）
+## 最新（2026-12-13，IOAudio2 通知注册与真实 VM map 观测，待单次实机验证）
 
-已从 20H392 kernelcache 还原并确认 IOAudio2 的映射分派：type 0/1 为每个 user client
-共享的 64 KiB 状态描述符；`0x10000000 + streamId` 是流缓冲映射，stream 200 对应
-`0x100000c8`。本地 `MarbleAudioProbe` 已改为一个共享的 512 帧/S16 双声道缓冲区，
-只接受该类型；停流时只读记录 buffer 摘要。完整本地 XNU build 通过，内核含新 markers。
-候选镜像 `images/audio2-probe-20261213.img` 已冻结，SHA-256
-`0dee2a7df9519d24fda4d6053478674611e665e75448d719ac19304281144b79`，cmdline 491 字节，
-`marbletime=1797098781`。**尚未启动设备；仍无 mediaserverd PCM map/写入证据，也没有接入
-AudioReach，更没有功放/听感验证。**
+0367 候选没有收到 `0x100000c8` 请求；复核 20H392 CoreAudio 开连接路径后发现，它会在
+映射前注册通知，而 XNU 基类默认返回 `kIOReturnUnsupported`。0369 为 IOAudio2 user client
+实现 type 0 通知注册的成功/替换/关闭/释放生命周期，并在 `mapClientMemory64` 后记录真实
+目标 PID、类型、map 是否成功及映射字节数。PCM 仍按 client 独立分配，只为 Speaker 的
+stream 200 接受 `0x100000c8`。通知成功本身不是 map 成功证据。
 
-下一步：按 [`verify/ioaudio2-probe-20261213/criteria.md`](../../verify/ioaudio2-probe-20261213/criteria.md)
-执行已冻结的 `marbleaudioprobe=1`、`marblereboot=1` 候选镜像，验证真实 playback 是否请求
-`0x100000c8` 并写入 buffer；收集到真实 PCM 后
-再接 bounded AudioReach feeder，功放保持关闭。两条用户态路线继续隔离：旧
-AudioServerPlugIn/`/dev/marble-speaker` 不得进入 IOAudio2 路径。
+完整本地 XNU build 与 host tests 已通过；候选镜像
+`images/audio2-notify-0369-20261213.img` SHA-256
+`e735baa83e60d3164146ac3fd8340c3e681a2438172b4537037f7501cf35c249`，kernel SHA-256
+`f844b3d42a07d19318b8abfc86d3fcc47d899d908cf753facbaeceb2fcdfd45d`，cmdline 573 字节，
+`marbletime=1797142739`。已读本地、GitHub 上的 IOAudio2 对照和 AppleWiki 协议资料；
+不同版本/设备实现只用作 ABI 线索，不直接移植。
+
+**候选和本轮判据已提交冻结，尚未启动。** 下一步严格按
+[`verify/ioaudio2-notify-20261213/criteria.md`](../../verify/ioaudio2-notify-20261213/criteria.md)
+执行最多一次 RAM-only `fastboot boot`，以身份匹配 ring 中 `type=0x100000c8` 的真实 VM
+map 成功行为判据；功放、GLINK、I2C、GPU、旧 AudioServerPlugIn 路径全保持关闭。PCM 写入、
+AudioReach 和听感仍是后续独立门。
 
 ## 最新（2026-12-12，HAL hang 修复）
 

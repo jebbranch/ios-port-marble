@@ -1244,3 +1244,35 @@ selector 6 的 active=0 只读输出 512 帧摘要（nonzero/peak/hash），不�
 核验已通过：Android `sys.boot_completed=1`，HFSX `HX`/4096 B/total `4194304`/free
 `431566`，旧 ring 身份 `marbletime=1797084930`。下一步才是单次 `fastboot boot`，实测
 `0x100000c8` map 和 stop witness。
+
+## 2026-12-13 IOAudio2 notification gate：修复并冻结一次 map probe
+
+针对 0367 未出现流类型 map 请求，继续核对 20H392 HAL 开连接流程和 XNU
+`IOUserClient::registerNotificationPort`：CoreAudio 在 map 前注册 notification port，XNU
+默认实现返回 `kIOReturnUnsupported`。新增 0369 override，仅接受 notification type 0，
+替换/关闭/free 时平衡 send-right 生命周期；type 0 状态描述符保持原处理。新增 XNU
+`mapClientMemory64` 返回后 witness，记录 target PID、memory type、实际 map 成败和大小，
+不再把 descriptor 返回当 VM 映射成功。
+
+也检查了 GitHub 上 Chengdong-Yu/PongPower 的公开 `PongIOAudio2.h`（commit
+`c37179ed12ba7f981b2b088aea482b969085eb84`）：该原生 IOAudio2 user client 对 type 0
+notification 返回成功，并以 retained memory descriptors 暴露状态/输出映射。这支持先解除
+通知失败门、再观察真正 VM map 的实验顺序。其设备是 Pong/SM8475，CoreAudio/XNU 与本项目
+20H392 不同；stream ID 与 status ABI 不能照抄。AppleWiki selector/type 说明只作协议线索，
+本轮用 20H392 kernelcache 分派规则判 `0x100000c8`。两条参考都没有替代本机实测。
+
+0369 host test 首次暴露测试替身与 host SDK 的 `mach_port_t` 定义冲突；改用独立测试名后
+完整重跑通过：patch replay 的三份源码逐字节相同、18 组 GLINK/探针隔离组合、notification
+端口生命周期、stream 类型过滤、per-client buffer、S16 snapshot 和实际 map 成败输出均通过；
+所有提取代码用 `-Wall -Wextra -Wformat=2 -Werror` 编译。全量本地 XNU build 已完成，构建产物
+SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候选 image SHA256
+`e735baa83e60d3164146ac3fd8340c3e681a2438172b4537037f7501cf35c249`，boot-args 573 B，
+`marbletime=1797142739`。10 个 kernel segment、RAMDisk 30 项与 391107 条 prelink relocation
+逐项校验通过。
+
+设备只读预检为 Android 正常态，HFSX/容量和旧 ring 均通过。候选与判据已在
+[`verify/ioaudio2-notify-20261213/criteria.md`](../../verify/ioaudio2-notify-20261213/criteria.md)
+冻结并本地提交后，才可执行至多一次 RAM-only 启动。`marbleglink=0`、`marblei2c=0`、
+`marbleamp=0`、`marblegpu=0`；无 AudioReach 发送，无旧 AudioServerPlugIn 路线。记录此时仍
+未实机验证，不声称通知已过、PCM 已映射或已写入。若无身份匹配 ring 或设备不自动回 Android，
+按冻结判据停止、不自动重试。
