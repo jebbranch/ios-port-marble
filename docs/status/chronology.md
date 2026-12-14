@@ -1296,3 +1296,23 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 0370 `marbletime=1797166901`，映射保持成功。17000 次读取含 107 次 active，缓冲和状态页
 前八个字均未见非零。mediaserverd 早于原生流打开查找过旧 speaker 设备节点。
 [结果与限制](../../verify/ioaudio2-s16-20261213/result.md)。
+
+## 2026-12-14 NativeMetal 在 A725 实机完成 blit，合成仍被系统格式挡住
+
+按冻结判据仅启动一次 `images/native-metal-0370-20261214-a.img`，
+`marbletime=1797241381` 的 ring 身份匹配。GPU 初始化 `result=0`，0370 的 WPA 恢复
+`restore=0`，四个插件/探针/loader 文件均成功写入目标根卷。探针发现原生
+`A725-8796-v1` 插件，返回 chip `0x07030002`、非零 accelerator port 及
+`NMV2CommandQueue`。两次 blit 的 method 5 均输入 3104 B、返回成功及非零 fence（7、8），
+命令状态均为 completed 4。共享缓冲区 3968 B 内部依次精确读回 `0xab`、`0x54`，两轮
+`bad=0 guard=0`，探针 `native-v2 result=0`。这是本项目首次以 NativeMetal 在 A725 真机
+证实命令提交、执行完成与 CPU 读回。
+
+`backboardd` 9 个 PID 均打开设备，随后在 `display_overdrive_lut_gen_lph` 格式 551 被拒后
+因管线创建失败而退出。另 7 次提交对应 `mediaserverd` 的 VM 与队列，未验证桌面合成。
+`default.pipelinelib` 被拒后仍走运行时建管线。旧 `g_gpu_probe` 在 `GPU_PROBE_LEVEL=0`
+时报告 `no shim result` 并按本轮参数执行 PSCI reset。
+设备自动回 Recovery，无 panic 标记；本轮未重试、未刷分区。实机判决和证据索引见
+[`verify/native-metal-0370-20261214-a/result.md`](../../verify/native-metal-0370-20261214-a/result.md)。
+
+20H392 的 Metal 两个格式表均将 `0x227` 对应到 `RGB10A8_2P_XR10_sRGB`，下一轮单独验证这个格式。

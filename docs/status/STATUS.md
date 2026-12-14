@@ -5,6 +5,24 @@
 
 ## 一句话
 
+NativeMetal 已在 A725 实机提交并完成两次 GPU blit，整段读回及保护区校验均通过。
+`backboardd` 在像素格式 551 的管线创建失败后连续崩溃 9 次。详见
+[`native-metal-0370-20261214-a`](../../verify/native-metal-0370-20261214-a/result.md)。
+
+## 最新（2026-12-14，0370 NativeMetal A725 实机）
+
+镜像 `native-metal-0370-20261214-a`，SHA-256
+`e199514e8a135ab8c7838f12633829bd148a7becebb6a99dc80a8020275d3bdc`，ring 身份匹配。
+原生插件初始化返回 0；两个 method 5 blit 各得到非零 fence、completed status 4、无错误，
+同一 shared buffer 读回分别精确匹配 `ab` 与 `54`，`bad=0 guard=0`。这是真实 Adreno 725
+执行和读回证据。`backboardd` 先收到预编译库不支持，再走运行时建管线，最后在
+`display_overdrive_lut_gen_lph` 所用像素格式 551 被拒后以 SIGABRT 退出。未验证系统合成。
+`g_gpu_probe` 在 ADSP 延迟后进入预期的定时复位分支。已回 Recovery，A 不重跑。
+
+20H392 两份表确认 551 为 `RGB10A8_2P_XR10_sRGB`。下一轮仅改变此格式的映射，保留同一内核和原有负载。
+
+## 0370 音频采样（2026-12-13）
+
 `mediaserverd` 已成功映射 IOAudio2 Speaker 流。0370 固定 S16 后，17000 次采样仍全零，
 其中 107 次处于激活状态。未见 StartIO。下一步隔离历史 HAL，核对实际路由。
 
@@ -13,7 +31,7 @@
 PID 28 在原生 Speaker 映射前查找过 `/dev/marble-speaker`，未找到节点。映射成功三次，
 本轮仅见 selector 3 和 6。详见[采样与路由判决](../../verify/ioaudio2-s16-20261213/result.md)。
 
-## 最新（2026-12-13，0369 恢复后已通过流映射）
+## 前一轮（2026-12-13，0369 恢复后已通过流映射）
 
 `sweetwpa=0` 后 `restore=0`，iOS 进入桌面。`mediaserverd[28]` 成功注册通知并三次完成
 `0x100000c8` 的真实 VM 映射。16 次停用快照均为零，未见引擎启动。操作者手动重启回
