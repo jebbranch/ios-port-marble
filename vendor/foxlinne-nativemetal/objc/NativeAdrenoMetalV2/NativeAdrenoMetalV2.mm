@@ -1366,7 +1366,7 @@ static inline NSString *nm_v2_hex16(const uint8_t digest[16]) {
 
 // Bounded (<= 64 KiB) lock-safe runtime diagnostic log (#354) persisted to
 // /private/var/tmp/NativeAdrenoMetal.cache/runtime-stderr.log (or NATIVE_METAL_DIAG_LOG).
-static void nm_v2_diag_logf(const char *fmt, ...) {
+static void __attribute__((format(printf, 1, 2))) nm_v2_diag_logf(const char *fmt, ...) {
     static std::atomic<uint32_t> sBytesWritten{0};
     static std::atomic<bool> sFileDenied{false};
     static const uint32_t kMaxDiagBytes = []() -> uint32_t {
@@ -1428,7 +1428,7 @@ static os_log_t nm_v2_os_log(void) {
     return sLog;
 }
 
-static void nm_v2_oslog_err(const char *fmt, ...) {
+static void __attribute__((format(printf, 1, 2))) nm_v2_oslog_err(const char *fmt, ...) {
     static std::atomic<uint32_t> sOsLogCount{0};
     const uint32_t seq = sOsLogCount.fetch_add(1u, std::memory_order_relaxed);
     if (seq >= 96u || !fmt) return;
@@ -1670,6 +1670,12 @@ static NSError *nm_make_error(NSInteger code, NSString *msg) {
 // Handles both macOS nested (.../NativeAdrenoMetal.bundle/Contents/MacOS/NativeAdrenoMetal)
 // and iOS flat (.../NativeAdrenoMetal.bundle/NativeAdrenoMetal) bundle layouts.
 static BOOL nm_check_publish_marker(void) {
+#ifdef NM_MARBLE_IOS16
+    // 0340 publishes a flat bundle and its plist together, with no sibling file.
+    NSBundle *bundle = [NSBundle bundleForClass:objc_getClass("NativeAdrenoMetalDevice")];
+    return [bundle.bundleIdentifier isEqualToString:@"com.marble.NativeAdrenoMetal"] &&
+        [[bundle objectForInfoDictionaryKey:@"MarbleNativeMetal"] isEqual:@"A725-8796-v1"];
+#else
     Dl_info info{};
     if (!dladdr((const void *)&nm_check_publish_marker, &info) || !info.dli_fname) {
         return YES;
@@ -1687,6 +1693,7 @@ static BOOL nm_check_publish_marker(void) {
     // Also honor explicit env override for standalone CLI harness testing.
     const char *env = getenv("NATIVE_ADRENO_METAL_FORCE_PUBLISH");
     return (env && env[0] == '1') ? YES : NO;
+#endif
 }
 
 // Strict Phase 5 `import ro` allowlist: ONLY map imported IOSurface textures GPU read-only
@@ -3083,9 +3090,11 @@ static inline BOOL nm_v2_iosurface_has_external_owner(IOSurfaceRef s) {
     setenv("CA_DISPLAY_EDR_HEADROOM", "1", 0);
     setenv("CA_FP16_MIN_HEADROOM", "1e30", 0);
     setenv("CA_ALLOW_EDR_MIRRORING", "0", 0);
+#ifndef NM_MARBLE_IOS16
     CFPreferencesSetAppValue(CFSTR("CAEnableFramebufferCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("CAEnableIOSurfaceCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("CAEnableDeepFramebuffer"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
+#endif
 #endif
     _acceleratorPort = _backendBox->_acceleratorPort;
     _dev = _backendBox->_dev;
@@ -11149,6 +11158,12 @@ struct NMV2SingleSampleResolveCopy {
 - (BOOL)_flushPendingIndexedDraws;
 - (void)_flushViewportsAndScissors;
 - (void)_resetSubEncoderState;
+#ifdef NM_MARBLE_IOS16
+// Deferred replay calls our own encoder's Metal 3 methods, even on 20H392.
+- (void)setVertexBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset attributeStride:(NSUInteger)stride atIndex:(NSUInteger)index;
+- (void)setVertexBufferOffset:(NSUInteger)offset attributeStride:(NSUInteger)stride atIndex:(NSUInteger)index;
+- (void)setVertexBytes:(const void *)bytes length:(NSUInteger)length attributeStride:(NSUInteger)stride atIndex:(NSUInteger)index;
+#endif
 @end
 
 @interface NMV2DeferredRenderCommandEncoder : NMV2Object <MTLRenderCommandEncoder> {
@@ -16864,6 +16879,9 @@ static MTLDataType nm_v2_unmap_air_fc_type(uint32_t airType) {
                 default: return MTLDataTypeNone;
             }
         case NM_AIR_FC_BFLOAT:
+#ifdef NM_MARBLE_IOS16
+            return MTLDataTypeNone; // iOS 16 has no public bfloat reflection type.
+#else
             switch (comps) {
                 case 1: return MTLDataTypeBFloat;
                 case 2: return MTLDataTypeBFloat2;
@@ -16871,6 +16889,7 @@ static MTLDataType nm_v2_unmap_air_fc_type(uint32_t airType) {
                 case 4: return MTLDataTypeBFloat4;
                 default: return MTLDataTypeNone;
             }
+#endif
         default:
             return MTLDataTypeNone;
     }
@@ -31492,7 +31511,7 @@ controlPointIndexBufferOffset:(NSUInteger)controlPointIndexBufferOffset
             id obj = arr[i];
             [e setVertexBuffer:(obj == [NSNull null] ? nil : (id<MTLBuffer>)obj)
                         offset:offs[i]
-               attributeStride:(strs ? strs[i] : MTLAttributeStrideStatic)
+               attributeStride:(strs ? strs[i] : kNMV2BufferLayoutStrideDynamic)
                        atIndex:range.location + i];
         }
     }];
@@ -35371,7 +35390,11 @@ static NSString *nm_v2_msl_compile_args(MTLCompileOptions *options, NSString **o
     NSMutableArray<NSString *> *args = [NSMutableArray arrayWithObjects:@"--driver-mode=metal", @"-x", @"metal", nil];
     const NSUInteger version = (options && options.languageVersion)
         ? (NSUInteger)options.languageVersion
+#ifdef NM_MARBLE_IOS16
+        : (NSUInteger)MTLLanguageVersion3_0;
+#else
         : (NSUInteger)MTLLanguageVersion3_1;
+#endif
     const unsigned major = (unsigned)(version >> 16);
     const unsigned minor = (unsigned)(version & 0xffffu);
     [args addObject:[NSString stringWithFormat:(major >= 3u ? @"-std=metal%u.%u" : @"-std=macos-metal%u.%u"), major, minor]];
@@ -35506,7 +35529,7 @@ static NSString *nm_v2_msl_cache_path_and_digest(NSString *cacheKeyArgs,
     return [cacheDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.mtlb", hex]];
 }
 
-static NSString *nm_v2_msl_cache_path(NSString *cacheKeyArgs, NSData *sourceUtf8) {
+[[maybe_unused]] static NSString *nm_v2_msl_cache_path(NSString *cacheKeyArgs, NSData *sourceUtf8) {
     return nm_v2_msl_cache_path_and_digest(cacheKeyArgs, sourceUtf8, nullptr, nullptr);
 }
 #endif
@@ -38714,7 +38737,7 @@ static void nm_v2_fill_base_limits(id device) {
         }
     }
     free(methods);
-#if TARGET_OS_IPHONE
+#if TARGET_OS_IPHONE && !defined(NM_MARBLE_IOS16)
     // 22H384 _MTLDevice.limits stores 32-bit maxTextureWidth2D/Height2D at +0x84/+0x88.
     if (size >= 0x8cu) {
         uint32_t curW = 0, curH = 0;
@@ -38805,6 +38828,14 @@ static Class nm_v2_metal_device_class(void) {
 }
 
 @implementation NativeAdrenoMetalDevice
+
+#ifdef NM_MARBLE_IOS16
+// 20H392 checks the principal class before asking it for the device.
++ (void)load {
+    class_addProtocol(self, @protocol(MTLDevice));
+    if (Protocol *spi = objc_getProtocol("MTLDeviceSPI")) class_addProtocol(self, spi);
+}
+#endif
 
 - (instancetype)initWithAcceleratorPort:(io_service_t)port {
     // Keep this IOGPUMetalDevice discovery shell alive forever because -[IOGPUMetalDevice dealloc]

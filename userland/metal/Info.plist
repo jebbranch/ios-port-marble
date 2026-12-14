@@ -20,5 +20,7 @@
 	<string>1</string>
 	<key>NSPrincipalClass</key>
 	<string>NativeAdrenoMetalDevice</string>
+	<key>MarbleNativeMetal</key>
+	<string>A725-8796-v1</string>
 </dict>
 </plist>
