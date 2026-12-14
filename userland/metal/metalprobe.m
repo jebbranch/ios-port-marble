@@ -1,353 +1,171 @@
 // SPDX-License-Identifier: MIT
-/*
- * Ask Metal for a device, and look up the accelerator service by both names.
- *
- * Nothing in this system currently creates an MTLDevice - the UI runs on
- * software rendering - so Metal's accelerator discovery never runs and the
- * plugin bundle is never loaded.  This probe forces that path once per boot
- * and prints, for each step, what it got:
- *
- *   - IOServiceGetMatchingService for IOAcceleratorES and IOAccelerator, which
- *     is exactly the match Metal performs before reading MetalPluginName;
- *   - MTLCreateSystemDefaultDevice, which drives the plugin load and the
- *     -initWithAcceleratorPort: call in NativeAdrenoMetal.bundle.
- *
- * Started once by the launchd_cache_loader shim before the wpa supervisor
- * loop, so its output lands on the boot console next to the kernel log.
- */
+// One discovery per process. Only submit work on the expected native driver.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <IOKit/IOKitLib.h>
-#include <dlfcn.h>
-#include <mach/mach.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
-#include <stdio.h>
+#include <mach-o/getsect.h>
+#include <mach-o/ldsyms.h>
 #include <stdarg.h>
-#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include <unistd.h>
-#include <sys/stat.h>
 
-static FILE *marble_result;
+static FILE *result;
+static void emit(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* Console is the stream this machine records; the file survives a truncated
- * console, so every line goes to both. */
-static void
-emit(const char *fmt, ...)
+static void emit(const char *fmt, ...)
 {
-	va_list ap;
-
-	va_start(ap, fmt);
-	vprintf(fmt, ap);
-	va_end(ap);
-	if (marble_result) {
-		va_start(ap, fmt);
-		vfprintf(marble_result, fmt, ap);
-		va_end(ap);
-		fflush(marble_result);
-	}
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    if (result) {
+        va_start(ap, fmt);
+        vfprintf(result, fmt, ap);
+        va_end(ap);
+        fflush(result);
+    }
 }
 
-static io_service_t
-probe_service(const char *name)
+static void match(const char *name)
 {
-	io_service_t service;
-
-	service = IOServiceGetMatchingService(kIOMainPortDefault,
-	    IOServiceMatching(name));
-	emit("marblemetalprobe: match %-18s -> %#x\n", name, (unsigned)service);
-	if (service) {
-		CFTypeRef plugin = IORegistryEntryCreateCFProperty(service,
-		    CFSTR("MetalPluginName"), kCFAllocatorDefault, 0);
-		if (plugin) {
-			char text[64] = {0};
-			CFStringGetCString((CFStringRef)plugin, text, sizeof(text),
-			    kCFStringEncodingUTF8);
-			emit("marblemetalprobe:   MetalPluginName = %s\n", text);
-			CFRelease(plugin);
-		}
-	}
-	return service;
+    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(name));
+    NSString *plugin = service ? CFBridgingRelease(IORegistryEntryCreateCFProperty(
+        service, CFSTR("MetalPluginName"), kCFAllocatorDefault, 0)) : nil;
+    emit("marblemetalprobe: match %s port=%#x plugin=%s\n", name, service,
+         [plugin isKindOfClass:NSString.class] ? plugin.UTF8String : "-");
+    if (service) IOObjectRelease(service);
 }
 
-/*
- * The first thing _MTLRegisterDevices does on 20H392 is IOMasterPort
- * (mach_task_self, &master); on iOS that symbol is unavailable to clients, so
- * the equivalent state is whether the master port / bootstrap is reachable.
- * A nil MTLCreateSystemDefaultDevice with no matching traffic is most likely
- * this gate failing before Metal ever issues a match.  Print the bootstrap and
- * master-port state so a nil result is attributable to bootstrap instead of to
- * the plugin.
- */
-static void
-probe_master_port(void)
+// Loading the bundle manually is diagnostic only. Do this *after* failed discovery.
+static void diagnose(void)
 {
-	mach_port_t bootstrap = MACH_PORT_NULL;
-	kern_return_t kr;
-
-	kr = task_get_bootstrap_port(mach_task_self(), &bootstrap);
-	emit("marblemetalprobe: task_get_bootstrap_port -> %#x bootstrap=%#x "
-	    "mainPortDefault=%#x\n",
-	    (unsigned)kr, (unsigned)bootstrap, (unsigned)kIOMainPortDefault);
+    NSBundle *bundle = [NSBundle bundleWithPath:@"/System/Library/Extensions/NativeAdrenoMetal.bundle"];
+    NSError *error = nil;
+    BOOL ok = [bundle loadAndReturnError:&error];
+    emit("marblemetalprobe: manual bundle found=%d loaded=%d reason=%.140s\n",
+         bundle != nil, ok, error ? error.description.UTF8String : "-");
 }
 
-/*
- * boot230 showed Metal matching IOAcceleratorES and then returning nil without
- * ever opening a user client, so the rejection is in the plugin step of
- * _MTLRegisterDevices.  Two things can fail there and the log cannot tell them
- * apart: the bundle does not load, or it loads and its principal class fails
- * Metal's isSubclassOfClass:_MTLDevice check.  Do both steps by hand, from a
- * process whose stdout reaches the console, and print the reason each one
- * gives.  Loading our own class is harmless: it is an NSObject subclass that
- * only records properties when instantiated.
- */
-static void
-probe_plugin(void)
+static BOOL complete(id<MTLCommandBuffer> command, const char *stage)
 {
-	static const char *binary =
-	    "/System/Library/Extensions/NativeAdrenoMetal.bundle/NativeAdrenoMetal";
-	NSBundle *bundle;
-	NSError *error = nil;
-	Class device_class, metal_device_class;
-	BOOL loaded;
-	void *handle;
-
-	bundle = [NSBundle bundleWithPath:
-	    @"/System/Library/Extensions/NativeAdrenoMetal.bundle"];
-	emit("marblemetalprobe: plugin bundle %s principal=%s\n",
-	    bundle ? "found" : "missing",
-	    bundle ? [[bundle objectForInfoDictionaryKey:@"NSPrincipalClass"]
-	    UTF8String] : "-");
-
-	loaded = bundle ? [bundle loadAndReturnError:&error] : NO;
-	emit("marblemetalprobe: [bundle load] -> %s%s%s\n",
-	    loaded ? "ok" : "failed",
-	    error ? " : " : "",
-	    error ? [[error localizedDescription] UTF8String] : "");
-
-	/* dlopen after -load is a no-op when it already succeeded, and is the only
-	 * way to get a dyld error string when -load failed. */
-	handle = dlopen(binary, RTLD_NOW);
-	emit("marblemetalprobe: dlopen -> %s%s%s\n",
-	    handle ? "ok" : "failed",
-	    handle ? "" : " : ",
-	    handle ? "" : (dlerror() ? dlerror() : "?"));
-
-	device_class = NSClassFromString(@"NativeAdrenoMetalDevice");
-	metal_device_class = NSClassFromString(@"_MTLDevice");
-	emit("marblemetalprobe: class NativeAdrenoMetalDevice=%p _MTLDevice=%p "
-	    "subclass=%d super=%s\n",
-	    (__bridge void *)device_class, (__bridge void *)metal_device_class,
-	    (device_class && metal_device_class) ?
-	    (int)[device_class isSubclassOfClass:metal_device_class] : -1,
-	    device_class ? class_getName(class_getSuperclass(device_class)) : "-");
+    emit("marblemetalprobe: %s commit\n", stage);
+    [command commit];
+    [command waitUntilCompleted];
+    emit("marblemetalprobe: %s status=%lu err=%.140s\n", stage, (unsigned long)command.status,
+         command.error ? command.error.description.UTF8String : "-");
+    return command.status == MTLCommandBufferStatusCompleted && !command.error;
 }
 
-/*
- * The plugin now builds its own device class in +load.  Whether Metal loaded
- * our image at all is the one thing the kernel ring cannot tell us (no marker
- * is emitted by a bundle that never runs), so check it here, right after the
- * single MTLCreateSystemDefaultDevice call: if the class already exists at this
- * point, Metal loaded the bundle and the remaining question is the init; if it
- * does not, Metal matched the service and never loaded the image, which is a
- * different problem with a different fix.
- */
-static void
-probe_plugin_presence(const char *when)
-{
-	Class device_class = NSClassFromString(@"NativeAdrenoMetalDevice");
-	Class metal_device_class = NSClassFromString(@"_MTLDevice");
+enum { BufferBytes = 4096, Guard = 64, Canary = 0x39, Threads = 64 };
 
-	emit("marblemetalprobe: class after %s: NativeAdrenoMetalDevice=%p "
-	    "subclass=%d super=%s\n", when, (__bridge void *)device_class,
-	    (device_class && metal_device_class) ?
-	    (int)[device_class isSubclassOfClass:metal_device_class] : -1,
-	    device_class ? class_getName(class_getSuperclass(device_class)) : "-");
+static BOOL blit_test(id<MTLDevice> device, id<MTLCommandQueue> queue)
+{
+    id<MTLBuffer> buffer = [device newBufferWithLength:BufferBytes options:MTLResourceStorageModeShared];
+    if (!buffer.contents || buffer.length < BufferBytes) {
+        emit("marblemetalprobe: blit missing CPU mapping\n");
+        return NO;
+    }
+    memset(buffer.contents, Canary, BufferBytes);
+    for (unsigned r = 0; r < 2; ++r) {
+        const uint8_t value = r ? 0x54 : 0xab;
+        id<MTLCommandBuffer> cb = [queue commandBuffer];
+        id<MTLBlitCommandEncoder> enc = [cb blitCommandEncoder];
+        emit("marblemetalprobe: r%u cb=%d blit=%d offset=%u bytes=%u value=%02x\n",
+             r, cb != nil, enc != nil, Guard, BufferBytes - 2 * Guard, value);
+        if (!enc) return NO;
+        // Aligned ranges use the driver's GPU fill path. Reuse the buffer to detect stale data.
+        [enc fillBuffer:buffer range:NSMakeRange(Guard, BufferBytes - 2 * Guard) value:value];
+        [enc endEncoding];
+        if (!complete(cb, r ? "r1" : "r0")) return NO;
+        const uint8_t *bytes = buffer.contents;
+        if (!bytes) return NO;
+        unsigned bad = 0, guard = 0;
+        for (unsigned i = 0; i < BufferBytes; ++i) {
+            if (i < Guard || i >= BufferBytes - Guard) guard += bytes[i] != Canary;
+            else bad += bytes[i] != value;
+        }
+        emit("marblemetalprobe: r%u readback first=%02x last=%02x bad=%u guard=%u\n",
+             r, bytes[Guard], bytes[BufferBytes - Guard - 1], bad, guard);
+        if (bad || guard) return NO;
+    }
+    return YES;
 }
 
-int
-main(void)
+static BOOL compute_test(id<MTLDevice> device, id<MTLCommandQueue> queue)
 {
-	id<MTLDevice> device;
-	id<MTLCommandQueue> queue;
-	io_service_t accelerator;
+    unsigned long length = 0;
+    const uint8_t *mtlb = getsectiondata(&_mh_execute_header, "__TEXT", "__marble_mtlb", &length);
+    emit("marblemetalprobe: compute metallib=%lu threads=%u\n", length, Threads);
+    if (!mtlb || length < 4 || memcmp(mtlb, "MTLB", 4)) return NO;
+    dispatch_data_t data = dispatch_data_create(mtlb, length, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    NSError *error = nil;
+    id<MTLLibrary> lib = [device newLibraryWithData:data error:&error];
+    id<MTLFunction> fn = [lib newFunctionWithName:@"marble_compute"];
+    id<MTLComputePipelineState> pso = fn ? [device newComputePipelineStateWithFunction:fn error:&error] : nil;
+    emit("marblemetalprobe: compute lib=%d fn=%d pso=%d err=%.120s\n", lib != nil, fn != nil,
+         pso != nil, error ? error.description.UTF8String : "-");
+    if (!pso || pso.maxTotalThreadsPerThreadgroup < Threads) return NO;
+    id<MTLBuffer> buffer = [device newBufferWithLength:BufferBytes options:MTLResourceStorageModeShared];
+    if (!buffer.contents || buffer.length < BufferBytes) return NO;
+    memset(buffer.contents, Canary, BufferBytes);
+    id<MTLCommandBuffer> cb = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+    if (!enc) return NO;
+    [enc setComputePipelineState:pso];
+    [enc setBuffer:buffer offset:0 atIndex:0];
+    [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(Threads, 1, 1)];
+    [enc endEncoding];
+    if (!complete(cb, "compute")) return NO;
+    const uint32_t *words = buffer.contents;
+    if (!words) return NO;
+    unsigned bad = 0, guard = 0;
+    for (unsigned i = 0; i < Threads; ++i) bad += words[i] != ((i * 17u) ^ 0x725u);
+    for (unsigned i = Threads; i < BufferBytes / sizeof(*words); ++i) guard += words[i] != 0x39393939u;
+    emit("marblemetalprobe: compute readback first=%#x last=%#x bad=%u guard=%u\n",
+         words[0], words[Threads - 1], bad, guard);
+    return !bad && !guard;
+}
 
-	setvbuf(stdout, NULL, _IONBF, 0);
-	marble_result = fopen("/tmp/marblemetal.txt", "w");
-	emit("marblemetalprobe: start pid=%d\n", (int)getpid());
+static int probe(void)
+{
+    match("NativeAdrenoAccelerator");
+    match("IOAcceleratorES");
+    match("IOService");
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    Class principal = NSClassFromString(@"NativeAdrenoMetalDevice");
+    NSString *marker = principal ? [[NSBundle bundleForClass:principal]
+        objectForInfoDictionaryKey:@"MarbleNativeMetal"] : nil;
+    emit("marblemetalprobe: discovery marker=%s class=%s name=%.80s\n",
+         marker.UTF8String ?: "-", device ? object_getClassName(device) : "nil",
+         device ? device.name.UTF8String : "-");
+    if (!device) {
+        diagnose();
+        return 1;
+    }
+    if (![marker isEqualToString:@"A725-8796-v1"] || strcmp(object_getClassName(device), "NMV2MetalDevice")) return 2;
+    SEL portSel = sel_registerName("acceleratorPort");
+    unsigned port = [device respondsToSelector:portSel] ? ((unsigned (*)(id, SEL))objc_msgSend)(device, portSel) : 0;
+    emit("marblemetalprobe: acceleratorPort=%#x registryID=%#llx\n", port, (unsigned long long)device.registryID);
+    if (!port) return 3;
+    id<MTLCommandQueue> queue = [device newCommandQueue];
+    emit("marblemetalprobe: queue=%s\n", queue ? object_getClassName(queue) : "nil");
+    if (!queue || strcmp(object_getClassName(queue), "NMV2CommandQueue")) return 4;
+    if (!blit_test(device, queue)) return 5;
+    return compute_test(device, queue) ? 0 : 6;
+}
 
-	/*
-	 * The bridge loads Turnip by absolute path; if that path cannot be
-	 * dlopen'd nothing downstream matters, and the bridge only reports the
-	 * first three characters of its reason through the ring.  Ask the loader
-	 * directly here, where the whole string fits.
-	 */
-	{
-		static const char *const turnip =
-		    "/System/Library/Extensions/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib";
-		struct stat st;
-		int exists = stat(turnip, &st) == 0;
-		emit("marblemetalprobe: turnip exists=%d size=%lld mode=%o\n",
-		    exists, exists ? (long long)st.st_size : 0LL,
-		    exists ? (unsigned)(st.st_mode & 07777) : 0u);
-		if (exists) {
-			void *handle = dlopen(turnip, RTLD_NOW);
-			if (handle) {
-				emit("marblemetalprobe: turnip dlopen -> ok\n");
-			{
-				/* Which build is actually staged: the CI rebuild only changes a
-				 * few instructions, so size alone cannot tell them apart. */
-				FILE *f = fopen(turnip, "rb");
-				unsigned long long h = 1469598103934665603ULL;
-				unsigned char buf[65536];
-				size_t got;
-				while (f && (got = fread(buf, 1, sizeof(buf), f)) > 0) {
-					for (size_t i = 0; i < got; i++) {
-						h ^= buf[i];
-						h *= 1099511628211ULL;
-					}
-				}
-				if (f) fclose(f);
-				emit("marblemetalprobe: turnip fnv1a=%016llx\n", h);
-			}
-			} else {
-				const char *why = dlerror();
-				emit("marblemetalprobe: turnip dlopen -> fail: %s\n",
-				    why ? why : "(no dlerror)");
-			}
-		}
-	}
-
-	/* Master port first: it gates everything Metal does. */
-	probe_master_port();
-
-	/* Own class name first: if this one also fails, the service is not in the
-	 * registry at all, and the discovery names are irrelevant. */
-	probe_service("NativeAdrenoAccelerator");
-	accelerator = probe_service("IOAcceleratorES");
-	probe_service("IOAccelerator");
-	probe_service("IOGPU");
-	probe_service("IOService");
-
-	/*
-	 * Metal registers devices under dispatch_once: the first call does the
-	 * discovery and caches the (possibly empty) result, so calling again in
-	 * the same process - with or without a sleep - never re-scans the
-	 * registry.  One call per fresh process is the only meaningful probe.
-	 */
-	device = MTLCreateSystemDefaultDevice();
-	emit("marblemetalprobe: MTLCreateSystemDefaultDevice -> %s name=%s\n",
-	    device ? "device" : "nil",
-	    device ? [[device name] UTF8String] : "-");
-
-	/*
-	 * The bridge writes its full refusal sentence to this file (the ring only
-	 * carries three characters of it).  Read it back now that the plugin has
-	 * had its chance to run, and put it on the console where the log is.
-	 */
-	{
-		static const char *const why_file = "/private/var/tmp/marble-bridge.txt";
-		FILE *f = fopen(why_file, "r");
-		if (!f) {
-			emit("marblemetalprobe: bridge reason file: (absent)\n");
-		} else {
-			char line[512];
-			size_t n = fread(line, 1, sizeof(line) - 1, f);
-			line[n] = 0;
-			for (size_t i = 0; i < n; i++) {
-				if (line[i] == '\n') line[i] = ' ';
-			}
-			emit("marblemetalprobe: bridge reason: %s\n", line);
-			fclose(f);
-		}
-	}
-
-	/* Which side of the plugin step failed, in one line. */
-	probe_plugin_presence("Metal's own discovery");
-
-	if (device) {
-		/* M0 is only interesting if the object behaves; report the identity
-		 * part of the surface before asking for anything that would need a
-		 * backend. */
-		emit("marblemetalprobe:   registryID=%#llx unified=%d "
-		    "maxBufferLength=%lu apple7=%d\n",
-		    (unsigned long long)[device registryID],
-		    (int)[device hasUnifiedMemory],
-		    (unsigned long)[device maxBufferLength],
-		    (int)[device supportsFamily:MTLGPUFamilyApple7]);
-		/* The reference's shim header says SkyLight only composites with
-		 * Metal when the first device reports an accelerator port; 0 means
-		 * software compositing.  Print it so the ring answers that directly
-		 * instead of by inference. */
-		if ([device respondsToSelector:sel_registerName("acceleratorPort")]) {
-			unsigned (*port_fn)(id, SEL) = (unsigned (*)(id, SEL))
-			    objc_msgSend;
-
-			emit("marblemetalprobe:   acceleratorPort=%#x\n",
-			    port_fn(device, sel_registerName("acceleratorPort")));
-		}
-		queue = [device newCommandQueue];
-		emit("marblemetalprobe: newCommandQueue -> %s (%s)\n",
-		    queue ? "queue" : "nil",
-		    queue ? class_getName(object_getClass(queue)) : "-");
-
-		/*
-		 * The whole path in one boot: a buffer the GPU can see, a blit that
-		 * fills it, a commit that reaches the command processor, and the read
-		 * back.  Every step prints, so the ring says which one the backend
-		 * stops at instead of only that nothing was drawn.
-		 */
-		for (int round = 0; round < 2; round++) {
-			id<MTLBuffer> buffer = [device newBufferWithLength:4096
-			    options:MTLResourceStorageModeShared];
-			emit("marblemetalprobe: r%d newBufferWithLength -> %s\n", round,
-			    buffer ? "buffer" : "nil");
-			if (!buffer) {
-				continue;
-			}
-			memset([buffer contents], 0, 4096);
-			id<MTLCommandBuffer> command = [queue commandBuffer];
-			emit("marblemetalprobe: r%d commandBuffer -> %s err=%s\n", round,
-			    command ? "buffer" : "nil",
-			    command && command.error ? [[command.error description] UTF8String] : "-");
-			if (!command) {
-				continue;
-			}
-			id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
-			emit("marblemetalprobe: r%d blitEncoder -> %s\n", round,
-			    blit ? "encoder" : "nil");
-			if (blit) {
-				[blit fillBuffer:buffer range:NSMakeRange(0, 4096) value:0xab];
-				[blit endEncoding];
-			}
-			[command commit];
-			emit("marblemetalprobe: r%d commit done, status=%ld\n", round,
-			    (long)command.status);
-			[command waitUntilCompleted];
-			const unsigned char *bytes = (const unsigned char *)[buffer contents];
-			emit("marblemetalprobe: r%d completed status=%ld err=%s first=%02x\n",
-			    round, (long)command.status,
-			    command.error ? [[command.error description] UTF8String] : "-",
-			    bytes ? bytes[0] : 0);
-		}
-	} else {
-		emit("marblemetalprobe: bundle %s\n",
-		    access("/System/Library/Extensions/AGXMetalA11.bundle/AGXMetalA11",
-		    R_OK) == 0 ? "present" : "missing");
-	}
-
-	/* Why the device is nil, in the two steps Metal takes after the match.
-	 * Harmless when Metal already loaded the bundle: -load is a no-op then. */
-	probe_plugin();
-	probe_plugin_presence("our own bundle load");
-
-	if (accelerator) {
-		IOObjectRelease(accelerator);
-	}
-
-	fflush(stdout);
-	if (marble_result) {
-		fclose(marble_result);
-	}
-	return 0;
+int main(void)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+    result = fopen("/tmp/marblemetal.txt", "w");
+    emit("marblemetalprobe: native-v2 start pid=%d\n", getpid());
+    @autoreleasepool {
+        int rc = probe();
+        emit("marblemetalprobe: native-v2 result=%d\n", rc);
+        if (result) fclose(result);
+        return rc;
+    }
 }
