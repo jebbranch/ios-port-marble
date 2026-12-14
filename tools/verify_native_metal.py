@@ -25,6 +25,8 @@ def main():
     ap.add_argument('marbletime')
     ap.add_argument('--keepalive', action='store_true',
                     help='require an interactive image without the timed reset argument')
+    ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60),
+                    help='require this explicit marblefb_hz value (default requires no override)')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
@@ -45,10 +47,14 @@ def main():
         assert word in words, word
     reset_args = [word for word in words if word.partition('=')[0] == 'marblereboot']
     assert reset_args == ([] if args.keepalive else ['marblereboot=1']), 'unexpected reset mode'
+    fb_args = [word for word in words if word.partition('=')[0] == 'marblefb_hz']
+    expected_fb = [] if args.fb_hz is None else [f'marblefb_hz={args.fb_hz}']
+    assert fb_args == expected_fb, 'unexpected framebuffer cadence'
     assert not any(s.startswith(('marble-audio=', 'marblewifi=', 'marblegmuboot=')) for s in words)
     baseline = json.loads((args.base / 'verification.json').read_text())
     kernel = bytearray((args.base / 'kernel.adsp').read_bytes())
     assert sha(kernel) == baseline['kernel_sha256'] == '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820'
+    assert b'marblefb_hz\0' in kernel
     assert bytes.fromhex('28e21bd5') not in kernel
     macho = mkpayload.parse_macho(kernel)
     mkpayload.apply_chained_fixups(kernel, macho)
@@ -96,6 +102,7 @@ def main():
     assert b'marble_compute' not in bytes(files['metalprobe.bin'])
     assert b'libvulkan' not in bytes(files['metal.bin']) and b'sweetwpa' not in bytes(files['shim.bin'])
     print(json.dumps(dict(image=args.image.name, sha256=sha(image), keepalive=args.keepalive,
+                          fb_flush_ticks=60 // (args.fb_hz or 10),
                           cmdline=line, cmdline_bytes=len(line),
                           segments=len(segs), entries=n, payload={k: sha(files[k]) for k in METAL_FILES}), indent=2))
 
