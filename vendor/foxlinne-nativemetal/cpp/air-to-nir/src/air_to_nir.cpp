@@ -650,6 +650,8 @@ private:
     std::map<std::pair<const AirModule *, uint32_t>, PointerRef> const_global_ptrs_;
     std::map<std::pair<uint64_t, uint64_t>, uint32_t> inline_sampler_slot_by_raw_;
     std::unordered_map<const nir_variable *, std::vector<uint32_t>> const_global_shadow_;
+    // A constant sampler wrapper contains a relocation that the word array cannot represent.
+    std::unordered_map<const nir_variable *, std::pair<const AirModule *, const AirConstant *>> sampler_wrappers_;
     std::unordered_map<const nir_variable *, std::unordered_map<uint64_t, LocalPtrSlot>> local_alloca_ptrs_;
     std::unordered_map<const nir_variable *, std::vector<uint64_t>> local_alloca_ptr_offsets_;
     std::unordered_set<const AirModule *> initialized_mods_;
@@ -2405,6 +2407,17 @@ private:
         if (gv.init_val_id > 0) {
             const AirConstant *ic = cur_mod_->lookup_constant(nullptr, gv.init_val_id - 1u);
             if (ic) {
+                if (gv.is_const && ic->kind == ValueKind::ConstAggregate && ic->elems.size() == 1 &&
+                    ic->type_id == gv.value_type_id && ic->type_id < cur_mod_->types.size()) {
+                    const AirType &wrapper = cur_mod_->types[ic->type_id];
+                    const auto *field = cur_mod_->lookup_constant(nullptr, ic->elems[0]);
+                    if (wrapper.kind == TypeKind::Struct && wrapper.fields.size() == 1 && field &&
+                        field->type_id == wrapper.fields[0] && field->kind == ValueKind::ConstExprCast &&
+                        field->opcode == 11 && field->elems.size() == 1 &&
+                        cur_mod_->inline_sampler_global_idx.count(field->elems[0])) {
+                        sampler_wrappers_[var] = {cur_mod_, field};
+                    }
+                }
                 flatten_const_to_words(*ic, words, 0);
                 nir_cursor saved = b_.cursor;
                 b_.cursor = nir_before_impl(b_.impl);
@@ -2982,6 +2995,29 @@ private:
             return true;
         }
         if (res_tid < cur_mod_->types.size() && cur_mod_->types[res_tid].kind == TypeKind::Pointer) {
+            // iOS 16 AIR selects between a local sampler and a constant { bitcast(@state) }.
+            // Resolve the reference lazily so dead arms do not allocate descriptor slots.
+            if (ptr.kind == PtrKind::ConstGlobalData) {
+                const auto it = sampler_wrappers_.find(ptr.local_var);
+                const AirType &rt = cur_mod_->types[res_tid];
+                uint64_t offset = 0;
+                if (it != sampler_wrappers_.end() && it->second.first == cur_mod_ &&
+                    it->second.second->type_id == res_tid && rt.addr_space == 2 &&
+                    rt.elem_type < cur_mod_->types.size() && cur_mod_->types[rt.elem_type].name == "struct._sampler_t" &&
+                    (!ptr.byte_offset || (eval_const_u64(ptr.byte_offset, offset) && offset == 0))) {
+                    const uint32_t state = it->second.second->elems[0];
+                    const auto *gv = cur_mod_->lookup_global(state);
+                    if (gv && gv->is_const && gv->addr_space == 2 && gv->init_val_id) {
+                        out.ptr = materialize_global_ptr(state, *gv);
+                        if (status_ != NM_AIR_OK) return false;
+                        if (out.ptr.kind == PtrKind::InlineSampler) {
+                            out.is_ptr = true;
+                            out.ptr.pointee_tid = rt.elem_type;
+                            return true;
+                        }
+                    }
+                }
+            }
             if (ptr.kind == PtrKind::BufferArray) {
                 nir_def *off = ptr.byte_offset ? ptr.byte_offset : nir_imm_int(&b_, 0);
                 const uint32_t ptid = cur_mod_->types[res_tid].elem_type;

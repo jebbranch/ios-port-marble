@@ -17764,6 +17764,16 @@ static BOOL nm_v2_compile_air_function_ex(NMV2DeviceState *st, NMV2Function *fn,
         }
         fn->_ir3Bytecode = [NSData dataWithBytes:compiled.ir3_bytes length:compiled.ir3_byte_count];
         fn->_hasAirCompiled = YES;
+#ifdef NM_MARBLE_IOS16
+        if ([fn->_name isEqualToString:@"fixed_frag_lph_cph"]) {
+            static std::atomic<unsigned> fixedReports{0};
+            if (fixedReports.fetch_add(1, std::memory_order_relaxed) < 4u) {
+                fprintf(stderr, "MARBLE NMV2 AIR: pid=%d fn=%s chip=%#x ir3=%zu fc=%u samplers=%u/%u\n",
+                        getpid(), fn->_name.UTF8String, r.chip_id, compiled.ir3_byte_count,
+                        req.func_constant_count, fn->_inlineSamplerCount, r.inline_sampler_count);
+            }
+        }
+#endif
         return YES;
     }
 }
@@ -22194,6 +22204,17 @@ static BOOL nm_v2_cb_desc_arena_slice_fast(
         [_pendingEventSignals removeAllObjects];
         [_pendingEventWaits removeAllObjects];
     }
+#ifdef NM_MARBLE_IOS16
+    if (_diagDrawCount && _fenceValue) {
+        static std::atomic<unsigned> drawReports{0};
+        const unsigned n = drawReports.fetch_add(1, std::memory_order_relaxed) + 1u;
+        if (n <= 4u || (n & (n - 1u)) == 0u) {
+            fprintf(stderr, "MARBLE NMV2 DRAW: pid=%d n=%u fence=%llu retired=%d wrc=%d completed=%d draws=%u rp=%ux%u presents=%lu\n",
+                    getpid(), n, (unsigned long long)_fenceValue, (int)fenceRetired, wrc, (int)shouldPresent,
+                    _diagDrawCount, _diagLastRpW, _diagLastRpH, (unsigned long)presents.count);
+        }
+    }
+#endif
     if (fpNotifyComplete) {
         if (const NMV2FramePacingAPI *fpApi = nm_v2_fp_api()) {
             fpApi->cbCompleted(fpApi->svc, fpApi->selCompleted, (__bridge void *)self, fpGpuStart, fpGpuEnd);
