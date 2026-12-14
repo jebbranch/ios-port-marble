@@ -6,7 +6,13 @@
 ## 一句话
 
 NativeMetal 已在 A725 真机完成 `backboardd` 全屏绘制。SpringBoard 也已提交 Metal 命令。
-待验证实际画面、交互和持续运行。详见 [C 实机结果](../../verify/native-metal-0370-20261214-c/result.md)。
+[C 轮](../../verify/native-metal-0370-20261214-c/result.md)的同驱动交互镜像 D 已启动一次，待记录画面和交互结果。
+
+## 2026-12-14，0370 NativeMetal D 交互观察
+
+Mac 已识别到本轮 XNU 的 USB 设备。D 无定时复位，不重复启动。等操作者结束测试、手机回到
+Android 或 Recovery 后，先核对 ring 的 `marbletime=1797245962` 和有效窗口，再分析绘制与故障。
+见 [D 交互记录](../../verify/native-metal-0370-20261214-d/result.md)。
 
 ## 2026-12-14，0370 NativeMetal C
 

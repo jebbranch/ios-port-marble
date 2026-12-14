@@ -1329,3 +1329,10 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 复用 AIR 的原始采样器解码后，0370 `marbletime=1797245293` 实机完成特化。`backboardd` 首 16 条
 提交合计 66 个 draw，6 个完成样本均成功。SpringBoard 打开设备并提交 3 次。显示驱动记录 6 次
 完整换帧请求，两个进程均未见崩溃。已自动回 Android。见 [C 实机结果](../../verify/native-metal-0370-20261214-c/result.md)。
+
+## 2026-12-14 NativeMetal D 交互启动，主机识别到 XNU 的 USB 设备
+
+0370 D（`marbletime=1797245962`）沿用 C 的内核和整份 RAMDisk，取消定时复位。
+台北时间 19:09 仅执行一次 `fastboot boot`，发送和启动均返回 `OKAY`。19:10:30，Mac 在
+同一端口识别到 `iPhone`（`05ac:12a8`，480 Mbps），并选中配置 5。USB 枚举确认内核已启动，
+桌面显示、触控及持续绘制仍待目视和本轮 ring 核实。见 [D 交互记录](../../verify/native-metal-0370-20261214-d/result.md)。
