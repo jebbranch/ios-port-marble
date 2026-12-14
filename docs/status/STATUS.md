@@ -7,6 +7,15 @@
 
 NativeMetal 已支持实机交互，锁屏首次上滑会卡顿，偶发黑闪。D 轮显示拷贝默认上限约 10 Hz。
 
+## 2026-12-14，0370 NativeMetal E 交互观察
+
+已手动回 Recovery。`marbletime=1797247139` 匹配，E 的 `marblefb_hz=30` 和 2-tick
+刷新节拍均已由启动参数与 ring 证明。backboardd 完成回调抽样到第 2048 次，显示驱动至少
+收到 2000 次换帧请求，未见合成服务崩溃或 SMMU 故障快照；操作者在控制中心下拉、打开 App、
+返回桌面等密集 UI 更新中仍见卡顿和花屏。30 Hz 单独不足以解决问题。见
+[E 轮交互记录](../../verify/native-metal-0370-20261214-e/result.md)。下一轮保持 30 Hz，
+先验证 surface in-use 持有与 GPU fence 延后显示。
+
 ## 2026-12-14，0370 NativeMetal D 交互观察
 
 已手动回 Recovery。`marbletime=1797245962` 匹配，`backboardd` 绘制完成样本到第 1024 次，

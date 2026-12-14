@@ -1340,3 +1340,23 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 ring 身份匹配。`backboardd` 绘制完成采样到第 1024 次，显示驱动收到至少 1000 次换帧请求。
 未见合成服务崩溃或 SMMU 故障快照。查明 0370 默认每 6 个定时器节拍才拷贝最新画面，
 理论上限约 10 Hz。黑闪原因仍待确认。见 [D 交互记录](../../verify/native-metal-0370-20261214-d/result.md)。
+
+## 2026-12-14 NativeMetal E 将 panel cadence 提到 30 Hz，卡顿与花屏仍在
+
+E 只增加 `marblefb_hz=30`，镜像 `native-metal-0370-20261214-e.img` 的
+`marbletime=1797247139`、命令行 584 字节、SHA-256
+`05f99e16671b70b5f57bd9a33bf367ba0341e5dc9e09c7e3a0065a1ccccf5ff7` 均已在启动前验证。
+操作者在下拉控制中心、打开 App、返回桌面等密集 UI 更新中仍观察到卡顿和花屏，随后回到
+Recovery；因此 D 的默认约 10 Hz 不是唯一根因。
+
+E ring 为 SWEETLOG v1，`seq=225`，`total=260269`，身份与 `marbletime=1797247139`
+匹配且未回卷。backboardd 与 SpringBoard 的首批提交均 `rc=0`，backboardd 完成回调抽样到
+`n=2048` 且 `retired=1 wrc=0 completed=1`，显示驱动至少记录 2000 次 swap。前 96 次
+shader query 全命中，`q=128` 时累计 `hits=120 cold misses=8`；未见两个合成服务崩溃、
+SMMU SNAP/OWNER 或内核 panic。显示源为 `1125x2436 BGRA bpr=4608`，面板 framebuffer
+为 `1080x2400 stride=4320 PA=0xb8000000`。
+
+完成回调和 swap 计数都不能证明像素复制时 GPU 已退休或 surface 已停止被 CoreAnimation
+复用。下一步保持 30 Hz，只改变显示路径：参考 Topaz 的 IOSurface in-use 持有，并按
+SwapEnd 采样的 NativeAdreno fence 延后读取未退休的 surface；不照搬 Topaz 的 MDP/DSI
+地址或寄存器。完整判据见 [E 轮结果](../../verify/native-metal-0370-20261214-e/result.md)。
