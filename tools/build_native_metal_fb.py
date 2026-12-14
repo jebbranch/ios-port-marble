@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the 0371 framebuffer experiment with E's userspace and a fresh prelink."""
+"""Package a pinned F/G kernel with E's userspace and a fresh prelink."""
 import argparse
 import json
 import os
@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_native_metal import ROOT, RAW_0371, KERNELS, FB_MARKERS, boot_header, sha
+from verify_native_metal import ROOT, RAW_KERNELS, KERNELS, FB_MARKERS, IB_MARKERS, boot_header, sha
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
@@ -20,6 +20,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
+    ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
         ap.error('requires assertions and a simple output label')
@@ -29,10 +30,11 @@ def main():
         ap.error('choose an unused label, previous outputs are retained')
     raw = args.raw_kernel.read_bytes()
     cntp = bytes.fromhex('28e21bd5')
-    assert sha(raw) == RAW_0371 and raw.count(cntp) == 1
+    assert sha(raw) == RAW_KERNELS[args.kernel] and raw.count(cntp) == 1
     kernel = raw.replace(cntp, bytes.fromhex('1f2003d5'))
-    assert sha(kernel) == KERNELS['0371'] and cntp not in kernel
+    assert sha(kernel) == KERNELS[args.kernel] and cntp not in kernel
     assert all(kernel.count(m + b'\n\0') == 1 for m in FB_MARKERS)
+    assert all(kernel.count(m + b'\n\0') == int(args.kernel == '0372') for m in IB_MARKERS)
     closure = json.loads((ROOT / 'verify/audio-hang-repair-20261212/check2-manifest.json').read_text())['closure_ids']
     out.mkdir()
     kernel_path = out / 'kernel.adsp'
@@ -65,7 +67,7 @@ def main():
     staged = out / (args.label + '.img')
     with staged.open('xb') as f:
         f.write(image)
-    run([sys.executable, '-I', 'tools/verify_native_metal.py', staged, stamp, '--kernel', '0371',
+    run([sys.executable, '-I', 'tools/verify_native_metal.py', staged, stamp, '--kernel', args.kernel,
          '--base', out, '--keepalive', '--fb-hz', '30'], 'verified.json')
     os.link(staged, dest)
     staged.unlink()

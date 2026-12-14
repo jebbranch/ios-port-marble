@@ -17,13 +17,27 @@ from mkfwblob import METAL_FILES, collect
 KERNELS = {
     '0370': '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820',
     '0371': '87f062ce36e3fd7d04eb2057f828a339770b10a799d10974e0f62ea2a032ecd9',
+    '0372': 'ef097e123b14873c30c57bfa0454c651f4c199584303cc7a183b9116c0ac1b34',
 }
-RAW_0371 = '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7'
-# Verified against E entry by entry. Only the rebased prelink.rel differs.
-FB_DISK_0371 = '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca'
+RAW_KERNELS = {
+    '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
+    '0372': 'aa9403a140f91921d1146f51b98d3f27e78874c9956e94922677656fea05300d',
+}
+# F and G keep E's payload. Only prelink.rel is rebased for each kernel.
+FB_DISKS = {
+    '0371': '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca',
+    '0372': '5aca4be053a81cc152b1d93821696d7a5cabb2265abffdaa39fd109b6a5b1246',
+}
+# Literal F command line, excluding the final space and marbletime argument.
+FB_ARGS_SHA256 = '4f9e4014f5339cc6bc3146f8577717f49481ac231543c5952076c60b630afd57'
 FB_MARKERS = (
     b'MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u',
     b'MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u',
+)
+IB_MARKERS = (
+    b'MARBLE GPU IB1: n=%u scan=%u buffers=%u first=%llu',
+    b'MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x',
+    b'MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u',
 )
 
 
@@ -73,13 +87,19 @@ def main():
     baseline = json.loads((args.base / 'verification.json').read_text())
     kernel = bytearray((args.base / 'kernel.adsp').read_bytes())
     assert sha(kernel) == baseline['kernel_sha256'] == KERNELS[args.kernel], 'wrong kernel'
-    if args.kernel == '0371':
-        assert baseline['raw_kernel_sha256'] == RAW_0371
+    if args.kernel in RAW_KERNELS:
+        prefix, _, stamp = line.rpartition(' marbletime=')
+        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256, 'changed F/G boot arguments'
+        assert baseline['raw_kernel_sha256'] == RAW_KERNELS[args.kernel]
+        pos = baseline['cntp_offset']
+        assert 0 <= pos <= len(kernel) - 4 and kernel[pos:pos+4] == bytes.fromhex('1f2003d5')
+        assert sha(kernel[:pos] + bytes.fromhex('28e21bd5') + kernel[pos+4:]) == RAW_KERNELS[args.kernel]
         assert baseline['cmdline'] == line and baseline['image_sha256'] == sha(image)
         assert baseline['marbletime'] == args.marbletime
-    for marker in FB_MARKERS:
-        expected_count = int(args.kernel == '0371')
-        assert kernel.count(marker + b'\n\0') == image.count(marker) == expected_count, marker
+    for markers, present in ((FB_MARKERS, args.kernel in FB_DISKS), (IB_MARKERS, args.kernel == '0372')):
+        for marker in markers:
+            assert kernel.count(marker + b'\n\0') == image.count(marker) == int(present), marker
+    assert kernel.count(b'marbleibdiag\0') == int(args.kernel == '0372')
     assert b'marblefb_hz\0' in kernel
     assert bytes.fromhex('28e21bd5') not in kernel
     macho = mkpayload.parse_macho(kernel)
@@ -95,8 +115,8 @@ def main():
     _, _, off, length = entries[-1]
     assert base + off + length <= len(image)
     disk = memoryview(image)[base+off:base+off+length]
-    if args.kernel == '0371':
-        assert sha(disk) == FB_DISK_0371, 'unexpected framebuffer test RAMDisk'
+    if args.kernel in FB_DISKS:
+        assert sha(disk) == FB_DISKS[args.kernel], 'unexpected framebuffer test RAMDisk'
     magic, version, n, table, _ = struct.unpack_from('<8sIIII', disk)
     assert len(disk) == length and (magic, version, table, n) == (b'MARBLEFW', 1, 24, 37)
     files = {}
