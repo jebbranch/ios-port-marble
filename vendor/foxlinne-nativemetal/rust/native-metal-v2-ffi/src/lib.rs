@@ -10256,6 +10256,10 @@ pub extern "C" fn nm_v2_map_mtl_pixel_format(mtl_fmt: u64) -> u16 {
         325 => PixelFormat::Rgba32Float as u16,         // MTLPixelFormatRGB32Float
         // Apple extended-range 10-bit BGR10_XR formats ('b3a8' plane 0 and 'w30r').
         550 => PixelFormat::Bgr10A2Unorm as u16,        // MTLPixelFormatBGR10_XR_2P_Plane0 ('b3a8' plane 0)
+        // 20H392 Metal: RGB10A8_2P_XR10_sRGB. Use the same packed color plane
+        // as 550. This does not implement XR transfer or a separate alpha plane.
+        #[cfg(feature = "marble-ios16")]
+        551 => PixelFormat::Bgr10A2Unorm as u16,
         554 => PixelFormat::Bgr10A2Unorm as u16,        // MTLPixelFormatBGR10_XR ('w30r')
         555 => PixelFormat::Bgr10A2Unorm as u16,        // MTLPixelFormatBGR10_XR_sRGB
         _ => PixelFormat::None as u16,
@@ -12216,6 +12220,23 @@ mod tests {
 
         nm_v2_batch_destroy(batch);
         nm_v2_device_destroy(dev);
+    }
+
+    #[test]
+    fn ios16_xr10_srgb_only_maps_the_packed_color_plane() {
+        let packed = PixelFormat::Bgr10A2Unorm as u16;
+        let absent = PixelFormat::None as u16;
+        assert_eq!(nm_v2_map_mtl_pixel_format(550), packed);
+        let xr = nm_v2_map_mtl_pixel_format(551);
+        if cfg!(feature = "marble-ios16") {
+            assert_eq!(xr, packed);
+            assert_eq!(nm_v2_bytes_per_pixel(xr), 4);
+        } else {
+            assert_eq!(xr, absent);
+        }
+        for fmt in [552, 553] {
+            assert_eq!(nm_v2_map_mtl_pixel_format(fmt), absent);
+        }
     }
 
     #[test]

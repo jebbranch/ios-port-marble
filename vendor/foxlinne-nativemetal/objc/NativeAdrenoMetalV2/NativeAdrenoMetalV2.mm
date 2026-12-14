@@ -37549,6 +37549,16 @@ static NMV2Function *nm_v2_make_empty_depth_only_fs(id<MTLDevice> device) {
         MTLRenderPipelineColorAttachmentDescriptor *ca = descriptor.colorAttachments[i];
         if (!ca || ca.pixelFormat == MTLPixelFormatInvalid) continue;
         const uint16_t mapped = nm_v2_map_mtl_pixel_format((uint64_t)ca.pixelFormat);
+#ifdef NM_MARBLE_IOS16
+        if ((NSUInteger)ca.pixelFormat == 551u) {
+            static std::atomic<unsigned> reports{0};
+            if (reports.fetch_add(1, std::memory_order_relaxed) < 4u) {
+                fprintf(stderr, "MARBLE NMV2 XR: pid=%d attachment=%lu mtl=%lu storage=%u fs=%.72s\n",
+                        getpid(), (unsigned long)i, (unsigned long)ca.pixelFormat, (unsigned)mapped,
+                        fsFn ? fsFn->_name.UTF8String : "-");
+            }
+        }
+#endif
         if (mapped == NM_FMT_NONE) {
             nm_v2_oslog_err("newRenderPSO -> nil (unsupported color[%lu] mtlFmt=%lu vs=%s fs=%s)",
                             (unsigned long)i, (unsigned long)ca.pixelFormat,
