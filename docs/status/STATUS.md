@@ -5,7 +5,13 @@
 
 ## 一句话
 
-NativeMetal 已支持实机交互，锁屏首次上滑会卡顿，偶发黑闪。D 轮显示拷贝默认上限约 10 Hz。
+NativeMetal 0371 F 花屏减少，操作者反馈平均不足 15 FPS、低帧约 2 FPS。当前查 GPU 提交持锁时间。
+
+## 2026-12-14，0371 NativeMetal F 交互观察
+
+已回 Recovery。`marbletime=1797262884` 与完整 ring 窗口匹配。1320 次成功拷贝平均 1.83 ms，
+最长 3.42 ms。16 个未拷贝样本均在重试 32 次后仍取不到 GPU 锁。保留 surface 持有和 fence 检查，
+下一轮将实机构建树的递归命令扫描改为按需诊断。详见 [F 轮判决](../../verify/native-metal-0371-20261214-f/result.md)。
 
 ## 2026-12-14，0370 NativeMetal E 交互观察
 

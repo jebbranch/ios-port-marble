@@ -1360,3 +1360,12 @@ SMMU SNAP/OWNER 或内核 panic。显示源为 `1125x2436 BGRA bpr=4608`，面�
 复用。下一步保持 30 Hz，只改变显示路径：参考 Topaz 的 IOSurface in-use 持有，并按
 SwapEnd 采样的 NativeAdreno fence 延后读取未退休的 surface；不照搬 Topaz 的 MDP/DSI
 地址或寄存器。完整判据见 [E 轮结果](../../verify/native-metal-0370-20261214-e/result.md)。
+
+## 2026-12-14 NativeMetal F 降低花屏频率，显示等待仍会超过半秒
+
+0371 在 30 Hz 下持有源 surface，延后读取未完成的帧，并把复制时间计入调度节拍。
+台北时间 23:49 从 Recovery 临时启动一次，同一端口枚举 iPhone。操作者反馈平均不到 15 FPS，
+低帧约 2 FPS，花屏减少。回 Recovery 后核对 `marbletime=1797262884`，有效窗口 237599 B。
+最后成功统计 1320 帧，平均复制 1830 µs，最大 3420 µs。16 个未拷贝样本均以锁忙结束，
+交互期间一次成功拷贝间隔达 666555 µs。发现旧故障追踪代码在锁内逐提交递归扫描命令流。
+留待下一轮对照。见 [F 轮结果](../../verify/native-metal-0371-20261214-f/result.md)。
