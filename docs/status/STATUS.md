@@ -5,14 +5,15 @@
 
 ## 一句话
 
-NativeMetal 0372 H 已以 60 Hz 临时启动，等待同一场景的用户反馈和回收日志。
+NativeMetal 0372 H 已回 Recovery。60 Hz 下仍有残帧和偶发割裂。下一轮验证 0373 的 8333 µs 定时器。
 
 ## 2026-12-15，0372 NativeMetal H 60 Hz 交互验证
 
 H 只把 G 的 `marblefb_hz=30` 改为 `marblefb_hz=60`，因此 `fFlushTicks=1`；0372 内核、用户态、
 预链接、GPU 固件、surface 持有和 owner fence 均未变。镜像 `marbletime=1797268110`，
 SHA-256 `53915c3fdd9b6c3bbcf66218295f297a4129a688724e3574e97c66f2cc4ab07f`。01:17:06 同端口
-枚举为 iPhone，主机配置 5 仍报 `0xe00002d6`。H 已用，不重复启动；交互和 ring 待用户结束后回收。
+枚举为 iPhone，主机配置 5 仍报 `0xe00002d6`。已回 Recovery，ring 身份匹配。105 个 RATE1 窗口
+中位数 48.99 次拷贝/秒，最高 57.00 次/秒，`bad=2 busy=0 drop=652`。用户仍见残帧和偶发割裂。
 见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。
 
 ## 2026-12-15，0372 NativeMetal G 交互验证

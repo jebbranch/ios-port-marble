@@ -1381,4 +1381,5 @@ SwapEnd 采样的 NativeAdreno fence 延后读取未退休的 surface；不照�
 
 H 只把 G 的 `marblefb_hz` 从 30 改为 60，保持 0372 内核和用户态。01:16 从 Recovery 临时启动，
 01:17:06 同一 USB 端口枚举为 iPhone，主机配置 5 报错。镜像身份 `marbletime=1797268110`，
-用户交互和 ring 数据待回收。详见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。
+回 Recovery 后确认 ring 身份匹配。105 个窗口中位数为 48.99 次拷贝/秒，仍有残帧和偶发割裂。
+详见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。
