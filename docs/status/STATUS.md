@@ -5,9 +5,14 @@
 
 ## 一句话
 
-NativeMetal 已在 A725 实机提交并完成两次 GPU blit，整段读回及保护区校验均通过。
-`backboardd` 已跨过格式 551 的检查，当前在 `fixed_frag_lph_cph` 片元函数特化时失败。
-详见 [B 实机结果](../../verify/native-metal-0370-20261214-b/result.md)。
+NativeMetal 已在 A725 真机完成 `backboardd` 全屏绘制。SpringBoard 也已提交 Metal 命令。
+待验证实际画面、交互和持续运行。详见 [C 实机结果](../../verify/native-metal-0370-20261214-c/result.md)。
+
+## 2026-12-14，0370 NativeMetal C
+
+`marbletime=1797245293`。解析 20H392 AIR 常量采样器引用后，`fixed_frag_lph_cph` 特化成功。
+`backboardd` 首 16 条提交共 66 个 draw。6 个完成样本均成功，另有 6 条 BGRA 全屏换帧请求。
+SpringBoard 3 次提交成功，两进程均无崩溃记录。手机定时复位回 Android。下一步用同驱动交互验证。
 
 ## 2026-12-14，0370 NativeMetal B
 

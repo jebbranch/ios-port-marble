@@ -1322,3 +1322,10 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 0370 `marbletime=1797244144`，两次 blit 通过。9 个 `backboardd` 均将附件 0、1 的 551 映射到
 94，随后在 `fixed_frag_lph_cph` 报 `unsupported load result type`，因片元函数特化失败而退出。
 无桌面绘制提交证据。自动回 Recovery。见 [B 实机结果](../../verify/native-metal-0370-20261214-b/result.md)。
+
+## 2026-12-14 NativeMetal C 完成 backboardd 的全屏绘制
+
+在 20H392 QuartzCore 的同名函数复现 -7，定位到单字段结构体内对常量采样器的引用。保留引用并
+复用 AIR 的原始采样器解码后，0370 `marbletime=1797245293` 实机完成特化。`backboardd` 首 16 条
+提交合计 66 个 draw，6 个完成样本均成功。SpringBoard 打开设备并提交 3 次。显示驱动记录 6 次
+完整换帧请求，两个进程均未见崩溃。已自动回 Android。见 [C 实机结果](../../verify/native-metal-0370-20261214-c/result.md)。
