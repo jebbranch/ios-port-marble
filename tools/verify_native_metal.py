@@ -23,6 +23,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('image', type=Path)
     ap.add_argument('marbletime')
+    ap.add_argument('--keepalive', action='store_true',
+                    help='require an interactive image without the timed reset argument')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
@@ -37,10 +39,12 @@ def main():
     assert len(line) <= 590 and len({s.split('=')[0] for s in words}) == len(words)
     required = ('cpus=8 marbleprelink=1 marblegpu=2 marblegpudelay=2000 marblemetal=1 '
                 'sweetwpa=0 marbleaudioinstall=0 marbleglink=0 marbleamp=0 marblei2c=0 '
-                'marbleadsp=1 marbleadspdelay=90000 marblereboot=1 marblebufs=30 '
+                'marbleadsp=1 marbleadspdelay=90000 marblebufs=30 '
                 'marblebringup=0 marblelisten=0 marblebatt=0 marbletime=' + args.marbletime)
     for word in required.split():
         assert word in words, word
+    reset_args = [word for word in words if word.partition('=')[0] == 'marblereboot']
+    assert reset_args == ([] if args.keepalive else ['marblereboot=1']), 'unexpected reset mode'
     assert not any(s.startswith(('marble-audio=', 'marblewifi=', 'marblegmuboot=')) for s in words)
     baseline = json.loads((args.base / 'verification.json').read_text())
     kernel = bytearray((args.base / 'kernel.adsp').read_bytes())
@@ -78,6 +82,11 @@ def main():
         assert sha(files[name]) == digest, name
     for name in ('metal.bin', 'metalprobe.bin', 'shim.bin'):
         subprocess.run(['codesign', '--verify', '--strict', native / name], check=True)
+    if args.keepalive:
+        for marker in (b'MARBLE NMV2 XR: pid=%d attachment=%lu mtl=%lu storage=%u fs=%.72s',
+                       b'MARBLE NMV2 AIR: pid=%d fn=%s chip=%#x ir3=%zu fc=%u samplers=%u/%u',
+                       b'MARBLE NMV2 DRAW: pid=%d n=%u fence=%llu retired=%d wrc=%d completed=%d draws=%u rp=%ux%u presents=%lu'):
+            assert bytes(files['metal.bin']).count(marker + b'\n\0') == 1, marker
     for marker in (b'MARBLE METAL: plugin staged binary=%d plist=%d probe=%d shim=%d bytes=%u/%u/%u/%u',
                    b'MARBLE GPU: hook marblegpu=%u delay=%u ms', b'MarbleGPU: native Metal initialization result=%d',
                    b'MARBLE ABI: method=%u in=%zu/%zu out=%zu/%zu', b'MARBLE GPU: PSCI SYSTEM_RESET',
@@ -86,7 +95,8 @@ def main():
         assert image.count(marker) == 1, marker
     assert b'marble_compute' not in bytes(files['metalprobe.bin'])
     assert b'libvulkan' not in bytes(files['metal.bin']) and b'sweetwpa' not in bytes(files['shim.bin'])
-    print(json.dumps(dict(image=args.image.name, sha256=sha(image), cmdline=line, cmdline_bytes=len(line),
+    print(json.dumps(dict(image=args.image.name, sha256=sha(image), keepalive=args.keepalive,
+                          cmdline=line, cmdline_bytes=len(line),
                           segments=len(segs), entries=n, payload={k: sha(files[k]) for k in METAL_FILES}), indent=2))
 
 
