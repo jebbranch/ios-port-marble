@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the framebuffer patches and run the actual 0374 methods with fake IOKit timers."""
+"""Replay the framebuffer patches and exercise their methods with fake IOKit timers."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,7 +11,7 @@ FILE = Path('iokit/Kernel/arm/MarbleFramebuffer.cpp')
 
 def replay(temp, source):
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0374-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
+        if patch.name > '0375-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
             continue
         apply = ['git', 'apply', '-p1', '--include=' + str(FILE)]
         subprocess.run([*apply, '--check', patch], cwd=temp, check=True)
@@ -98,6 +98,7 @@ static bool PE_parse_boot_argn(const char *key, void *out, int len) {
     return true;
 }
 static uint64_t mach_absolute_time() { return nowUS; }
+static void marble_gpu_heartbeat(uint32_t, uint64_t) {}
 static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *ns) { *ns=t*1000; }
 static void nanoseconds_to_absolutetime(uint64_t ns,uint64_t *t) { *t=ns/1000; }
 static void IOLog(const char *,...) __attribute__((format(printf,1,2)));
@@ -204,6 +205,10 @@ int main() {
     assert(logText.find("held=1 f=5/5 k=2 p=2")!=std::string::npos);
     assert(logText.find("B=10368000 ok=1 defer=1 drop=1 bad=0")!=std::string::npos);
     assert(logText.find("COST1: ok=1 avg_us=5000")!=std::string::npos);
+    auto prior=queries; marble_ui_heartbeat(0);
+    assert(logText.find("UI LIVE1: b=1 off=0 vs=2")!=std::string::npos);
+    assert(logText.find("copies=1 f=5/5 q=2 age_ms=5")!=std::string::npos);
+    marble_ui_heartbeat(1); assert(logText.find("b=2 ")==std::string::npos && queries==prior);
     retired=9; a.pixels[18*1152+22]=42; a.pixels[(18+2399)*1152+22+1079]=43;
     tick(fb); auto due=fb.fVsync->deadline; tick(fb);
     assert(panel.front()==42 && panel.back()==43 && fb.fVsync->deadline==due+16667);
@@ -218,6 +223,8 @@ int main() {
     assert(!fb.fCopying && fb.fExpired==1 && b.reads==2); balanced();
     assert(logText.find("WAKE1:")==std::string::npos);
     queue(fb,3); tick(fb); tick(fb); queue(fb,2); fb.power(true); fb.power(true);
+    nowUS+=1100000; marble_ui_heartbeat(0); assert(logText.find("LIVE1: b=2")==std::string::npos);
+    nowUS-=1100000;
     assert(!a.held() && b.held()==1); queue(fb,2); assert(!a.held());
     fb.power(false); retry(fb); assert(!fb.fDirty && !fb.fCopying && b.reads==2); balanced();
     assert(logText.find("POWER1: gen=1 off=1 metal=1\nMARBLE FB POWER1: gen=2 off=0 metal=1\n")!=std::string::npos);

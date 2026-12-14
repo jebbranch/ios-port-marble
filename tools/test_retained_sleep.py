@@ -17,7 +17,7 @@ def replay(folder, source):
     subprocess.run(['tar', '-xf', '-'], input=original, cwd=folder, check=True)
     cmd = ['git', 'apply', '-p1', *('--include=' + name for name in FILES)]
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0374-z':
+        if patch.name > '0375-z':
             break
         data = patch.read_bytes()
         if any(('+++ b/' + name).encode() in data for name in FILES):
@@ -25,7 +25,7 @@ def replay(folder, source):
             subprocess.run([*cmd, patch], cwd=folder, check=True)
     for name in FILES:
         subprocess.run(['diff', '-q', source / name, folder / name], check=True)
-    print('PASS replayed six files through 0374', flush=True)
+    print('PASS replayed six files through 0375', flush=True)
     return [(folder / name).read_text() for name in FILES]
 
 

@@ -28,6 +28,8 @@ def replay(folder, overlay, source):
     apply(folder, ROOT / 'xnu/patches/0372-marble-gpu-ib-diagnostics.patch')
     if overlay:
         apply(folder, DIAG / '0372-overlay-ib-diagnostics.patch')
+    apply(folder, ROOT / 'xnu/patches/0375-marble-ui-heartbeat.patch')
+    if overlay:
         if source:
             for path in FILES:
                 subprocess.run(['diff', '-q', source / path, folder / path], check=True)
@@ -62,6 +64,9 @@ static void capture(NativeAdrenoVm *vm,const Buffer *buffers,size_t count) {
                   'IOReturn NativeAdrenoSubmit::observeFence(')
     assert chain.index('vm_->describe(') < chain.index('vm_->holdJob(') < chain.index('vm_->publishMapped(')
     assert chain.index('target->submitFramed(') > chain.index('vm_->publishMapped(')
+    run = piece(publish, 'IOReturn AGXDeviceUserClient::run(', '/* The processes')
+    assert run.index('marbleCallBegin(') < run.index('runTimed(') < run.index('marbleCallEnd(')
+    code += piece(publish, 'enum { WatchCalls=', 'static uint32_t microseconds(')
     return code + f'constexpr bool overlay={str(overlay).lower()};\n' + TESTS
 
 
@@ -71,7 +76,11 @@ STUBS = r'''
 #include <cstdint>
 #include <cstring>
 #include <string>
-enum {LockWaited,LockHeld,LockSince,LockClockWords,NativeAdrenoMethodSubmit=5};
+enum {LockWaited,LockHeld,LockSince,LockProbe,LockClockWords,NativeAdrenoMethodSubmit=5};
+struct Device { int lock; } g;
+static bool IOLockTryLock(int) { return false; }
+static void IOLockLock(int) {}
+static void IOLockUnlock(int) {}
 static bool marble_inspect_ib;
 static int setting=-1;
 static bool PE_parse_boot_argn(const char *name, unsigned *out, size_t size) {
@@ -122,6 +131,20 @@ int main() {
     setting=1; configure(); assert(marble_inspect_ib); capture(&vm,&b,1);
     assert(native_adreno_ib_log_count==1 && vm.words==(overlay ? 128+b.bytes/4+28 : 28));
     if (overlay) assert(logText.find("IB1: n=4 scan=1")!=std::string::npos);
+    uint64_t slots[33][LockClockWords]={};
+    marbleCallBegin(slots[0],1000,5);
+    marbleCallPhase(slots[0],WatchWait);
+    for(unsigned i=1;i<33;i++) marbleCallBegin(slots[i],5000,6);
+    assert(!slots[32][LockProbe]);
+    for(unsigned i=1;i<33;i++) marbleCallEnd(slots[i],6);
+    logText.clear(); marble_gpu_heartbeat(1,2001000);
+    assert(logText.find("calls=33/32 sub=1/0 live=1 wait=1 held=0 lost=1 id=2 pid=59 m=5 phase=2 ms=2000")!=std::string::npos);
+    lockTimed(slots[0]); marble_gpu_heartbeat(2,3001000);
+    assert(logText.find("wait=0 held=1 lost=1 id=2 pid=59 m=5 phase=3 ms=3000")!=std::string::npos);
+    unlockTimed(slots[0]); marbleCallEnd(slots[0],5);
+    marble_gpu_heartbeat(3,4001000);
+    assert(logText.find("calls=33/33 sub=1/1 live=0")!=std::string::npos);
+    puts("PASS oldest call survives 32 concurrent exits, slot exhaustion, waiting, held and returned");
     printf("PASS %s: normal diagnostic reads=0, opt-in reads=%llu words, lock timing and threshold OK\n",
            overlay ? "dxb overlay" : "standard",(unsigned long long)vm.words);
 }

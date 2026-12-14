@@ -1,0 +1,249 @@
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+index 8d7af44..b490aa3 100644
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -821,6 +821,8 @@ struct marble_log_header {
+ 	uint64_t total, seq;
+ };
+ 
++extern void marble_ui_heartbeat(int dirty);
++
+ static void
+ marble_log_thread(__unused void *arg, __unused wait_result_t wr)
+ {
+@@ -832,6 +834,7 @@ marble_log_thread(__unused void *arg, __unused wait_result_t wr)
+ 	    MARBLE_LOG_BLOCKS * UFS_BLOCK >> 10, base);
+ 	for (;;) {
+ 		(void)tsleep(&marble_log_chan, PZERO, "marblelog", hz * (int)marble_log_secs);
++		marble_ui_heartbeat(os_atomic_load(&marble_log_total, relaxed) != flushed);
+ 		uint64_t total = os_atomic_load(&marble_log_total, relaxed);
+ 		if (total == flushed) {
+ 			continue;
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 67db5a4..5614c32 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -55,6 +55,7 @@ extern "C" int marble_console_muted;     /* osfmk/console/serial_console.c */
+ 
+ #include <libkern/libkern.h>
+ extern "C" void marble_log_append(const char *, int);
++extern "C" void marble_gpu_heartbeat(uint32_t, uint64_t);
+ extern "C" bool native_adreno_owner_fences(int32_t owner, uint32_t *submitted,
+     uint32_t *retired, uint32_t *detail);
+ 
+@@ -90,6 +91,50 @@ enum {
+ #define MARBLE_FB_LOGICAL_H              2436
+ #define MARBLE_FB_FORMAT_BGRA            0x42475241
+ 
++/* Single display. The log thread samples counters only, even when a callback
++ * stops under fLock. Fence fields describe the last successful tryPresent
++ * observation. No extra GPU queries from the sampler. */
++static struct {
++	uint32_t vsync, entered, returned, owner, swap, copies, off, target, retired, query;
++	uint64_t advanced;
++} marbleUI;
++
++extern "C" void
++marble_ui_heartbeat(int dirty)
++{
++	static uint32_t beat;
++	static uint64_t last;
++	if (!dirty && __atomic_load_n(&marbleUI.off, __ATOMIC_RELAXED)) {
++		return; /* no additional disk flushes while the screen is off */
++	}
++	uint64_t now = mach_absolute_time(), ns = 0;
++	if (last && now >= last) {
++		absolutetime_to_nanoseconds(now - last, &ns);
++		if (ns < 1000000000) {
++			return;
++		}
++	}
++	last = now;
++	++beat;
++#define UI_READ(field) __atomic_load_n(&marbleUI.field, __ATOMIC_RELAXED)
++	uint64_t advanced = UI_READ(advanced);
++	uint32_t age = UINT32_MAX;
++	if (advanced && now >= advanced) {
++		absolutetime_to_nanoseconds(now - advanced, &ns);
++		age = (uint32_t)(ns / 1000000);
++	}
++	char line[240];
++	int n = snprintf(line, sizeof(line),
++	    "MARBLE UI LIVE1: b=%u off=%u vs=%u swap=%u/%u pid=%u id=%u copies=%u f=%u/%u q=%u age_ms=%u\n",
++	    beat, UI_READ(off), UI_READ(vsync), UI_READ(entered), UI_READ(returned), UI_READ(owner),
++	    UI_READ(swap), UI_READ(copies), UI_READ(target), UI_READ(retired), UI_READ(query), age);
++#undef UI_READ
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++	marble_gpu_heartbeat(beat, now);
++}
++
+ class IOMobileFramebuffer : public IOService {
+ 	OSDeclareDefaultStructors(IOMobileFramebuffer);
+ };
+@@ -292,6 +337,7 @@ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ 	AppleCLCD *fb = (AppleCLCD *)owner;
+ 	uint64_t now = mach_absolute_time();
+ 	uint64_t count = ++fb->fVsyncCount;
++	__atomic_store_n(&marbleUI.vsync, (uint32_t)count, __ATOMIC_RELAXED);
+ 	uint64_t values[6] = {
+ 		(uint32_t)count, (uint32_t)(count >> 32),
+ 		(uint32_t)now, (uint32_t)(now >> 32),
+@@ -438,6 +484,13 @@ AppleCLCD::tryPresent()
+ 	}
+ 	uint32_t issued = 0, done = 0, detail[3] = {};
+ 	bool known = native_adreno_owner_fences(frame.owner, &issued, &done, detail);
++	__atomic_store_n(&marbleUI.query, detail[2], __ATOMIC_RELAXED);
++	if (known) {
++		__atomic_store_n(&marbleUI.target, frame.captured ? frame.target : issued, __ATOMIC_RELAXED);
++		if (__atomic_exchange_n(&marbleUI.retired, done, __ATOMIC_RELAXED) != done) {
++			__atomic_store_n(&marbleUI.advanced, mach_absolute_time(), __ATOMIC_RELAXED);
++		}
++	}
+ 	if (known && !frame.captured) {
+ 		frame.target = issued;
+ 		frame.captured = true;
+@@ -467,6 +520,7 @@ AppleCLCD::tryPresent()
+ 	if (bytes) {
+ 		fLastCopy = end;
+ 		fFrames++;
++		__atomic_store_n(&marbleUI.copies, fFrames, __ATOMIC_RELAXED);
+ 		if (frame.generation != fPresentedGeneration) {
+ 			fPresentedGeneration = frame.generation;
+ 			char first[160];
+@@ -545,6 +599,7 @@ AppleCLCD::power(bool off)
+ 	bool changed = off != fPowerOff;
+ 	if (changed) {
+ 		fPowerOff = off;
++		__atomic_store_n(&marbleUI.off, (uint32_t)off, __ATOMIC_RELAXED);
+ 		fFadeStep = 0;
+ 		fGeneration++;
+ 		fDirty = !fMetal;
+@@ -827,7 +882,11 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
+ 			break;
+ 		}
+ 		memcpy(rec, args->structureInput, sizeof(rec));
++		__atomic_store_n(&marbleUI.owner, (uint32_t)proc_selfpid(), __ATOMIC_RELAXED);
++		__atomic_store_n(&marbleUI.swap, get32(rec, 0x50), __ATOMIC_RELAXED);
++		__atomic_fetch_add(&marbleUI.entered, 1, __ATOMIC_RELAXED);
+ 		fFB->swap(rec);
++		__atomic_fetch_add(&marbleUI.returned, 1, __ATOMIC_RELAXED);
+ 		break;
+ 	}
+ 	case kMarbleFBGetID:
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+index 56a0495..9d7bac2 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+@@ -95,7 +95,7 @@ struct NativeAdrenoCallRec {uint64_t entered;uint32_t us,lock_us;uint16_t method
+ static_assert(sizeof(NativeAdrenoCallRec)==32,"call record");
+ extern "C" {NativeAdrenoCallRec *native_adreno_call_ring;volatile uint32_t native_adreno_call_count;int proc_selfpid(void);}
+ /* A call's lock clock: [0] waited for the lock, [1] held it (mach units), [2] when it was last taken. */
+-enum {LockWaited,LockHeld,LockSince,LockClockWords};
++enum {LockWaited,LockHeld,LockSince,LockProbe,LockClockWords};
+ static void lockTimed(uint64_t *clock);
+ static void unlockTimed(uint64_t *clock);
+ /* A large BoAlloc's phases for the boot export (kernel.boalloc.bin, the board fills it with the caller's user stack): microseconds waiting
+@@ -629,20 +629,91 @@ IOReturn AGXDeviceUserClient::clientMemoryForType(UInt32 type,IOOptionBits *opti
+ /* Fence waits as the callers see them (int-147; method 6's own statistics count every poll): [0] waits, [1] us waited in total, [2] pauses
+  * taken outside the connection lock, [3] the longest wait in us, [4] polls answered without the lock. */
+ extern "C" {volatile uint64_t native_adreno_wait_outer[5];}
++/* Publish before runTimed. A single global last-selector loses a stuck call
++ * when another client returns. Never take a lock or read GPU state to sample. */
++enum { WatchCalls=32, WatchRun=1, WatchWait, WatchHeld };
++struct MarbleCallWatch {
++    uint64_t token, began;
++    uint32_t pid, method, phase;
++};
++static MarbleCallWatch marbleCalls[WatchCalls];
++static uint64_t marbleToken=1;
++static uint32_t marbleBegun, marbleEnded, marbleSubmitted, marbleReturned, marbleLost;
++static void marbleCallBegin(uint64_t *clock,uint64_t began,uint32_t method)
++{
++    const uint32_t n=__atomic_fetch_add(&marbleBegun,1,__ATOMIC_RELAXED);
++    if(method==NativeAdrenoMethodSubmit)__atomic_fetch_add(&marbleSubmitted,1,__ATOMIC_RELAXED);
++    for(unsigned i=0;i<WatchCalls;++i) {
++        const unsigned index=(n+i)%WatchCalls;
++        auto &s=marbleCalls[index];
++        uint64_t empty=0;
++        if(!__atomic_compare_exchange_n(&s.token,&empty,1,false,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))continue;
++        __atomic_store_n(&s.began,began,__ATOMIC_RELAXED);
++        __atomic_store_n(&s.pid,uint32_t(proc_selfpid()),__ATOMIC_RELAXED);
++        __atomic_store_n(&s.method,method,__ATOMIC_RELAXED);
++        __atomic_store_n(&s.phase,WatchRun,__ATOMIC_RELAXED);
++        clock[LockProbe]=index+1;
++        __atomic_store_n(&s.token,__atomic_add_fetch(&marbleToken,1,__ATOMIC_RELAXED),__ATOMIC_RELEASE);
++        return;
++    }
++    __atomic_fetch_add(&marbleLost,1,__ATOMIC_RELAXED);
++}
++static void marbleCallPhase(const uint64_t *clock,unsigned phase)
++{
++    if(clock && clock[LockProbe])
++        __atomic_store_n(&marbleCalls[clock[LockProbe]-1].phase,phase,__ATOMIC_RELAXED);
++}
++static void marbleCallEnd(const uint64_t *clock,uint32_t method)
++{
++    if(clock[LockProbe])__atomic_store_n(&marbleCalls[clock[LockProbe]-1].token,0,__ATOMIC_RELEASE);
++    if(method==NativeAdrenoMethodSubmit)__atomic_fetch_add(&marbleReturned,1,__ATOMIC_RELAXED);
++    __atomic_fetch_add(&marbleEnded,1,__ATOMIC_RELAXED);
++}
++extern "C" void marble_gpu_heartbeat(uint32_t beat,uint64_t now)
++{
++    uint32_t live=0, pid=0, method=0, phase=0, waiting=0, held=0;
++    uint64_t oldest=now, id=0, ns=0;
++    for(auto &s:marbleCalls) {
++        const uint64_t token=__atomic_load_n(&s.token,__ATOMIC_ACQUIRE);
++        if(token<2)continue;
++        const uint64_t start=__atomic_load_n(&s.began,__ATOMIC_RELAXED);
++        const uint32_t p=__atomic_load_n(&s.pid,__ATOMIC_RELAXED);
++        const uint32_t m=__atomic_load_n(&s.method,__ATOMIC_RELAXED);
++        const uint32_t state=__atomic_load_n(&s.phase,__ATOMIC_RELAXED);
++        __atomic_thread_fence(__ATOMIC_ACQUIRE);
++        if(start>now || token!=__atomic_load_n(&s.token,__ATOMIC_RELAXED))continue;
++        ++live;
++        waiting+=state==WatchWait;
++        held+=state==WatchHeld;
++        if(start<=oldest){oldest=start;id=token;pid=p;method=m;phase=state;}
++    }
++    absolutetime_to_nanoseconds(now-oldest,&ns);
++    char line[240];
++    int len=snprintf(line,sizeof(line),
++        "MARBLE GPU LIVE1: b=%u calls=%u/%u sub=%u/%u live=%u wait=%u held=%u lost=%u id=%llu pid=%u m=%u phase=%u ms=%u\n",
++        beat,__atomic_load_n(&marbleBegun,__ATOMIC_RELAXED),__atomic_load_n(&marbleEnded,__ATOMIC_RELAXED),
++        __atomic_load_n(&marbleSubmitted,__ATOMIC_RELAXED),__atomic_load_n(&marbleReturned,__ATOMIC_RELAXED),
++        live,waiting,held,__atomic_load_n(&marbleLost,__ATOMIC_RELAXED),(unsigned long long)id,pid,method,phase,
++        uint32_t(ns/1000000));
++    if(len>0 && len<(int)sizeof(line))marble_log_append(line,len);
++}
+ static void lockTimed(uint64_t *clock)
+ {
+     if(!clock) {IOLockLock(g.lock);return;}
+     if(!IOLockTryLock(g.lock)) {
++        marbleCallPhase(clock,WatchWait);
+         const uint64_t began=mach_absolute_time();
+         IOLockLock(g.lock);
+         clock[LockWaited]+=mach_absolute_time()-began;
+     }
+     clock[LockSince]=mach_absolute_time();
++    marbleCallPhase(clock,WatchHeld);
+ }
+ static void unlockTimed(uint64_t *clock)
+ {
+     const uint64_t now=mach_absolute_time();
+     IOLockUnlock(g.lock);
++    marbleCallPhase(clock,WatchRun);
+     if(clock)clock[LockHeld]+=now-clock[LockSince];
+ }
+ static uint32_t microseconds(uint64_t from,uint64_t to)
+@@ -810,7 +881,9 @@ IOReturn AGXDeviceUserClient::run(uint32_t method,const void *input,size_t input
+ {
+     uint64_t lockClock[LockClockWords]={};
+     const uint64_t entered=mach_absolute_time();
++    marbleCallBegin(lockClock,entered,method);
+     const IOReturn status=runTimed(method,input,input_size,output,output_size,lockClock);
++    marbleCallEnd(lockClock,method);
+     marbleLockSample(method,uint32_t(status),entered,lockClock);
+     if(NativeAdrenoCallRec *ring=native_adreno_call_ring) {
+         const uint32_t held=microseconds(0,lockClock[LockHeld])/16;

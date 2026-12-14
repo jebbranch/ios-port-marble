@@ -346,6 +346,8 @@ jobs:
                    "MARBLE FB POWER1: gen=%u off=%u metal=%u" \
                    "MARBLE FB WAKE1: gen=%u pid=%d id=%u held=%u f=%u/%u B=%u ok=%u" \
                    "MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x" \
+                   "MARBLE UI LIVE1: b=%u off=%u vs=%u swap=%u/%u pid=%u id=%u copies=%u f=%u/%u q=%u age_ms=%u" \
+                   "MARBLE GPU LIVE1: b=%u calls=%u/%u sub=%u/%u live=%u wait=%u held=%u lost=%u id=%llu pid=%u m=%u phase=%u ms=%u" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do
             if ! LC_ALL=C grep -aq "$s" "$K"; then
