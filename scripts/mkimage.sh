@@ -126,7 +126,7 @@ fi
 GPU_ARGS=()
 GPU_FW="${GPU_FW:-$HOME/Desktop/marble-ios/work/gpu-fw/gmu_gen70000.bin}"
 GPU_FW_DIR="$(dirname "$GPU_FW")"
-if printf '%s' "$CMDLINE" | grep -q 'marblegpu=2'; then
+if [[ " $CMDLINE " == *" marblegpu=2 "* ]]; then
   [ -f "$GPU_FW" ] || {
     echo "missing GMU firmware: $GPU_FW (set GPU_FW=/path/to/gmu_gen70000.bin)" >&2
     exit 1; }
@@ -141,14 +141,11 @@ fi
 # asks for them, so a normal image stays byte-identical.
 PRE_ARGS=()
 PRELINK_DIR="${PRELINK_DIR:-$OUT/prelink}"
-if printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1'; then
+if [[ " $CMDLINE " == *" marbleprelink=1 "* ]]; then
   [ -f "$PRELINK_DIR/prelink.bin" ] || {
     echo "missing $PRELINK_DIR/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
   PRE_ARGS=(--prelink "$PRELINK_DIR")
 fi
-# The Metal plugin bundle rides in the blob too, so replacing it never needs a
-# kernel rebuild.  Missing bundle is not fatal: the kernel logs one line and
-# the discovery simply finds no plugin, which is exactly what earlier images did.
 # The speaker HAL rides in the blob when audio is enabled: the kernel rewrites
 # the bundle in the HFS root before launchd starts, so the pairing of kernel and
 # userspace plugin needs no host-side image edit.
@@ -178,9 +175,12 @@ if [[ " $CMDLINE " != *" marbleaudioinstall=0 "* ]] && [ -f "$OUT/audio-payload/
   MUSIC_ARGS=(--music "$OUT/audio-payload/music.bin")
 fi
 METAL_ARGS=()
-if [[ " $CMDLINE " != *" marblemetal=0 "* ]] && printf '%s' "$CMDLINE" | grep -q 'marbleprelink=1' &&
-   [ -f "$ROOT/userland/metal/out/metal.bin" ]; then
-  METAL_ARGS=(--metal "$ROOT/userland/metal/out")
+# Select the native driver for GPU + prelink boots. Keep CPU-only boots and
+# marblemetal=0 independent of cached GPU files, including the old M2V output.
+if [[ " $CMDLINE " != *" marblemetal=0 "* && ( " $CMDLINE " == *" marblemetal=1 "* ||
+      ( " $CMDLINE " == *" marblegpu=2 "* && " $CMDLINE " == *" marbleprelink=1 "* ) ) ]]; then
+  [[ " $CMDLINE " == *" marbleprelink=1 "* ]] || { echo 'Metal requires marbleprelink=1' >&2; exit 1; }
+  METAL_ARGS=(--metal "$OUT/nativemetal/payload")
 fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
   ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"} ${AUDIO_ARGS[@]+"${AUDIO_ARGS[@]}"} ${MUSIC_ARGS[@]+"${MUSIC_ARGS[@]}"} ${RING_ARGS[@]+"${RING_ARGS[@]}"}

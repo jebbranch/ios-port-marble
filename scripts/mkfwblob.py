@@ -21,6 +21,8 @@ import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
+import plistlib
 import struct
 import sys
 
@@ -28,6 +30,7 @@ HDR = struct.Struct('<8sIIII')
 ENT = struct.Struct('<32sII')
 MAGIC = b'MARBLEFW1'
 WIFI_FW_FILES = ('amss.bin', 'board-2.bin', 'm3.bin', 'regdb.bin')
+METAL_FILES = ('metal.bin', 'metal.plist', 'metalprobe.bin', 'shim.bin')
 
 
 def collect(srcdir, prefix):
@@ -87,18 +90,16 @@ def main():
             if not os.path.isfile(f):
                 sys.exit('error: prelink entry missing: %s' % f)
             paths.append(f)
+    metal_hashes = {}
     if a.metal:
-        for n in ('metal.bin', 'metal.plist', 'metalprobe.bin', 'shim.bin'):
-            f = os.path.join(a.metal, n)
-            if not os.path.isfile(f):
-                sys.exit('error: metal payload missing: %s' % f)
-            paths.append(f)
-        # Turnip is optional: an image built before the Vulkan driver existed
-        # still boots, and the plugin then reports "bridge refused: Vulkan..."
-        # instead of a driver that is not there.
-        vulkan = os.path.join(a.metal, 'libvulkan.bin')
-        if os.path.isfile(vulkan):
-            paths.append(vulkan)
+        folder = Path(a.metal)
+        if not folder.is_dir() or set(os.listdir(folder)) != {*METAL_FILES, 'SHA256SUMS'}:
+            sys.exit('error: expected only native payload and SHA256SUMS; run scripts/build_gpu_plugin.sh')
+        lines = (folder / 'SHA256SUMS').read_text().splitlines()
+        metal_hashes = {name: digest for digest, name in (line.split() for line in lines)}
+        if len(lines) != len(METAL_FILES) or set(metal_hashes) != set(METAL_FILES):
+            sys.exit('error: invalid NativeMetal manifest')
+        paths.extend(str(folder / name) for name in METAL_FILES)
     if a.audio:
         for n in ('audio.bin', 'audio.plist'):
             f = os.path.join(a.audio, n)
@@ -142,6 +143,11 @@ def main():
         if len(name.encode()) >= 32:
             sys.exit('error: firmware filename too long for MARBLEFW1: %s' % name)
         blob = open(path, 'rb').read()
+        if name in metal_hashes:
+            if not blob or hashlib.sha256(blob).hexdigest() != metal_hashes[name]:
+                sys.exit('error: NativeMetal payload changed: ' + name)
+            if name == 'metal.plist' and plistlib.loads(blob).get('MarbleNativeMetal') != 'A725-8796-v1':
+                sys.exit('error: wrong Metal driver')
         while len(payload) % 4:
             payload.append(0)
         entries.append((name, data_off + len(payload), len(blob)))
