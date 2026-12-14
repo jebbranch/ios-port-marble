@@ -1316,3 +1316,9 @@ SHA256 `453e0693b8f38f951e604dabc7daeea86b61b81d95628420fa7425f57123f1d7`；候�
 [`verify/native-metal-0370-20261214-a/result.md`](../../verify/native-metal-0370-20261214-a/result.md)。
 
 20H392 的 Metal 两个格式表均将 `0x227` 对应到 `RGB10A8_2P_XR10_sRGB`，下一轮单独验证这个格式。
+
+## 2026-12-14 NativeMetal B 通过 551 检查，遇到 AIR load 失败
+
+0370 `marbletime=1797244144`，两次 blit 通过。9 个 `backboardd` 均将附件 0、1 的 551 映射到
+94，随后在 `fixed_frag_lph_cph` 报 `unsupported load result type`，因片元函数特化失败而退出。
+无桌面绘制提交证据。自动回 Recovery。见 [B 实机结果](../../verify/native-metal-0370-20261214-b/result.md)。

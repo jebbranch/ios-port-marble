@@ -6,10 +6,16 @@
 ## 一句话
 
 NativeMetal 已在 A725 实机提交并完成两次 GPU blit，整段读回及保护区校验均通过。
-`backboardd` 在像素格式 551 的管线创建失败后连续崩溃 9 次。详见
-[`native-metal-0370-20261214-a`](../../verify/native-metal-0370-20261214-a/result.md)。
+`backboardd` 已跨过格式 551 的检查，当前在 `fixed_frag_lph_cph` 片元函数特化时失败。
+详见 [B 实机结果](../../verify/native-metal-0370-20261214-b/result.md)。
 
-## 最新（2026-12-14，0370 NativeMetal A725 实机）
+## 2026-12-14，0370 NativeMetal B
+
+`marbletime=1797244144`。9 个 PID 的附件 0、1 均记录到 551 → 94，随后都在 AIR 转换的
+`unsupported load result type` 处中止。未见 `backboardd` 绘制提交。两次 blit 通过，手机已回
+Recovery。下一步用 20H392 QuartzCore 的真实着色器定位读取类型。
+
+## 2026-12-14，0370 NativeMetal A725 实机 A
 
 镜像 `native-metal-0370-20261214-a`，SHA-256
 `e199514e8a135ab8c7838f12633829bd148a7becebb6a99dc80a8020275d3bdc`，ring 身份匹配。
