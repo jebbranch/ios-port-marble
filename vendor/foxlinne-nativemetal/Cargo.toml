@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "schema/rust",
+    "rust/metal-plan",
+    "rust/backend-linux-msm",
+    "rust/backend-xnu-adreno",
+    "rust/runner-tablet",
+    "rust/harness-host",
+    "rust/native-metal-v2-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "BSD-2-Clause-Patent"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

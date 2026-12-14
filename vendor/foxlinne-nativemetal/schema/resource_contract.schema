@@ -1,0 +1,262 @@
+{
+  "schema": "nativemetal-contract/v1",
+  "name": "resource_contract",
+  "abi_major": 1,
+  "abi_minor": 0,
+  "endianness": "little",
+  "contract_ref": "Contract 1 (Linux/XNU Backend Isolation) & Contract 4 (Lease Lifecycle)",
+  "invariants": [
+    "No raw CPU pointers cross Rust/C++/Backend boundaries; all resources are identified by non-zero ResourceToken(id, generation).",
+    "Every GPU virtual address is paired with address_space_generation; stale generations are rejected after VM/SMMU reset or remap.",
+    "Platform-agnostic metal-plan never assumes cache maintenance rules; backend sets NmVisibilityContract and approves GMEM/UBWC eligibility.",
+    "Zero implicit struct padding across C11/C++20 and Rust #[repr(C)] bindings."
+  ],
+  "hardware_constants": {
+    "ADRENO740_CHIP_ID": "0x43050a01",
+    "ADRENO740_GMEM_BASE": "0x0000000001000000",
+    "ADRENO740_GMEM_BYTES": 3145728,
+    "ADRENO740_VA_START": "0x0000000100000000",
+    "ADRENO740_VA_SIZE": "0x0000ffff00000000",
+    "ADRENO740_VA_INPUT_BITS": 48,
+    "ADRENO740_PA_OUTPUT_BITS": 40,
+    "ADRENO740_UCHE_TRAP_BASE": "0x0001fffffffff000",
+    "ADRENO740_UBWC_VERSION": 4,
+    "ADRENO740_HIGHEST_BANK_BIT": 16,
+    "ADRENO740_UBWC_SWIZZLE": 6,
+    "ADRENO740_MACROTILE_MODE": 1,
+    "ADRENO740_LINEAR_ALIGN_BGRA8": 256,
+    "ADRENO740_LINEAR_ALIGN_RGBA16F": 512,
+    "ADRENO740_PAGE_BYTES": 4096,
+    "GOP_SCANOUT_WIDTH": 3048,
+    "GOP_SCANOUT_HEIGHT": 2032,
+    "GOP_SCANOUT_REFRESH_HZ": 120,
+    "GOP_SCANOUT_STRIDE_BYTES": 12192,
+    "GOP_SCANOUT_TOTAL_BYTES": 24774144
+  },
+  "enums": {
+    "NmBackendKind": {
+      "repr": "u32",
+      "values": {
+        "INVALID": 0,
+        "LINUX_MSM": 1,
+        "XNU_ADRENO": 2
+      }
+    },
+    "NmResourceKind": {
+      "repr": "u16",
+      "values": {
+        "INVALID": 0,
+        "BUFFER": 1,
+        "TEXTURE_2D": 2,
+        "TEXTURE_VIEW": 3,
+        "HEAP": 4,
+        "EXTERNAL_IOSURFACE": 5,
+        "EXTERNAL_DMABUF": 6,
+        "DESCRIPTOR_POOL": 7,
+        "COMMAND_BUFFER_IB": 8,
+        "SHADER_BINARY": 9
+      }
+    },
+    "NmImageLayout": {
+      "repr": "u16",
+      "values": {
+        "LINEAR": 0,
+        "UBWC_4": 1,
+        "GMEM": 2,
+        "TILED_6_3": 3,
+        "SCANOUT_LINEAR": 4
+      }
+    },
+    "NmCoherencyMode": {
+      "repr": "u32",
+      "values": {
+        "INVALID": 0,
+        "NON_COHERENT": 1,
+        "OWNED_COHERENT": 2,
+        "HOST_IMPORT_EXPLICIT_MAINT": 3
+      }
+    },
+    "NmVisibilityFlags": {
+      "repr": "u32",
+      "bitflags": {
+        "REQUIRES_CPU_CLEAN_BEFORE_GPU": 1,
+        "REQUIRES_CPU_INVALIDATE_AFTER_GPU": 2,
+        "GMEM_APPROVED_BY_BACKEND": 4,
+        "UBWC_APPROVED_BY_BACKEND": 8,
+        "SCANOUT_COMPATIBLE": 16,
+        "EXTERNAL_SHARED": 32,
+        "ALIASED_IN_HEAP": 64
+      }
+    },
+    "NmPixelFormat": {
+      "repr": "u16",
+      "values": {
+        "NONE": 0,
+        "A8_UNORM": 1,
+        "R8_UNORM": 10,
+        "R8_SNORM": 12,
+        "R8_UINT": 13,
+        "R8_SINT": 14,
+        "R16_UNORM": 20,
+        "R16_UINT": 23,
+        "R16_SINT": 24,
+        "R16_FLOAT": 25,
+        "RG8_UNORM": 30,
+        "RG8_SNORM": 32,
+        "RG8_UINT": 33,
+        "RG8_SINT": 34,
+        "B5G6R5_UNORM": 40,
+        "A1BGR5_UNORM": 41,
+        "ABGR4_UNORM": 42,
+        "BGR5A1_UNORM": 43,
+        "R32_UINT": 53,
+        "R32_SINT": 54,
+        "R32_FLOAT": 55,
+        "RG16_UNORM": 60,
+        "RG16_UINT": 63,
+        "RG16_SINT": 64,
+        "RG16_FLOAT": 65,
+        "RGBA8_UNORM": 70,
+        "RGBA8_UNORM_SRGB": 71,
+        "RGBA8_SNORM": 72,
+        "RGBA8_UINT": 73,
+        "RGBA8_SINT": 74,
+        "BGRA8_UNORM": 80,
+        "BGRA8_UNORM_SRGB": 81,
+        "RGB10A2_UNORM": 90,
+        "RG11B10_FLOAT": 92,
+        "BGR10A2_UNORM": 94,
+        "RG32_UINT": 103,
+        "RG32_SINT": 104,
+        "RG32_FLOAT": 105,
+        "RGBA16_UNORM": 110,
+        "RGBA16_UINT": 113,
+        "RGBA16_SINT": 114,
+        "RGBA16_FLOAT": 115,
+        "RGBA32_UINT": 123,
+        "RGBA32_SINT": 124,
+        "RGBA32_FLOAT": 125,
+        "BC1_RGBA": 130,
+        "BC1_RGBA_SRGB": 131,
+        "BC2_RGBA": 132,
+        "BC2_RGBA_SRGB": 133,
+        "BC3_RGBA": 134,
+        "BC3_RGBA_SRGB": 135,
+        "BC4_R_UNORM": 140,
+        "BC4_R_SNORM": 141,
+        "BC5_RG_UNORM": 142,
+        "BC5_RG_SNORM": 143,
+        "BC6H_RGB_FLOAT": 150,
+        "BC6H_RGB_UFLOAT": 151,
+        "BC7_RGBA_UNORM": 152,
+        "BC7_RGBA_UNORM_SRGB": 153,
+        "EAC_R11_UNORM": 170,
+        "EAC_R11_SNORM": 172,
+        "EAC_RG11_UNORM": 174,
+        "EAC_RG11_SNORM": 176,
+        "EAC_RGBA8": 178,
+        "EAC_RGBA8_SRGB": 179,
+        "ETC2_RGB8": 180,
+        "ETC2_RGB8_SRGB": 181,
+        "ETC2_RGB8A1": 182,
+        "ETC2_RGB8A1_SRGB": 183,
+        "ASTC_4X4_SRGB": 186,
+        "ASTC_5X4_SRGB": 187,
+        "ASTC_5X5_SRGB": 188,
+        "ASTC_6X5_SRGB": 189,
+        "ASTC_6X6_SRGB": 190,
+        "ASTC_8X5_SRGB": 192,
+        "ASTC_8X6_SRGB": 193,
+        "ASTC_8X8_SRGB": 194,
+        "ASTC_10X5_SRGB": 195,
+        "ASTC_10X6_SRGB": 196,
+        "ASTC_10X8_SRGB": 197,
+        "ASTC_10X10_SRGB": 198,
+        "ASTC_12X10_SRGB": 199,
+        "ASTC_12X12_SRGB": 200,
+        "ASTC_4X4_LDR": 204,
+        "ASTC_5X4_LDR": 205,
+        "ASTC_5X5_LDR": 206,
+        "ASTC_6X5_LDR": 207,
+        "ASTC_6X6_LDR": 208,
+        "ASTC_8X5_LDR": 210,
+        "ASTC_8X6_LDR": 211,
+        "ASTC_8X8_LDR": 212,
+        "ASTC_10X5_LDR": 213,
+        "ASTC_10X6_LDR": 214,
+        "ASTC_10X8_LDR": 215,
+        "ASTC_10X10_LDR": 216,
+        "ASTC_12X10_LDR": 217,
+        "ASTC_12X12_LDR": 218,
+        "ASTC_4X4_HDR": 222,
+        "ASTC_5X4_HDR": 223,
+        "ASTC_5X5_HDR": 224,
+        "ASTC_6X5_HDR": 225,
+        "ASTC_6X6_HDR": 226,
+        "ASTC_8X5_HDR": 228,
+        "ASTC_8X6_HDR": 229,
+        "ASTC_8X8_HDR": 230,
+        "ASTC_10X5_HDR": 231,
+        "ASTC_10X6_HDR": 232,
+        "ASTC_10X8_HDR": 233,
+        "ASTC_10X10_HDR": 234,
+        "ASTC_12X10_HDR": 235,
+        "ASTC_12X12_HDR": 236,
+        "DEPTH16_UNORM": 250,
+        "DEPTH32_FLOAT": 252,
+        "STENCIL8": 253,
+        "DEPTH32_FLOAT_STENCIL8": 260,
+        "YCBCR_420V": 500,
+        "YCBCR_420F": 501,
+        "YCBCR_P010": 502
+      }
+    }
+  },
+  "structs": {
+    "NmResourceToken": {
+      "size": 16,
+      "align": 8,
+      "fields": [
+        {"name": "id", "type": "u64", "offset": 0},
+        {"name": "generation", "type": "u32", "offset": 8},
+        {"name": "kind", "type": "u16", "offset": 12},
+        {"name": "flags", "type": "u16", "offset": 14}
+      ]
+    },
+    "NmGpuAddress": {
+      "size": 32,
+      "align": 8,
+      "fields": [
+        {"name": "va", "type": "u64", "offset": 0},
+        {"name": "address_space_generation", "type": "u64", "offset": 8},
+        {"name": "size_bytes", "type": "u64", "offset": 16},
+        {"name": "align_bytes", "type": "u32", "offset": 24},
+        {"name": "flags", "type": "u32", "offset": 28}
+      ]
+    },
+    "NmVisibilityContract": {
+      "size": 16,
+      "align": 4,
+      "fields": [
+        {"name": "coherency_mode", "type": "u32", "offset": 0},
+        {"name": "cpu_access_mask", "type": "u32", "offset": 4},
+        {"name": "gpu_access_mask", "type": "u32", "offset": 8},
+        {"name": "capability_flags", "type": "u32", "offset": 12}
+      ]
+    },
+    "NmResourceDescriptor": {
+      "size": 80,
+      "align": 8,
+      "fields": [
+        {"name": "token", "type": "NmResourceToken", "offset": 0},
+        {"name": "gpu_addr", "type": "NmGpuAddress", "offset": 16},
+        {"name": "visibility", "type": "NmVisibilityContract", "offset": 48},
+        {"name": "layout", "type": "u16", "offset": 64},
+        {"name": "pixel_format", "type": "u16", "offset": 66},
+        {"name": "width", "type": "u32", "offset": 68},
+        {"name": "height", "type": "u32", "offset": 72},
+        {"name": "stride_bytes", "type": "u32", "offset": 76}
+      ]
+    }
+  }
+}
