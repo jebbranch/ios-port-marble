@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a pinned F/G kernel with E's userspace and a fresh prelink."""
+"""Package a pinned framebuffer kernel with E's userspace and a fresh prelink."""
 import argparse
 import json
 import os
@@ -9,7 +9,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_native_metal import ROOT, RAW_KERNELS, KERNELS, FB_MARKERS, IB_MARKERS, boot_header, sha
+from verify_native_metal import (ROOT, RAW_KERNELS, KERNELS, FAST_KERNELS, FB_ARGS_SHA256,
+                                 boot_header, check_fb_markers, sha)
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
@@ -21,10 +22,12 @@ def main():
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
     ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
-    ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60), default=30)
+    ap.add_argument('--fb-hz', type=int, choices=FB_ARGS_SHA256, default=30)
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
         ap.error('requires assertions and a simple output label')
+    if args.fb_hz == 120 and args.kernel not in FAST_KERNELS:
+        ap.error('120 Hz requires the 8333 us framebuffer timer')
     out = ROOT / 'out' / args.label
     dest = ROOT / 'images' / (args.label + '.img')
     if dest.exists() or out.exists():
@@ -34,8 +37,7 @@ def main():
     assert sha(raw) == RAW_KERNELS[args.kernel] and raw.count(cntp) == 1
     kernel = raw.replace(cntp, bytes.fromhex('1f2003d5'))
     assert sha(kernel) == KERNELS[args.kernel] and cntp not in kernel
-    assert all(kernel.count(m + b'\n\0') == 1 for m in FB_MARKERS)
-    assert all(kernel.count(m + b'\n\0') == int(args.kernel == '0372') for m in IB_MARKERS)
+    check_fb_markers(kernel, args.kernel)
     closure = json.loads((ROOT / 'verify/audio-hang-repair-20261212/check2-manifest.json').read_text())['closure_ids']
     out.mkdir()
     kernel_path = out / 'kernel.adsp'

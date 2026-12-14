@@ -209,11 +209,6 @@ int main() {
     assert(panel.front()==42 && panel.back()==43 && fb.fVsync->deadline==due+16667);
     balanced(); puts("PASS latest pending, active hold, fixed target, busy retry, crop, byte count and cadence");
 
-    requestedHz=120; AppleCLCD fast{}; assert(fast.start(nullptr) && fast.fFlushTicks==1 && fast.fVsyncUS==8333);
-    uint64_t fastDue=fast.fVsync->deadline; tick(fast);
-    assert(fast.fVsync->deadline==fastDue+8333);
-    requestedHz=30; balanced(); puts("PASS 120 Hz timer period and one-copy-per-tick cadence");
-
     known=false; queue(fb,3); tick(fb); tick(fb);
     assert(!fb.fActive.captured && fb.fCopying && b.held()==1);
     known=true; submitted=12; retired=11; retry(fb); assert(fb.fActive.target==12 && b.reads==1);
@@ -250,6 +245,24 @@ int main() {
     auto before=queries; auto reads=b.reads; known=true; metal=false; AppleCLCD cpu{}; assert(cpu.start(nullptr) && !cpu.fMetal);
     queue(cpu,3); balanced(); tick(cpu); tick(cpu); assert(b.reads==reads+1 && queries==before); balanced();
     puts("PASS CPU renderer still presents without GPU access");
+
+    metal=true; retryAvailable=true; submitted=retired=19;
+    for (unsigned hz : {60u, 120u}) {
+        requestedHz=hz; logText.clear(); AppleCLCD full{};
+        unsigned period=hz==120 ? 8333 : 16667;
+        assert(full.start(nullptr) && full.fFlushTicks==1 && full.fVsyncUS==period);
+        assert(logText=="MARBLE FB RATECFG: hz="+std::to_string(hz)+" tick_us="+std::to_string(period)+" flush_ticks=1\n");
+        uint64_t due=nowUS+period;
+        reads=b.reads;
+        for (unsigned n=1;n<=3;n++) {
+            assert(full.fVsync->deadline==due);
+            queue(full,3); tick(full); due+=period;
+            assert(full.fVsync->deadline==due && full.fFrames==n && b.reads==reads+n && !full.fMissed);
+            balanced();
+        }
+        assert(logText.find("div=1 held=1 f=19/19 k=2")!=std::string::npos);
+    }
+    puts("PASS 60/120 Hz RATECFG and three consecutive copies at 16667/8333 us deadlines");
 }
 '''
 

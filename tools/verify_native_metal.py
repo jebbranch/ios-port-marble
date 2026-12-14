@@ -18,20 +18,24 @@ KERNELS = {
     '0370': '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820',
     '0371': '87f062ce36e3fd7d04eb2057f828a339770b10a799d10974e0f62ea2a032ecd9',
     '0372': 'ef097e123b14873c30c57bfa0454c651f4c199584303cc7a183b9116c0ac1b34',
+    '0373': 'fd111fc58904fc911b511ecca46483f09133a1abd998b353603cdbad8b36bab9',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
     '0372': 'aa9403a140f91921d1146f51b98d3f27e78874c9956e94922677656fea05300d',
+    '0373': 'bb001dcd84ecbecfcfe348eccc78aaef99100816fc8b71b84a3e8ee1881060ce',
 }
-# F and G keep E's payload. Only prelink.rel is rebased for each kernel.
+# Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
     '0371': '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca',
     '0372': '5aca4be053a81cc152b1d93821696d7a5cabb2265abffdaa39fd109b6a5b1246',
+    '0373': '527245f1032a5e7af9eb7eec49670e4bee5a001312b7abc36941e3996b66a195',
 }
-# Literal F/G/H command line, excluding the final space and marbletime argument.
+# Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
     30: '4f9e4014f5339cc6bc3146f8577717f49481ac231543c5952076c60b630afd57',
     60: '8918be7b538669a6629616fb03f0b5e2ca6397a365d8d90c0e26c55846d02610',
+    120: '19f7da4e1bd49fe0ae5b8b564c1f1bba7e2d0f600207c8fa3af7f3fdadaa3855',
 }
 FB_MARKERS = (
     b'MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u',
@@ -42,6 +46,20 @@ IB_MARKERS = (
     b'MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x',
     b'MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u',
 )
+RATECFG = b'MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u'
+IB_KERNELS = {'0372', '0373'}
+FAST_KERNELS = {'0373'}
+
+
+def check_fb_markers(kernel, version, image=None):
+    for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
+                             ((RATECFG,), version in FAST_KERNELS)):
+        for marker in markers:
+            assert kernel.count(marker + b'\n\0') == int(present), marker
+            if image is not None:
+                assert image.count(marker) == int(present), marker
+    assert kernel.count(b'marbleibdiag\0') == int(version in IB_KERNELS)
+    assert b'marblefb_hz\0' in kernel
 
 
 def sha(data):
@@ -63,13 +81,15 @@ def main():
     ap.add_argument('marbletime')
     ap.add_argument('--keepalive', action='store_true',
                     help='require an interactive image without the timed reset argument')
-    ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60),
+    ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60, 120),
                     help='require this explicit marblefb_hz value (default requires no override)')
     ap.add_argument('--kernel', choices=KERNELS, default='0370')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
         ap.error('requires assertions')
+    if args.fb_hz == 120 and args.kernel not in FAST_KERNELS:
+        ap.error('120 Hz requires the 8333 us framebuffer timer')
     image = args.image.read_bytes()
     base, line = boot_header(image)
     assert re.fullmatch(r'[1-9][0-9]{9}', args.marbletime)
@@ -93,18 +113,14 @@ def main():
     if args.kernel in RAW_KERNELS:
         prefix, _, stamp = line.rpartition(' marbletime=')
         assert args.fb_hz in FB_ARGS_SHA256
-        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256[args.fb_hz], 'changed F/G boot arguments'
+        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256[args.fb_hz], 'changed framebuffer boot arguments'
         assert baseline['raw_kernel_sha256'] == RAW_KERNELS[args.kernel]
         pos = baseline['cntp_offset']
         assert 0 <= pos <= len(kernel) - 4 and kernel[pos:pos+4] == bytes.fromhex('1f2003d5')
         assert sha(kernel[:pos] + bytes.fromhex('28e21bd5') + kernel[pos+4:]) == RAW_KERNELS[args.kernel]
         assert baseline['cmdline'] == line and baseline['image_sha256'] == sha(image)
         assert baseline['marbletime'] == args.marbletime
-    for markers, present in ((FB_MARKERS, args.kernel in FB_DISKS), (IB_MARKERS, args.kernel == '0372')):
-        for marker in markers:
-            assert kernel.count(marker + b'\n\0') == image.count(marker) == int(present), marker
-    assert kernel.count(b'marbleibdiag\0') == int(args.kernel == '0372')
-    assert b'marblefb_hz\0' in kernel
+    check_fb_markers(kernel, args.kernel, image)
     assert bytes.fromhex('28e21bd5') not in kernel
     macho = mkpayload.parse_macho(kernel)
     mkpayload.apply_chained_fixups(kernel, macho)
@@ -156,7 +172,8 @@ def main():
     assert b'marble_compute' not in bytes(files['metalprobe.bin'])
     assert b'libvulkan' not in bytes(files['metal.bin']) and b'sweetwpa' not in bytes(files['shim.bin'])
     print(json.dumps(dict(image=args.image.name, sha256=sha(image), keepalive=args.keepalive,
-                          kernel=args.kernel, fb_flush_ticks=60 // (args.fb_hz or 10), ramdisk_sha256=sha(disk),
+                          kernel=args.kernel, fb_tick_us=8333 if args.fb_hz == 120 else 16667,
+                          fb_flush_ticks=max(1, 60 // (args.fb_hz or 10)), ramdisk_sha256=sha(disk),
                           cmdline=line, cmdline_bytes=len(line),
                           segments=len(segs), entries=n, payload={k: sha(files[k]) for k in METAL_FILES}), indent=2))
 
