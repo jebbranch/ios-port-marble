@@ -5,7 +5,14 @@
 
 ## 一句话
 
-NativeMetal 0372 H 已回 Recovery。60 Hz 下仍有残帧和偶发割裂。下一轮验证 0373 的 8333 µs 定时器。
+NativeMetal 0373 I 已按 120 Hz 软件刷新目标临时启动，同一端口枚举为 iPhone。等待交互反馈和本轮日志。
+
+## 2026-12-15，0373 NativeMetal I 交互验证
+
+I 保持 H 的 Metal 用户态、固件和同步逻辑，改用 8333 µs 定时器。镜像 `marbletime=1797271083`，
+02:04:45 主机枚举到 iPhone，配置 5 仍报 `0xe00002d6`。I 已用，不重复启动。用户手动回 Recovery 后，
+先核对身份与 `RATECFG`，再与 H 的每秒 48.99 次拷贝中位数及残帧、割裂反馈对照。
+详见 [I 轮实机记录](../../verify/native-metal-0373-20261215-i/result.md)。
 
 ## 2026-12-15，0372 NativeMetal H 60 Hz 交互验证
 

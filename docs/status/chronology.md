@@ -1383,3 +1383,9 @@ H 只把 G 的 `marblefb_hz` 从 30 改为 60，保持 0372 内核和用户态�
 01:17:06 同一 USB 端口枚举为 iPhone，主机配置 5 报错。镜像身份 `marbletime=1797268110`，
 回 Recovery 后确认 ring 身份匹配。105 个窗口中位数为 48.99 次拷贝/秒，仍有残帧和偶发割裂。
 详见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。
+
+## 2026-12-15 NativeMetal I 启用 120 Hz 软件刷新目标
+
+0373 增加 8333 µs 定时器与 RATECFG 记录。使用源码根目录的增量构建脚本完成编译。02:03:49 从
+Recovery 开始临时启动一次，02:04:45 同一端口枚举为 iPhone。镜像身份 `marbletime=1797271083`，
+等待交互反馈和日志。详见 [I 轮实机记录](../../verify/native-metal-0373-20261215-i/result.md)。
