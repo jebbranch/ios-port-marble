@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Replay the framebuffer patches and run the actual 0371 methods with fake IOKit timers."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FILE = Path('iokit/Kernel/arm/MarbleFramebuffer.cpp')
+
+
+def replay(temp, source):
+    for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
+        if patch.name > '0371-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
+            continue
+        apply = ['git', 'apply', '-p1', '--include=' + str(FILE)]
+        subprocess.run([*apply, '--check', patch], cwd=temp, check=True)
+        subprocess.run([*apply, patch], cwd=temp, check=True)
+        print('replay', patch.name, flush=True)
+    if source:
+        subprocess.run(['diff', '-q', source / FILE, temp / FILE], check=True)
+    return (temp / FILE).read_text()
+
+
+def methods(src):
+    def between(first, last):
+        start = src.index(first)
+        return src[start:src.index(last, start)]
+
+    # Open only the class's private section to drive the two timer callbacks.
+    decl = between('enum {', 'class IOMobileFramebufferUserClient :')
+    decl = decl.replace('OSDeclareDefaultStructors(AppleCLCD);', 'public:')
+    return (decl + '\n' + CLIENT + between('bool\nAppleCLCD::start(', 'void\nAppleCLCD::addClient(')
+            + between('static uint32_t\nget32(', 'bool\nIOMobileFramebufferUserClient::initWithTask('))
+
+
+STUBS = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#define OSDeclareDefaultStructors(name)
+#define OSDefineMetaClassAndStructors(name,base)
+#define APPLE_KEXT_OVERRIDE override
+#define OSSafeReleaseNULL(p) do { if (p) (p)->release(); (p) = nullptr; } while (0)
+using SInt64 = int64_t;
+static int marble_console_muted;
+static bool locked, metal = true, known = true, retryAvailable = true;
+static uint32_t submitted, retired, queries;
+static uint64_t nowUS = 100;
+static std::string logText;
+struct OSObject {};
+struct IOService : OSObject {
+    virtual bool start(IOService *) { return true; }
+    void registerService() {}
+    template<class... T> void setProperty(T...) {}
+};
+static const char *kIOUserClientClassKey = "client";
+static constexpr int kIOReturnSuccess = 0;
+struct IOMemoryMap {};
+struct IOLock {} lock;
+static IOLock *IOLockAlloc() { return &lock; }
+static void IOLockLock(IOLock *) { assert(!locked); locked=true; }
+static void IOLockUnlock(IOLock *) { assert(locked); locked=false; }
+struct OSArray {
+    static OSArray *withCapacity(int) { static OSArray clients; return &clients; }
+    unsigned getCount() { return 0; }
+    OSObject *getObject(unsigned) { return nullptr; }
+};
+struct IOTimerEventSource {
+    uint64_t deadline = 0;
+    static IOTimerEventSource *timerEventSource(OSObject *, void (*)(OSObject *,IOTimerEventSource *)) {
+        static IOTimerEventSource timers[16];
+        static unsigned n;
+        assert(n<16);
+        return &timers[n++];
+    }
+    int setTimeoutUS(uint32_t us) { deadline=nowUS+us; return 0; }
+    int wakeAtTime(uint64_t when) { deadline=when; return 0; }
+    void release() {}
+};
+struct IOWorkLoop {
+    unsigned count;
+    static IOWorkLoop *workLoop() { static IOWorkLoop loop; loop.count=0; return &loop; }
+    int addEventSource(IOTimerEventSource *) { return ++count==2 && !retryAvailable ? 1 : 0; }
+    void release() {}
+};
+struct PE_Video { uint64_t v_baseAddr, v_width, v_height, v_rowBytes; };
+static void PE_current_console(PE_Video *v) { *v={1,1080,2400,4320}; }
+static bool PE_parse_boot_argn(const char *key, void *out, int len) {
+    assert(len==4);
+    uint32_t value = !strcmp(key,"marblefb_hz") ? 30 : !strcmp(key,"marblegpu") ? 2 :
+                     !strcmp(key,"marblemetal") ? metal : 0;
+    memcpy(out,&value,4);
+    return true;
+}
+static uint64_t mach_absolute_time() { return nowUS; }
+static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *ns) { *ns=t*1000; }
+static void nanoseconds_to_absolutetime(uint64_t ns,uint64_t *t) { *t=ns/1000; }
+static void IOLog(const char *,...) __attribute__((format(printf,1,2)));
+static void IOLog(const char *,...) {}
+static void marble_log_append(const char *line,int n) {
+    assert(!locked && n>0 && n<240 && line[n-1]=='\n'); logText.append(line,n);
+}
+static int proc_selfpid() { return 59; }
+static bool native_adreno_owner_fences(int owner,uint32_t *out,uint32_t *done,uint32_t *detail) {
+    assert(!locked && owner==59); ++queries;
+    if (detail) detail[2]=known ? 2 : 1;
+    if (known) { *out=submitted; *done=retired; }
+    return known;
+}
+static void OSAddAtomic64(int d,volatile SInt64 *p) {
+    assert(!locked && *p+d>=0); *p+=d;
+}
+struct Page { SInt64 words[8]{}; void *getBytesNoCopy() {return words;} };
+struct Memory { size_t size; size_t getLength() {return size;} };
+struct MarbleSurface {
+    uint32_t id, width=1125, height=2436, bytesPerRow=4608, offset=0, pixelFormat=0x42475241;
+    uint16_t bytesPerElement=4;
+    uint8_t elementWidth=1, elementHeight=1;
+    Page page, *state=&page;
+    Memory backing{}, *memory=&backing;
+    std::vector<uint32_t> pixels;
+    int refs=0;
+    uint32_t reads=0;
+    void release() { assert(!locked && refs>0); --refs; }
+    SInt64 held() { return page.words[3]; }
+    uintptr_t kernelAddress() {
+        assert(!locked);
+        if (id!=1) { assert(refs>0 && (!metal || held()>0)); ++reads; nowUS+=5000; }
+        return reinterpret_cast<uintptr_t>(pixels.data());
+    }
+} surfaces[4];
+static MarbleSurface *marble_surface_create_physical(uint64_t,uint32_t,uint32_t,uint32_t,uint32_t) {
+    return &surfaces[1];
+}
+static MarbleSurface *marble_surface_copy(uint32_t id) {
+    assert(!locked);
+    if (!id || id>=4) return nullptr;
+    ++surfaces[id].refs;
+    return &surfaces[id];
+}
+'''
+
+CLIENT = r'''
+class IOMobileFramebufferUserClient : public OSObject {
+public:
+    void notify(uint32_t,const uint64_t *,uint32_t) {}
+};
+'''
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--source', type=Path, help='also compare to the XNU build tree')
+    args = ap.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        temp = Path(tmp)
+        program = STUBS + methods(replay(temp, args.source)) + TESTS
+        compiler = ['clang++', '-std=c++17', '-Wall', '-Wextra', '-Wformat=2', '-Werror', '-x', 'c++', '-']
+        subprocess.run([*compiler, '-fsyntax-only'], input=program, text=True, check=True)
+        subprocess.run([*compiler, '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                        '-o', temp / 'test'], input=program, text=True, check=True)
+        subprocess.run([temp / 'test'], check=True)
+
+
+TESTS = r'''
+static void queue(AppleCLCD &fb,uint32_t id) {
+    uint8_t rec[MARBLE_FB_SWAP_REC_SIZE]={};
+    auto put=[&](int off,uint32_t v) { memcpy(rec+off,&v,4); };
+    put(0x50,7); put(0x54,id); put(0x104,1); put(0xcc,1125); put(0xd0,2436);
+    fb.swap(rec);
+}
+static void tick(AppleCLCD &fb) {
+    nowUS=fb.fVsync->deadline; AppleCLCD::vsyncFired(&fb,fb.fVsync);
+}
+static void retry(AppleCLCD &fb) {
+    nowUS+=1000; AppleCLCD::retryFired(&fb,fb.fRetry);
+}
+static void balanced() {
+    for (auto &s : surfaces) assert(s.refs==0 && s.held()==0);
+    assert(!locked);
+}
+int main() {
+    for (unsigned i=1;i<4;i++) {
+        auto &s=surfaces[i]; s.id=i;
+        s.pixels.resize(i==1 ? 1080*2400 : 1152*2436,i);
+        s.backing.size=s.pixels.size()*4;
+    }
+    auto &panel=surfaces[1].pixels;
+    auto &a=surfaces[2], &b=surfaces[3];
+    AppleCLCD fb{}; assert(fb.start(nullptr) && fb.fMetal && fb.fFlushTicks==2);
+    submitted=5; retired=4; queue(fb,2); queue(fb,3);
+    assert(!a.held() && b.held()==1 && fb.fReplaced==1);
+    tick(fb); assert(!fb.fCopying && b.reads==0);
+    tick(fb); assert(fb.fCopying && !fb.fDirty && fb.fDeferred==1 && b.reads==0);
+    submitted=9; queue(fb,2); assert(a.held()==1 && b.held()==1);
+    known=false; retry(fb); assert(b.reads==0 && fb.fCopying);
+    known=true; retired=5; retry(fb);
+    assert(b.reads==1 && !b.held() && a.held()==1 && panel.back()==3 && fb.fFrames==1);
+    assert(logText.find("held=1 f=5/5 k=2 p=2")!=std::string::npos);
+    assert(logText.find("B=10368000 ok=1 defer=1 drop=1 bad=0")!=std::string::npos);
+    assert(logText.find("COST1: ok=1 avg_us=5000")!=std::string::npos);
+    retired=9; a.pixels[18*1152+22]=42; a.pixels[(18+2399)*1152+22+1079]=43;
+    tick(fb); auto due=fb.fVsync->deadline; tick(fb);
+    assert(panel.front()==42 && panel.back()==43 && fb.fVsync->deadline==due+16667);
+    balanced(); puts("PASS latest pending, active hold, fixed target, busy retry, crop, byte count and cadence");
+
+    known=false; queue(fb,3); tick(fb); tick(fb);
+    assert(!fb.fActive.captured && fb.fCopying && b.held()==1);
+    known=true; submitted=12; retired=11; retry(fb); assert(fb.fActive.target==12 && b.reads==1);
+    submitted=13; retired=12; retry(fb); assert(b.reads==2); balanced();
+    known=false; queue(fb,3); tick(fb); tick(fb);
+    for (int n=0;n<32;n++) retry(fb);
+    assert(!fb.fCopying && fb.fExpired==1 && b.reads==2); balanced();
+    queue(fb,3); tick(fb); tick(fb); queue(fb,2); fb.power(true);
+    assert(!a.held() && b.held()==1); queue(fb,2); assert(!a.held());
+    fb.power(false); retry(fb); assert(!fb.fDirty && !fb.fCopying && b.reads==2); balanced();
+    known=true; submitted=0; queue(fb,2); tick(fb); tick(fb); assert(a.reads==2); balanced();
+    puts("PASS deferred capture, bounded retries, power generation, off-state discard and fresh wake");
+
+    retryAvailable=false; AppleCLCD slow{}; assert(slow.start(nullptr) && !slow.fRetry);
+    known=false; queue(slow,3); for (int i=0;i<7;i++) tick(slow);
+    assert(slow.fExpired==1 && b.reads==2); balanced();
+    known=true; submitted=UINT32_MAX; retired=1; queue(slow,3); tick(slow);
+    assert(b.reads==3 && slow.fFrames==1); balanced();
+    a.backing.size=16; queue(slow,2); tick(slow); tick(slow);
+    assert(slow.fExpired==2 && slow.fFrames==1 && panel.front()==3); balanced();
+    queue(slow,99); tick(slow); tick(slow); assert(slow.fExpired==3); balanced();
+    nowUS+=100000; slow.rearm(slow.fVsync);
+    assert(slow.fMissed==1 && slow.fVsync->deadline==nowUS+16667);
+    puts("PASS vsync fallback, age limit, wrap, invalid source, missing ID and missed tick");
+
+    auto before=queries; metal=false; AppleCLCD cpu{}; assert(cpu.start(nullptr) && !cpu.fMetal);
+    queue(cpu,3); balanced(); tick(cpu); tick(cpu); assert(b.reads==4 && queries==before); balanced();
+    puts("PASS CPU renderer still presents without GPU access");
+}
+'''
+
+if __name__ == '__main__':
+    main()

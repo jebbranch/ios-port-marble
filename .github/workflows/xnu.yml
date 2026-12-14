@@ -338,6 +338,8 @@ jobs:
                    "MARBLE MARK: tdmclk v2 late " \
                    "MARBLE MARK: oobcfg v11 try " \
                    "MARBLE MARK: oobcfg v11 body touched=%u first=%u of " \
+                   "MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u" \
+                   "MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do
             if ! LC_ALL=C grep -aq "$s" "$K"; then

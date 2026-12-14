@@ -1,0 +1,499 @@
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 239a278..4156344 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -1,7 +1,7 @@
+ /*
+  * Built-in IOMobileFramebuffer for MARBLE: the ABL's continuous-splash
+  * framebuffer (1080x2400 a8r8g8b8 in RAM, the panel scans it out by
+- * itself) as the main display, driven by CoreAnimation's CPU renderer.
++ * itself) as the main display for CoreAnimation.
+  *
+  * IOMobileFramebuffer.framework (iOS 16.7) counts /arm-io children with
+  * device_type "display-subsystem", waits for that many services matching
+@@ -24,8 +24,9 @@
+  *   28 GetDotPitch, 72 Enable/DisableNotifications [func, refcon, type, 0]
+  * Everything else is accepted and logged once.
+  *
+- * SwapEnd copies the enabled layers' surfaces into the panel memory (no
+- * scaling, CPU copy). Vsync (notification type 5) is a 60 Hz timer that
++ * SwapEnd queues the latest frame for a CPU copy into panel memory. With
++ * NativeMetal the copy waits for the submitting process's GPU work.
++ * Vsync (notification type 5) is a 60 Hz timer that
+  * sends (count, mach_absolute_time, 0) as 32-bit halves to clients that
+  * enabled it, through the port they registered (IOConnectSetNotificationPort).
+  *
+@@ -51,6 +52,11 @@ extern "C" int marble_console_muted;     /* osfmk/console/serial_console.c */
+ #include <kern/clock.h>
+ #include <sys/proc.h>
+ 
++#include <libkern/libkern.h>
++extern "C" void marble_log_append(const char *, int);
++extern "C" bool native_adreno_owner_fences(int32_t owner, uint32_t *submitted,
++    uint32_t *retired, uint32_t *detail);
++
+ enum {
+ 	kMarbleFBGetLayerDefaultSurface  = 3,
+ 	kMarbleFBSwapBegin               = 4,
+@@ -90,6 +96,20 @@ OSDefineMetaClassAndStructors(IOMobileFramebuffer, IOService);
+ 
+ class IOMobileFramebufferUserClient;
+ 
++/* The panel scans separate memory. Keep each source in use only until its
++ * last CPU read. A newer swap can replace the mailbox, never the active copy. */
++struct MarbleFBFrame {
++	uint8_t rec[MARBLE_FB_SWAP_REC_SIZE];
++	MarbleSurface *source[MARBLE_FB_LAYERS];
++	int32_t owner;
++	uint32_t target, generation, polls;
++	uint64_t queued;
++	bool captured;
++};
++
++static void marble_fb_drop_holds(MarbleSurface **set);
++static uint32_t get32(const uint8_t *p, uint32_t off);
++
+ class AppleCLCD : public IOMobileFramebuffer {
+ 	OSDeclareDefaultStructors(AppleCLCD);
+ 
+@@ -111,17 +131,31 @@ public:
+ 	OSArray      *fClients;
+ 	uint32_t      fSwapID;
+ 	bool          fConsolePaused;
+-	uint8_t       fPending[MARBLE_FB_SWAP_REC_SIZE];     /* latest swap, not yet shown */
++	MarbleFBFrame fPending;       /* protected by fLock */
+ 	bool          fDirty;
+ 	uint32_t      fFlushTicks;    /* vsync ticks between panel copies */
+ 	bool          fPowerOff;      /* RequestPowerChange(0) */
+ 	uint32_t      fFadeStep;      /* fade-out steps done while off */
++	bool          fMetal;
++	uint32_t      fGeneration, fReplaced;
++	/* Both timers run under the same work-loop gate. */
++	IOTimerEventSource *fRetry;
++	MarbleFBFrame fActive;
++	bool          fCopying;
++	uint64_t      fTickInterval, fNextTick, fLastCopy;
++	uint32_t      fFrames, fDeferred, fExpired, fMissed;
++	uint32_t      fCopyMax, fSlow, fLongGap;
++	uint64_t      fCopySum;
++	static void retryFired(OSObject *owner, IOTimerEventSource *sender);
++	void tryPresent();
++	void rearm(IOTimerEventSource *sender);
++	void power(bool off);
+ 
+ 	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
+ 	void addClient(IOMobileFramebufferUserClient *client);
+ 	void removeClient(IOMobileFramebufferUserClient *client);
+ 	void swap(const uint8_t *rec);
+-	void present(const uint8_t *rec);
++	uint32_t present(const uint8_t *rec, MarbleSurface **source);
+ };
+ 
+ OSDefineMetaClassAndStructors(AppleCLCD, IOMobileFramebuffer);
+@@ -195,7 +229,19 @@ AppleCLCD::start(IOService *provider)
+ 	uint32_t hz = 10;
+ 	PE_parse_boot_argn("marblefb_hz", &hz, sizeof(hz));
+ 	fFlushTicks = (hz == 0 || hz >= 60) ? 1 : 60 / hz;
+-	fVsync->setTimeoutUS(MARBLE_FB_VSYNC_US);
++	uint32_t gpu = 0, metal = 0;
++	PE_parse_boot_argn("marblegpu", &gpu, sizeof(gpu));
++	PE_parse_boot_argn("marblemetal", &metal, sizeof(metal));
++	fMetal = gpu == 2 && metal == 1;
++	if (fMetal) {
++		fRetry = IOTimerEventSource::timerEventSource(this, &AppleCLCD::retryFired);
++		if (fRetry == NULL || fWorkLoop->addEventSource(fRetry) != kIOReturnSuccess) {
++			OSSafeReleaseNULL(fRetry); /* vsync can still service the bounded retry */
++		}
++		nanoseconds_to_absolutetime(MARBLE_FB_VSYNC_US * 1000ULL, &fTickInterval);
++		fNextTick = mach_absolute_time();
++	}
++	rearm(fVsync);
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	setProperty("external", false);
+@@ -206,6 +252,26 @@ AppleCLCD::start(IOService *provider)
+ 	return true;
+ }
+ 
++/* Budget the panel copy inside a tick. A slow copy must not add another
++ * full tick of delay or cause a burst of catch-up notifications. */
++void
++AppleCLCD::rearm(IOTimerEventSource *sender)
++{
++	if (!fMetal || !fTickInterval) {
++		sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
++		return;
++	}
++	fNextTick += fTickInterval;
++	uint64_t now = mach_absolute_time();
++	if (fNextTick <= now) {
++		fMissed++;
++		fNextTick = now + fTickInterval;
++	}
++	if (sender->wakeAtTime(fNextTick) != kIOReturnSuccess) {
++		sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
++	}
++}
++
+ void
+ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ {
+@@ -231,6 +297,10 @@ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ 			fb->fFadeStep = step + 1;
+ 		}
+ 		IOLockUnlock(fb->fLock);
++		if (fb->fCopying) {
++			marble_fb_drop_holds(fb->fActive.source);
++			fb->fCopying = false;
++		}
+ 		if (step <= 6) {
+ 			for (uint32_t y = 0; y < fb->fHeight; y++) {
+ 				volatile uint32_t *row = (volatile uint32_t *)(fb->fPixels + (uint64_t)y * fb->fRowBytes);
+@@ -239,24 +309,29 @@ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ 				}
+ 			}
+ 		}
+-		sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
++		fb->rearm(sender);
+ 		return;
+ 	}
+-	bool flush = fb->fDirty && (count % fb->fFlushTicks) == 0;
+-	uint8_t *rec = NULL;
+-	if (flush) {
+-		rec = (uint8_t *)IOMallocData(MARBLE_FB_SWAP_REC_SIZE);
+-		if (rec != NULL) {
+-			memcpy(rec, fb->fPending, MARBLE_FB_SWAP_REC_SIZE);
+-			fb->fDirty = false;
+-		}
++	if (!fb->fCopying && fb->fDirty && (count % fb->fFlushTicks) == 0) {
++		fb->fActive = fb->fPending;
++		bzero(fb->fPending.source, sizeof(fb->fPending.source));
++		fb->fDirty = false;
++		fb->fCopying = true;
+ 	}
+ 	IOLockUnlock(fb->fLock);
+-	if (rec != NULL) {
+-		fb->present(rec);
+-		IOFreeData(rec, MARBLE_FB_SWAP_REC_SIZE);
++	if (fb->fCopying) {
++		fb->tryPresent();
++	}
++	fb->rearm(sender);
++}
++
++void
++AppleCLCD::retryFired(OSObject *owner, __unused IOTimerEventSource *sender)
++{
++	AppleCLCD *fb = (AppleCLCD *)owner;
++	if (fb->fCopying) {
++		fb->tryPresent();
+ 	}
+-	sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
+ }
+ 
+ void
+@@ -289,30 +364,209 @@ get32(const uint8_t *p, uint32_t off)
+ static uint32_t marble_fb_swaps_logged;
+ static uint64_t marble_fb_swap_count;
+ 
+-/* Copy each enabled layer's surface into the panel memory (no scaling). */
+-/*
+- * A swap only records the frame: copying 10 MB into the panel on every
+- * swap (backboardd presents at 60 Hz) took the whole CPU. The vsync timer
+- * shows the latest frame every fFlushTicks ticks (boot-arg marblefb_hz,
+- * default 10 Hz).
+- */
++/* iOS 16.7 shared state u64 (Topaz 0099). Separate from the object retain:
++ * CoreAnimation can query this while choosing a reusable render target. */
++static void
++marble_fb_hold(MarbleSurface *s, bool on)
++{
++	if (s == NULL || s->state == NULL) {
++		return;
++	}
++	/* marble_surface_alloc supplies a zeroed page aligned to page_size. */
++	volatile SInt64 *words = static_cast<volatile SInt64 *>(s->state->getBytesNoCopy());
++	if (words != NULL) {
++		OSAddAtomic64(on ? 1 : -1, words + 0x18 / sizeof(*words));
++	}
++}
++
++static void
++marble_fb_drop_holds(MarbleSurface **set)
++{
++	for (uint32_t i = 0; i < MARBLE_FB_LAYERS; i++) {
++		if (set[i] != NULL) {
++			marble_fb_hold(set[i], false);
++			set[i]->release();
++			set[i] = NULL;
++		}
++	}
++}
++
++static uint32_t
++marble_fb_us(uint64_t start, uint64_t end)
++{
++	uint64_t ns = 0;
++	if (end > start) {
++		absolutetime_to_nanoseconds(end - start, &ns);
++	}
++	return (uint32_t)(ns / 1000 > UINT32_MAX ? UINT32_MAX : ns / 1000);
++}
++
++/* Work-loop only. A busy try-lock is not evidence of completion. Freeze
++ * the first successful owner snapshot, even if later swaps submit more work.
++ * ownerFenceProgress returns target zero when no owner job is active. */
++void
++AppleCLCD::tryPresent()
++{
++	MarbleFBFrame &frame = fActive;
++	if (!fMetal) {
++		present(frame.rec, NULL);
++		fCopying = false;
++		return;
++	}
++	IOLockLock(fLock);
++	bool cancelled = fPowerOff || frame.generation != fGeneration;
++	uint32_t replaced = fReplaced;
++	IOLockUnlock(fLock);
++	if (cancelled) {
++		marble_fb_drop_holds(frame.source);
++		fCopying = false;
++		return;
++	}
++	uint32_t issued = 0, done = 0, detail[3] = {};
++	bool known = native_adreno_owner_fences(frame.owner, &issued, &done, detail);
++	if (known && !frame.captured) {
++		frame.target = issued;
++		frame.captured = true;
++	}
++	bool ready = known && (frame.target == 0 || (int32_t)(done - frame.target) >= 0);
++	uint64_t start = mach_absolute_time();
++	uint32_t age = marble_fb_us(frame.queued, start);
++	if (!ready && age < 100000 && frame.polls < 32) {
++		if (frame.polls++ == 0) {
++			fDeferred++;
++		}
++		if (fRetry != NULL) {
++			fRetry->setTimeoutUS(1000);
++		}
++		return; /* vsync also polls, even if arming the retry failed */
++	}
++	uint32_t held = 0;
++	for (uint32_t i = 0; i < MARBLE_FB_LAYERS; i++) {
++		held += frame.source[i] != NULL;
++	}
++	uint32_t bytes = ready ? present(frame.rec, frame.source) : 0;
++	uint64_t end = mach_absolute_time();
++	marble_fb_drop_holds(frame.source);
++	fCopying = false;
++	uint32_t gap = fLastCopy ? marble_fb_us(fLastCopy, end) : 0;
++	uint32_t copyUS = marble_fb_us(start, end);
++	if (bytes) {
++		fLastCopy = end;
++		fFrames++;
++		fCopySum += copyUS;
++		if (copyUS > fCopyMax) {
++			fCopyMax = copyUS;
++		}
++		fSlow += copyUS > MARBLE_FB_VSYNC_US;
++		fLongGap += gap > 50000;
++	} else {
++		fExpired++;
++	}
++	uint32_t sample = bytes ? fFrames : fExpired;
++	if (sample <= 8 || !(sample & (sample - 1)) || !(sample % 120)) {
++		char line[240];
++		int len = snprintf(line, sizeof(line),
++		    "MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u\n",
++		    frame.owner, get32(frame.rec, 0x50), fFlushTicks, held, frame.target, done, detail[2],
++		    frame.polls, age, copyUS, gap, bytes, fFrames, fDeferred, replaced, fExpired, fMissed);
++		if (len > 0 && len < (int)sizeof(line)) {
++			marble_log_append(line, len);
++		}
++		if (bytes) {
++			len = snprintf(line, sizeof(line),
++			    "MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u\n",
++			    fFrames, (uint32_t)(fCopySum / fFrames), fCopyMax, fSlow, fLongGap, (unsigned)(fRetry != NULL));
++			if (len > 0 && len < (int)sizeof(line)) {
++				marble_log_append(line, len);
++			}
++		}
++	}
++}
++
++/* Never redisplay a recycled surface ID on wake. A new Metal swap unblanks
++ * the display. The CPU renderer retains its original redraw behavior. */
++void
++AppleCLCD::power(bool off)
++{
++	MarbleSurface *dropped[MARBLE_FB_LAYERS] = {};
++	IOLockLock(fLock);
++	if (off != fPowerOff) {
++		fPowerOff = off;
++		fFadeStep = 0;
++		fGeneration++;
++		fDirty = !fMetal;
++		memcpy(dropped, fPending.source, sizeof(dropped));
++		bzero(fPending.source, sizeof(fPending.source));
++	}
++	IOLockUnlock(fLock);
++	marble_fb_drop_holds(dropped);
++}
++
++/* Only one mailbox entry. No GPU lock, surface lookup, last release or
++ * full-frame pixel copy may run under fLock. */
+ void
+ AppleCLCD::swap(const uint8_t *rec)
+ {
++	MarbleSurface *held[MARBLE_FB_LAYERS] = {};
++	uint32_t target = 0, done = 0;
++	int32_t owner = 0;
++	bool captured = false;
++	uint64_t queued = 0;
++	uint32_t generation = 0;
++	if (fMetal) {
++		IOLockLock(fLock);
++		generation = fGeneration;
++		bool off = fPowerOff;
++		IOLockUnlock(fLock);
++		if (off) {
++			return;
++		}
++		queued = mach_absolute_time();
++		owner = proc_selfpid();
++		uint32_t mask = get32(rec, 0x104);
++		for (uint32_t layer = 0; layer < MARBLE_FB_LAYERS; layer++) {
++			uint32_t id = get32(rec, 0x54 + 4 * layer);
++			if (!(mask & (1u << layer)) || !id || id == fSurface->id) {
++				continue;
++			}
++			held[layer] = marble_surface_copy(id);
++			marble_fb_hold(held[layer], true);
++		}
++		captured = native_adreno_owner_fences(owner, &target, &done, NULL);
++	}
++	MarbleSurface *dropped[MARBLE_FB_LAYERS] = {};
+ 	IOLockLock(fLock);
+-	memcpy(fPending, rec, MARBLE_FB_SWAP_REC_SIZE);
++	if (fMetal && (fPowerOff || generation != fGeneration)) {
++		IOLockUnlock(fLock);
++		marble_fb_drop_holds(held);
++		return;
++	}
++	if (fDirty) {
++		fReplaced++;
++	}
++	memcpy(fPending.rec, rec, MARBLE_FB_SWAP_REC_SIZE);
++	memcpy(dropped, fPending.source, sizeof(dropped));
++	memcpy(fPending.source, held, sizeof(held));
++	fPending.owner = owner;
++	fPending.target = target;
++	fPending.captured = captured;
++	fPending.generation = generation;
++	fPending.queued = queued;
++	fPending.polls = 0;
+ 	fDirty = true;
++	uint64_t swaps = ++marble_fb_swap_count;
+ 	IOLockUnlock(fLock);
+-	if ((++marble_fb_swap_count % 1000) == 0) {
+-		IOLog("MARBLE FB: %llu swaps\n", marble_fb_swap_count);
++	marble_fb_drop_holds(dropped);
++	if ((swaps % 1000) == 0) {
++		IOLog("MARBLE FB: %llu swaps\n", swaps);
+ 	}
+ }
+ 
+-void
+-AppleCLCD::present(const uint8_t *rec)
++uint32_t
++AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ {
+ 	uint32_t mask = get32(rec, 0x104);
+-
++	uint32_t bytes = 0;
+ 
+ 	if (!fConsolePaused) {
+ 		int quiet = 0;
+@@ -335,7 +589,7 @@ AppleCLCD::present(const uint8_t *rec)
+ 		if (!(mask & (1u << layer)) || id == 0) {
+ 			continue;
+ 		}
+-		MarbleSurface *s = marble_surface_copy(id);
++		MarbleSurface *s = source ? source[layer] : marble_surface_copy(id);
+ 		if (marble_fb_swaps_logged < 16) {
+ 			marble_fb_swaps_logged++;
+ 			IOLog("MARBLE FB: swap %u layer %u surface %u %ux%u fmt 0x%x bpr %u a %d,%d %ux%u b %d,%d %dx%d\n",
+@@ -344,7 +598,9 @@ AppleCLCD::present(const uint8_t *rec)
+ 			    get32(a, 12), dx, dy, w, h);
+ 		}
+ 		if (s == NULL || s == fSurface) {
+-			OSSafeReleaseNULL(s);
++			if (!source) {
++				OSSafeReleaseNULL(s);
++			}
+ 			continue;
+ 		}
+ 		uintptr_t src = s->kernelAddress();
+@@ -356,6 +612,12 @@ AppleCLCD::present(const uint8_t *rec)
+ 		if (sx < 0 || sy < 0) {
+ 			sx = sy = 0;
+ 		}
++		if ((uint32_t)sx >= s->width || (uint32_t)sy >= s->height) {
++			if (!source) {
++				s->release();
++			}
++			continue;
++		}
+ 		if (dx < 0 || dy < 0) {
+ 			dx = dy = 0;
+ 		}
+@@ -384,21 +646,25 @@ AppleCLCD::present(const uint8_t *rec)
+ 		if (h > (int32_t)fHeight - dy) {
+ 			h = (int32_t)fHeight - dy;
+ 		}
+-		uint64_t last = (uint64_t)s->offset + (uint64_t)(sy + h - 1) * s->bytesPerRow +
+-		    (uint64_t)(sx + w) * 4;
+-		if (w <= 0 || h <= 0 || s->elementWidth != 1 || s->elementHeight != 1 ||
+-		    s->memory == NULL || last > s->memory->getLength()) {
+-			src = 0;
+-		}
+-		if (src != 0 && bpe == 4) {
++		if (w > 0 && h > 0 && src != 0 && bpe == 4 && s->elementWidth == 1 && s->elementHeight == 1 &&
++		    s->memory != NULL && (uint64_t)(sx + w) * 4 <= s->bytesPerRow &&
++		    (uint64_t)s->offset + (uint64_t)(sy + h - 1) * s->bytesPerRow +
++		    (uint64_t)(sx + w) * 4 <= s->memory->getLength()) {
+ 			for (int32_t y = 0; y < h; y++) {
+ 				memcpy((void *)(fPixels + (uint64_t)(dy + y) * fRowBytes + (uint64_t)dx * 4),
+ 				    (const void *)(src + s->offset + (uint64_t)(sy + y) * s->bytesPerRow + (uint64_t)sx * 4),
+ 				    (size_t)w * 4);
+ 			}
++			bytes += (uint32_t)w * (uint32_t)h * 4;
+ 		}
+-		s->release();
++		if (!source) {
++			s->release();
++		}
++	}
++	if (source && bytes) {
++		__asm__ volatile("dsb st" ::: "memory");
+ 	}
++	return bytes;
+ }
+ 
+ bool
+@@ -535,13 +801,7 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
+ 	case kMarbleFBRequestPowerChange:
+ 		if (args->scalarInputCount >= 1) {
+ 			bool off = args->scalarInput[0] == 0;
+-			IOLockLock(fFB->fLock);
+-			if (off != fFB->fPowerOff) {
+-				fFB->fPowerOff = off;
+-				fFB->fFadeStep = 0;
+-				fFB->fDirty = true;     /* on: redraw the latest frame */
+-			}
+-			IOLockUnlock(fFB->fLock);
++			fFB->power(off);
+ 			IOLog("MARBLE FB: display %s\n", off ? "off" : "on");
+ 		}
+ 		break;
