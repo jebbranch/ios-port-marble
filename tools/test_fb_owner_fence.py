@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the framebuffer patches and run the actual 0371 methods with fake IOKit timers."""
+"""Replay the framebuffer patches and run the actual 0373 methods with fake IOKit timers."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,7 +11,7 @@ FILE = Path('iokit/Kernel/arm/MarbleFramebuffer.cpp')
 
 def replay(temp, source):
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0372-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
+        if patch.name > '0373-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
             continue
         apply = ['git', 'apply', '-p1', '--include=' + str(FILE)]
         subprocess.run([*apply, '--check', patch], cwd=temp, check=True)
@@ -48,6 +48,7 @@ STUBS = r'''
 using SInt64 = int64_t;
 static int marble_console_muted;
 static bool locked, metal = true, known = true, retryAvailable = true;
+static uint32_t requestedHz = 30;
 static uint32_t submitted, retired, queries;
 static uint64_t nowUS = 100;
 static std::string logText;
@@ -91,7 +92,7 @@ struct PE_Video { uint64_t v_baseAddr, v_width, v_height, v_rowBytes; };
 static void PE_current_console(PE_Video *v) { *v={1,1080,2400,4320}; }
 static bool PE_parse_boot_argn(const char *key, void *out, int len) {
     assert(len==4);
-    uint32_t value = !strcmp(key,"marblefb_hz") ? 30 : !strcmp(key,"marblegpu") ? 2 :
+    uint32_t value = !strcmp(key,"marblefb_hz") ? requestedHz : !strcmp(key,"marblegpu") ? 2 :
                      !strcmp(key,"marblemetal") ? metal : 0;
     memcpy(out,&value,4);
     return true;
@@ -191,7 +192,7 @@ int main() {
     }
     auto &panel=surfaces[1].pixels;
     auto &a=surfaces[2], &b=surfaces[3];
-    AppleCLCD fb{}; assert(fb.start(nullptr) && fb.fMetal && fb.fFlushTicks==2);
+    requestedHz=30; AppleCLCD fb{}; assert(fb.start(nullptr) && fb.fMetal && fb.fFlushTicks==2 && fb.fVsyncUS==16667);
     submitted=5; retired=4; queue(fb,2); queue(fb,3);
     assert(!a.held() && b.held()==1 && fb.fReplaced==1);
     tick(fb); assert(!fb.fCopying && b.reads==0);
@@ -207,6 +208,11 @@ int main() {
     tick(fb); auto due=fb.fVsync->deadline; tick(fb);
     assert(panel.front()==42 && panel.back()==43 && fb.fVsync->deadline==due+16667);
     balanced(); puts("PASS latest pending, active hold, fixed target, busy retry, crop, byte count and cadence");
+
+    requestedHz=120; AppleCLCD fast{}; assert(fast.start(nullptr) && fast.fFlushTicks==1 && fast.fVsyncUS==8333);
+    uint64_t fastDue=fast.fVsync->deadline; tick(fast);
+    assert(fast.fVsync->deadline==fastDue+8333);
+    requestedHz=30; balanced(); puts("PASS 120 Hz timer period and one-copy-per-tick cadence");
 
     known=false; queue(fb,3); tick(fb); tick(fb);
     assert(!fb.fActive.captured && fb.fCopying && b.held()==1);

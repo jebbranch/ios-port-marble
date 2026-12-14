@@ -341,6 +341,7 @@ jobs:
                    "MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u" \
                    "MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u" \
                    "MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u" \
+                   "MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u" \
                    "MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do

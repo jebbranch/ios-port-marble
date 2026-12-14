@@ -1,0 +1,85 @@
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index e6dafa0..f386eaa 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -26,7 +26,8 @@
+  *
+  * SwapEnd queues the latest frame for a CPU copy into panel memory. With
+  * NativeMetal the copy waits for the submitting process's GPU work.
+- * Vsync (notification type 5) is a 60 Hz timer that
++ * Vsync (notification type 5) is a 60 Hz timer by default, or a 120 Hz timer
++ * when marblefb_hz=120 is requested. The panel copy cadence follows it.
+  * sends (count, mach_absolute_time, 0) as 32-bit halves to clients that
+  * enabled it, through the port they registered (IOConnectSetNotificationPort).
+  *
+@@ -75,6 +76,7 @@ enum {
+ #define MARBLE_FB_NOTIFY_TYPES           8
+ #define MARBLE_FB_NOTIFY_VSYNC           5
+ #define MARBLE_FB_VSYNC_US               16667
++#define MARBLE_FB_FAST_VSYNC_US           8333
+ #define MARBLE_FB_DOT_PITCH              458     /* ppi, as the iPhone X panel */
+ /*
+  * The iOS userland only has status bar / layout data for real iPhone
+@@ -137,6 +139,7 @@ public:
+ 	bool          fPowerOff;      /* RequestPowerChange(0) */
+ 	uint32_t      fFadeStep;      /* fade-out steps done while off */
+ 	bool          fMetal;
++	uint32_t      fVsyncUS;       /* actual timer period selected by marblefb_hz */
+ 	uint32_t      fGeneration, fReplaced;
+ 	/* Both timers run under the same work-loop gate. */
+ 	IOTimerEventSource *fRetry;
+@@ -231,6 +234,7 @@ AppleCLCD::start(IOService *provider)
+ 	uint32_t hz = 10;
+ 	PE_parse_boot_argn("marblefb_hz", &hz, sizeof(hz));
+ 	fFlushTicks = (hz == 0 || hz >= 60) ? 1 : 60 / hz;
++	fVsyncUS = hz >= 120 ? MARBLE_FB_FAST_VSYNC_US : MARBLE_FB_VSYNC_US;
+ 	uint32_t gpu = 0, metal = 0;
+ 	PE_parse_boot_argn("marblegpu", &gpu, sizeof(gpu));
+ 	PE_parse_boot_argn("marblemetal", &metal, sizeof(metal));
+@@ -240,10 +244,16 @@ AppleCLCD::start(IOService *provider)
+ 		if (fRetry == NULL || fWorkLoop->addEventSource(fRetry) != kIOReturnSuccess) {
+ 			OSSafeReleaseNULL(fRetry); /* vsync can still service the bounded retry */
+ 		}
+-		nanoseconds_to_absolutetime(MARBLE_FB_VSYNC_US * 1000ULL, &fTickInterval);
++		nanoseconds_to_absolutetime((uint64_t)fVsyncUS * 1000ULL, &fTickInterval);
+ 		fNextTick = mach_absolute_time();
+ 	}
+ 	rearm(fVsync);
++	char rateLine[128];
++	int rateLen = snprintf(rateLine, sizeof(rateLine),
++	    "MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u\n", hz, fVsyncUS, fFlushTicks);
++	if (rateLen > 0 && rateLen < (int)sizeof(rateLine)) {
++		marble_log_append(rateLine, rateLen);
++	}
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	setProperty("external", false);
+@@ -259,8 +269,9 @@ AppleCLCD::start(IOService *provider)
+ void
+ AppleCLCD::rearm(IOTimerEventSource *sender)
+ {
++	uint32_t tickUS = fVsyncUS ? fVsyncUS : MARBLE_FB_VSYNC_US;
+ 	if (!fMetal || !fTickInterval) {
+-		sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
++		sender->setTimeoutUS(tickUS);
+ 		return;
+ 	}
+ 	fNextTick += fTickInterval;
+@@ -270,7 +281,7 @@ AppleCLCD::rearm(IOTimerEventSource *sender)
+ 		fNextTick = now + fTickInterval;
+ 	}
+ 	if (sender->wakeAtTime(fNextTick) != kIOReturnSuccess) {
+-		sender->setTimeoutUS(MARBLE_FB_VSYNC_US);
++		sender->setTimeoutUS(tickUS);
+ 	}
+ }
+ 
+@@ -459,7 +470,7 @@ AppleCLCD::tryPresent()
+ 		if (copyUS > fCopyMax) {
+ 			fCopyMax = copyUS;
+ 		}
+-		fSlow += copyUS > MARBLE_FB_VSYNC_US;
++		fSlow += copyUS > (fVsyncUS ? fVsyncUS : MARBLE_FB_VSYNC_US);
+ 		fLongGap += gap > 50000;
+ 	} else {
+ 		fExpired++;
