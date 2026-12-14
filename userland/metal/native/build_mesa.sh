@@ -7,7 +7,11 @@ out="$root/out/nativemetal"
 rev=85fda3b36405bcaea8bffc64aa4f2651dc90770d
 sha=44457ab703f3141ca699095f2f4e0c6e4259f86b005d2ade0b41b14b8e751b0f
 src="$out/mesa-mirror-$rev"
-build="$out/mesa-ios"
+case "${1:-ios}" in
+    ios) build="$out/mesa-ios"; cross=(--cross-file "$here/ios16.cross") ;;
+    host) build="$out/mesa-host"; cross=() ;;
+    *) echo 'expected ios or host' >&2; exit 1 ;;
+esac
 export LC_ALL=C
 export PATH="$out/venv/bin:$PATH"
 mkdir -p "$out"
@@ -30,7 +34,7 @@ if ! bison --version | grep -E 'GNU Bison.* (3\.[89]|[4-9]\.)'; then
 fi
 setup=()
 if [[ -f "$build/build.ninja" ]]; then setup=(--reconfigure); fi
-meson setup ${setup[@]+"${setup[@]}"} "$build" "$src" --cross-file "$here/ios16.cross" \
+meson setup ${setup[@]+"${setup[@]}"} "$build" "$src" ${cross[@]+"${cross[@]}"} \
     --wrap-mode=nofallback -Dgallium-drivers= -Dvulkan-drivers= -Dtools=freedreno \
     -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false \
     -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dshared-glapi=disabled \

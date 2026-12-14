@@ -32,13 +32,14 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def compile_driver(folder):
+def compile_driver(folder, *, host_air=False):
+    build = WORK / 'mesa-host' if host_air else BUILD
     includes = ['-I' + str(p) for p in (DRIVER / 'schema/include', PM4 / 'include',
                 PM4 / 'third_party/mesa-registers/generated', AIR / 'include')]
     mesa = ['-DNM_AIR_HAS_MESA=1', '-DHAVE_FUNC_ATTRIBUTE_PACKED=1']
     for root, dirs in [(MESA, ('include', 'src', 'src/compiler', 'src/compiler/nir',
                                'src/freedreno', 'src/freedreno/common', 'src/freedreno/ir3')),
-                       (BUILD, ('src', 'src/compiler', 'src/compiler/nir', 'src/freedreno/ir3',
+                       (build, ('src', 'src/compiler', 'src/compiler/nir', 'src/freedreno/ir3',
                                 'src/freedreno/isa'))]:
         for sub in dirs:
             mesa.extend(['-isystem', str(root / sub)])
@@ -49,13 +50,16 @@ def compile_driver(folder):
     sources += [(FRONT / 'NativeAdrenoMetalV2.mm', ['-fobjc-arc', '-Wno-deprecated-declarations',
                                                     '-include', HERE / 'MarbleSDK.h']),
                 (HERE / 'MarbleIOKit.c', [])]
+    if host_air:
+        sources = [s for s in sources if s[0].parent == AIR / 'src']
 
     def compile_one(item):
         source, flags = item
         obj = folder / (source.stem + '.o')
         compiler = ['clang', '-std=c11'] if source.suffix == '.c' else [
             'clang++', '-std=c++20', '-Wno-missing-field-initializers', *includes]
-        run(*IOS, *compiler, *TARGET, *WARN, '-O2', '-DNDEBUG', '-fstack-protector-strong',
+        command = ['xcrun', '--sdk', 'macosx', *compiler] if host_air else [*IOS, *compiler, *TARGET]
+        run(*command, *WARN, '-O2', '-DNDEBUG', '-fstack-protector-strong',
             *flags, '-c', source, '-o', obj)
         return obj
 
