@@ -5,14 +5,13 @@
 
 ## 一句话
 
-NativeMetal 已在 A725 真机完成 `backboardd` 全屏绘制。SpringBoard 也已提交 Metal 命令。
-[C 轮](../../verify/native-metal-0370-20261214-c/result.md)的同驱动交互镜像 D 已启动一次，待记录画面和交互结果。
+NativeMetal 已支持实机交互，锁屏首次上滑会卡顿，偶发黑闪。D 轮显示拷贝默认上限约 10 Hz。
 
 ## 2026-12-14，0370 NativeMetal D 交互观察
 
-Mac 已识别到本轮 XNU 的 USB 设备。D 无定时复位，不重复启动。等操作者结束测试、手机回到
-Android 或 Recovery 后，先核对 ring 的 `marbletime=1797245962` 和有效窗口，再分析绘制与故障。
-见 [D 交互记录](../../verify/native-metal-0370-20261214-d/result.md)。
+已手动回 Recovery。`marbletime=1797245962` 匹配，`backboardd` 绘制完成样本到第 1024 次，
+显示驱动收到至少 1000 次换帧请求，未见合成服务崩溃或 SMMU 故障快照。下一轮只改变
+`marblefb_hz`，另看首次上滑和黑闪。见 [D 交互记录](../../verify/native-metal-0370-20261214-d/result.md)。
 
 ## 2026-12-14，0370 NativeMetal C
 
