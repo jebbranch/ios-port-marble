@@ -44,6 +44,7 @@
 
 extern char **environ;
 
+#ifndef MARBLE_METAL_PROBE_ONLY
 /* Only settings this build compiled in: the frontend adds the network itself,
  * and update_config does not exist here (CONFIG_NO_CONFIG_WRITE). */
 static const char config_text[] =
@@ -119,19 +120,22 @@ ensure_config(void)
 	printf("MARBLE SHIM: no usable config, the daemon will refuse to start\n");
 	return CONFIG;
 }
+#endif
 
 static int
 supervise(void)
 {
-	const char *config;
-
 	/* A console is not a terminal, so stdout would otherwise stay buffered
 	 * and this process never exits: every line here has to be unbuffered. */
 	(void)setvbuf(stdout, NULL, _IONBF, 0);
 
-	config = ensure_config();
+#ifdef MARBLE_METAL_PROBE_ONLY
+	printf("MARBLE SHIM: native Metal probe only\n");
+#else
+	const char *config = ensure_config();
 	printf("MARBLE SHIM: supervisor uid=%d config=%s\n", (int)getuid(),
 	    config);
+#endif
 	(void)setsid();
 
 	/* One-shot before the supervisor loop: ask Metal for a device, which is
@@ -167,6 +171,9 @@ supervise(void)
 		}
 	}
 
+#ifdef MARBLE_METAL_PROBE_ONLY
+	return 0;
+#else
 	for (;;) {
 		pid_t pid = fork();
 
@@ -190,6 +197,7 @@ supervise(void)
 		}
 		sleep(RETRY_SECONDS);
 	}
+#endif
 }
 
 /* The supervisor keeps its stdin quiet but sends the daemon's output to the
