@@ -28,8 +28,11 @@ FB_DISKS = {
     '0371': '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca',
     '0372': '5aca4be053a81cc152b1d93821696d7a5cabb2265abffdaa39fd109b6a5b1246',
 }
-# Literal F command line, excluding the final space and marbletime argument.
-FB_ARGS_SHA256 = '4f9e4014f5339cc6bc3146f8577717f49481ac231543c5952076c60b630afd57'
+# Literal F/G/H command line, excluding the final space and marbletime argument.
+FB_ARGS_SHA256 = {
+    30: '4f9e4014f5339cc6bc3146f8577717f49481ac231543c5952076c60b630afd57',
+    60: '8918be7b538669a6629616fb03f0b5e2ca6397a365d8d90c0e26c55846d02610',
+}
 FB_MARKERS = (
     b'MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u',
     b'MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u',
@@ -89,7 +92,8 @@ def main():
     assert sha(kernel) == baseline['kernel_sha256'] == KERNELS[args.kernel], 'wrong kernel'
     if args.kernel in RAW_KERNELS:
         prefix, _, stamp = line.rpartition(' marbletime=')
-        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256, 'changed F/G boot arguments'
+        assert args.fb_hz in FB_ARGS_SHA256
+        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256[args.fb_hz], 'changed F/G boot arguments'
         assert baseline['raw_kernel_sha256'] == RAW_KERNELS[args.kernel]
         pos = baseline['cntp_offset']
         assert 0 <= pos <= len(kernel) - 4 and kernel[pos:pos+4] == bytes.fromhex('1f2003d5')

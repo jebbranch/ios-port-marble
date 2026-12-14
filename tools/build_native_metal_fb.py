@@ -13,7 +13,7 @@ from verify_native_metal import ROOT, RAW_KERNELS, KERNELS, FB_MARKERS, IB_MARKE
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
-         'marblebufs=30 marbleamp=0 marblei2c=0 marbleadspdelay=90000 marblefb_hz=30')
+         'marblebufs=30 marbleamp=0 marblei2c=0 marbleadspdelay=90000 marblefb_hz={fb_hz}')
 
 
 def main():
@@ -21,6 +21,7 @@ def main():
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
     ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
+    ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60), default=30)
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
         ap.error('requires assertions and a simple output label')
@@ -54,7 +55,7 @@ def main():
 
     run([sys.executable, '-I', 'tools/prelink_build.py', ROOT.parent / 'iphone-x-recon/artifacts/kernelcache-20H392.macho',
          kernel_path, '--closure-of', ','.join(closure), '--out-dir', prelink], 'prelink.log')
-    run(['bash', 'scripts/mkimage.sh', *FLAGS.split()], 'image.log')
+    run(['bash', 'scripts/mkimage.sh', *FLAGS.format(fb_hz=args.fb_hz).split()], 'image.log')
     image = (ROOT / 'images/shim-iosroot-adsp.img').read_bytes()
     _, cmdline = boot_header(image)
     assert 'cmdline: ' + cmdline + '\n' in (out / 'image.log').read_text()
@@ -68,7 +69,7 @@ def main():
     with staged.open('xb') as f:
         f.write(image)
     run([sys.executable, '-I', 'tools/verify_native_metal.py', staged, stamp, '--kernel', args.kernel,
-         '--base', out, '--keepalive', '--fb-hz', '30'], 'verified.json')
+         '--base', out, '--keepalive', '--fb-hz', str(args.fb_hz)], 'verified.json')
     os.link(staged, dest)
     staged.unlink()
     print((out / 'verified.json').read_text())
