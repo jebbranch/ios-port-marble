@@ -1374,4 +1374,5 @@ SwapEnd 采样的 NativeAdreno fence 延后读取未退休的 surface；不照�
 
 0372 保持 F 的启动参数与用户态，重新生成内核重定位表，新增 IB1、LOCK1 和 RATE1 采样。
 00:50 从 Recovery 临时启动一次，00:51:17 同端口枚举为 iPhone，主机随后报告 USB 配置 5 失败。
-镜像身份 `marbletime=1797266755`。交互体验与运行日志待核对，详见 [G 轮实机记录](../../verify/native-metal-0372-20261215-g/result.md)。
+操作者反馈性能明显改善。已回 Recovery，`marbletime=1797266755` 匹配。IB1、LOCK1 均为 `scan=0`，
+末次 SYNC1 仅 1/5281 未拷贝，RATE1 窗口中位数 29.92 次/秒。详见 [G 轮实机记录](../../verify/native-metal-0372-20261215-g/result.md)。

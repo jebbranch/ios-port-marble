@@ -5,13 +5,13 @@
 
 ## 一句话
 
-NativeMetal 0372 G 已临时启动一次，主机枚举到 iPhone。待确认桌面交互并回收 G 的日志。
+NativeMetal 0372 G 交互明显改善，下一轮保持相同内核和用户态，试每节拍更新画面。
 
 ## 2026-12-15，0372 NativeMetal G 交互验证
 
 G 保持 F 的 30 Hz 和用户态，默认关闭提交时的递归命令流扫描和快照，增加持锁、等锁及屏幕拷贝统计。
-同一 USB 端口约 45 秒后枚举为 iPhone，随后主机配置 5 失败。G 已用，不重复启动。回 Recovery 后
-先核对 `marbletime=1797266755`，再查 `IB1`、`LOCK1` 的 `scan=0` 和 `RATE1` 的窗口计数。
+已回 Recovery。`marbletime=1797266755` 匹配，IB1 与 LOCK1 均 `scan=0`。未拷贝比例由 F 的
+20.87% 降至 0.0189%，194 个 RATE1 窗口的拷贝速率中位数为 29.92 次/秒。操作者反馈明显改善。
 见 [G 轮实机记录](../../verify/native-metal-0372-20261215-g/result.md)。
 
 ## 2026-12-14，0371 NativeMetal F 交互观察
