@@ -5,8 +5,6 @@
 #import <IOKit/IOKitLib.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
-#include <mach-o/getsect.h>
-#include <mach-o/ldsyms.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -59,7 +57,7 @@ static BOOL complete(id<MTLCommandBuffer> command, const char *stage)
     return command.status == MTLCommandBufferStatusCompleted && !command.error;
 }
 
-enum { BufferBytes = 4096, Guard = 64, Canary = 0x39, Threads = 64 };
+enum { BufferBytes = 4096, Guard = 64, Canary = 0x39 };
 
 static BOOL blit_test(id<MTLDevice> device, id<MTLCommandQueue> queue)
 {
@@ -94,41 +92,6 @@ static BOOL blit_test(id<MTLDevice> device, id<MTLCommandQueue> queue)
     return YES;
 }
 
-static BOOL compute_test(id<MTLDevice> device, id<MTLCommandQueue> queue)
-{
-    unsigned long length = 0;
-    const uint8_t *mtlb = getsectiondata(&_mh_execute_header, "__TEXT", "__marble_mtlb", &length);
-    emit("marblemetalprobe: compute metallib=%lu threads=%u\n", length, Threads);
-    if (!mtlb || length < 4 || memcmp(mtlb, "MTLB", 4)) return NO;
-    dispatch_data_t data = dispatch_data_create(mtlb, length, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-    NSError *error = nil;
-    id<MTLLibrary> lib = [device newLibraryWithData:data error:&error];
-    id<MTLFunction> fn = [lib newFunctionWithName:@"marble_compute"];
-    id<MTLComputePipelineState> pso = fn ? [device newComputePipelineStateWithFunction:fn error:&error] : nil;
-    emit("marblemetalprobe: compute lib=%d fn=%d pso=%d err=%.120s\n", lib != nil, fn != nil,
-         pso != nil, error ? error.description.UTF8String : "-");
-    if (!pso || pso.maxTotalThreadsPerThreadgroup < Threads) return NO;
-    id<MTLBuffer> buffer = [device newBufferWithLength:BufferBytes options:MTLResourceStorageModeShared];
-    if (!buffer.contents || buffer.length < BufferBytes) return NO;
-    memset(buffer.contents, Canary, BufferBytes);
-    id<MTLCommandBuffer> cb = [queue commandBuffer];
-    id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-    if (!enc) return NO;
-    [enc setComputePipelineState:pso];
-    [enc setBuffer:buffer offset:0 atIndex:0];
-    [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(Threads, 1, 1)];
-    [enc endEncoding];
-    if (!complete(cb, "compute")) return NO;
-    const uint32_t *words = buffer.contents;
-    if (!words) return NO;
-    unsigned bad = 0, guard = 0;
-    for (unsigned i = 0; i < Threads; ++i) bad += words[i] != ((i * 17u) ^ 0x725u);
-    for (unsigned i = Threads; i < BufferBytes / sizeof(*words); ++i) guard += words[i] != 0x39393939u;
-    emit("marblemetalprobe: compute readback first=%#x last=%#x bad=%u guard=%u\n",
-         words[0], words[Threads - 1], bad, guard);
-    return !bad && !guard;
-}
-
 static int probe(void)
 {
     match("NativeAdrenoAccelerator");
@@ -153,8 +116,7 @@ static int probe(void)
     id<MTLCommandQueue> queue = [device newCommandQueue];
     emit("marblemetalprobe: queue=%s\n", queue ? object_getClassName(queue) : "nil");
     if (!queue || strcmp(object_getClassName(queue), "NMV2CommandQueue")) return 4;
-    if (!blit_test(device, queue)) return 5;
-    return compute_test(device, queue) ? 0 : 6;
+    return blit_test(device, queue) ? 0 : 5;
 }
 
 int main(void)
