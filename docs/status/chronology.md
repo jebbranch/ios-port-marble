@@ -1376,3 +1376,9 @@ SwapEnd 采样的 NativeAdreno fence 延后读取未退休的 surface；不照�
 00:50 从 Recovery 临时启动一次，00:51:17 同端口枚举为 iPhone，主机随后报告 USB 配置 5 失败。
 操作者反馈性能明显改善。已回 Recovery，`marbletime=1797266755` 匹配。IB1、LOCK1 均为 `scan=0`，
 末次 SYNC1 仅 1/5281 未拷贝，RATE1 窗口中位数 29.92 次/秒。详见 [G 轮实机记录](../../verify/native-metal-0372-20261215-g/result.md)。
+
+## 2026-12-15 NativeMetal H 把面板拷贝目标提高到 60 Hz
+
+H 只把 G 的 `marblefb_hz` 从 30 改为 60，保持 0372 内核和用户态。01:16 从 Recovery 临时启动，
+01:17:06 同一 USB 端口枚举为 iPhone，主机配置 5 报错。镜像身份 `marbletime=1797268110`，
+用户交互和 ring 数据待回收。详见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。

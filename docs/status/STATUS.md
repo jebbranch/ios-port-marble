@@ -5,7 +5,15 @@
 
 ## 一句话
 
-NativeMetal 0372 G 交互明显改善，下一轮保持相同内核和用户态，试每节拍更新画面。
+NativeMetal 0372 H 已以 60 Hz 临时启动，等待同一场景的用户反馈和回收日志。
+
+## 2026-12-15，0372 NativeMetal H 60 Hz 交互验证
+
+H 只把 G 的 `marblefb_hz=30` 改为 `marblefb_hz=60`，因此 `fFlushTicks=1`；0372 内核、用户态、
+预链接、GPU 固件、surface 持有和 owner fence 均未变。镜像 `marbletime=1797268110`，
+SHA-256 `53915c3fdd9b6c3bbcf66218295f297a4129a688724e3574e97c66f2cc4ab07f`。01:17:06 同端口
+枚举为 iPhone，主机配置 5 仍报 `0xe00002d6`。H 已用，不重复启动；交互和 ring 待用户结束后回收。
+见 [H 轮实机记录](../../verify/native-metal-0372-20261215-h/result.md)。
 
 ## 2026-12-15，0372 NativeMetal G 交互验证
 
