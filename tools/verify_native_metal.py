@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the actual boot image against the validated 0370 kernel and its prelink."""
+"""Check the actual boot image against a pinned kernel and its matching prelink."""
 import argparse
 import hashlib
 import json
@@ -14,9 +14,30 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import mkpayload
 from mkfwblob import METAL_FILES, collect
 
+KERNELS = {
+    '0370': '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820',
+    '0371': '87f062ce36e3fd7d04eb2057f828a339770b10a799d10974e0f62ea2a032ecd9',
+}
+RAW_0371 = '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7'
+# Verified against E entry by entry. Only the rebased prelink.rel differs.
+FB_DISK_0371 = '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca'
+FB_MARKERS = (
+    b'MARBLE FB SYNC1: pid=%d id=%u div=%u held=%u f=%u/%u k=%u p=%u us=%u/%u/%u B=%u ok=%u defer=%u drop=%u bad=%u late=%u',
+    b'MARBLE FB COST1: ok=%u avg_us=%u max_us=%u over16=%u gap50=%u retry=%u',
+)
+
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def boot_header(image):
+    assert image[:8] == b'ANDROID!' and struct.unpack_from('<I', image, 40)[0] == 4
+    bases = [m.start() for m in re.finditer(b'MARBLEXN\x01\x00\x00\x00', image)]
+    assert len(bases) == 1
+    base = bases[0]
+    line = image[base + 0x48:base + 0x2a8].split(b'\0', 1)[0].decode('ascii')
+    return base, line
 
 
 def main():
@@ -27,16 +48,14 @@ def main():
                     help='require an interactive image without the timed reset argument')
     ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60),
                     help='require this explicit marblefb_hz value (default requires no override)')
+    ap.add_argument('--kernel', choices=KERNELS, default='0370')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
         ap.error('requires assertions')
     image = args.image.read_bytes()
-    assert image[:8] == b'ANDROID!' and struct.unpack_from('<I', image, 40)[0] == 4
-    bases = [m.start() for m in re.finditer(b'MARBLEXN\x01\x00\x00\x00', image)]
-    assert len(bases) == 1
-    base = bases[0]
-    line = image[base + 0x48:base + 0x2a8].split(b'\0', 1)[0].decode('ascii')
+    base, line = boot_header(image)
+    assert re.fullmatch(r'[1-9][0-9]{9}', args.marbletime)
     words = line.split()
     assert len(line) <= 590 and len({s.split('=')[0] for s in words}) == len(words)
     required = ('cpus=8 marbleprelink=1 marblegpu=2 marblegpudelay=2000 marblemetal=1 '
@@ -53,23 +72,33 @@ def main():
     assert not any(s.startswith(('marble-audio=', 'marblewifi=', 'marblegmuboot=')) for s in words)
     baseline = json.loads((args.base / 'verification.json').read_text())
     kernel = bytearray((args.base / 'kernel.adsp').read_bytes())
-    assert sha(kernel) == baseline['kernel_sha256'] == '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820'
+    assert sha(kernel) == baseline['kernel_sha256'] == KERNELS[args.kernel], 'wrong kernel'
+    if args.kernel == '0371':
+        assert baseline['raw_kernel_sha256'] == RAW_0371
+        assert baseline['cmdline'] == line and baseline['image_sha256'] == sha(image)
+        assert baseline['marbletime'] == args.marbletime
+    for marker in FB_MARKERS:
+        expected_count = int(args.kernel == '0371')
+        assert kernel.count(marker + b'\n\0') == image.count(marker) == expected_count, marker
     assert b'marblefb_hz\0' in kernel
     assert bytes.fromhex('28e21bd5') not in kernel
     macho = mkpayload.parse_macho(kernel)
     mkpayload.apply_chained_fixups(kernel, macho)
     segs = [s for s in macho['segs'] if s['vmsize']]
     count, = struct.unpack_from('<I', image, base + 12)
-    assert count == len(segs) + 1
+    assert count == len(segs) + 1 == 11
     entries = [struct.unpack_from('<4Q', image, base + 0x2a8 + 32*i) for i in range(count)]
     for seg, (va, vs, off, size) in zip(segs, entries):
         assert (va, vs, size) == (seg['vmaddr'], seg['vmsize'], seg['filesize'])
         start = seg['fileoff']
         assert image[base+off:base+off+size] == kernel[start:start+size], seg['name']
     _, _, off, length = entries[-1]
+    assert base + off + length <= len(image)
     disk = memoryview(image)[base+off:base+off+length]
+    if args.kernel == '0371':
+        assert sha(disk) == FB_DISK_0371, 'unexpected framebuffer test RAMDisk'
     magic, version, n, table, _ = struct.unpack_from('<8sIIII', disk)
-    assert len(disk) == length and (magic, version, table) == (b'MARBLEFW', 1, 24) and 0 < n <= 64
+    assert len(disk) == length and (magic, version, table, n) == (b'MARBLEFW', 1, 24, 37)
     files = {}
     for i in range(n):
         key, start, size = struct.unpack_from('<32sII', disk, table + i*40)
@@ -84,6 +113,7 @@ def main():
     assert set(files) == {p.name for p in expected}, set(files) ^ {p.name for p in expected}
     for p in expected:
         assert sha(files[p.name]) == sha(p.read_bytes()), p.name
+    assert set(baseline['prelink_sha256']) == {'prelink.bin', 'prelink.rel', 'prelink.plist'}
     for name, digest in baseline['prelink_sha256'].items():
         assert sha(files[name]) == digest, name
     for name in ('metal.bin', 'metalprobe.bin', 'shim.bin'):
@@ -102,7 +132,7 @@ def main():
     assert b'marble_compute' not in bytes(files['metalprobe.bin'])
     assert b'libvulkan' not in bytes(files['metal.bin']) and b'sweetwpa' not in bytes(files['shim.bin'])
     print(json.dumps(dict(image=args.image.name, sha256=sha(image), keepalive=args.keepalive,
-                          fb_flush_ticks=60 // (args.fb_hz or 10),
+                          kernel=args.kernel, fb_flush_ticks=60 // (args.fb_hz or 10), ramdisk_sha256=sha(disk),
                           cmdline=line, cmdline_bytes=len(line),
                           segments=len(segs), entries=n, payload={k: sha(files[k]) for k in METAL_FILES}), indent=2))
 
