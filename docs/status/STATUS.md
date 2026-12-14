@@ -5,7 +5,14 @@
 
 ## 一句话
 
-NativeMetal 0371 F 花屏减少，操作者反馈平均不足 15 FPS、低帧约 2 FPS。当前查 GPU 提交持锁时间。
+NativeMetal 0372 G 已临时启动一次，主机枚举到 iPhone。待确认桌面交互并回收 G 的日志。
+
+## 2026-12-15，0372 NativeMetal G 交互验证
+
+G 保持 F 的 30 Hz 和用户态，默认关闭提交时的递归命令流扫描和快照，增加持锁、等锁及屏幕拷贝统计。
+同一 USB 端口约 45 秒后枚举为 iPhone，随后主机配置 5 失败。G 已用，不重复启动。回 Recovery 后
+先核对 `marbletime=1797266755`，再查 `IB1`、`LOCK1` 的 `scan=0` 和 `RATE1` 的窗口计数。
+见 [G 轮实机记录](../../verify/native-metal-0372-20261215-g/result.md)。
 
 ## 2026-12-14，0371 NativeMetal F 交互观察
 
