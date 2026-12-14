@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the FoXLinne A725 driver for the 20H392 flat plugin installer."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -88,11 +89,56 @@ def build_bundle(folder):
     return bundle
 
 
+def stage_payload(folder, bundle):
+    # A separate directory keeps old bridge caches and optional dylibs out of the RAMDisk.
+    stage = folder / 'payload'
+    stage.mkdir()
+    plugin = stage / 'metal.bin'
+    probe = stage / 'metalprobe.bin'
+    shim = stage / 'shim.bin'
+    shutil.copy2(bundle / 'NativeAdrenoMetal', plugin)
+    shutil.copy2(bundle / 'Info.plist', stage / 'metal.plist')
+    # 0370 installs just the Mach-O and plist, without _CodeSignature/CodeResources.
+    # Sign this flat executable independently from the complete development bundle.
+    run('codesign', '--force', '--sign', '-', '--identifier', 'com.marble.NativeAdrenoMetal', plugin)
+    cc = [*IOS, 'clang', *TARGET, '-O2', *WARN]
+    run(*cc, '-fobjc-arc', METAL / 'metalprobe.m', '-framework', 'Metal',
+        '-framework', 'Foundation', '-framework', 'IOKit', '-o', probe)
+    run('codesign', '--force', '--sign', '-', '--identifier', 'marblemetalprobe', probe)
+    run(*cc, '-DMARBLE_METAL_PROBE_ONLY=1',
+        ROOT / 'vendor/foxlinne-wifi/Ath12kWifi/userspace/nw_station_shim.c', '-o', shim)
+    run('codesign', '--force', '--sign', '-', '--identifier', 'com.apple.launchd_cache_loader', shim)
+    for binary in (plugin, probe, shim):
+        run('codesign', '--verify', '--strict', binary)
+        run('file', binary)
+    symbols = subprocess.check_output(['nm', '-gU', plugin], text=True)
+    required = ('_OBJC_CLASS_$_NativeAdrenoMetalDevice', '_OBJC_CLASS_$_NMV2CommandQueue',
+                '_nm_air_compile', '_nm_v2_device_create', '_nm_v2_batch_blit_fill_buffer',
+                '_nm_ios_IOConnectCallStructMethod')
+    exports = {s.split()[-1] for s in symbols.splitlines() if s.strip()}
+    if not exports.issuperset(required) or any(s.startswith('_nmb_') for s in exports):
+        raise SystemExit('invalid NativeMetal exports')
+    for binary in (plugin, probe):
+        data = binary.read_bytes()
+        if any(s in data for s in (b'libvulkan', b'MarbleMetalPluginLoader', b'marble-bridge.txt')):
+            raise SystemExit(f'legacy driver in {binary.name}')
+    payload = WORK / 'payload'
+    payload.mkdir(exist_ok=True)
+    files = sorted(stage.iterdir())
+    manifest = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in files)
+    for path in files:
+        path.replace(payload / path.name)
+    (stage / 'SHA256SUMS').write_text(manifest)
+    (stage / 'SHA256SUMS').replace(payload / 'SHA256SUMS')
+    print(f'NativeMetal payload: {payload}\n{manifest}')
+
+
 def main():
     WORK.mkdir(parents=True, exist_ok=True)
     run('bash', HERE / 'build_mesa.sh')
     with tempfile.TemporaryDirectory(prefix='link-', dir=WORK) as tmp:
         bundle = build_bundle(Path(tmp))
+        stage_payload(Path(tmp), bundle)
         shutil.copytree(bundle, WORK / bundle.name, dirs_exist_ok=True)
 
 
