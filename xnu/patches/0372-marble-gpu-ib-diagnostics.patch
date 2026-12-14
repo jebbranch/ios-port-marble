@@ -1,0 +1,132 @@
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 4156344..e6dafa0 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -146,6 +146,8 @@ public:
+ 	uint32_t      fFrames, fDeferred, fExpired, fMissed;
+ 	uint32_t      fCopyMax, fSlow, fLongGap;
+ 	uint64_t      fCopySum;
++	uint64_t      fWindowStart;
++	uint32_t      fWindowOK, fWindowBad, fWindowDrop, fWindowGap, fWindowBusy, fWindowMax;
+ 	static void retryFired(OSObject *owner, IOTimerEventSource *sender);
+ 	void tryPresent();
+ 	void rearm(IOTimerEventSource *sender);
+@@ -462,6 +464,33 @@ AppleCLCD::tryPresent()
+ 	} else {
+ 		fExpired++;
+ 	}
++	/* Work-loop only. Measure actual panel copies, including failed attempts
++	 * and idle time. Do not infer physical scanout from the nominal cadence. */
++	if (fWindowStart) {
++		fWindowBusy += !bytes && detail[2] == 1;
++		if (bytes && gap > fWindowMax) {
++			fWindowMax = gap;
++		}
++	}
++	uint32_t span = marble_fb_us(fWindowStart, end);
++	if (!fWindowStart || span >= 1000000) {
++		if (fWindowStart) {
++			char line[196];
++			int len = snprintf(line, sizeof(line),
++			    "MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u\n",
++			    span, fFrames - fWindowOK, fExpired - fWindowBad, fWindowBusy, replaced - fWindowDrop,
++			    fLongGap - fWindowGap, fWindowMax, fFrames);
++			if (len > 0 && len < (int)sizeof(line)) {
++				marble_log_append(line, len);
++			}
++		}
++		fWindowStart = end;
++		fWindowOK = fFrames;
++		fWindowBad = fExpired;
++		fWindowDrop = replaced;
++		fWindowGap = fLongGap;
++		fWindowBusy = fWindowMax = 0;
++	}
+ 	uint32_t sample = bytes ? fFrames : fExpired;
+ 	if (sample <= 8 || !(sample & (sample - 1)) || !(sample % 120)) {
+ 		char line[240];
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+index 16d0e53..e10ba3a 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+@@ -23,6 +23,11 @@
+ #include "NativeAdrenoUserClient.h"
+ #include "NativeAdrenoGpuContext.h"
+ #include "NativeGpuTrace.inc"
++#include <libkern/libkern.h>
++
++extern "C" void marble_log_append(const char *, int);
++/* Selected before the first table-switch test and constant after publication. */
++extern "C" {bool marble_inspect_ib;}
+ 
+ extern "C" void proc_selfname(char *, int);
+ extern "C" volatile uint32_t native_adreno_table_switches[8];
+@@ -877,11 +882,33 @@ static IOReturn runCore(AGXDeviceUserClient *connection,uint32_t method,const vo
+     native_adreno_metal_diag.last_status=uint32_t(status);
+     return status;
+ }
++/* Run outside the device lock. Count slow calls separately by method so a
++ * pile of fence waits cannot hide the map or submit that kept them waiting. */
++static void marbleLockSample(uint32_t method,uint32_t status,uint64_t entered,const uint64_t *clock)
++{
++    if(method==0 || method>20)return;
++    const uint32_t held=microseconds(0,clock[LockHeld]);
++    const uint32_t waited=microseconds(0,clock[LockWaited]);
++    const bool slow=held>=8000 || waited>=8000;
++    if(method!=NativeAdrenoMethodSubmit && !slow)return;
++    static uint32_t calls[21],slowCalls[21];
++    const uint32_t n=__atomic_add_fetch(&calls[method],1,__ATOMIC_RELAXED);
++    const uint32_t delayed=slow?__atomic_add_fetch(&slowCalls[method],1,__ATOMIC_RELAXED):
++        __atomic_load_n(&slowCalls[method],__ATOMIC_RELAXED);
++    if(n>4 && (n%120) && !(slow && (delayed<=8 || !(delayed&(delayed-1)))))return;
++    char line[184];
++    const int len=snprintf(line,sizeof(line),
++        "MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x\n",
++        proc_selfpid(),method,n,unsigned(marble_inspect_ib),microseconds(entered,mach_absolute_time()),
++        waited,held,delayed,status);
++    if(len>0 && len<(int)sizeof(line))marble_log_append(line,len);
++}
+ IOReturn AGXDeviceUserClient::run(uint32_t method,const void *input,size_t input_size,void *output,size_t output_size)
+ {
+     uint64_t lockClock[LockClockWords]={};
+     const uint64_t entered=mach_absolute_time();
+     const IOReturn status=runTimed(method,input,input_size,output,output_size,lockClock);
++    marbleLockSample(method,uint32_t(status),entered,lockClock);
+     if(NativeAdrenoCallRec *ring=native_adreno_call_ring) {
+         const uint32_t held=microseconds(0,lockClock[LockHeld])/16;
+         const uint32_t n=__atomic_fetch_add(&native_adreno_call_count,1,__ATOMIC_RELAXED);
+@@ -1392,6 +1419,8 @@ extern "C" IOReturn native_adreno_publish(NativeAdrenoVm *vm,NativeAdrenoSubmit
+     uint32_t input_bits,uint32_t output_bits)
+ {
+     if(g.published || !vm || !submit || !ring || !clock || !clock->now_us)return kIOReturnBadArgument;
++    unsigned inspect=0;
++    marble_inspect_ib=PE_parse_boot_argn("marbleibdiag",&inspect,sizeof(inspect)) && inspect==1;
+     gpuTraceInit();
+     g.lock=IOLockAlloc();
+     NativeAdrenoGpuPublished *service=new NativeAdrenoGpuPublished;
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+index fe4fcb7..9f96eda 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+@@ -5,6 +5,8 @@
+ #include "AdrenoPM4.h"
+ #include <IOKit/IOLib.h>
+ 
++extern "C" bool marble_inspect_ib;
++
+ /* CP_INDIRECT_BUFFER is opcode 0x3f with a 3-word payload: 64-bit GPU address
+  * and IB_SIZE in dwords (bits 0..19), exactly as the pinned adreno_pm4.xml
+  * domain states and Linux msm_gem_submit.c converts the userspace byte size. */
+@@ -781,8 +783,10 @@ IOReturn NativeAdrenoSubmit::submit(NativeAdrenoVm *vm,const NativeAdrenoSubmitB
+     for(const auto &earlier:jobs_)
+         if(earlier.active && earlier.queue==queue) {index=earlier.ring;break;}
+     NativeAdrenoRing *const target=ring(index);
+-    {
+-        const uint32_t slot=native_adreno_ib_log_count&3;uint32_t head[28];
++    /* Reading one word from an unmapped system BO can map and unmap an entire
++     * page. These words are for postmortem reports only, never for validation. */
++    if(marble_inspect_ib) {
++        const uint32_t slot=native_adreno_ib_log_count&3;uint32_t head[28]={};
+         (void)vm_->peekWords(buffers[0].iova,head,28);
+         native_adreno_ib_log[slot][0]=target->lastSubmitted()+1;native_adreno_ib_log[slot][1]=(uint32_t)buffers[0].iova;
+         native_adreno_ib_log[slot][2]=(uint32_t)(buffers[0].iova>>32);native_adreno_ib_log[slot][3]=(uint32_t)buffers[0].bytes;

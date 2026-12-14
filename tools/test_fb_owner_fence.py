@@ -11,7 +11,7 @@ FILE = Path('iokit/Kernel/arm/MarbleFramebuffer.cpp')
 
 def replay(temp, source):
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0371-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
+        if patch.name > '0372-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
             continue
         apply = ['git', 'apply', '-p1', '--include=' + str(FILE)]
         subprocess.run([*apply, '--check', patch], cwd=temp, check=True)
@@ -233,8 +233,16 @@ int main() {
     assert(slow.fMissed==1 && slow.fVsync->deadline==nowUS+16667);
     puts("PASS vsync fallback, age limit, wrap, invalid source, missing ID and missed tick");
 
-    auto before=queries; metal=false; AppleCLCD cpu{}; assert(cpu.start(nullptr) && !cpu.fMetal);
-    queue(cpu,3); balanced(); tick(cpu); tick(cpu); assert(b.reads==4 && queries==before); balanced();
+    AppleCLCD rate{}; assert(rate.start(nullptr)); logText.clear();
+    queue(rate,3); tick(rate); tick(rate);
+    for (int i=0;i<30;i++) { queue(rate,3); tick(rate); tick(rate); }
+    assert(logText.find("RATE1: us=1000020 copies=30 bad=0 busy=0 drop=0 gap50=0 maxgap_us=33334 total=31")!=std::string::npos);
+    known=false; queue(rate,3); for (int i=0;i<60;i++) tick(rate);
+    queue(rate,3); for (int i=0;i<7;i++) tick(rate);
+    assert(logText.find("copies=0 bad=2 busy=2 drop=0 gap50=0 maxgap_us=0 total=31")!=std::string::npos);
+    balanced(); puts("PASS elapsed 30-copy window and reset to zero copies under persistent contention");
+    auto before=queries; auto reads=b.reads; known=true; metal=false; AppleCLCD cpu{}; assert(cpu.start(nullptr) && !cpu.fMetal);
+    queue(cpu,3); balanced(); tick(cpu); tick(cpu); assert(b.reads==reads+1 && queries==before); balanced();
     puts("PASS CPU renderer still presents without GPU access");
 }
 '''

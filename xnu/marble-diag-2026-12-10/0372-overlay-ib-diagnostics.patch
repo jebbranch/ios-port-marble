@@ -1,0 +1,43 @@
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+index 9f96eda..68a3e07 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+@@ -4,8 +4,10 @@
+ #include "NativeAdrenoSubmit.h"
+ #include "AdrenoPM4.h"
+ #include <IOKit/IOLib.h>
++#include <libkern/libkern.h>
+ 
+ extern "C" bool marble_inspect_ib;
++extern "C" void marble_log_append(const char *, int);
+ 
+ /* CP_INDIRECT_BUFFER is opcode 0x3f with a 3-word payload: 64-bit GPU address
+  * and IB_SIZE in dwords (bits 0..19), exactly as the pinned adreno_pm4.xml
+@@ -619,11 +621,22 @@ IOReturn NativeAdrenoSubmit::submit(NativeAdrenoVm *vm,const NativeAdrenoSubmitB
+ {
+     if(!fence)return kIOReturnBadArgument;*fence=0;
+     native_adreno_installed_table=ring(0)?ring(0)->table():0;
+-    /* Which address space each submission runs in, where its first IB lives, and whether the
+-     * stream carries the address this board has faulted at: a value present in the IB is the
+-     * driver's, one absent from every IB is the command processor's own (a base plus an offset).
+-     * The first twelve submissions also print 512 bytes of their first IB, for decoding. */
+-    {
++    /* The December fault overlay reads whole command streams recursively. The
++     * same lock protects submission and display progress. Keep both expensive
++     * reads and the short snapshot behind the explicit diagnostic switch. */
++    const bool inspect=marble_inspect_ib;
++    if(vm && buffers && count && count<=SubmitMaxBuffers) {
++        static uint32_t seen;
++        const uint32_t n=++seen;
++        if(n<=4 || !(n%240)) {
++            char line[144];
++            const int len=snprintf(line,sizeof(line),
++                "MARBLE GPU IB1: n=%u scan=%u buffers=%u first=%llu\n",
++                n,unsigned(inspect),unsigned(count),(unsigned long long)buffers[0].bytes);
++            if(len>0 && len<(int)sizeof(line))marble_log_append(line,len);
++        }
++    }
++    if(inspect && buffers && count && count<=SubmitMaxBuffers) {
+         static uint32_t traced;
+         if(vm) {
+             static uint32_t ringAt;
