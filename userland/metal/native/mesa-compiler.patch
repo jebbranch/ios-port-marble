@@ -1,0 +1,11 @@
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -985,6 +985,7 @@
+ endif
+ 
+ with_gfx_compute = [
++  with_tools.contains('freedreno'), # NativeMetal needs full NIR without a GL/Vulkan driver.
+   with_any_opengl,
+   with_any_vk,
+   with_clc,
