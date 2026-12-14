@@ -19,17 +19,20 @@ KERNELS = {
     '0371': '87f062ce36e3fd7d04eb2057f828a339770b10a799d10974e0f62ea2a032ecd9',
     '0372': 'ef097e123b14873c30c57bfa0454c651f4c199584303cc7a183b9116c0ac1b34',
     '0373': 'fd111fc58904fc911b511ecca46483f09133a1abd998b353603cdbad8b36bab9',
+    '0374': '99e44df4e86d786461d49cc621d14563a2fb5b49fadb8e0833027f4f9a967c1d',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
     '0372': 'aa9403a140f91921d1146f51b98d3f27e78874c9956e94922677656fea05300d',
     '0373': 'bb001dcd84ecbecfcfe348eccc78aaef99100816fc8b71b84a3e8ee1881060ce',
+    '0374': '588fa0914b5e729079bdb8d47baec3fc2b4d4d51254c905bbc3ec00ed2cc5ca8',
 }
 # Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
     '0371': '7637a96977b09b3c58b2eddb60df3e01b80abbe6b099ebd46acd6b96d60fc9ca',
     '0372': '5aca4be053a81cc152b1d93821696d7a5cabb2265abffdaa39fd109b6a5b1246',
     '0373': '527245f1032a5e7af9eb7eec49670e4bee5a001312b7abc36941e3996b66a195',
+    '0374': '313b3b53f56143640f307d479d8eec780d4b8246816589a2c28a1561502ff309',
 }
 # Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
@@ -47,19 +50,30 @@ IB_MARKERS = (
     b'MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u',
 )
 RATECFG = b'MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u'
-IB_KERNELS = {'0372', '0373'}
-FAST_KERNELS = {'0373'}
+PM_MARKERS = (
+    b'MARBLE PM S1: cycle=%u phase=%s cpu=%u current=%d status=%d ticks=%llu',
+    b'MARBLE FB POWER1: gen=%u off=%u metal=%u',
+    b'MARBLE FB WAKE1: gen=%u pid=%d id=%u held=%u f=%u/%u B=%u ok=%u',
+)
+IB_KERNELS = {'0372', '0373', '0374'}
+FAST_KERNELS = {'0373', '0374'}
+PM_KERNELS = {'0374'}
 
 
 def check_fb_markers(kernel, version, image=None):
     for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
-                             ((RATECFG,), version in FAST_KERNELS)):
+                             ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS)):
         for marker in markers:
             assert kernel.count(marker + b'\n\0') == int(present), marker
             if image is not None:
                 assert image.count(marker) == int(present), marker
     assert kernel.count(b'marbleibdiag\0') == int(version in IB_KERNELS)
     assert b'marblefb_hz\0' in kernel
+    if version in PM_KERNELS:
+        assert b'platform-sleep-wake-after\0' in kernel
+        for obsolete in (b'parking (halt)', b'parking (quiesce)', b'CPU halt/suspend is not implemented',
+                         b'CPU quiesce is not implemented', b'MARBLE CPU: cpu=%u resume is not implemented'):
+            assert obsolete not in kernel, obsolete
 
 
 def sha(data):
