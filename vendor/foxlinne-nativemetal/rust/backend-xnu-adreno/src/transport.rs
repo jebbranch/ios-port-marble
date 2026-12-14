@@ -610,6 +610,8 @@ struct MockKernelBo {
 unsafe impl Send for MockKernelBo {}
 
 pub struct MockXnuTransport {
+    pub chip_id: u32,
+    pub last_submit_wire: Option<(u32, usize, u32)>,
     pub params_flags: u32,
     pub va_size_override: Option<u64>,
     pub fail_method: Option<u32>,
@@ -671,6 +673,8 @@ impl Default for MockXnuTransport {
             reserved: [0; 5],
         });
         Self {
+            chip_id: ADRENO740_CHIP_ID,
+            last_submit_wire: None,
             params_flags: params_flags::HOST_IMPORT | params_flags::OWNED_COHERENT,
             va_size_override: None,
             fail_method: None,
@@ -772,7 +776,7 @@ impl XnuAdrenoTransport for MockXnuTransport {
             }
             method::GET_DEVICE_INFO => {
                 let info = NativeAdrenoAbiDeviceInfo {
-                    chip_id: ADRENO740_CHIP_ID,
+                    chip_id: self.chip_id,
                     gmem_bytes: ADRENO740_GMEM_BYTES,
                     gmem_base: ADRENO740_GMEM_BASE,
                     uche_trap_base: ADRENO740_UCHE_TRAP_BASE,
@@ -998,6 +1002,9 @@ impl XnuAdrenoTransport for MockXnuTransport {
             }
             method::CLOSE_QUEUE => Ok(0),
             method::SUBMIT => {
+                if let Some(reserved) = input.get(4..8) {
+                    self.last_submit_wire = Some((abi_method, input.len(), u32::from_le_bytes(reserved.try_into().unwrap())));
+                }
                 let buffer_count: usize =
                     if input.len() == size_of::<NativeAdrenoAbiSubmit>() {
                         let mut req = NativeAdrenoAbiSubmit::default();

@@ -443,6 +443,7 @@ fn arm64_release_store_barrier() {
 
 pub struct XnuAdrenoBackend<T: XnuAdrenoTransport> {
     transport: T,
+    marble_8796: bool,
     params: NativeAdrenoAbiParams,
     dev_info: NativeAdrenoAbiDeviceInfo,
     queue_id: u64,
@@ -537,7 +538,30 @@ impl<T: XnuAdrenoTransport> XnuAdrenoBackend<T> {
         None
     }
 
-    pub fn new(mut transport: T, address_space_generation: u64) -> Result<Self, XnuAdrenoError> {
+    pub fn new(transport: T, address_space_generation: u64) -> Result<Self, XnuAdrenoError> {
+        Self::open(transport, address_space_generation, false)
+    }
+
+    /// XNU 8796 patch 0312 shares ABI v2 with UniXNU but assigns bit 3 to
+    /// TaskCpuMap and methods 19/20 to task maps. Select by build, never chip ID.
+    pub fn new_marble_8796(transport: T, generation: u64) -> Result<Self, XnuAdrenoError> {
+        Self::open(transport, generation, true)
+    }
+
+    fn query_params(transport: &mut T, marble: bool) -> Result<NativeAdrenoAbiParams, XnuAdrenoError> {
+        let mut params = NativeAdrenoAbiParams::default();
+        let len = transport.call_tunnel(method::QUERY, &[], as_bytes_mut(&mut params))?;
+        if len != core::mem::size_of_val(&params) || params.abi_version != NATIVE_ADRENO_ABI_VERSION {
+            return Err(XnuAdrenoError::AbiMismatch("expected complete NativeAdrenoAbiParams v2"));
+        }
+        if marble {
+            params.flags &= params_flags::HOST_IMPORT | params_flags::OWNED_COHERENT
+                | params_flags::MEMORY_PRESSURE;
+        }
+        Ok(params)
+    }
+
+    fn open(mut transport: T, address_space_generation: u64, marble_8796: bool) -> Result<Self, XnuAdrenoError> {
         // C2-P0.1: Reject single-page 0xC0DE mailbox at open time — NativeAdrenoAbiSubmit is
         // 3104 B > 0x700 (1792 B) mailbox limit, so every mailbox submit would fail.
         if !transport.supports_submit() {
@@ -545,15 +569,15 @@ impl<T: XnuAdrenoTransport> XnuAdrenoBackend<T> {
                 "mailbox transport cannot carry 3104-byte NativeAdrenoAbiSubmit; IOKit tunnel required",
             ));
         }
-        let mut params = NativeAdrenoAbiParams::default();
-        transport.call_tunnel(method::QUERY, &[], as_bytes_mut(&mut params))?;
-        if params.abi_version != NATIVE_ADRENO_ABI_VERSION {
-            return Err(XnuAdrenoError::AbiMismatch("expected NativeAdrenoAbiVersion == 2"));
-        }
+        let params = Self::query_params(&mut transport, marble_8796)?;
 
         let mut dev_info = NativeAdrenoAbiDeviceInfo::default();
-        transport.call_tunnel(method::GET_DEVICE_INFO, &[], as_bytes_mut(&mut dev_info))?;
-        if !is_supported_adreno_chip(dev_info.chip_id) {
+        let len = transport.call_tunnel(method::GET_DEVICE_INFO, &[], as_bytes_mut(&mut dev_info))?;
+        if len != core::mem::size_of_val(&dev_info) {
+            return Err(XnuAdrenoError::AbiMismatch("short NativeAdrenoAbiDeviceInfo"));
+        }
+        if !is_supported_adreno_chip(dev_info.chip_id)
+            || (marble_8796 && dev_info.chip_id != native_metal_schema::ADRENO725_CHIP_ID) {
             return Err(XnuAdrenoError::UnsupportedChip(dev_info.chip_id));
         }
 
@@ -606,6 +630,7 @@ impl<T: XnuAdrenoTransport> XnuAdrenoBackend<T> {
 
         Ok(Self {
             transport,
+            marble_8796,
             params,
             dev_info,
             queue_id: q_rep.queue,
@@ -641,7 +666,8 @@ impl<T: XnuAdrenoTransport> XnuAdrenoBackend<T> {
             manifest_flex_submit_count: 0,
             manifest_flex_supported: true,
             manifest_seq: 0,
-            scoped_submit_supported: true,
+            // The local method 5 requires exactly 3104 bytes and reserved == 0.
+            scoped_submit_supported: !marble_8796,
             status_page,
             cached_fault_epoch,
             cached_suspends,
@@ -950,8 +976,7 @@ impl<T: XnuAdrenoTransport> XnuAdrenoBackend<T> {
     }
 
     pub fn has_memory_pressure(&mut self) -> Result<bool, XnuAdrenoError> {
-        let mut p = NativeAdrenoAbiParams::default();
-        self.transport.call_tunnel(method::QUERY, &[], as_bytes_mut(&mut p))?;
+        let p = Self::query_params(&mut self.transport, self.marble_8796)?;
         self.params = p;
         let pressure = (p.flags & params_flags::MEMORY_PRESSURE) != 0;
         if pressure {
@@ -4098,6 +4123,27 @@ mod tests {
         backend_nc.free_bo(ro_nc.token).unwrap();
         assert_eq!(backend.transport().live_bo_count(), 0);
         assert_eq!(backend_nc.transport().live_bo_count(), 0);
+    }
+
+    #[test]
+    fn marble_8796_uses_fixed_submit_even_after_query_refresh() {
+        assert!(matches!(XnuAdrenoBackend::new_marble_8796(MockXnuTransport::default(), 1),
+            Err(XnuAdrenoError::UnsupportedChip(ADRENO740_CHIP_ID))));
+        let mut tr = MockXnuTransport::default();
+        tr.chip_id = native_metal_schema::ADRENO725_CHIP_ID;
+        tr.params_flags = 0xb;
+        let mut backend = XnuAdrenoBackend::new_marble_8796(tr, 1).unwrap();
+        assert_eq!(backend.params().flags, 3);
+        backend.transport_mut().params_flags = 0xf;
+        assert!(backend.has_memory_pressure().unwrap());
+        assert_eq!(backend.params().flags, 7);
+        assert!(!backend.manifest_submit_active());
+        let ib = [0x7010_0001u32, 0];
+        let fence = backend.submit_ibs_with_manifest(&[&ib], &[], None, 5_000_000_000).unwrap();
+        assert_eq!(fence.value, 1);
+        let tr = backend.transport();
+        assert_eq!((tr.manifest_submit_calls, tr.manifest_flex_attempts), (0, 0));
+        assert_eq!(tr.last_submit_wire, Some((5, 3104, 0)));
     }
 
     #[test]

@@ -1213,7 +1213,11 @@ pub extern "C" fn nm_v2_device_create(
             }
         };
 
-        let backend = match XnuAdrenoBackend::new(transport, 1) {
+        #[cfg(all(feature = "marble-ios16", target_os = "ios", not(test), not(feature = "host-mock")))]
+        let opened = XnuAdrenoBackend::new_marble_8796(transport, 1);
+        #[cfg(not(all(feature = "marble-ios16", target_os = "ios", not(test), not(feature = "host-mock"))))]
+        let opened = XnuAdrenoBackend::new(transport, 1);
+        let backend = match opened {
             Ok(b) => b,
             Err(_) => return NM_V2_ERR_BACKEND,
         };
