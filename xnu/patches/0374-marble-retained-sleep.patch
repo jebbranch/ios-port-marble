@@ -1,0 +1,586 @@
+diff --git a/bsd/dev/marble_keys.c b/bsd/dev/marble_keys.c
+index 0cdc2d4..08f5554 100644
+--- a/bsd/dev/marble_keys.c
++++ b/bsd/dev/marble_keys.c
+@@ -18,6 +18,7 @@ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ extern kern_return_t thread_terminate(thread_t);
+ extern void marble_hid_key(int key, int down);
+ void marble_keys_init(void);
++int marble_sleep_poll_power(void);
+ 
+ #define KEYS_CORE_PA     0x0c400000u
+ #define KEYS_CORE_SIZE   0x3000u
+@@ -36,6 +37,7 @@ static uint32_t keys_version, keys_last_status;
+ static bool keys_v7;
+ static uint8_t keys_pwr_bit = 0x01, keys_res_bit = 0x02;
+ static bool keys_started;
++static bool keys_polling, keys_wake_pressed, keys_pon_busy;
+ static int keys_sleep_chan;
+ 
+ static uint32_t
+@@ -68,7 +70,7 @@ keys_find_apid(uint16_t ppid, uint32_t count)
+ }
+ 
+ static bool
+-keys_read(uint16_t apid, uint16_t addr, uint8_t *out)
++keys_observe(uint16_t apid, uint16_t addr, uint8_t *out, bool asleep)
+ {
+ 	if (apid == KEYS_NO_APID) {
+ 		return false;
+@@ -88,11 +90,28 @@ keys_read(uint16_t apid, uint16_t addr, uint8_t *out)
+ 			*out = (uint8_t)keys_rd(keys_obs, off + 0x18u);
+ 			return true;
+ 		}
+-		delay(1);
++		if (asleep) {
++			/* mach_absolute_time is frozen until arm_init_cpu. */
++			__asm__ volatile("yield" ::: "memory");
++		} else {
++			delay(1);
++		}
+ 	}
+ 	return false;
+ }
+ 
++static bool
++keys_read(uint16_t apid, uint16_t addr, uint8_t *out)
++{
++	if (apid != keys_pon_apid) {
++		return keys_observe(apid, addr, out, false);
++	}
++	__atomic_store_n(&keys_pon_busy, true, __ATOMIC_RELEASE);
++	bool ok = keys_observe(apid, addr, out, false);
++	__atomic_store_n(&keys_pon_busy, false, __ATOMIC_RELEASE);
++	return ok;
++}
++
+ static void
+ keys_wait_ms(unsigned ms)
+ {
+@@ -102,6 +121,25 @@ keys_wait_ms(unsigned ms)
+ 	thread_block(THREAD_CONTINUE_NULL);
+ }
+ 
++/* Called only by the last CPU after the scheduler has stopped all threads.
++ * Reuse the verified observer APID, never the PMIC write channel. Preserve
++ * a short physical press until the HID thread can report it on resume. */
++int
++marble_sleep_poll_power(void)
++{
++	uint8_t pon = 0;
++	if (!__atomic_load_n(&keys_polling, __ATOMIC_ACQUIRE) ||
++	    __atomic_load_n(&keys_pon_busy, __ATOMIC_ACQUIRE) ||
++	    !keys_observe(keys_pon_apid, KEYS_PON_RT, &pon, true)) {
++		return -1;
++	}
++	if (pon & keys_pwr_bit) {
++		__atomic_store_n(&keys_wake_pressed, true, __ATOMIC_RELEASE);
++		return 1;
++	}
++	return 0;
++}
++
+ static void
+ keys_wait(void)
+ {
+@@ -165,12 +203,17 @@ keys_thread(void *arg, wait_result_t result)
+ 	unsigned errors = 0;
+ 	(void)arg;
+ 	(void)result;
++	__atomic_store_n(&keys_polling, true, __ATOMIC_RELEASE);
+ 	for (;;) {
+ 		uint8_t pon = 0, gpio = 0;
+ 		bool pok = keys_read(keys_pon_apid, KEYS_PON_RT, &pon);
+ 		bool gok = keys_read(keys_gpio_apid, KEYS_GPIO_RT, &gpio);
+ 		int now[3] = {!!(pon & keys_pwr_bit), !(gpio & 1u),
+ 		    !!(pon & keys_res_bit)};
++		if (pok && __atomic_exchange_n(&keys_wake_pressed, false, __ATOMIC_ACQ_REL)) {
++			/* If the button is already up the next poll delivers its release. */
++			now[0] = 1;
++		}
+ 		if (!pok || !gok) {
+ 			if ((errors++ % 250u) == 0) {
+ 				printf("MARBLE KEYS: read error pon-ok=%d gpio-ok=%d arb-status=%#x\n",
+diff --git a/iokit/Kernel/IOCPU.cpp b/iokit/Kernel/IOCPU.cpp
+index fd70a82..4794eae 100644
+--- a/iokit/Kernel/IOCPU.cpp
++++ b/iokit/Kernel/IOCPU.cpp
+@@ -210,6 +210,10 @@ OSMetaClassDefineReservedUnused(IOCPU, 7);
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+ #if !USE_APPLEARMSMP
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++extern "C" bool marble_sleep_prepare(void);
++extern "C" void marble_sleep_finish(void);
++#endif
+ void
+ IOCPUSleepKernel(void)
+ {
+@@ -222,6 +226,12 @@ IOCPUSleepKernel(void)
+ 	IOPMrootDomain  *rootDomain = IOService::getPMRootDomain();
+ 
+ 	printf("IOCPUSleepKernel enter\n");
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (!marble_sleep_prepare()) {
++		return;
++	}
++	bool canSleep = true;
++#endif
+ 	sched_override_available_cores_for_sleep();
+ 
+ 	rootDomain->tracePoint( kIOPMTracePointSleepPlatformActions );
+@@ -261,9 +271,18 @@ IOCPUSleepKernel(void)
+ 			currentShutdownTarget = target;
+ #endif
+ 			target->haltCPU();
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			if (target->getCPUState() != kIOCPUStateStopped) {
++				canSleep = false;
++				break;
++			}
++#endif
+ 		}
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	if (canSleep) {
++#endif
+ 	assert(bootCPU != NULL);
+ 	assert(cpu_number() == master_cpu);
+ 
+@@ -288,6 +307,12 @@ IOCPUSleepKernel(void)
+ 	rootDomain->start_watchdog_timer();
+ 
+ 	console_resume();
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	} else {
++		/* A target refused to leave the scheduler. Unwind only parked CPUs. */
++		ml_set_is_quiescing(false);
++	}
++#endif
+ 
+ 	rootDomain->tracePoint( kIOPMTracePointWakeCPUs );
+ 
+@@ -297,6 +322,11 @@ IOCPUSleepKernel(void)
+ 
+ 		// Skip the already-woken boot CPU.
+ 		if (target->getCPUNumber() != (UInt32)master_cpu) {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++			if (!canSleep && target->getCPUState() == kIOCPUStateRunning) {
++				continue;
++			}
++#endif
+ 			if (target->getCPUState() == kIOCPUStateRunning) {
+ 				panic("Spurious wakeup of cpu %u", (unsigned int)(target->getCPUNumber()));
+ 			}
+@@ -307,6 +337,9 @@ IOCPUSleepKernel(void)
+ 		}
+ 	}
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	marble_sleep_finish();
++#endif
+ 	rootDomain->tracePoint( kIOPMTracePointWakePlatformActions );
+ 	IOPlatformActionsPostResume();
+ 
+diff --git a/iokit/Kernel/arm/MarbleCPU.cpp b/iokit/Kernel/arm/MarbleCPU.cpp
+index 24e2edb..0506532 100644
+--- a/iokit/Kernel/arm/MarbleCPU.cpp
++++ b/iokit/Kernel/arm/MarbleCPU.cpp
+@@ -1,13 +1,14 @@
+ /*
+  * A55 SMP bring-up for marble using XNU's legacy IOCPU interface and PSCI.
+  * The architected timer and SGI1 already enter through pe_fiq/sleh_irq.
+- * CPU_OFF, suspend and the A76 cores still require separate platform work.
++ * System sleep retains CPU context and the GIC. Only cold starts use PSCI.
+  */
+ #include <pexpert/arm64/board_config.h>
+ 
+ #if defined(MARBLE)
+ #include <IOKit/IOCPU.h>
+ #include <IOKit/IOLib.h>
++#include <IOKit/IOPlatformActions.h>
+ #include <libkern/c++/OSData.h>
+ #include <libkern/c++/OSNumber.h>
+ #include <arm64/proc_reg.h>
+@@ -20,11 +21,138 @@
+ 
+ extern "C" void marble_secondary_entry(void);
+ extern "C" boolean_t marble_cpu_signal_is_enabled(unsigned int cpu);
++extern "C" void marble_log_append(const char *, int);
++extern "C" int marble_sleep_poll_power(void);
++extern "C" void marble_sleep_wait(unsigned int cpu);
++extern "C" bool marble_sleep_prepare(void);
++extern "C" void marble_sleep_finish(void);
+ 
+ class MarbleCPU;
+ static MarbleCPU *marble_cpus[MAX_CPUS];
+ static uint32_t marble_cpus_registered;
+ 
++/* The boot CPU issues halt requests for OTHER CPUs. Only the target, after
++ * processor_exit() saved its idle context, may announce it is parked. */
++enum { MarbleRunning, MarbleParked, MarbleReleased };
++static uint32_t marble_sleep_state[MAX_CPUS];
++static uint32_t marble_sleep_cycle;
++static uint32_t marble_sleep_seconds = 30;
++static uint32_t marble_sleep_ready;
++
++static uint64_t
++marble_sleep_counter(void)
++{
++	__builtin_arm_isb(ISB_SY);
++	return __builtin_arm_rsr64("CNTVCT_EL0");
++}
++
++static void
++marble_sleep_log(const char *phase, unsigned int cpu, int status, uint64_t ticks)
++{
++	char line[160];
++	int len = snprintf(line, sizeof(line),
++	    "MARBLE PM S1: cycle=%u phase=%s cpu=%u current=%d status=%d ticks=%llu\n",
++	    marble_sleep_cycle, phase, cpu, cpu_number(), status, (unsigned long long)ticks);
++	if (len > 0 && len < (int)sizeof(line)) {
++		marble_log_append(line, len);
++	}
++}
++
++static uint32_t
++marble_sleep_online(void)
++{
++	uint32_t mask = 0;
++	for (unsigned int cpu = 0; cpu < ml_get_topology_info()->num_cpus; cpu++) {
++		if (__atomic_load_n(&marble_sleep_state[cpu], __ATOMIC_ACQUIRE) == MarbleRunning &&
++		    marble_cpu_signal_is_enabled(cpu)) {
++			mask |= 1u << cpu;
++		}
++	}
++	return mask;
++}
++
++extern "C" bool
++marble_sleep_prepare(void)
++{
++	unsigned int count = ml_get_topology_info()->num_cpus;
++	if (!__atomic_load_n(&marble_sleep_ready, __ATOMIC_ACQUIRE) || count == 0 || count > MARBLE_SMP_MAX_CPUS) {
++		marble_sleep_log("unready", 0, (int)count, 0);
++		return false;
++	}
++	uint32_t online = marble_sleep_online();
++	bool ready = online == (1u << count) - 1 && marble_sleep_seconds != 0 &&
++	    __builtin_arm_rsr64("CNTFRQ_EL0") >= 1000 && (__builtin_arm_rsr64("ICC_IGRPEN1_EL1") & 1);
++	marble_sleep_cycle++;
++	marble_sleep_log(ready ? "begin" : "skip", 0, (int)online, marble_sleep_seconds);
++	return ready;
++}
++
++extern "C" void
++marble_sleep_finish(void)
++{
++	/* processor_start is asynchronous. Report the actual self-IPI mask. */
++	uint32_t all = (1u << ml_get_topology_info()->num_cpus) - 1;
++	uint32_t online = marble_sleep_online();
++	for (unsigned int i = 0; i < 1000 && online != all; i++) {
++		IOSleep(1);
++		online = marble_sleep_online();
++	}
++	marble_sleep_log(online == all ? "online" : "incomplete", 0, (int)online, 0);
++}
++
++/* WFI with IRQs masked retains the MMU, caches, Group 1 and SGI1. The local
++ * virtual timer also wakes us if the SGI races with entry. Never acknowledge
++ * device IRQs here. Their owners must still receive them on resume. */
++static void
++marble_sleep_until(uint64_t deadline)
++{
++	__builtin_arm_wsr64("CNTV_CVAL_EL0", deadline);
++	__builtin_arm_wsr64("CNTV_CTL_EL0", 1);
++	__asm__ volatile("dsb sy\n\tisb\n\twfi\n\tisb" ::: "memory");
++	__builtin_arm_wsr64("CNTV_CTL_EL0", 2);
++	__builtin_arm_isb(ISB_SY);
++}
++
++extern "C" void
++marble_sleep_wait(unsigned int cpu)
++{
++	const uint64_t hz = __builtin_arm_rsr64("CNTFRQ_EL0");
++	if (cpu != 0) {
++		while (__atomic_load_n(&marble_sleep_state[cpu], __ATOMIC_ACQUIRE) != MarbleReleased) {
++			marble_sleep_until(marble_sleep_counter() + hz / 4);
++		}
++		return;
++	}
++	/* With all normal threads stopped, sample the existing PON observer at
++	 * the keys driver's 20 ms cadence. A missing observer or persistent
++	 * non-timer IRQ aborts this wait, and a deadline bounds unattended sleep. */
++	const uint64_t start = marble_sleep_counter();
++	const uint64_t limit = hz * marble_sleep_seconds;
++	const uint64_t step = hz / 50;
++	uint64_t now = start;
++	int reason = 0;
++	unsigned int early = 0;
++	while (now - start < limit && step != 0) {
++		reason = marble_sleep_poll_power();
++		if (reason != 0) {
++			break;
++		}
++		uint64_t interval = limit - (now - start);
++		uint64_t due = now + (interval < step ? interval : step);
++		marble_sleep_until(due);
++		now = marble_sleep_counter();
++		if ((int64_t)(now - due) < 0) {
++			if (++early >= 8) {
++				reason = -2;
++				break;
++			}
++		} else {
++			early = 0;
++		}
++	}
++	marble_sleep_log("wake", cpu, reason, now - start);
++}
++
+ /* SMCCC 1.0: x0 is the signed PSCI result; do not assume x1-x17 survive. */
+ static int32_t
+ marble_psci_cpu_on(uint64_t target, uint64_t entry, uint64_t context)
+@@ -169,6 +297,11 @@ MarbleCPU::startAll(void *arg __unused, wait_result_t result __unused)
+ 		    i, topology->cpus[i].phys_id);
+ 	}
+ 	/* Publish exactly once, after every selected CPU has completed initCPU(). */
++	uint32_t enabled = 1, seconds = 30;
++	PE_parse_boot_argn("platform-sleep", &enabled, sizeof(enabled));
++	PE_parse_boot_argn("platform-sleep-wake-after", &seconds, sizeof(seconds));
++	marble_sleep_seconds = !enabled ? 0 : (seconds >= 1 && seconds <= 30 ? seconds : 30);
++	__atomic_store_n(&marble_sleep_ready, 1, __ATOMIC_RELEASE);
+ 	ml_cpu_init_completed();
+ 	__atomic_load_n(&marble_cpus[topology->boot_cpu->cpu_id], __ATOMIC_ACQUIRE)->cpusRunning();
+ 	IOService::publishResource(gIOAllCPUInitializedKey, kOSBooleanTrue);
+@@ -188,10 +321,10 @@ MarbleCPU::free(void)
+ void
+ MarbleCPU::initCPU(bool boot)
+ {
+-	if (!boot) {
+-		panic("MARBLE CPU: cpu=%u resume is not implemented", getCPUNumber());
+-	}
+ 	assert(cpu_number() == (int)getCPUNumber());
++	if (!boot && getCPUNumber() == 0) {
++		IOCPURunPlatformActiveActions();
++	}
+ 
+ 	ml_broadcast_cpu_event(CPU_BOOTED, getCPUNumber());
+ 
+@@ -200,6 +333,10 @@ MarbleCPU::initCPU(bool boot)
+ 	 * Waiting here with DAIF.I set would deadlock every secondary. */
+ 	signalCPU(this);
+ 	setCPUState(kIOCPUStateRunning);
++	if (!boot) {
++		__atomic_store_n(&marble_sleep_state[getCPUNumber()], MarbleRunning, __ATOMIC_RELEASE);
++		marble_sleep_log("resume", getCPUNumber(), 0, 0);
++	}
+ 	kprintf("MARBLE CPU: cpu=%u entered initCPU mpidr=0x%llx EL%llu IRQs=%u\n",
+ 	    getCPUNumber(), __builtin_arm_rsr64("MPIDR_EL1") & 0xffffULL,
+ 	    __builtin_arm_rsr64("CurrentEL") >> 2, ml_get_interrupts_enabled());
+@@ -233,6 +370,15 @@ kern_return_t
+ MarbleCPU::startCPU(vm_offset_t start_paddr, vm_offset_t arg_paddr)
+ {
+ 	const ml_topology_cpu_t *cpu = &ml_get_topology_info()->cpus[getCPUNumber()];
++	uint32_t expected = MarbleParked;
++	if (cpu->phys_id != 0 && !start_paddr && !arg_paddr &&
++	    __atomic_compare_exchange_n(&marble_sleep_state[getCPUNumber()], &expected,
++	    MarbleReleased, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
++		/* cpu_start has already published the idle context. The parked CPU
++		 * is still powered and must never receive a second PSCI CPU_ON. */
++		signalCPU(this);
++		return KERN_SUCCESS;
++	}
+ 	/* cpu_start() passes NULL,NULL: x20/x21 are set by LowResetVectorBase. */
+ 	if (start_paddr != 0 || arg_paddr != 0 || cpu->phys_id == 0 ||
+ 	    __atomic_load_n(&initialized, __ATOMIC_ACQUIRE) != 0) {
+@@ -254,13 +400,30 @@ MarbleCPU::startCPU(vm_offset_t start_paddr, vm_offset_t arg_paddr)
+ void
+ MarbleCPU::quiesceCPU(void)
+ {
+-	panic("MARBLE CPU: CPU quiesce is not implemented");
++	unsigned int cpu = getCPUNumber();
++	assert((int)cpu == cpu_number() && !ml_get_interrupts_enabled());
++	if (cpu == 0) {
++		IOCPURunPlatformQuiesceActions();
++	}
++	ml_broadcast_cpu_event(CPU_DOWN, cpu);
++	setCPUState(kIOCPUStateStopped);
++	__builtin_arm_wsr64("CNTV_CTL_EL0", 2);
++	__builtin_arm_isb(ISB_SY);
++	__atomic_store_n(&marble_sleep_state[cpu], MarbleParked, __ATOMIC_RELEASE);
++	marble_sleep_log("park", cpu, 0, 0);
++	ml_arm_sleep(); /* arm_init_cpu restores the saved context. Never return to cpu_sleep. */
+ }
+ 
+ void
+ MarbleCPU::haltCPU(void)
+ {
+-	panic("MARBLE CPU: CPU halt/suspend is not implemented");
++	/* This is a request, not code running on the target. XNU 8796 has
++	 * no separate processor_sleep() call in IOCPUSleepKernel. */
++	marble_sleep_log("request", getCPUNumber(), 0, 0);
++	kern_return_t kr = processor_exit(machProcessor);
++	if (kr != KERN_SUCCESS) {
++		marble_sleep_log("refused", getCPUNumber(), kr, 0);
++	}
+ }
+ 
+ const OSSymbol *
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index f386eaa..67db5a4 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -141,6 +141,7 @@ public:
+ 	bool          fMetal;
+ 	uint32_t      fVsyncUS;       /* actual timer period selected by marblefb_hz */
+ 	uint32_t      fGeneration, fReplaced;
++	uint32_t      fPresentedGeneration; /* work-loop only */
+ 	/* Both timers run under the same work-loop gate. */
+ 	IOTimerEventSource *fRetry;
+ 	MarbleFBFrame fActive;
+@@ -466,6 +467,17 @@ AppleCLCD::tryPresent()
+ 	if (bytes) {
+ 		fLastCopy = end;
+ 		fFrames++;
++		if (frame.generation != fPresentedGeneration) {
++			fPresentedGeneration = frame.generation;
++			char first[160];
++			int n = snprintf(first, sizeof(first),
++			    "MARBLE FB WAKE1: gen=%u pid=%d id=%u held=%u f=%u/%u B=%u ok=%u\n",
++			    frame.generation, frame.owner, get32(frame.rec, 0x50), held,
++			    frame.target, done, bytes, fFrames);
++			if (n > 0 && n < (int)sizeof(first)) {
++				marble_log_append(first, n);
++			}
++		}
+ 		fCopySum += copyUS;
+ 		if (copyUS > fCopyMax) {
+ 			fCopyMax = copyUS;
+@@ -530,7 +542,8 @@ AppleCLCD::power(bool off)
+ {
+ 	MarbleSurface *dropped[MARBLE_FB_LAYERS] = {};
+ 	IOLockLock(fLock);
+-	if (off != fPowerOff) {
++	bool changed = off != fPowerOff;
++	if (changed) {
+ 		fPowerOff = off;
+ 		fFadeStep = 0;
+ 		fGeneration++;
+@@ -538,8 +551,17 @@ AppleCLCD::power(bool off)
+ 		memcpy(dropped, fPending.source, sizeof(dropped));
+ 		bzero(fPending.source, sizeof(fPending.source));
+ 	}
++	uint32_t generation = fGeneration;
+ 	IOLockUnlock(fLock);
+ 	marble_fb_drop_holds(dropped);
++	if (changed) {
++		char line[96];
++		int n = snprintf(line, sizeof(line), "MARBLE FB POWER1: gen=%u off=%u metal=%u\n",
++		    generation, (unsigned)off, (unsigned)fMetal);
++		if (n > 0 && n < (int)sizeof(line)) {
++			marble_log_append(line, n);
++		}
++	}
+ }
+ 
+ /* Only one mailbox entry. No GPU lock, surface lookup, last release or
+diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
+index ad797e1..723556a 100644
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -330,7 +330,13 @@ cpu_sleep(void)
+ 	kptimer_stop_curcpu();
+ #endif /* KPERF */
+ 
++#if defined(MARBLE)
++	/* Retained WFI leaves this CPU in the coherency domain. No cache
++	 * power transition, no set/way operations against a live shared L3. */
++	__builtin_arm_dsb(DSB_ISH);
++#else
+ 	CleanPoC_Dcache();
++#endif
+ 
+ #if USE_APPLEARMSMP
+ 	if (ml_is_quiescing()) {
+@@ -902,6 +908,13 @@ cpu_start(int cpu)
+ 		cpu_machine_init();
+ 		configure_coresight_registers(cpu_data_ptr);
+ 	} else {
++#if defined(MARBLE)
++		/* Retained CPUs are waiting on their interrupt stack. Do not rebuild
++		 * their cold-start thread, pmap or physical reset vector underneath them. */
++		if (cpu_data_ptr->cpu_flags & SleepState) {
++			return PE_cpu_start(cpu_data_ptr->cpu_id, 0, 0);
++		}
++#endif
+ 		thread_t first_thread;
+ 		cpu_data_ptr->cpu_reset_handler = (vm_offset_t) start_cpu_paddr;
+ #if !XNU_MONITOR
+@@ -1051,9 +1064,26 @@ ml_arm_sleep(void)
+ 		wake_abstime = ml_get_timebase();
+ 		ml_set_reset_time(UINT64_MAX);
+ 	} else {
++#if !defined(MARBLE)
+ 		CleanPoU_Dcache();
++#endif
+ 	}
+ 
++#if defined(MARBLE)
++	__atomic_store_n(&cpu_data_ptr->cpu_sleep_token, ARM_CPU_ON_SLEEP_PATH, __ATOMIC_RELEASE);
++	/* No firmware reset, no Apple sleep token. The parked CPUs resume through
++	 * the same idle contexts as a warm start, after cpu_start releases them. */
++	extern void marble_sleep_wait(unsigned int cpu);
++	if (cpu_data_ptr == &BootCpuData) {
++		serial_go_to_sleep();
++#if MONOTONIC
++		mt_sleep();
++#endif
++	}
++	marble_sleep_wait(cpu_data_ptr->cpu_number);
++	arm_init_cpu(cpu_data_ptr);
++	__builtin_unreachable();
++#else
+ 	cpu_data_ptr->cpu_sleep_token = ARM_CPU_ON_SLEEP_PATH;
+ 
+ 	if (cpu_data_ptr == &BootCpuData) {
+@@ -1151,6 +1181,7 @@ ml_arm_sleep(void)
+ 		arm64_prepare_for_sleep(true);
+ #endif
+ 	}
++#endif /* MARBLE */
+ }
+ 
+ void
+diff --git a/osfmk/kern/clock.c b/osfmk/kern/clock.c
+index b58ad2e..992dd45 100644
+--- a/osfmk/kern/clock.c
++++ b/osfmk/kern/clock.c
+@@ -1315,6 +1315,26 @@ clock_wakeup_calendar_legacy(void)
+ 	struct clock_calend clock_calend_cp1 = clock_calend;
+ #endif /* DEVELOPMENT || DEBUG */
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* The platform has no RTC provider. CNTVCT runs through retained WFI.
++	 * cpu_timebase_init subtracted total sleep from it to freeze abstime.
++	 * Apply only the new interval, including across repeated sleep cycles. */
++	if (!has_monotonic_clock) {
++		uint64_t slept = 0ULL - ml_get_abstime_offset();
++		if (slept >= mach_absolutetime_asleep) {
++			mach_absolutetime_last_sleep = slept - mach_absolutetime_asleep;
++			mach_absolutetime_asleep = slept;
++			last_sleep_bt = scale_delta(mach_absolutetime_last_sleep, clock_calend.tick_scale_x,
++			    clock_calend.s_scale_ns, clock_calend.s_adj_nsx);
++			bintime_add(&clock_calend.offset, &last_sleep_bt);
++			bintime_add(&clock_calend.bintime, &last_sleep_bt);
++		} else {
++			mach_absolutetime_last_sleep = 0;
++		}
++		goto done;
++	}
++#endif
++
+ 	/*
+ 	 * We normally expect the UTC/monotonic clock to be always-on and produce
+ 	 * greater readings than the sys counter.  There may be corner cases

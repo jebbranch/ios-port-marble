@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the framebuffer patches and run the actual 0373 methods with fake IOKit timers."""
+"""Replay the framebuffer patches and run the actual 0374 methods with fake IOKit timers."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,7 +11,7 @@ FILE = Path('iokit/Kernel/arm/MarbleFramebuffer.cpp')
 
 def replay(temp, source):
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0373-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
+        if patch.name > '0374-z' or ('+++ b/' + str(FILE)).encode() not in patch.read_bytes():
             continue
         apply = ['git', 'apply', '-p1', '--include=' + str(FILE)]
         subprocess.run([*apply, '--check', patch], cwd=temp, check=True)
@@ -216,10 +216,20 @@ int main() {
     known=false; queue(fb,3); tick(fb); tick(fb);
     for (int n=0;n<32;n++) retry(fb);
     assert(!fb.fCopying && fb.fExpired==1 && b.reads==2); balanced();
-    queue(fb,3); tick(fb); tick(fb); queue(fb,2); fb.power(true);
+    assert(logText.find("WAKE1:")==std::string::npos);
+    queue(fb,3); tick(fb); tick(fb); queue(fb,2); fb.power(true); fb.power(true);
     assert(!a.held() && b.held()==1); queue(fb,2); assert(!a.held());
     fb.power(false); retry(fb); assert(!fb.fDirty && !fb.fCopying && b.reads==2); balanced();
+    assert(logText.find("POWER1: gen=1 off=1 metal=1\nMARBLE FB POWER1: gen=2 off=0 metal=1\n")!=std::string::npos);
+    assert(logText.find("WAKE1:")==std::string::npos);
     known=true; submitted=0; queue(fb,2); tick(fb); tick(fb); assert(a.reads==2); balanced();
+    assert(logText.find("WAKE1: gen=2 pid=59 id=7 held=1 f=0/12 B=10368000 ok=4\n")!=std::string::npos);
+    queue(fb,2); tick(fb); tick(fb); balanced();
+    assert(logText.find("WAKE1:")==logText.rfind("WAKE1:"));
+    fb.power(true); fb.power(false); submitted=14; queue(fb,2); tick(fb); tick(fb);
+    assert(logText.find("WAKE1: gen=4")==std::string::npos);
+    retired=14; retry(fb); balanced();
+    assert(logText.find("WAKE1: gen=4 pid=59 id=7 held=1 f=14/14 B=10368000 ok=6\n")!=std::string::npos);
     puts("PASS deferred capture, bounded retries, power generation, off-state discard and fresh wake");
 
     retryAvailable=false; AppleCLCD slow{}; assert(slow.start(nullptr) && !slow.fRetry);
