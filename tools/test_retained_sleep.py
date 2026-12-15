@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the 0374 files and exercise the board code with a deterministic clock and fake CPUs."""
+"""Replay the sleep files and exercise the board code with a deterministic clock and fake CPUs."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -17,7 +17,7 @@ def replay(folder, source):
     subprocess.run(['tar', '-xf', '-'], input=original, cwd=folder, check=True)
     cmd = ['git', 'apply', '-p1', *('--include=' + name for name in FILES)]
     for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-        if patch.name > '0375-z':
+        if patch.name > '0376-z':
             break
         data = patch.read_bytes()
         if any(('+++ b/' + name).encode() in data for name in FILES):
@@ -25,7 +25,7 @@ def replay(folder, source):
             subprocess.run([*cmd, patch], cwd=folder, check=True)
     for name in FILES:
         subprocess.run(['diff', '-q', source / name, folder / name], check=True)
-    print('PASS replayed six files through 0375', flush=True)
+    print('PASS replayed six files through 0376', flush=True)
     return [(folder / name).read_text() for name in FILES]
 
 
@@ -193,11 +193,16 @@ enum { kIOCPUStateRunning, kIOCPUStateStopped, CPU_BOOTED, CPU_DOWN, master_cpu=
 static int current, refuse=-1, active, quiet, priority, polls, press, starts, finishWait;
 static unsigned online=255, grp=1, hz=19200000, waits, parked;
 static uint64_t now, due, timer=2;
+static uint32_t pending=332, alternate=332;
+static unsigned badCompare=0;
 static bool early, suspended, overrideCores, quiescing, watchdog=true;
 static std::string logText;
 static uint64_t regRead(const char *name) {
     if (!strcmp(name,"CNTVCT_EL0")) return now;
     if (!strcmp(name,"CNTFRQ_EL0")) return hz;
+    if (!strcmp(name,"ICC_HPPIR1_EL1")) { assert(!current && timer==1); return early ? (waits%2 ? pending : alternate) : 27; }
+    if (!strcmp(name,"CNTV_CTL_EL0")) { assert(!current && timer==1); return now>=due ? 5 : 1; }
+    if (!strcmp(name,"CNTV_CVAL_EL0")) { assert(!current && timer==1); return due+badCompare; }
     assert(!strcmp(name,"ICC_IGRPEN1_EL1")); return grp;
 }
 static void regWrite(const char *name, uint64_t value) {
@@ -316,7 +321,14 @@ int main() {
     marble_sleep_seconds=0; assert(!marble_sleep_prepare()); marble_sleep_seconds=30;
     cycle(4,1,3); assert(now==3*hz/50);
     cycle(0,0,1500); assert(now==3*hz/50+30*hz);
-    early=true; cycle(0,-2,8); early=false; cycle(-1,-1,0);
+    assert(logText.find("waits=1500 short=0 run=0 first=0/0 last=0/0 same=0 gap=0 badcv=0 end=27/5")!=std::string::npos);
+    early=true; cycle(0,-2,8);
+    assert(logText.find("waits=8 short=8 run=8 first=332/1 last=332/1 same=8 gap=384000 badcv=0 end=332/1")!=std::string::npos);
+    pending=1; alternate=1023; badCompare=1; cycle(0,-2,8);
+    assert(logText.find("first=1/1 last=1023/1 same=4 gap=384000 badcv=8 end=1023/1")!=std::string::npos);
+    early=false; badCompare=0; cycle(-1,-1,0);
+    assert(logText.find("waits=0 short=0 run=0 first=0/0 last=0/0 same=0 gap=0 badcv=0 end=0/0")!=std::string::npos);
+    puts("PASS GIC/timer snapshot before disable, mixed IDs, no wait, compare mismatch and 8-wake guard");
     puts("PASS 8-CPU cycles, power key, 30-second deadline, early IRQ and observer failure");
     refuse=5; quiet=active=starts=0; logText.clear(); IOCPUSleepKernel();
     assert(!quiet && !active && starts==2 && !parked && !quiescing && !overrideCores && !priority);

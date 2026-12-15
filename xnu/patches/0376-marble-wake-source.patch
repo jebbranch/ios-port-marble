@@ -1,0 +1,87 @@
+diff --git a/iokit/Kernel/arm/MarbleCPU.cpp b/iokit/Kernel/arm/MarbleCPU.cpp
+index 0506532..7486692 100644
+--- a/iokit/Kernel/arm/MarbleCPU.cpp
++++ b/iokit/Kernel/arm/MarbleCPU.cpp
+@@ -100,15 +100,26 @@ marble_sleep_finish(void)
+ 	marble_sleep_log(online == all ? "online" : "incomplete", 0, (int)online, 0);
+ }
+ 
++struct MarbleWakeSample {
++	uint32_t pending, ctl;
++	uint64_t compare;
++};
++
+ /* WFI with IRQs masked retains the MMU, caches, Group 1 and SGI1. The local
+  * virtual timer also wakes us if the SGI races with entry. Never acknowledge
+  * device IRQs here. Their owners must still receive them on resume. */
+ static void
+-marble_sleep_until(uint64_t deadline)
++marble_sleep_until(uint64_t deadline, MarbleWakeSample *sample)
+ {
+ 	__builtin_arm_wsr64("CNTV_CVAL_EL0", deadline);
+ 	__builtin_arm_wsr64("CNTV_CTL_EL0", 1);
+ 	__asm__ volatile("dsb sy\n\tisb\n\twfi\n\tisb" ::: "memory");
++	if (sample) {
++		/* Non-acknowledging snapshot, while ISTATUS is still defined. */
++		sample->pending = (uint32_t)__builtin_arm_rsr64("ICC_HPPIR1_EL1") & 0xffffff;
++		sample->ctl = (uint32_t)__builtin_arm_rsr64("CNTV_CTL_EL0") & 7;
++		sample->compare = __builtin_arm_rsr64("CNTV_CVAL_EL0");
++	}
+ 	__builtin_arm_wsr64("CNTV_CTL_EL0", 2);
+ 	__builtin_arm_isb(ISB_SY);
+ }
+@@ -119,7 +130,7 @@ marble_sleep_wait(unsigned int cpu)
+ 	const uint64_t hz = __builtin_arm_rsr64("CNTFRQ_EL0");
+ 	if (cpu != 0) {
+ 		while (__atomic_load_n(&marble_sleep_state[cpu], __ATOMIC_ACQUIRE) != MarbleReleased) {
+-			marble_sleep_until(marble_sleep_counter() + hz / 4);
++			marble_sleep_until(marble_sleep_counter() + hz / 4, nullptr);
+ 		}
+ 		return;
+ 	}
+@@ -132,6 +143,9 @@ marble_sleep_wait(unsigned int cpu)
+ 	uint64_t now = start;
+ 	int reason = 0;
+ 	unsigned int early = 0;
++	unsigned int waits = 0, shortWaits = 0, same = 0, mismatch = 0;
++	MarbleWakeSample sample = {}, first = {}, last = {};
++	uint64_t gap = 0;
+ 	while (now - start < limit && step != 0) {
+ 		reason = marble_sleep_poll_power();
+ 		if (reason != 0) {
+@@ -139,9 +153,17 @@ marble_sleep_wait(unsigned int cpu)
+ 		}
+ 		uint64_t interval = limit - (now - start);
+ 		uint64_t due = now + (interval < step ? interval : step);
+-		marble_sleep_until(due);
++		marble_sleep_until(due, &sample);
+ 		now = marble_sleep_counter();
++		++waits;
++		mismatch += sample.compare != due;
+ 		if ((int64_t)(now - due) < 0) {
++			if (shortWaits++ == 0) {
++				first = sample;
++			}
++			last = sample;
++			same += first.pending == last.pending;
++			gap = due - now;
+ 			if (++early >= 8) {
+ 				reason = -2;
+ 				break;
+@@ -150,6 +172,16 @@ marble_sleep_wait(unsigned int cpu)
+ 			early = 0;
+ 		}
+ 	}
++	/* One line per cycle, not per WFI. Always include the final sample as
++	 * a positive control, including waits that actually met their deadline. */
++	char line[224];
++	int n = snprintf(line, sizeof(line),
++	    "MARBLE PM IRQ1: cycle=%u waits=%u short=%u run=%u first=%u/%u last=%u/%u same=%u gap=%llu badcv=%u end=%u/%u\n",
++	    marble_sleep_cycle, waits, shortWaits, early, first.pending, first.ctl, last.pending, last.ctl,
++	    same, (unsigned long long)gap, mismatch, sample.pending, sample.ctl);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
+ 	marble_sleep_log("wake", cpu, reason, now - start);
+ }
+ 
