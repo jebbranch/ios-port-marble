@@ -29,5 +29,13 @@ Finder 和第三方助手各自的界面状态未确认。未发送 Pair、Start
   写入带长度的 QueryType 共 289 B，至 10:13:32 累计收到 **0 B**，连 4 B 长度字段也未收到。
 
 能确认 Mac 接纳了 USB 设备、62078 曾连接成功。尚未验证请求是否送达服务进程或回复是否到达 USB IN。
-未进入 GetValue，未取得机型、版本和 Build。没有配对拒绝证据。待回 Recovery 先核 ring 身份、
-PREF1、MUX1、RUN1 和复位标记。保留当前启动，不为取日志提前重启。
+未进入 GetValue，未取得机型、版本和 Build。没有配对拒绝证据。
+
+## 回到 Recovery 后的日志
+
+`SWEETLOG` v1 未环绕，1405224 B、seq 1810，原始有效窗口与文本逐字节一致。两处身份均为
+`1797298048`，完整参数匹配一次。ADSP 记录等待 5400000 ms。11 条 PREF1 均为 current=5、
+preferred=5、device=0、default=0、mode=0。一次总线复位前后均有 VERSION、首个 IN 完成和 SETUP。
+RUN1 的 `v=2 setup=2 syn=76 connected=26 replies=0 refused=50 err=55` 与可见连接和拒绝计数相符。
+未见 `service-reply`。L 没有按字节记录请求写入，无法判断服务是否读取了主机请求。
+未见 `MARBLE GPU: PSCI SYSTEM_RESET`，仅能确认已回 Recovery，复位原因待定。
