@@ -37,8 +37,8 @@ def main():
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
     ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
-    ap.add_argument('--reboot-90m', action='store_true', help='0378–0380: reset after the 90-minute ADSP delay')
-    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='0380 process sampler target')
+    ap.add_argument('--reboot-90m', action='store_true', help='reset after the 90-minute ADSP delay')
+    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='m1 process sampler target')
     ap.add_argument('--fb-hz', type=int, choices=FB_ARGS_SHA256, default=30)
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
@@ -48,9 +48,9 @@ def main():
     if args.kernel in MUX_KERNELS and args.fb_hz != 120:
         ap.error('USB mux tests keep the 120 Hz baseline')
     if args.reboot_90m != (args.kernel in REBOOT_90M_KERNELS):
-        ap.error('--reboot-90m is required for 0378–0380 and unavailable for other kernels')
+        ap.error('--reboot-90m is required only for ' + ', '.join(sorted(REBOOT_90M_KERNELS)))
     if args.sample != '-' and args.kernel not in M1_KERNELS:
-        ap.error('--sample requires 0380')
+        ap.error('--sample requires an m1 kernel')
     out = ROOT / 'out' / args.label
     dest = ROOT / 'images' / (args.label + '.img')
     if dest.exists() or out.exists():

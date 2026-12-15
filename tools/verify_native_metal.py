@@ -25,6 +25,7 @@ KERNELS = {
     '0378': '59292a42cc66b190cc0f151f64aff28042fcd8fae9be932d0e8be15132609d19',
     '0379': 'd26d0dca9a83bbd1d700ac4b7fae0e39fed964e18ebd40805d84e9ef3e8c4da2',
     '0380': 'b8a430cb7485b7b1cab92b809e7fbf50b672f8223f7c306d55dfd4cca7fa4af7',
+    '0381': '0d6b01fc4ad3bed4b3c6940f09a6ab95ac9e22953a34a1bdfa052be6fbadfc32',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
@@ -35,6 +36,7 @@ RAW_KERNELS = {
     '0378': 'fd1549f3e11d1b66e3d8d7354a76b07b5fc72bab45238f969e8dc04d88798ccd',
     '0379': '7e21cad7762437171475f92cfd243b50c55f90380d6a68e4e20fd591df8bd34e',
     '0380': '5ffe2ebfb72a0d252e90929000ee953fb46df46cc793315bfae221edef4f47b9',
+    '0381': '8f9ecda63f94b19c778d48674a77a14f3eada65c68949a23e3de37af0d41c5ed',
 }
 # Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
@@ -46,6 +48,7 @@ FB_DISKS = {
     '0378': '85bd63634787d488143ff941670a77c37a5fb74195b6ea008be3c272bcc5b2e5',
     '0379': '174a5d30618ba825f72696c21f2298067faafe89379b4b373dd6509bb3219908',
     '0380': 'c227a20882808a5d5173431fd1aadaba2cfc83d1886c3767e4f4889d06a0cbed',
+    '0381': '4944a0c357a0f64d5a9f75d6ae0ffcf5f925691d08621ee3df6e96a706db0d3c',
 }
 # Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
@@ -89,7 +92,21 @@ M1_ARGS_SHA256 = {
     '-': 'd775a451f2dc4baeec05fe44b7f1d00063e144f6c31c67db4c7ff0741fc69d29',
     'lockdownd': '38303608a18d4b8331bc249be1348cb9ad21ff862a36cfd9bcaecf0acae2bc3e',
 }
-M1_KERNELS = {'0380'}
+SMP2_MARKERS = (
+    b'MARBLE SMP2 arm marbletime=%u names=%s rc=%d',
+    b'MARBLE SMP2 begin marbletime=%u s=%u',
+    b'MARBLE SMP2 done s=%u scanned=%u matched=%u sampled=%u',
+    b'MARBLE SMP2 task s=%u pid=%d name=%s mh=%llx region=%u slide=%llx saved=%u skip=%u excess=%u',
+    b'MARBLE SMP2 regs s=%u pid=%d tid=%llu pc=%llx lr=%llx sp=%llx n=%u stop=%s',
+    b'MARBLE SMP2 bt s=%u pid=%d tid=%llu at=%u %llx %llx %llx %llx',
+    b'MARBLE SMP2 missing s=%u pid=%d name=%s',
+    b'MARBLE SMP2 fail s=%u pid=%d why=map',
+    b'MARBLE SMP2 fail s=%u pid=%d why=alloc',
+    b'MARBLE SMP2 fail s=%u pid=%d why=changed',
+    b'MARBLE SMP2 drop format',
+)
+SMP2_KERNELS = {'0381'}
+M1_KERNELS = {'0380'} | SMP2_KERNELS
 LINK_KERNELS = {'0379'} | M1_KERNELS
 REBOOT_90M_KERNELS = {'0378'} | LINK_KERNELS
 MUX_KERNELS = {'0377'} | REBOOT_90M_KERNELS
@@ -102,7 +119,8 @@ def check_fb_markers(kernel, version, image=None):
     for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
                              ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS),
                              (K_MARKERS, version in MUX_KERNELS), (L_MARKERS, version in REBOOT_90M_KERNELS),
-                             (M_MARKERS, version in LINK_KERNELS), ((CFG1,), version in M1_KERNELS)):
+                             (M_MARKERS, version in LINK_KERNELS), ((CFG1,), version in M1_KERNELS),
+                             (SMP2_MARKERS, version in SMP2_KERNELS)):
         for marker in markers:
             assert kernel.count(marker + b'\n\0') == int(present), marker
             if image is not None:
@@ -112,9 +130,9 @@ def check_fb_markers(kernel, version, image=None):
         check_m1(kernel)
         for marker in (b'SMP --- sample %d', b'SMP %s[%d] slide 0x%llx mh 0x%llx',
                        b'SMP %s t%d pc 0x%llx lr 0x%llx sp 0x%llx bt'):
-            assert kernel.count(marker) == 1, marker
+            assert kernel.count(marker) == int(version not in SMP2_KERNELS), marker
             if image is not None:
-                assert image.count(marker) == 1, marker
+                assert image.count(marker) == int(version not in SMP2_KERNELS), marker
         if image is not None:
             assert image.count(M1.encode('ascii') + b'\0') == 1
     assert b'marblefb_hz\0' in kernel
@@ -147,7 +165,7 @@ def main():
     ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60, 120),
                     help='require this explicit marblefb_hz value (default requires no override)')
     ap.add_argument('--kernel', choices=KERNELS, default='0370')
-    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='0380 process sampler target')
+    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='m1 process sampler target')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
@@ -155,7 +173,7 @@ def main():
     if args.fb_hz == 120 and args.kernel not in FAST_KERNELS:
         ap.error('120 Hz requires the 8333 us framebuffer timer')
     if args.sample != '-' and args.kernel not in M1_KERNELS:
-        ap.error('--sample requires 0380')
+        ap.error('--sample requires an m1 kernel')
     image = args.image.read_bytes()
     base, line = boot_header(image)
     assert re.fullmatch(r'[1-9][0-9]{9}', args.marbletime)
@@ -163,8 +181,8 @@ def main():
     assert len(line) <= 590 and len({key(s) for s in words}) == len(words)
     effective = {key(w): w for w in words}
     if args.kernel in M1_KERNELS:
-        assert 'marblecfg=m1' in words, '0380 requires marblecfg=m1'
-        assert f'marblesample={args.sample}' in words, 'wrong 0380 sampler target'
+        assert 'marblecfg=m1' in words, 'missing marblecfg=m1'
+        assert f'marblesample={args.sample}' in words, 'wrong m1 sampler target'
         # The pinned pair intentionally has no overrides. Verify all explicit
         # keys against the literal hash below, and allow only missing m1 keys.
         for word in M1.split():
