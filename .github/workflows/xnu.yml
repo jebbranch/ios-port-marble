@@ -356,6 +356,17 @@ jobs:
                    "MARBLE USB LINK1: active=%u cfg=%u setup=%u edges=%u rc=%d" \
                    "MARBLE USB FLOW1: stage=%s link=%u conn=%u wrote=%u win=%u tosvc=%u fromsvc=%u usb_in=%u" \
                    "MARBLE CFG1: marbletime=%u cfg=%s touch=%d/%d noconsole=%d batt=%d glink=%d i2c=%d logsecs=%d wpa=%d" \
+                   "MARBLE SMP2 arm marbletime=%u names=%s rc=%d" \
+                   "MARBLE SMP2 begin marbletime=%u s=%u" \
+                   "MARBLE SMP2 done s=%u scanned=%u matched=%u sampled=%u" \
+                   "MARBLE SMP2 task s=%u pid=%d name=%s mh=%llx region=%u slide=%llx saved=%u skip=%u excess=%u" \
+                   "MARBLE SMP2 regs s=%u pid=%d tid=%llu pc=%llx lr=%llx sp=%llx n=%u stop=%s" \
+                   "MARBLE SMP2 bt s=%u pid=%d tid=%llu at=%u %llx %llx %llx %llx" \
+                   "MARBLE SMP2 missing s=%u pid=%d name=%s" \
+                   "MARBLE SMP2 fail s=%u pid=%d why=map" \
+                   "MARBLE SMP2 fail s=%u pid=%d why=alloc" \
+                   "MARBLE SMP2 fail s=%u pid=%d why=changed" \
+                   "MARBLE SMP2 drop format" \
                    "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=0 marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do
