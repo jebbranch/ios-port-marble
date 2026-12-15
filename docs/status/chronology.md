@@ -1406,3 +1406,8 @@ HID 仍工作。见 [J 轮实机记录](../../verify/native-metal-0374-20261215-
 `SetConfiguration` 失败，USB 设备列表仍空。08:48:50 回 Recovery，`marbletime=1797295231` 匹配。
 两段 VERSION 回包均已完成。核对主机发现 `c0/45` 返回了不存在的配置。操作者报告启动期卡顿随后恢复。
 见 [K 轮实机记录](../../verify/native-metal-0377-20261215-k/result.md)。
+
+## 2026-12-15 NativeMetal L 修正 USB 配置偏好，预留 90 分钟操作时间
+
+0378 回应唯一可用的配置 5，接受主机的单字节日志等级。09:42:19 完成一次 RAM 启动交接。
+按用户要求停止轮询，等待手动操作反馈。见 [L 轮交接记录](../../verify/native-metal-0378-20261215-l/result.md)。
