@@ -28,6 +28,8 @@ def main():
         ap.error('requires assertions and a simple output label')
     if args.fb_hz == 120 and args.kernel not in FAST_KERNELS:
         ap.error('120 Hz requires the 8333 us framebuffer timer')
+    if args.kernel == '0377' and args.fb_hz != 120:
+        ap.error('0377 K keeps the 120 Hz baseline')
     out = ROOT / 'out' / args.label
     dest = ROOT / 'images' / (args.label + '.img')
     if dest.exists() or out.exists():
@@ -57,7 +59,10 @@ def main():
 
     run([sys.executable, '-I', 'tools/prelink_build.py', ROOT.parent / 'iphone-x-recon/artifacts/kernelcache-20H392.macho',
          kernel_path, '--closure-of', ','.join(closure), '--out-dir', prelink], 'prelink.log')
-    run(['bash', 'scripts/mkimage.sh', *FLAGS.format(fb_hz=args.fb_hz).split()], 'image.log')
+    flags = FLAGS.format(fb_hz=args.fb_hz).split()
+    if args.kernel == '0377':
+        flags.append('marbleusb=3')
+    run(['bash', 'scripts/mkimage.sh', *flags], 'image.log')
     image = (ROOT / 'images/shim-iosroot-adsp.img').read_bytes()
     _, cmdline = boot_header(image)
     assert 'cmdline: ' + cmdline + '\n' in (out / 'image.log').read_text()

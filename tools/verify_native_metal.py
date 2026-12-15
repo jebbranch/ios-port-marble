@@ -20,12 +20,14 @@ KERNELS = {
     '0372': 'ef097e123b14873c30c57bfa0454c651f4c199584303cc7a183b9116c0ac1b34',
     '0373': 'fd111fc58904fc911b511ecca46483f09133a1abd998b353603cdbad8b36bab9',
     '0374': '99e44df4e86d786461d49cc621d14563a2fb5b49fadb8e0833027f4f9a967c1d',
+    '0377': 'a759b5762f782d1889ed5f3356e62afcfa6b2611467948c13a2553e36209c9d5',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
     '0372': 'aa9403a140f91921d1146f51b98d3f27e78874c9956e94922677656fea05300d',
     '0373': 'bb001dcd84ecbecfcfe348eccc78aaef99100816fc8b71b84a3e8ee1881060ce',
     '0374': '588fa0914b5e729079bdb8d47baec3fc2b4d4d51254c905bbc3ec00ed2cc5ca8',
+    '0377': '69827c1728df4651aa2d03489221e31be42fb57364666f1f3c83f6a9686aaa42',
 }
 # Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
@@ -33,6 +35,7 @@ FB_DISKS = {
     '0372': '5aca4be053a81cc152b1d93821696d7a5cabb2265abffdaa39fd109b6a5b1246',
     '0373': '527245f1032a5e7af9eb7eec49670e4bee5a001312b7abc36941e3996b66a195',
     '0374': '313b3b53f56143640f307d479d8eec780d4b8246816589a2c28a1561502ff309',
+    '0377': '5d25036b9be0a9e9902ece4288e412f7e7c6dd0b317f7998d1406433028c6dc1',
 }
 # Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
@@ -55,14 +58,23 @@ PM_MARKERS = (
     b'MARBLE FB POWER1: gen=%u off=%u metal=%u',
     b'MARBLE FB WAKE1: gen=%u pid=%d id=%u held=%u f=%u/%u B=%u ok=%u',
 )
-IB_KERNELS = {'0372', '0373', '0374'}
-FAST_KERNELS = {'0373', '0374'}
-PM_KERNELS = {'0374'}
+K_MARKERS = (
+    b'MARBLE UI LIVE1: b=%u off=%u vs=%u swap=%u/%u pid=%u id=%u copies=%u f=%u/%u q=%u age_ms=%u',
+    b'MARBLE GPU LIVE1: b=%u calls=%u/%u sub=%u/%u live=%u wait=%u held=%u lost=%u id=%llu pid=%u m=%u phase=%u ms=%u',
+    b'MARBLE PM IRQ1: cycle=%u waits=%u short=%u run=%u first=%u/%u last=%u/%u same=%u gap=%llu badcv=%u end=%u/%u',
+    b'MARBLE USB MUX1: stage=%s rc=%d cfg=%u ep=%u/%u rx=%u tx=%u bad=%u',
+    b'MARBLE USB CTRL1: type=%02x req=%02x value=%04x index=%04x len=%u',
+)
+K_ARGS_SHA256 = 'b4755ee9c85c6803b9499afd20ed74bda0d30034dba2fbcb7c912fb54946a21a'
+IB_KERNELS = {'0372', '0373', '0374', '0377'}
+FAST_KERNELS = {'0373', '0374', '0377'}
+PM_KERNELS = {'0374', '0377'}
 
 
 def check_fb_markers(kernel, version, image=None):
     for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
-                             ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS)):
+                             ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS),
+                             (K_MARKERS, version == '0377')):
         for marker in markers:
             assert kernel.count(marker + b'\n\0') == int(present), marker
             if image is not None:
@@ -127,7 +139,12 @@ def main():
     if args.kernel in RAW_KERNELS:
         prefix, _, stamp = line.rpartition(' marbletime=')
         assert args.fb_hz in FB_ARGS_SHA256
-        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == FB_ARGS_SHA256[args.fb_hz], 'changed framebuffer boot arguments'
+        if args.kernel == '0377':
+            assert args.fb_hz == 120 and args.keepalive and 'marbleusb=3' in words
+            expected_args = K_ARGS_SHA256
+        else:
+            expected_args = FB_ARGS_SHA256[args.fb_hz]
+        assert stamp == args.marbletime and sha(prefix.encode('ascii')) == expected_args, 'changed framebuffer boot arguments'
         assert baseline['raw_kernel_sha256'] == RAW_KERNELS[args.kernel]
         pos = baseline['cntp_offset']
         assert 0 <= pos <= len(kernel) - 4 and kernel[pos:pos+4] == bytes.fromhex('1f2003d5')
