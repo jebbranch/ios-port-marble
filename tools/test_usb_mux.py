@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = 'bsd/dev/marble_usb.c'
 HEADER = 'bsd/dev/marble_usbmux.h'
 PATCH = ROOT / 'xnu/patches/0377-marble-usbmux.patch'
+PREFERENCE = ROOT / 'xnu/patches/0378-marble-usb-preference.patch'
 
 
 def replay(folder, unified, source):
@@ -23,13 +24,15 @@ def replay(folder, unified, source):
         assert '#define EP_PTP_OUT      1 ' in old and 'ud_epcmd(EP_PTP_OUT, DEPCMD_SETEPCONFIG' in old
         apply(ROOT / 'xnu/marble-diag-2026-12-10/0377-unified-usb.patch', [DRIVER])
         apply(PATCH, [HEADER])
-        if source:
-            for path in [DRIVER, HEADER]:
-                subprocess.run(['diff', '-q', folder / path, source / path], check=True)
     else:
         for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
             if patch.name <= PATCH.name and ('+++ b/' + DRIVER).encode() in patch.read_bytes():
                 apply(patch, [DRIVER, HEADER])
+    assert 'data[0] = 0x3b; data[1] = 0x7a; data[2] = 9;' in (folder / HEADER).read_text()
+    apply(PREFERENCE, [HEADER])
+    if source and unified:
+        for path in [DRIVER, HEADER]:
+            subprocess.run(['diff', '-q', folder / path, source / path], check=True)
     driver = (folder / DRIVER).read_text()
     assert 'marble_usb_gadget_start(dwc, enabled == 3)' in driver
     assert 'if (!ud.mux) {\n\t\tud_if_create();' in driver
@@ -86,6 +89,15 @@ static uint32_t mask, caps=(16u<<12)|(8u<<18), address, configs, fifo, stops, ar
 static uint32_t stalls, clearEp, failEp=99, opened, closed, sent, reply, pending, errorCode, shortSend;
 static uint32_t lastEp, lastCtl, lastSize, txSize;
 static char logText[32768];
+static uint64_t position;
+uint64_t marble_log_position(void) { return position; }
+static int PE_parse_boot_argn(const char *key,void *out,int len) {
+    assert(len==4);
+    if (!strcmp(key,"marbletime")) *(uint32_t *)out=1797295231;
+    else if (!strcmp(key,"marbleadspdelay")) *(uint32_t *)out=5400000;
+    else {assert(!strcmp(key,"marblereboot")); *(uint32_t *)out=1;}
+    return 1;
+}
 static void marble_log_append(const char *p, int n) {
     assert(n>0 && n<240 && p[n-1]=='\n' && strlen(logText)+(size_t)n<sizeof(logText));
     strncat(logText,p,(size_t)n);
@@ -171,6 +183,14 @@ static void dataIn(unsigned n) {
     ud_event(0xc042); ud_event(0x20c0);
     assert(lastEp==0 && lastCtl==TRBCTL_STATUS3); ud_event(0xc040); assert(ud.state==EP0_SETUP);
 }
+static void preference(void) {
+    unsigned before=umx.preferences, rxArms=arms, stopped=stops;
+    ctrl(0xc0,0x45,0,0,4);
+    assert(umx.preferences==before && umx_config[5]==5 && dma[UD_DATA]==umx_config[5]);
+    assert(!dma[UD_DATA+1] && !dma[UD_DATA+2] && !dma[UD_DATA+3]);
+    dataIn(4);
+    assert(umx.preferences==before+1 && ud.configured && umx.rx_busy && arms==rxArms && stops==stopped);
+}
 static void usbIn(const uint8_t *p,unsigned n) {
     assert(umx.rx_busy && n<=UD_FRAME_MAX); memcpy(dma+UD_RX,p,n);
     uint32_t *trb=(uint32_t *)(dma+UMX_TRB_RX); trb[2]=UD_FRAME_MAX-n; trb[3]&=~TRB_HWO;
@@ -202,14 +222,31 @@ int main(void) {
     ctrl(2,1,0,3,0); statusIn(); assert(clearEp==6 && arms==1);
     ctrl(2,1,0,0x84,0); statusIn(); assert(clearEp==9 && arms==1);
     puts("PASS J configuration 5, EP0 STATUS2/3, descriptor-derived bulk/FIFO IDs, no duplicate OUT");
-    uint8_t v[37]={0,0,0,0,0,0,0,20,0,0,0,2,0,0,0,9,0,0,0,0,
+    ctrl(0xa1,0x80,0,2,28); assert(ud.state==EP0_SETUP);
+    preference(); assert(strstr(logText,"PREF1: current=5 preferred=5 device=0 default=0 mode=0 count=1"));
+    ctrl(0xc0,0x45,0,1,4); ctrl(0xc0,0x45,1,0,4); ctrl(0xc0,0x45,0,0,5);
+    assert(stalls==6 && umx.preferences==1 && ud.configured);
+    uint8_t v[37]={0,0,0,0,0,0,0,20,0,0,0,2,0,0,0,8,0,0,0,0,
         0,0,0,2,0,0,0,17,0xfe,0xed,0xfa,0xce,0,0,0xff,0xff,7};
+    usbIn(v,0); usbIn(v,20); assert(umx.negotiated && !umx.setup && txSize==20 && umx.rx==2);
+    txDone(); assert(!umx.tx_busy && umx.tx==1);
+    preference(); assert(umx.negotiated && !umx.setup);
+    tcp(62078,2,0,0,0); assert(!opened && !umx.tx_busy);
+    uint8_t truncated[16]; memcpy(truncated,v+20,16); truncated[7]=16;
+    usbIn(truncated,16); assert(!umx.setup);
+    for(unsigned level=0;level<8;level++) {
+        v[36]=level; usbIn(v+20,17); assert(umx.setup && umx_run.setups==level+1);
+    }
+    assert(strstr(logText,"setup rc=3") && strstr(logText,"setup rc=7"));
+    assert(umx.rejected==2 && umx_run.syns==0);
+    puts("PASS K 2.8 handshake: preference stays 5 across VERSION, strict lengths, levels 0..7, TCP gated");
     usbIn(v,5); usbIn(v+5,32); assert(umx.negotiated && umx.setup && !umx.fill);
     assert(umx.tx_busy && txSize==20 && umx_get32(tx+8)==2 && !umx_get32(tx+12)); txDone();
     usbIn(v,37); assert(txSize==20 && umx.setup); txDone();
     tcp(123,2,0,0,0); assert(!opened && !umx.tx_busy);
     pending=1; tcp(62078,2,0,0,0); umx_poll(); assert(!umx.tx_busy && opened==1);
     pending=0; umx_poll(); assert(txSize==36 && tx[29]==0x12 && umx_get16(tx+14)==17); txDone();
+    preference(); assert(umx.setup && umx.negotiated && !closed && umx_run.connected==1);
     tcp(62078,16,1,1,0); tcp(62078,16,1,1,4024);
     assert(sent==4024 && umx_get32(tx+24)==4025); txDone();
     reply=448; umx_poll(); assert(txSize==484 && tx[36]==0x76 && tx[483]==0x76 && umx_get32(tx+20)==1);
@@ -219,6 +256,13 @@ int main(void) {
     tcp(62078,2,0,0,0); assert(opened==3 && umx.tx_busy);
     ud_event(0x101); assert(!umx.negotiated && !umx.tx_busy && !umx.rx_busy && !ud.configured && closed==3 && stops==2);
     ud_event(0x201); ctrl(0,9,5,0,0); statusIn(); usbIn(v,37); assert(txSize==20); txDone();
+    preference(); assert(umx.preferences==1 && umx_run.connected==2 && umx_run.replies==1);
+    for(unsigned i=0;i<8192;i++)umx_poll();
+    assert(!strstr(logText,"USB RUN1:")); position=1u<<20;
+    for(unsigned i=0;i<8192;i++)umx_poll();
+    char *checkpoint=strstr(logText,"USB RUN1: marbletime=1797295231 reboot=1 delay_ms=5400000 v=4 setup=11 syn=3 connected=2 replies=1 refused=2");
+    assert(checkpoint && !strstr(checkpoint+1,"USB RUN1:"));
+    puts("PASS cumulative USB counters survive reset; one checkpoint per MiB with no idle writes");
     puts("PASS split, combined and repeated VERSION/SETUP, real framing, port filtering, partial I/O, reconnect");
     uint8_t bad[8]={0,0,0,0,0xff,0xff,0xff,0xff}; usbIn(bad,8); assert(umx.rejected==1 && !umx.fill);
     ctrl(0,9,0,0,0); statusIn(); assert(!ud.configured && mask==3);

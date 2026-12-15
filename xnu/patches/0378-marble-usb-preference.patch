@@ -1,0 +1,174 @@
+diff --git a/bsd/dev/marble_usbmux.h b/bsd/dev/marble_usbmux.h
+index fe00866..d169f4d 100644
+--- a/bsd/dev/marble_usbmux.h
++++ b/bsd/dev/marble_usbmux.h
+@@ -27,6 +27,8 @@ static const uint8_t umx_config[] = {
+ 	7, 5, 0x06, 2, 0, 2, 0, 7, 5, 0x87, 2, 0, 2, 0,
+ };
+ _Static_assert(sizeof(umx_config) == 94, "USB configuration length");
++/* bConfigurationValue is a USB value, independent of the descriptor index. */
++#define UMX_CONFIG_VALUE umx_config[5]
+ static const char *const umx_strings[] = {
+ 	NULL, "Apple Inc.", "iPhone", "00008030001d54540a05002e1b2c3d4e5f607182", NULL,
+ 	"Apple USB Multiplexor", "PTP", "NCM Control", "NCM Data",
+@@ -42,12 +44,50 @@ struct umx_client {
+ static struct {
+ 	struct umx_client clients[UMX_CLIENTS];
+ 	uint8_t input[UMX_LIMIT], queue[UMX_QUEUE][UD_FRAME_MAX];
+-	uint32_t fill, length[UMX_QUEUE], head, count, rx, tx, rejected;
++	uint32_t fill, length[UMX_QUEUE], head, count, rx, tx, rejected, preferences;
+ 	uint16_t tx_seq, rx_seq, halted;
+ 	uint8_t rx_resource, tx_resource, request, status_ep;
+ 	bool negotiated, setup, rx_busy, tx_busy, cfg_pending, failed;
+ } umx;
+ 
++/* Preserve handshake progress across bus resets and a wrapped 4 MiB ring.
++ * Never log payloads or idle periodic records. Only the USB thread updates it. */
++extern uint64_t marble_log_position(void);
++static struct {
++	uint32_t versions, setups, syns, connected, replies, refusals;
++	int last_error;
++} umx_run;
++
++static void
++umx_checkpoint(void)
++{
++	static uint64_t last;
++	static unsigned poll;
++	uint64_t pos;
++	uint32_t stamp = 0, reboot = 0, wait_ms = 0;
++	char line[224];
++	int n;
++
++	if (++poll & 4095u) {
++		return;
++	}
++	pos = marble_log_position();
++	if (pos - last < (1u << 20)) {
++		return;
++	}
++	last = pos;
++	(void)PE_parse_boot_argn("marbletime", &stamp, sizeof(stamp));
++	(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++	(void)PE_parse_boot_argn("marbleadspdelay", &wait_ms, sizeof(wait_ms));
++	n = snprintf(line, sizeof(line),
++	    "MARBLE USB RUN1: marbletime=%u reboot=%u delay_ms=%u v=%u setup=%u syn=%u connected=%u replies=%u refused=%u err=%d\n",
++	    stamp, reboot, wait_ms, umx_run.versions, umx_run.setups, umx_run.syns,
++	    umx_run.connected, umx_run.replies, umx_run.refusals, umx_run.last_error);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++}
++
+ static uint16_t
+ umx_get16(const uint8_t *p)
+ {
+@@ -255,10 +295,10 @@ umx_setup(void)
+ 	} else if (type == 0 && req == 5 && value <= 127 && !index && !length && !ud.configured) {
+ 		dwc_wr(DCFG, (dwc_rd(DCFG) & ~(127u << 3)) | ((uint32_t)value << 3));
+ 		ok = true;
+-	} else if (type == 0 && req == 9 && !index && !length && (value == 0 || value == 5)) {
++	} else if (type == 0 && req == 9 && !index && !length && (value == 0 || value == UMX_CONFIG_VALUE)) {
+ 		ok = umx_reset() && (value == 0 || umx_configure());
+ 	} else if (type == 0x80 && req == 8 && !value && !index && length == 1) {
+-		data[0] = ud.configured ? 5 : 0;
++		data[0] = ud.configured ? UMX_CONFIG_VALUE : 0;
+ 		n = 1;
+ 		ok = true;
+ 	} else if (type == 1 && req == 11 && ud.configured && index < 4 && !value && !length) {
+@@ -286,9 +326,11 @@ umx_setup(void)
+ 		}
+ 	} else if (type == 0x40 && req == 0x40 && !length) {
+ 		ok = true; /* No change to charging hardware. */
+-	} else if (type == 0xc0 && req == 0x45 && length == 4) {
+-		/* Preserve J's 4-byte compatibility response. */
+-		data[0] = 0x3b; data[1] = 0x7a; data[2] = 9; data[3] = 0;
++	} else if (type == 0xc0 && req == 0x45 && !value && !index && length == 4) {
++		/* macOS polls the preferred configuration even after VERSION.
++		 * This personality has a single configuration and no mode switch. */
++		data[0] = UMX_CONFIG_VALUE;
++		data[1] = data[2] = data[3] = 0;
+ 		n = 4;
+ 		ok = true;
+ 	}
+@@ -317,6 +359,16 @@ umx_status_done(void)
+ 		umx_trace("set-complete", 0);
+ 	} else if (umx.request == 8) {
+ 		umx_trace("get-complete", 0);
++	} else if (umx.request == 0x45 && (++umx.preferences <= 3 || !(umx.preferences & 63))) {
++		const uint8_t *p = (const uint8_t *)(ud.dma + UD_DATA);
++		char line[160];
++		int n = snprintf(line, sizeof(line),
++		    "MARBLE USB PREF1: current=%u preferred=%u device=%u default=%u mode=%u count=%u\n",
++		    ud.configured ? (unsigned)UMX_CONFIG_VALUE : 0u, (unsigned)p[0], (unsigned)p[1],
++		    (unsigned)p[2], (unsigned)p[3], umx.preferences);
++		if (n > 0 && n < (int)sizeof(line)) {
++			marble_log_append(line, n);
++		}
+ 	}
+ 	umx.request = 0;
+ }
+@@ -391,6 +443,8 @@ umx_tcp(struct umx_client *c, uint8_t flags, const void *data, uint32_t n)
+ static void
+ umx_refuse(struct umx_client *c, int error)
+ {
++	umx_run.refusals++;
++	umx_run.last_error = error;
+ 	umx_trace("refused", error);
+ 	(void)umx_tcp(c, 0x14, NULL, 0);
+ 	umx_close(c);
+@@ -404,6 +458,7 @@ umx_connected(struct umx_client *c)
+ 		umx_close(c);
+ 		return;
+ 	}
++	umx_run.connected++;
+ 	umx_trace("loopback-connected", 0);
+ }
+ 
+@@ -435,6 +490,7 @@ umx_receive_tcp(uint8_t *t, uint32_t bytes)
+ 		return;
+ 	}
+ 	if (flags == 2 && bytes == off) {
++		umx_run.syns++;
+ 		if (c) {
+ 			umx_close(c);
+ 		} else {
+@@ -519,6 +575,7 @@ umx_frame(uint8_t *p, uint32_t n)
+ 		umx_put32(answer + 12, 0);
+ 		umx_put32(answer + 16, 0);
+ 		umx.negotiated = true;
++		umx_run.versions++;
+ 		umx_kick();
+ 		umx_trace("version", (int)umx_get32(p + 12));
+ 		return;
+@@ -529,9 +586,12 @@ umx_frame(uint8_t *p, uint32_t n)
+ 		return;
+ 	}
+ 	umx.rx_seq = umx_get16(p + 12);
+-	if (proto == 2 && n == 17 && p[16] == 7) {
++	if (proto == 2 && n == 17) {
++		/* The byte is the host's log level. Record it without changing
++		 * local logging or requiring a particular host verbosity. */
+ 		umx.setup = true;
+-		umx_trace("setup", 0);
++		umx_run.setups++;
++		umx_trace("setup", (int)p[16]);
+ 	} else if (proto == 6 && umx.setup) {
+ 		umx_receive_tcp(p + 16, n - 16);
+ 	} else {
+@@ -578,6 +638,7 @@ umx_input(const uint8_t *data, uint32_t len)
+ static void
+ umx_poll(void)
+ {
++	umx_checkpoint();
+ 	if (!ud.configured || umx.failed) {
+ 		return;
+ 	}
+@@ -616,6 +677,7 @@ umx_poll(void)
+ 			umx_refuse(c, err ? err : ECONNRESET);
+ 		} else if (umx_tcp(c, 0x10, buf, (uint32_t)got)) {
+ 			if (c->send == 1 + got) {
++				umx_run.replies++;
+ 				umx_trace("service-reply", (int)got);
+ 			}
+ 		} else {
