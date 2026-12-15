@@ -1437,3 +1437,7 @@ Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `l
 15:16:39 连接 62078，QueryType 等待 24.002 秒收到 0 B。操作者手动重启，15:18:53 确认 Recovery。
 `marbletime=1797318352` 与 CFG1 匹配。两次采样都指向 `lockdownd` 创建 CESM 上下文时的同步 Mach 请求 1203。
 未确认该消息是否被服务端接收。见 [O 轮实测](../../verify/native-metal-0381-20261215-o/result.md)。
+
+同日只读补查三份 launchd 日志，完整启动参数与 L、M、O 的 ring 逐项一致。`fairplayd.H2` 分别有
+228、36、24 次短时运行后 `exit(0)`，三轮首轮退出后均延后 9 秒重启，之后每次延后 10 秒。
+无新增开机。见 [PID 配对及复核方法](../handoff/usb-lockdown-20H392.md)。
