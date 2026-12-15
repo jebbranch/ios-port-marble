@@ -5,9 +5,16 @@
 
 ## 一句话
 
-最后一次实机为 0379 M，已回 Recovery。0380 将八项固定参数合为 `marblecfg=m1`，启动参数 586 → 486 B，
-打开 `lockdownd` 采样后 494 B。两份镜像均通过离线验证，尚未启动。见 [配置与验证](../handoff/boot-profile-m1.md)。
-下一步核实采样日志能否完整回收，定位服务启动阶段。见 [同机型与 Pong 对照](../handoff/usb-lockdown-20H392.md)。
+0381 O 已实测，操作者手动重启回 Recovery。两轮采样均显示 `lockdownd` 主线程停在 `FairPlayGetHWInfo`
+的同步 Mach 调用，早于远程服务初始化。优先核对 `fairplayd.H2` 是否启动、何时退出和请求处理情况。
+见 [O 轮判定](../../verify/native-metal-0381-20261215-o/result.md)。
+
+## 2026-12-15，0381 O 定位到本地服务初始化期间的等待
+
+0380 的 [m1 配置](../handoff/boot-profile-m1.md) 首次在实机得到验证，494 B 参数和 CFG1 八项符合预期。
+O 轮 USB 两次协商成功，62078 能连接，QueryType 等待 24 秒收到 0 B。设备的 18 个本地连接累计写入 5522 B，
+回复计数为零。两个线程分别在两次采样中保持相同的调用栈。`fairplayd.H2` 的配置和文件都在，单次进程快照未见该进程。
+目前无法区分未拉起、短时退出和请求未完成。自动复位和信任提示未确认。见 [服务诊断](../handoff/usb-lockdown-20H392.md)。
 
 ## 2026-12-15，0379 M 向 iOS 发布 USB 连接状态
 

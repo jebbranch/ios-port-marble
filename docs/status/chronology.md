@@ -1430,3 +1430,10 @@ Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `l
 
 `marblecfg=m1` 保留单项覆盖，镜像头实读 486 B，比 0379 少 100 B。打开 `lockdownd` 采样的 N 候选为 494 B。
 主机测试用真实解析器核对两份新镜像与 0379，八项一致。未启动设备。见 [0380 验证记录](../handoff/boot-profile-m1.md)。
+
+## 2026-12-15 NativeMetal O 两轮采样均停在 FairPlayGetHWInfo
+
+0381 改用 SMP2 分段写入日志。15:13:29 完成一次 RAM 启动交接，15:14:16、15:14:52 均以配置 5 枚举。
+15:16:39 连接 62078，QueryType 等待 24.002 秒收到 0 B。操作者手动重启，15:18:53 确认 Recovery。
+`marbletime=1797318352` 与 CFG1 匹配。两次采样都指向 `lockdownd` 创建 CESM 上下文时的同步 Mach 请求 1203。
+未确认该消息是否被服务端接收。见 [O 轮实测](../../verify/native-metal-0381-20261215-o/result.md)。
