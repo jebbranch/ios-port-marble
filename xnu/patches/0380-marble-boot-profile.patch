@@ -1,8 +1,8 @@
 diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
-index be1829b..015bae8 100644
+index be1829b..c1959e1 100644
 --- a/bsd/dev/marble_ufs.c
 +++ b/bsd/dev/marble_ufs.c
-@@ -875,6 +875,35 @@ marble_log_thread(__unused void *arg, __unused wait_result_t wr)
+@@ -875,6 +875,36 @@ marble_log_thread(__unused void *arg, __unused wait_result_t wr)
  	}
  }
  
@@ -17,6 +17,7 @@ index be1829b..015bae8 100644
 +	};
 +	char profile[8], line[192];
 +	int values[sizeof(keys) / sizeof(keys[0])];
++	int n;
 +	uint32_t stamp = 0;
 +
 +	if (!PE_parse_boot_arg_str("marblecfg", profile, sizeof(profile))) {
@@ -27,7 +28,7 @@ index be1829b..015bae8 100644
 +		values[i] = -1;
 +		(void)PE_parse_boot_argn(keys[i], &values[i], sizeof(values[i]));
 +	}
-+	int n = snprintf(line, sizeof(line),
++	n = snprintf(line, sizeof(line),
 +	    "MARBLE CFG1: marbletime=%u cfg=%s touch=%d/%d noconsole=%d batt=%d glink=%d i2c=%d logsecs=%d wpa=%d\n",
 +	    stamp, profile, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
 +	if (n > 0 && n < (int)sizeof(line)) {
@@ -38,7 +39,7 @@ index be1829b..015bae8 100644
  static void
  marble_log_start(void)
  {
-@@ -889,6 +918,7 @@ marble_log_start(void)
+@@ -889,6 +919,7 @@ marble_log_start(void)
  	if (marble_log_secs == 0 || marble_log_secs > 60) {
  		marble_log_secs = MARBLE_LOG_SECS;
  	}
