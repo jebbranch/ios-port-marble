@@ -176,10 +176,10 @@ index d169f4d..c95512b 100644
  		}
  	}
 diff --git a/iokit/Kernel/arm/MarblePlatformExpert.cpp b/iokit/Kernel/arm/MarblePlatformExpert.cpp
-index c61421c..3da9486 100644
+index c61421c..b6e14c6 100644
 --- a/iokit/Kernel/arm/MarblePlatformExpert.cpp
 +++ b/iokit/Kernel/arm/MarblePlatformExpert.cpp
-@@ -27,6 +27,79 @@ OSDefineMetaClassAndStructors(MarblePlatformExpert, IODTPlatformExpert);
+@@ -27,6 +27,81 @@ OSDefineMetaClassAndStructors(MarblePlatformExpert, IODTPlatformExpert);
  
  extern "C" void marble_log_sync(void);
  
@@ -194,6 +194,8 @@ index c61421c..3da9486 100644
 +	OSDeclareDefaultStructors(AppleUSBDeviceMux);
 +};
 +OSDefineMetaClassAndStructors(AppleUSBDeviceMux, IOService);
++
++extern "C" bool marble_usb_mux_state(bool active, int *status);
 +
 +static bool
 +marble_mux_attach(IOService *node, IOService *parent, const char *name)
