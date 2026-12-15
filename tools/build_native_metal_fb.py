@@ -10,11 +10,26 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_native_metal import (ROOT, RAW_KERNELS, KERNELS, FAST_KERNELS, MUX_KERNELS, FB_ARGS_SHA256,
-                                 REBOOT_90M_KERNELS, boot_header, check_fb_markers, sha)
+                                 M1_ARGS_SHA256, M1_KERNELS, REBOOT_90M_KERNELS, boot_header, check_fb_markers, sha)
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
          'marblebufs=30 marbleamp=0 marblei2c=0 marbleadspdelay=90000 marblefb_hz={fb_hz}')
+
+
+def boot_flags(version, hz, sample):
+    flags = FLAGS.format(fb_hz=hz).split()
+    if version in MUX_KERNELS:
+        flags.append('marbleusb=3')
+    if version in REBOOT_90M_KERNELS:
+        # marble_bringup_profile() defaults to 0. Keep explicit quiet audio limits.
+        flags.remove('marblebringup=0')
+        flags[flags.index('marbleadspdelay=90000')] = 'marbleadspdelay=5400000'
+    if version in M1_KERNELS:
+        # Keep the reference values in FLAGS. mkimage elides exact matches only.
+        flags.insert(0, 'marblecfg=m1')
+        flags.append('marblesample=' + sample)
+    return flags
 
 
 def main():
@@ -22,7 +37,8 @@ def main():
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
     ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
-    ap.add_argument('--reboot-90m', action='store_true', help='0378/0379: reset after the 90-minute ADSP delay')
+    ap.add_argument('--reboot-90m', action='store_true', help='0378–0380: reset after the 90-minute ADSP delay')
+    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='0380 process sampler target')
     ap.add_argument('--fb-hz', type=int, choices=FB_ARGS_SHA256, default=30)
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
@@ -32,7 +48,9 @@ def main():
     if args.kernel in MUX_KERNELS and args.fb_hz != 120:
         ap.error('USB mux tests keep the 120 Hz baseline')
     if args.reboot_90m != (args.kernel in REBOOT_90M_KERNELS):
-        ap.error('--reboot-90m is required for 0378/0379 and unavailable for other kernels')
+        ap.error('--reboot-90m is required for 0378–0380 and unavailable for other kernels')
+    if args.sample != '-' and args.kernel not in M1_KERNELS:
+        ap.error('--sample requires 0380')
     out = ROOT / 'out' / args.label
     dest = ROOT / 'images' / (args.label + '.img')
     if dest.exists() or out.exists():
@@ -62,13 +80,7 @@ def main():
 
     run([sys.executable, '-I', 'tools/prelink_build.py', ROOT.parent / 'iphone-x-recon/artifacts/kernelcache-20H392.macho',
          kernel_path, '--closure-of', ','.join(closure), '--out-dir', prelink], 'prelink.log')
-    flags = FLAGS.format(fb_hz=args.fb_hz).split()
-    if args.kernel in MUX_KERNELS:
-        flags.append('marbleusb=3')
-    if args.reboot_90m:
-        # marble_bringup_profile() defaults to 0. Keep explicit quiet audio limits.
-        flags.remove('marblebringup=0')
-        flags[flags.index('marbleadspdelay=90000')] = 'marbleadspdelay=5400000'
+    flags = boot_flags(args.kernel, args.fb_hz, args.sample)
     run(['bash', 'scripts/mkimage.sh', *flags], 'image.log')
     image = (ROOT / 'images/shim-iosroot-adsp.img').read_bytes()
     _, cmdline = boot_header(image)
@@ -83,7 +95,8 @@ def main():
     with staged.open('xb') as f:
         f.write(image)
     run([sys.executable, '-I', 'tools/verify_native_metal.py', staged, stamp, '--kernel', args.kernel,
-         '--base', out, *([] if args.reboot_90m else ['--keepalive']), '--fb-hz', str(args.fb_hz)], 'verified.json')
+         '--base', out, *([] if args.reboot_90m else ['--keepalive']), '--fb-hz', str(args.fb_hz),
+         '--sample', args.sample], 'verified.json')
     os.link(staged, dest)
     staged.unlink()
     print((out / 'verified.json').read_text())

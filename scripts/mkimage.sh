@@ -2,7 +2,8 @@
 # Build the RAM-only boot image:
 #   patched XNU kernel + ADSP firmware blob -> XNU payload -> shim -> boot.img
 #
-#   ADSP_FW_DIR=/path/to/adsp2-segments ./scripts/mkimage.sh [extra boot args ...]
+#   ADSP_FW_DIR=/path/to/adsp2-segments ./scripts/mkimage.sh [--cmdline-only] [extra boot args ...]
+#   marblecfg=m1 selects the 0380 board defaults. Individual flags override them.
 #
 # Inputs:
 #   out/kernel.adsp          from scripts/fetch_kernel.sh
@@ -20,16 +21,11 @@ K="${KERNEL:-$OUT/kernel.adsp}"
 FW_DIR="${ADSP_FW_DIR:-$HOME/Desktop/marble-ios/work/adsp-fw}"
 
 [ -f "$K" ] || { echo "missing $K; run scripts/fetch_kernel.sh first" >&2; exit 1; }
-[ -f "$FW_DIR/adsp2.mdt" ] || {
-  echo "missing $FW_DIR/adsp2.mdt; run scripts/extract_adsp_fw.sh" >&2; exit 1; }
-
-python3 -I - "$K" <<'PY'
-import sys
-d = open(sys.argv[1], 'rb').read()
-n = d.count(bytes.fromhex('28e21bd5'))
-if n:
-    sys.exit('refusing: kernel still has %d unpatched MSR CNTP_CTL' % n)
-PY
+cmdline_only=0
+if [ "${1:-}" = --cmdline-only ]; then
+  cmdline_only=1
+  shift
+fi
 
 # ufsroot_* describe the HFS+ root image that lives in this phone's userdata
 # partition.  Change them if your partition layout differs.
@@ -39,51 +35,12 @@ PY
 #   marblekeys=1   - xnu/patches/0060-marble-keys...:marble_keys_init() starts at
 #                   int enabled = 1, so only marblekeys=0 changes anything
 CMDLINE='debug=0xc serial=3 cpus=1 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblebatt=1 marbleglink=1 marblereboot=1'
-for a in "$@"; do
-  if [[ "$a" == *=* ]]; then
-    key="${a%%=*}"
-    if [[ " $CMDLINE " == *" $key="* ]]; then
-      CMDLINE=$(python3 -c 'import re, sys; s, k, a = sys.argv[1], sys.argv[2], sys.argv[3]; print(re.sub(r"(?:(?<=^)|(?<= ))" + re.escape(k) + r"=[^ ]*", lambda _: a, s, count=1))' "$CMDLINE" "$key" "$a")
-      continue
-    fi
-  fi
-  CMDLINE="$CMDLINE $a"
-done
-# KEEPALIVE=1 builds an image that stays in iOS instead of resetting itself
-# after boot.  Use it when a human needs to touch the GUI (e.g. to feel the
-# haptics); log collection needs the default reset behaviour.
-if [ "${KEEPALIVE:-0}" = 1 ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed 's/ *marblereboot=1//')
-fi
-# CPUS=n replaces the single-core default; interactive testing needs the
-# other cores available or every GPIO-bitbang or I2C scan stalls the UI.
-if [ -n "${CPUS:-}" ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed "s/cpus=[0-9]*/cpus=$CPUS/")
-fi
-# QUIET=1 turns kernel debug output and the persistent MARBLELOG ring off
-# (debug=0 + marblelog=0).  The ring costs disk I/O; skip it on keepalive
-# images where no log collection is planned.
-if [ "${QUIET:-0}" = 1 ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed 's/debug=0xc/debug=0/')
-  CMDLINE="$CMDLINE marblelog=0"
-fi
+# Compose before checking the byte budget. KEEPALIVE=1 removes the timed
+# reset, CPUS=n overrides the core count, QUIET=1 disables debug and the ring,
+# and MARBLEIOLOG=name[,name] enables the 0049 userspace IOKit query trace.
+CMDLINE=$(python3 -I "$ROOT/scripts/marble_profile.py" "$K" "$CMDLINE" "$@")
 # Host wall clock at image build time; XNU sets its calendar from this.
 CMDLINE="$CMDLINE marbletime=$(date +%s)"
-
-# MARBLEIOLOG=<procname[,procname]> turns on the userspace IOKit query trace
-# that 0049-marble-iokit-trace.patch already compiles into every kernel:
-# every io_service_get_matching_services / _service / add_notification /
-# registry-path lookup made by a named process is printed as
-#   IOK <name>: matching <dict> -> <N found | class | none>
-# capped at 400 lines per boot.  The base string carries marbleiolog=- (off), so
-# the flag has to be substituted rather than appended - PE_parse_boot_argn
-# returns the FIRST match, and the base copy comes earlier in the line.  This
-# has never been enabled in any archived ring (no "IOK " line in logs/ring-*.txt
-# at all), which makes it the cheapest answer we can get to "does anything in
-# userspace even look for an audio class".
-if [ -n "${MARBLEIOLOG:-}" ]; then
-  CMDLINE=$(printf '%s' "$CMDLINE" | sed "s/marbleiolog=-/marbleiolog=${MARBLEIOLOG}/")
-fi
 
 # The boot-args field is 607 bytes: mkpayload.py puts CMDLINE at 0x48 and the
 # segment table at 0x2a8, i.e. BOOT_LINE_LENGTH 608 (kernel + sysctl copy it
@@ -93,11 +50,19 @@ fi
 # uncapped at 1200 buffers instead of 30), and ring-i4's "marblebufs=30" was cut
 # mid-value into "marblebufs=3" and then looked like a valid measurement.
 # Budget 590 so a future append cannot land exactly on the edge.
-if [ "${#CMDLINE}" -gt 590 ]; then
-  echo "::error::cmdline is ${#CMDLINE} bytes; the field holds 607 and byte 590 is the budget." >&2
+cmdline_bytes=$(printf '%s' "$CMDLINE" | wc -c | tr -d ' ')
+if [ "$cmdline_bytes" -gt 590 ]; then
+  echo "::error::cmdline is $cmdline_bytes bytes; the field holds 607 and byte 590 is the budget." >&2
   echo "   tail that would be lost: ${CMDLINE:560}" >&2
   exit 1
 fi
+if [ "$cmdline_only" = 1 ]; then
+  printf '%s\n' "$CMDLINE"
+  exit 0
+fi
+
+[ -f "$FW_DIR/adsp2.mdt" ] || {
+  echo "missing $FW_DIR/adsp2.mdt; run scripts/extract_adsp_fw.sh" >&2; exit 1; }
 
 mkdir -p "$OUT"
 

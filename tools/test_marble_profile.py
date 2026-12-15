@@ -79,6 +79,9 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         line = argv[i]; ring[0] = 0;
         marble_log_start();
+        char target[128] = {0};
+        assert(PE_parse_boot_argn("marblesample", target, sizeof(target)));
+        assert(!strcmp(target, strstr(line, " marblesample=lockdownd ") ? "lockdownd" : "-"));
         expect("marbletouch", 0); expect("marble_touch", 1); expect("marblefb_noconsole", 1);
         expect("marblebatt", 0); expect("marbleglink", 0); expect("marblei2c", 0);
         expect("ufslogsecs", 1); expect("sweetwpa", 0);
@@ -86,6 +89,7 @@ int main(int argc, char **argv) {
         assert(marble_log_secs == 1);
         if (strstr(line, "marblecfg=m1")) {
             assert(strstr(ring, " cfg=m1 touch=0/1 noconsole=1 batt=0 glink=0 i2c=0 logsecs=1 wpa=0\n"));
+            assert(strstr(line, " marbletime=") && strstr(ring, strstr(line, " marbletime=")));
             fputs(ring, stdout);
         } else { assert(!ring[0]); }
     }

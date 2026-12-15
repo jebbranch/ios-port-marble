@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import mkpayload
 from mkfwblob import METAL_FILES, collect
+from marble_profile import CFG1, M1, check_m1, key
 
 KERNELS = {
     '0370': '8e2fca908c445b8ec49a7ea842143d870d5d6c7927d65fcd9d1ec84eac9a2820',
@@ -23,6 +24,7 @@ KERNELS = {
     '0377': 'a759b5762f782d1889ed5f3356e62afcfa6b2611467948c13a2553e36209c9d5',
     '0378': '59292a42cc66b190cc0f151f64aff28042fcd8fae9be932d0e8be15132609d19',
     '0379': 'd26d0dca9a83bbd1d700ac4b7fae0e39fed964e18ebd40805d84e9ef3e8c4da2',
+    '0380': 'b8a430cb7485b7b1cab92b809e7fbf50b672f8223f7c306d55dfd4cca7fa4af7',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
@@ -32,6 +34,7 @@ RAW_KERNELS = {
     '0377': '69827c1728df4651aa2d03489221e31be42fb57364666f1f3c83f6a9686aaa42',
     '0378': 'fd1549f3e11d1b66e3d8d7354a76b07b5fc72bab45238f969e8dc04d88798ccd',
     '0379': '7e21cad7762437171475f92cfd243b50c55f90380d6a68e4e20fd591df8bd34e',
+    '0380': '5ffe2ebfb72a0d252e90929000ee953fb46df46cc793315bfae221edef4f47b9',
 }
 # Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
@@ -42,6 +45,7 @@ FB_DISKS = {
     '0377': '5d25036b9be0a9e9902ece4288e412f7e7c6dd0b317f7998d1406433028c6dc1',
     '0378': '85bd63634787d488143ff941670a77c37a5fb74195b6ea008be3c272bcc5b2e5',
     '0379': '174a5d30618ba825f72696c21f2298067faafe89379b4b373dd6509bb3219908',
+    '0380': 'c227a20882808a5d5173431fd1aadaba2cfc83d1886c3767e4f4889d06a0cbed',
 }
 # Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
@@ -81,7 +85,13 @@ M_MARKERS = (
     b'MARBLE USB LINK1: active=%u cfg=%u setup=%u edges=%u rc=%d',
     b'MARBLE USB FLOW1: stage=%s link=%u conn=%u wrote=%u win=%u tosvc=%u fromsvc=%u usb_in=%u',
 )
-REBOOT_90M_KERNELS = {'0378', '0379'}
+M1_ARGS_SHA256 = {
+    '-': 'd775a451f2dc4baeec05fe44b7f1d00063e144f6c31c67db4c7ff0741fc69d29',
+    'lockdownd': '38303608a18d4b8331bc249be1348cb9ad21ff862a36cfd9bcaecf0acae2bc3e',
+}
+M1_KERNELS = {'0380'}
+LINK_KERNELS = {'0379'} | M1_KERNELS
+REBOOT_90M_KERNELS = {'0378'} | LINK_KERNELS
 MUX_KERNELS = {'0377'} | REBOOT_90M_KERNELS
 PM_KERNELS = {'0374'} | MUX_KERNELS
 FAST_KERNELS = {'0373'} | PM_KERNELS
@@ -92,12 +102,21 @@ def check_fb_markers(kernel, version, image=None):
     for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
                              ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS),
                              (K_MARKERS, version in MUX_KERNELS), (L_MARKERS, version in REBOOT_90M_KERNELS),
-                             (M_MARKERS, version == '0379')):
+                             (M_MARKERS, version in LINK_KERNELS), ((CFG1,), version in M1_KERNELS)):
         for marker in markers:
             assert kernel.count(marker + b'\n\0') == int(present), marker
             if image is not None:
                 assert image.count(marker) == int(present), marker
     assert kernel.count(b'marbleibdiag\0') == int(version in IB_KERNELS)
+    if version in M1_KERNELS:
+        check_m1(kernel)
+        for marker in (b'SMP --- sample %d', b'SMP %s[%d] slide 0x%llx mh 0x%llx',
+                       b'SMP %s t%d pc 0x%llx lr 0x%llx sp 0x%llx bt'):
+            assert kernel.count(marker) == 1, marker
+            if image is not None:
+                assert image.count(marker) == 1, marker
+        if image is not None:
+            assert image.count(M1.encode('ascii') + b'\0') == 1
     assert b'marblefb_hz\0' in kernel
     if version in PM_KERNELS:
         assert b'platform-sleep-wake-after\0' in kernel
@@ -128,17 +147,31 @@ def main():
     ap.add_argument('--fb-hz', type=int, choices=(10, 15, 20, 30, 60, 120),
                     help='require this explicit marblefb_hz value (default requires no override)')
     ap.add_argument('--kernel', choices=KERNELS, default='0370')
+    ap.add_argument('--sample', choices=M1_ARGS_SHA256, default='-', help='0380 process sampler target')
     ap.add_argument('--base', type=Path, default=ROOT / 'out/audio2-s16-0370-20261213')
     args = ap.parse_args()
     if not __debug__:
         ap.error('requires assertions')
     if args.fb_hz == 120 and args.kernel not in FAST_KERNELS:
         ap.error('120 Hz requires the 8333 us framebuffer timer')
+    if args.sample != '-' and args.kernel not in M1_KERNELS:
+        ap.error('--sample requires 0380')
     image = args.image.read_bytes()
     base, line = boot_header(image)
     assert re.fullmatch(r'[1-9][0-9]{9}', args.marbletime)
     words = line.split()
-    assert len(line) <= 590 and len({s.split('=')[0] for s in words}) == len(words)
+    assert len(line) <= 590 and len({key(s) for s in words}) == len(words)
+    effective = {key(w): w for w in words}
+    if args.kernel in M1_KERNELS:
+        assert 'marblecfg=m1' in words, '0380 requires marblecfg=m1'
+        assert f'marblesample={args.sample}' in words, 'wrong 0380 sampler target'
+        # The pinned pair intentionally has no overrides. Verify all explicit
+        # keys against the literal hash below, and allow only missing m1 keys.
+        for word in M1.split():
+            assert key(word) not in effective, 'unexpected override: ' + word
+            effective[key(word)] = word
+    else:
+        assert 'marblecfg' not in effective
     required = ('cpus=8 marbleprelink=1 marblegpu=2 marblegpudelay=2000 marblemetal=1 '
                 'sweetwpa=0 marbleaudioinstall=0 marbleglink=0 marbleamp=0 marblei2c=0 '
                 'marbleadsp=1 marblebufs=30 marblelisten=0 marblebatt=0 marbletime=' + args.marbletime)
@@ -148,7 +181,7 @@ def main():
     else:
         required += ' marbleadspdelay=90000 marblebringup=0'
     for word in required.split():
-        assert word in words, word
+        assert effective.get(key(word)) == word, word
     reset_args = [word for word in words if word.partition('=')[0] == 'marblereboot']
     assert reset_args == ([] if args.keepalive else ['marblereboot=1']), 'unexpected reset mode'
     fb_args = [word for word in words if word.partition('=')[0] == 'marblefb_hz']
@@ -165,6 +198,8 @@ def main():
             assert args.fb_hz == 120 and 'marbleusb=3' in words
             assert args.keepalive == (args.kernel == '0377')
             expected_args = K_ARGS_SHA256 if args.keepalive else L_ARGS_SHA256
+            if args.kernel in M1_KERNELS:
+                expected_args = M1_ARGS_SHA256[args.sample]
         else:
             expected_args = FB_ARGS_SHA256[args.fb_hz]
         assert stamp == args.marbletime and sha(prefix.encode('ascii')) == expected_args, 'changed framebuffer boot arguments'
@@ -195,8 +230,8 @@ def main():
     assert len(disk) == length and (magic, version, table, n) == (b'MARBLEFW', 1, 24, 37)
     files = {}
     for i in range(n):
-        key, start, size = struct.unpack_from('<32sII', disk, table + i*40)
-        name = key.rstrip(b'\0').decode('ascii')
+        raw_name, start, size = struct.unpack_from('<32sII', disk, table + i*40)
+        name = raw_name.rstrip(b'\0').decode('ascii')
         assert name not in files and start >= table + 40*n and start + size <= length and start % 4 == 0
         files[name] = disk[start:start+size]
     native = ROOT / 'out/nativemetal/payload'
@@ -212,7 +247,7 @@ def main():
         assert sha(files[name]) == digest, name
     for name in ('metal.bin', 'metalprobe.bin', 'shim.bin'):
         subprocess.run(['codesign', '--verify', '--strict', native / name], check=True)
-    if args.kernel == '0379':
+    if args.kernel in LINK_KERNELS:
         # The built-in mux is the only controller owner in this profile.
         for name in (b'AppleUSBDeviceMux', b'IOUSBDeviceInterface'):
             assert name + b'\0' in kernel and name not in bytes(files['prelink.plist']), name
