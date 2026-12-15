@@ -1414,3 +1414,8 @@ HID 仍工作。见 [J 轮实机记录](../../verify/native-metal-0374-20261215-
 usbmuxd 精确列出 USB 目标，随后核到接口独占和 62078 连接成功。10:13:08 的 QueryType 单次等待 24 秒
 收到 0 字节，未进入版本读取或配对。回 Recovery 后日志身份匹配，两次握手、26 次本地连接、0 次服务回复。
 未见自动复位标记。见 [L 轮实测](../../verify/native-metal-0378-20261215-l/result.md)。
+
+## 2026-12-15 NativeMetal M 向 iOS 发布 USB 连接状态
+
+0379 保留 L 的 90 分钟等待和原用户态。11:32:21 完成一次 RAM 启动交接，停止设备轮询。
+`marbletime=1797304270`，LINK1 和 FLOW1 待后续核验。见 [M 轮交接记录](../../verify/native-metal-0379-20261215-m/result.md)。
