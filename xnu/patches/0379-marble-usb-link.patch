@@ -1,0 +1,261 @@
+diff --git a/bsd/dev/marble_usbmux.h b/bsd/dev/marble_usbmux.h
+index d169f4d..c95512b 100644
+--- a/bsd/dev/marble_usbmux.h
++++ b/bsd/dev/marble_usbmux.h
+@@ -37,14 +37,14 @@ static const char *const umx_strings[] = {
+ struct umx_client {
+ 	socket_t so;
+ 	uint16_t port;
+-	uint32_t send, recv, ack, window, attempts;
++	uint32_t send, recv, ack, window, attempts, writes, polls;
+ 	bool connecting, established;
+ };
+ 
+ static struct {
+ 	struct umx_client clients[UMX_CLIENTS];
+ 	uint8_t input[UMX_LIMIT], queue[UMX_QUEUE][UD_FRAME_MAX];
+-	uint32_t fill, length[UMX_QUEUE], head, count, rx, tx, rejected, preferences;
++	uint32_t fill, length[UMX_QUEUE], head, count, rx, tx, rejected, preferences, tx_payload;
+ 	uint16_t tx_seq, rx_seq, halted;
+ 	uint8_t rx_resource, tx_resource, request, status_ep;
+ 	bool negotiated, setup, rx_busy, tx_busy, cfg_pending, failed;
+@@ -53,11 +53,62 @@ static struct {
+ /* Preserve handshake progress across bus resets and a wrapped 4 MiB ring.
+  * Never log payloads or idle periodic records. Only the USB thread updates it. */
+ extern uint64_t marble_log_position(void);
++extern bool marble_usb_mux_state(bool active, int *status);
+ static struct {
+ 	uint32_t versions, setups, syns, connected, replies, refusals;
++	uint32_t edges, retry, forwarded, queued, completed, samples;
++	bool active, reset_pending;
+ 	int last_error;
+ } umx_run;
+ 
++/* Only a negotiated, working mux is an attached host. If a reset and a
++ * new handshake share an event batch, preserve both edges in order. */
++static void
++umx_publish(bool active)
++{
++	char line[160];
++	int rc, n;
++	if (umx_run.active == active) {
++		return;
++	}
++	if (umx_run.retry) {
++		umx_run.retry--;
++		return;
++	}
++	if (!marble_usb_mux_state(active, &rc)) {
++		umx_run.retry = 1000;
++	} else {
++		/* A delivery error cannot undo an already published property. */
++		umx_run.active = active;
++		umx_run.edges++;
++	}
++	n = snprintf(line, sizeof(line),
++	    "MARBLE USB LINK1: active=%u cfg=%u setup=%u edges=%u rc=%d\n",
++	    (unsigned)active, (unsigned)ud.configured, (unsigned)umx.setup, umx_run.edges, rc);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++}
++
++/* Byte counts only. An accepted socket write does not prove a service read,
++ * and a queued response does not prove completion of an IN transfer. */
++static void
++umx_flow(const char *stage, const struct umx_client *c)
++{
++	char line[224];
++	int n;
++	if (++umx_run.samples > 80 && (umx_run.samples & 127) && strcmp(stage, "checkpoint")) {
++		return;
++	}
++	n = snprintf(line, sizeof(line),
++	    "MARBLE USB FLOW1: stage=%s link=%u conn=%u wrote=%u win=%u tosvc=%u fromsvc=%u usb_in=%u\n",
++	    stage, (unsigned)umx_run.active, umx_run.connected, c ? c->writes : 0u, c ? c->window : 0u,
++	    umx_run.forwarded, umx_run.queued, umx_run.completed);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++}
++
+ static void
+ umx_checkpoint(void)
+ {
+@@ -86,6 +137,7 @@ umx_checkpoint(void)
+ 	if (n > 0 && n < (int)sizeof(line)) {
+ 		marble_log_append(line, n);
+ 	}
++	umx_flow("checkpoint", NULL);
+ }
+ 
+ static uint16_t
+@@ -156,6 +208,8 @@ umx_stop(unsigned ep, unsigned resource)
+ static bool
+ umx_reset(void)
+ {
++	umx_run.reset_pending = umx_run.active;
++	umx_run.retry = 0;
+ 	ud.configured = false;
+ 	ud.data_alt = 0;
+ 	bool stoppedOut = umx_stop(UMX_OUT, umx.rx_resource);
+@@ -389,6 +443,7 @@ umx_kick(void)
+ 		return;
+ 	}
+ 	umx.tx_resource = (uint8_t)((dwc_rd(DEPCMD(UMX_IN)) >> 16) & 127);
++	umx.tx_payload = n > 36 ? n - 36 : 0;
+ 	umx.tx_busy = true;
+ 	umx.head = (umx.head + 1) % UMX_QUEUE;
+ 	umx.count--;
+@@ -460,6 +515,7 @@ umx_connected(struct umx_client *c)
+ 	}
+ 	umx_run.connected++;
+ 	umx_trace("loopback-connected", 0);
++	umx_flow("open", c);
+ }
+ 
+ static void
+@@ -549,6 +605,11 @@ umx_receive_tcp(uint8_t *t, uint32_t bytes)
+ 		return;
+ 	}
+ 	c->recv += (uint32_t)sent;
++	umx_run.forwarded += (uint32_t)sent;
++	c->writes += (uint32_t)sent;
++	if (c->writes == sent) {
++		umx_flow("write", c);
++	}
+ 	if (!umx_tcp(c, 0x10, NULL, 0)) {
+ 		umx_close(c);
+ 	}
+@@ -638,6 +699,13 @@ umx_input(const uint8_t *data, uint32_t len)
+ static void
+ umx_poll(void)
+ {
++	if (umx_run.reset_pending) {
++		umx_publish(false);
++		umx_run.reset_pending = umx_run.active;
++	}
++	if (!umx_run.reset_pending) {
++		umx_publish(ud.configured && umx.negotiated && umx.setup && !umx.failed);
++	}
+ 	umx_checkpoint();
+ 	if (!ud.configured || umx.failed) {
+ 		return;
+@@ -661,6 +729,9 @@ umx_poll(void)
+ 			continue;
+ 		}
+ 		uint32_t outstanding = c->send - c->ack;
++		if (c->writes && c->send == 1 && c->polls < 1000 && ++c->polls == 1000) {
++			umx_flow(outstanding >= c->window ? "window" : "no-reply", c);
++		}
+ 		if (!c->established || outstanding >= c->window) {
+ 			continue;
+ 		}
+@@ -676,9 +747,11 @@ umx_poll(void)
+ 		if (err || !got || got > sizeof(buf)) {
+ 			umx_refuse(c, err ? err : ECONNRESET);
+ 		} else if (umx_tcp(c, 0x10, buf, (uint32_t)got)) {
++			umx_run.queued += (uint32_t)got;
+ 			if (c->send == 1 + got) {
+ 				umx_run.replies++;
+ 				umx_trace("service-reply", (int)got);
++				umx_flow("reply", c);
+ 			}
+ 		} else {
+ 			umx_refuse(c, ENOBUFS);
+@@ -753,6 +826,11 @@ umx_event(uint32_t ev)
+ 			if (++umx.tx == 1) {
+ 				umx_trace("first-in-complete", 0);
+ 			}
++			if (umx.tx_payload) {
++				umx_run.completed += umx.tx_payload;
++				umx.tx_payload = 0;
++				umx_flow("complete", NULL);
++			}
+ 			umx_kick();
+ 		}
+ 	}
+diff --git a/iokit/Kernel/arm/MarblePlatformExpert.cpp b/iokit/Kernel/arm/MarblePlatformExpert.cpp
+index c61421c..3da9486 100644
+--- a/iokit/Kernel/arm/MarblePlatformExpert.cpp
++++ b/iokit/Kernel/arm/MarblePlatformExpert.cpp
+@@ -27,6 +27,79 @@ OSDefineMetaClassAndStructors(MarblePlatformExpert, IODTPlatformExpert);
+ 
+ extern "C" void marble_log_sync(void);
+ 
++/* Registry face of the built-in DWC3 mux. The boot profile excludes the
++ * stock USB family and mux kexts. No second controller or user client. */
++class IOUSBDeviceInterface : public IOService {
++	OSDeclareDefaultStructors(IOUSBDeviceInterface);
++};
++OSDefineMetaClassAndStructors(IOUSBDeviceInterface, IOService);
++
++class AppleUSBDeviceMux : public IOService {
++	OSDeclareDefaultStructors(AppleUSBDeviceMux);
++};
++OSDefineMetaClassAndStructors(AppleUSBDeviceMux, IOService);
++
++static bool
++marble_mux_attach(IOService *node, IOService *parent, const char *name)
++{
++	if (!node || !parent || !node->init() || !node->attach(parent)) {
++		return false;
++	}
++	node->setName(name);
++	if (!node->start(parent)) {
++		node->detach(parent);
++		return false;
++	}
++	return true;
++}
++
++/* Single writer: ud_thread, after acknowledging the DWC3 event batch.
++ * Keep the pair for the controller lifetime. 20H392 scans interfaces on
++ * the mux's first match, then watches the mux for GeneralInterest edges. */
++extern "C" bool
++marble_usb_mux_state(bool active, int *status)
++{
++	static IOUSBDeviceInterface *interface;
++	static AppleUSBDeviceMux *mux;
++	*status = 0;
++	if (!interface) {
++		if (!active) {
++			return true;
++		}
++		IOService *platform = IOService::getPlatform();
++		IOUSBDeviceInterface *iface = OSTypeAlloc(IOUSBDeviceInterface);
++		if (!marble_mux_attach(iface, platform, "IOUSBDeviceInterface")) {
++			OSSafeReleaseNULL(iface);
++			*status = -1;
++			return false;
++		}
++		AppleUSBDeviceMux *child = OSTypeAlloc(AppleUSBDeviceMux);
++		if (!iface->setProperty("USBDeviceFunction", "AppleUSBMux") ||
++		    !iface->setProperty("IsActive", active) ||
++		    !marble_mux_attach(child, iface, "AppleUSBDeviceMux")) {
++			OSSafeReleaseNULL(child);
++			iface->stop(platform);
++			iface->detach(platform);
++			iface->release();
++			*status = -2;
++			return false;
++		}
++		interface = iface;
++		mux = child;
++		/* Make the interface discoverable before the first-match scan. */
++		interface->registerService(kIOServiceSynchronous);
++		mux->registerService();
++		return true;
++	}
++	if (!interface->setProperty("IsActive", active)) {
++		*status = -3;
++		return false;
++	}
++	/* kIOGeneralInterest uses the ordinal itself when argumentSize == 0. */
++	*status = mux->messageClients(0xe3ff8201u, reinterpret_cast<void *>(static_cast<uintptr_t>(active)), 0);
++	return true;
++}
++
+ /*
+  * Userland "slide to power off" / "restart" end up in PEHaltRestart ->
+  * gIOPlatform->haltRestart().  Power-off is not a PSCI SYSTEM_OFF on this

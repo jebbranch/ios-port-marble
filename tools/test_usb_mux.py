@@ -8,8 +8,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DRIVER = 'bsd/dev/marble_usb.c'
 HEADER = 'bsd/dev/marble_usbmux.h'
+PLATFORM = 'iokit/Kernel/arm/MarblePlatformExpert.cpp'
 PATCH = ROOT / 'xnu/patches/0377-marble-usbmux.patch'
 PREFERENCE = ROOT / 'xnu/patches/0378-marble-usb-preference.patch'
+LINK = ROOT / 'xnu/patches/0379-marble-usb-link.patch'
 
 
 def replay(folder, unified, source):
@@ -19,19 +21,21 @@ def replay(folder, unified, source):
         subprocess.run([*cmd, patch], cwd=folder, check=True)
 
     if unified:
-        apply(ROOT / 'xnu/unified/marble-unified-20261211.patch', [DRIVER])
+        apply(ROOT / 'xnu/unified/marble-unified-20261211.patch', [DRIVER, PLATFORM])
         old = (folder / DRIVER).read_text()
         assert '#define EP_PTP_OUT      1 ' in old and 'ud_epcmd(EP_PTP_OUT, DEPCMD_SETEPCONFIG' in old
         apply(ROOT / 'xnu/marble-diag-2026-12-10/0377-unified-usb.patch', [DRIVER])
         apply(PATCH, [HEADER])
     else:
         for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
-            if patch.name <= PATCH.name and ('+++ b/' + DRIVER).encode() in patch.read_bytes():
-                apply(patch, [DRIVER, HEADER])
+            if patch.name <= PATCH.name and any(('+++ b/' + f).encode() in patch.read_bytes()
+                                                for f in (DRIVER, PLATFORM)):
+                apply(patch, [DRIVER, HEADER, PLATFORM])
     assert 'data[0] = 0x3b; data[1] = 0x7a; data[2] = 9;' in (folder / HEADER).read_text()
     apply(PREFERENCE, [HEADER])
+    apply(LINK, [HEADER, PLATFORM])
     if source and unified:
-        for path in [DRIVER, HEADER]:
+        for path in [DRIVER, HEADER, PLATFORM]:
             subprocess.run(['diff', '-q', folder / path, source / path], check=True)
     driver = (folder / DRIVER).read_text()
     assert 'marble_usb_gadget_start(dwc, enabled == 3)' in driver
@@ -56,6 +60,14 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             driver, mux = replay(folder, unified, args.source)
+            registry = piece((folder / PLATFORM).read_text(), 'class IOUSBDeviceInterface :',
+                             '/*\n * Userland "slide to power off"')
+            cxx = ['clang++', '-std=c++17', '-Wall', '-Wextra', '-Wformat=2', '-Werror', '-x', 'c++', '-']
+            test = REGISTRY_STUB + registry + REGISTRY_TEST
+            subprocess.run([*cxx, '-fsyntax-only'], input=test, text=True, check=True)
+            subprocess.run([*cxx, '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                            '-o', folder / 'registry'], input=test, text=True, check=True)
+            subprocess.run([folder / 'registry'], check=True, timeout=10)
             code = PRE + piece(driver, '#define GCTL ', 'static inline void\ndwc_wr(') + MOCK
             code += piece(driver, 'static int\nud_start_trb(', 'extern void marble_log_append(')
             code += mux + piece(driver, 'static void\nud_event(', 'static void\nud_thread(') + EXERCISE
@@ -66,6 +78,76 @@ def main():
             subprocess.run([folder / 'test'], check=True, timeout=10)
             print('PASS', 'unified' if unified else 'standard', 'USB replay and event tests', flush=True)
 
+
+REGISTRY_STUB = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#define OSDeclareDefaultStructors(T)
+#define OSDefineMetaClassAndStructors(T, Base)
+#define OSTypeAlloc(T) new T
+#define OSSafeReleaseNULL(p) do { if (p) (p)->release(); (p)=nullptr; } while(0)
+static const int kIOServiceSynchronous=1;
+static unsigned registered, allocated, messages;
+static bool rejectProperty, rejectStart, online;
+class IOService {
+public:
+    const char *name=nullptr;
+    IOService *parent=nullptr;
+    bool function=false, active=false;
+    IOService(){ ++allocated; }
+    virtual ~IOService(){ --allocated; }
+    static IOService *getPlatform(){ static IOService platform; return &platform; }
+    bool init(){ return true; }
+    void release(){ assert(!parent); delete this; }
+    bool attach(IOService *p){ parent=p; return true; }
+    void detach(IOService *p){ assert(p==parent); parent=nullptr; }
+    bool start(IOService *p){ assert(parent==p); return !(rejectStart && p!=getPlatform()); }
+    void stop(IOService *p){ assert(parent==p); }
+    void setName(const char *n){ name=n; }
+    bool setProperty(const char *key, const char *val){
+        assert(!strcmp(key,"USBDeviceFunction") && !strcmp(val,"AppleUSBMux")); return function=true;
+    }
+    bool setProperty(const char *key, bool val){
+        assert(!strcmp(key,"IsActive")); if(rejectProperty)return false; active=val; return true;
+    }
+    void registerService(int flags=0){
+        if(!registered) {
+            assert(flags==kIOServiceSynchronous && !strcmp(name,"IOUSBDeviceInterface"));
+            assert(parent==getPlatform() && function && active);
+        } else {
+            assert(registered==1 && !flags && !strcmp(name,"AppleUSBDeviceMux"));
+            assert(parent->function && parent->active); online=true;
+        }
+        ++registered;
+    }
+    int messageClients(uint32_t type,void *arg,uintptr_t size){
+        assert(type==0xe3ff8201 && !size && registered==2 && !strcmp(name,"AppleUSBDeviceMux"));
+        assert((uintptr_t)arg==parent->active && parent->active!=online);
+        online=parent->active; ++messages; return messages==2 ? -7 : 0;
+    }
+};
+'''
+
+REGISTRY_TEST = r'''
+int main(){
+    int status;
+    assert(marble_usb_mux_state(false,&status) && !status && !allocated);
+    rejectStart=true;
+    assert(!marble_usb_mux_state(true,&status) && status==-2 && allocated==1 && !registered);
+    rejectStart=false; rejectProperty=true;
+    assert(!marble_usb_mux_state(true,&status) && status==-2 && allocated==1 && !registered);
+    rejectProperty=false;
+    assert(marble_usb_mux_state(true,&status) && !status && online && registered==2 && !messages);
+    rejectProperty=true;
+    assert(!marble_usb_mux_state(false,&status) && status==-3 && online && !messages);
+    rejectProperty=false;
+    assert(marble_usb_mux_state(false,&status) && !status && !online && messages==1);
+    assert(marble_usb_mux_state(true,&status) && status==-7 && online && messages==2 && allocated==3);
+    puts("PASS 20H392 mux first-match scan, ordered boolean updates, edge notifications and cleanup");
+}
+'''
 
 PRE = r'''
 #include <assert.h>
@@ -90,6 +172,13 @@ static uint32_t stalls, clearEp, failEp=99, opened, closed, sent, reply, pending
 static uint32_t lastEp, lastCtl, lastSize, txSize;
 static char logText[32768];
 static uint64_t position;
+static unsigned edges, publishAttempts;
+static bool online, failPublish;
+bool marble_usb_mux_state(bool active, int *status) {
+    ++publishAttempts; assert(active!=online);
+    if(failPublish) { *status=-2; return false; }
+    online=active; ++edges; *status=0; return true;
+}
 uint64_t marble_log_position(void) { return position; }
 static int PE_parse_boot_argn(const char *key,void *out,int len) {
     assert(len==4);
@@ -229,6 +318,7 @@ int main(void) {
     uint8_t v[37]={0,0,0,0,0,0,0,20,0,0,0,2,0,0,0,8,0,0,0,0,
         0,0,0,2,0,0,0,17,0xfe,0xed,0xfa,0xce,0,0,0xff,0xff,7};
     usbIn(v,0); usbIn(v,20); assert(umx.negotiated && !umx.setup && txSize==20 && umx.rx==2);
+    umx_poll(); assert(!online && !publishAttempts);
     txDone(); assert(!umx.tx_busy && umx.tx==1);
     preference(); assert(umx.negotiated && !umx.setup);
     tcp(62078,2,0,0,0); assert(!opened && !umx.tx_busy);
@@ -239,6 +329,9 @@ int main(void) {
     }
     assert(strstr(logText,"setup rc=3") && strstr(logText,"setup rc=7"));
     assert(umx.rejected==2 && umx_run.syns==0);
+    failPublish=true; umx_poll(); assert(!online && publishAttempts==1 && !edges);
+    failPublish=false; for(unsigned i=0;i<1000;i++)umx_poll(); assert(publishAttempts==1);
+    umx_poll(); assert(online && edges==1 && strstr(logText,"LINK1: active=1 cfg=1 setup=1 edges=1 rc=0"));
     puts("PASS K 2.8 handshake: preference stays 5 across VERSION, strict lengths, levels 0..7, TCP gated");
     usbIn(v,5); usbIn(v+5,32); assert(umx.negotiated && umx.setup && !umx.fill);
     assert(umx.tx_busy && txSize==20 && umx_get32(tx+8)==2 && !umx_get32(tx+12)); txDone();
@@ -249,13 +342,19 @@ int main(void) {
     preference(); assert(umx.setup && umx.negotiated && !closed && umx_run.connected==1);
     tcp(62078,16,1,1,0); tcp(62078,16,1,1,4024);
     assert(sent==4024 && umx_get32(tx+24)==4025); txDone();
+    for(unsigned i=0;i<1024;i++)umx_poll();
+    assert(edges==1 && umx_run.forwarded==4024 && !umx_run.queued && !umx_run.completed);
+    assert(strstr(logText,"FLOW1: stage=no-reply link=1 conn=1 wrote=4024 win=8192 tosvc=4024 fromsvc=0 usb_in=0"));
     reply=448; umx_poll(); assert(txSize==484 && tx[36]==0x76 && tx[483]==0x76 && umx_get32(tx+20)==1);
+    assert(umx_run.queued==448 && !umx_run.completed);
     assert(strstr(logText,"service-reply")); txDone();
+    assert(umx_run.completed==448 && strstr(logText,"stage=complete"));
     shortSend=1; tcp(62078,16,4025,449,20); assert(closed==1 && tx[29]==0x14); txDone(); shortSend=0;
     errorCode=ECONNREFUSED; tcp(62078,2,0,0,0); assert(closed==2 && tx[29]==0x14); txDone(); errorCode=0;
     tcp(62078,2,0,0,0); assert(opened==3 && umx.tx_busy);
     ud_event(0x101); assert(!umx.negotiated && !umx.tx_busy && !umx.rx_busy && !ud.configured && closed==3 && stops==2);
     ud_event(0x201); ctrl(0,9,5,0,0); statusIn(); usbIn(v,37); assert(txSize==20); txDone();
+    umx_poll(); assert(edges==3 && online && umx_run.active && umx_run.completed==448);
     preference(); assert(umx.preferences==1 && umx_run.connected==2 && umx_run.replies==1);
     for(unsigned i=0;i<8192;i++)umx_poll();
     assert(!strstr(logText,"USB RUN1:")); position=1u<<20;
@@ -266,6 +365,7 @@ int main(void) {
     puts("PASS split, combined and repeated VERSION/SETUP, real framing, port filtering, partial I/O, reconnect");
     uint8_t bad[8]={0,0,0,0,0xff,0xff,0xff,0xff}; usbIn(bad,8); assert(umx.rejected==1 && !umx.fill);
     ctrl(0,9,0,0,0); statusIn(); assert(!ud.configured && mask==3);
+    umx_poll(); assert(!online && edges==4);
     failEp=9; ctrl(0,9,5,0,0); assert(!ud.configured && ud.state==EP0_SETUP && mask==3);
     failEp=99; caps=0; ctrl(0,9,5,0,0); assert(!ud.configured && mask==3);
     caps=(16u<<12)|(8u<<18); ctrl(0,9,5,0,0); ud_event(0x20c2); ud_event(0x101);
@@ -274,6 +374,12 @@ int main(void) {
     ctrl(0,9,5,0,0); statusIn(); failEp=6; ctrl(0,9,5,0,0);
     assert(!ud.configured && umx.failed && umx.rx_resource==4 && mask==3);
     failEp=99; ctrl(0,9,5,0,0); statusIn(); assert(ud.configured && !umx.failed);
+    umx_poll(); assert(!online && edges==4);
+    usbIn(v,37); txDone(); umx_poll(); assert(online && edges==5);
+    tcp(62078,2,0,0,0); txDone(); tcp(62078,16,1,1,289); txDone();
+    reply=13; umx_poll(); assert(umx.tx_busy && umx_run.queued==461);
+    ud_event(0x1040|(9<<1)); umx_poll(); assert(!online && edges==6 && umx.failed && umx_run.completed==448);
+    puts("PASS no link before negotiation, failed publication retry, batched reconnect, no-reply and failed IN accounting");
     puts("PASS deconfiguration, invalid length, endpoint failure, insufficient pipes and reset during EP0 status");
 }
 '''
