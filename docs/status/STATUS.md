@@ -5,8 +5,9 @@
 
 ## 一句话
 
-0379 M 已回 Recovery。手机当前 `lockdownd.log` 的 187 段启动记录均止于 `using Raptor Certs`。
-下一步采样启动线程，确认是否已进入服务监听。见 [同机型与 Pong 对照](../handoff/usb-lockdown-20H392.md)。
+最后一次实机为 0379 M，已回 Recovery。0380 将八项固定参数合为 `marblecfg=m1`，启动参数 586 → 486 B，
+打开 `lockdownd` 采样后 494 B。两份镜像均通过离线验证，尚未启动。见 [配置与验证](../handoff/boot-profile-m1.md)。
+下一步核实采样日志能否完整回收，定位服务启动阶段。见 [同机型与 Pong 对照](../handoff/usb-lockdown-20H392.md)。
 
 ## 2026-12-15，0379 M 向 iOS 发布 USB 连接状态
 

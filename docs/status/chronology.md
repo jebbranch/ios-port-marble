@@ -1425,3 +1425,8 @@ usbmuxd 精确列出 USB 目标，随后核到接口独占和 62078 连接成功
 Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `lockdownd.log` 的 187 段启动记录均止于
 `using Raptor Certs`，与 Pong 恢复 QueryType 前的现象接近。具体阻塞位置仍需线程采样。
 见 [USB 服务启动与参考项目对照](../handoff/usb-lockdown-20H392.md)。
+
+## 2026-12-15 0380 合并八个固定启动参数
+
+`marblecfg=m1` 保留单项覆盖，镜像头实读 486 B，比 0379 少 100 B。打开 `lockdownd` 采样的 N 候选为 494 B。
+主机测试用真实解析器核对两份新镜像与 0379，八项一致。未启动设备。见 [0380 验证记录](../handoff/boot-profile-m1.md)。
