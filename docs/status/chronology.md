@@ -1403,5 +1403,6 @@ HID 仍工作。见 [J 轮实机记录](../../verify/native-metal-0374-20261215-
 
 08:44:18 从 Recovery 开始一次 0377 RAM 启动。08:45:14.961 Mac 枚举为 iPhone，配置 5 成功。
 08:46:50.662 主机记录断开，0.814 秒后重新枚举，配置 5 再次成功。两次 usbmuxd 均在连接约 5 秒后报
-`SetConfiguration` 失败，USB 设备列表仍空。`marbletime=1797295231`，交互测试待回收。
+`SetConfiguration` 失败，USB 设备列表仍空。08:48:50 回 Recovery，`marbletime=1797295231` 匹配。
+两段 VERSION 回包均已完成。核对主机发现 `c0/45` 返回了不存在的配置。操作者报告启动期卡顿随后恢复。
 见 [K 轮实机记录](../../verify/native-metal-0377-20261215-k/result.md)。

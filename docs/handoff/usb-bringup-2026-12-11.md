@@ -560,6 +560,10 @@ ECM 遗留的中断通知（SET_INTERFACE 里的 ud_link_event 已删）。
 
 ### 2026-12-11 22:55 顺着 usbmuxd 的报错一路推进
 
+> 2026-12-15 [0377 K 回收纠正](../../verify/native-metal-0377-20261215-k/result.md) 。下文保留当时的判断供追溯。
+> 本机 usbmuxd 将 `c0/45` 的 4 字节响应解释为配置偏好。此前的 ECID 解释已排除。
+> K 已完成 SET/GET_CONFIGURATION 和 VERSION，守护进程仍因配置偏好与唯一配置 5 冲突尝试切换。
+
 设备侧 ring 日志揭示了 macOS 在 open 之后的完整动作序列：
 
 ```
