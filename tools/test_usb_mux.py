@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Replay the two DWC3 sources, then drive their EP0 and mux code with synthetic events."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+DRIVER = 'bsd/dev/marble_usb.c'
+HEADER = 'bsd/dev/marble_usbmux.h'
+PATCH = ROOT / 'xnu/patches/0377-marble-usbmux.patch'
+
+
+def replay(folder, unified, source):
+    def apply(patch, paths):
+        cmd = ['git', 'apply', '-p1', *('--include=' + path for path in paths)]
+        subprocess.run([*cmd, '--check', patch], cwd=folder, check=True)
+        subprocess.run([*cmd, patch], cwd=folder, check=True)
+
+    if unified:
+        apply(ROOT / 'xnu/unified/marble-unified-20261211.patch', [DRIVER])
+        old = (folder / DRIVER).read_text()
+        assert '#define EP_PTP_OUT      1 ' in old and 'ud_epcmd(EP_PTP_OUT, DEPCMD_SETEPCONFIG' in old
+        apply(ROOT / 'xnu/marble-diag-2026-12-10/0377-unified-usb.patch', [DRIVER])
+        apply(PATCH, [HEADER])
+        if source:
+            for path in [DRIVER, HEADER]:
+                subprocess.run(['diff', '-q', folder / path, source / path], check=True)
+    else:
+        for patch in sorted((ROOT / 'xnu/patches').glob('*.patch')):
+            if patch.name <= PATCH.name and ('+++ b/' + DRIVER).encode() in patch.read_bytes():
+                apply(patch, [DRIVER, HEADER])
+    driver = (folder / DRIVER).read_text()
+    assert 'marble_usb_gadget_start(dwc, enabled == 3)' in driver
+    assert 'if (!ud.mux) {\n\t\tud_if_create();' in driver
+    assert 'ud_mux_pump_thread' not in driver
+    assert 'umx_poll();' in driver and 'ud_log_thread' in driver
+    return driver, (folder / HEADER).read_text()
+
+
+def piece(text, start, end):
+    pos = text.index(start)
+    return text[pos:text.index(end, pos)]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--source', type=Path, help='compare with the unified dxb tree')
+    args = ap.parse_args()
+    if not __debug__:
+        ap.error('requires assertions')
+    for unified in [False, True]:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver, mux = replay(folder, unified, args.source)
+            code = PRE + piece(driver, '#define GCTL ', 'static inline void\ndwc_wr(') + MOCK
+            code += piece(driver, 'static int\nud_start_trb(', 'extern void marble_log_append(')
+            code += mux + piece(driver, 'static void\nud_event(', 'static void\nud_thread(') + EXERCISE
+            cc = ['clang', '-std=c11', '-Wall', '-Wextra', '-Wformat=2', '-Werror', '-x', 'c', '-']
+            subprocess.run([*cc, '-fsyntax-only'], input=code, text=True, check=True)
+            subprocess.run([*cc, '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                            '-o', folder / 'test'], input=code, text=True, check=True)
+            subprocess.run([folder / 'test'], check=True, timeout=10)
+            print('PASS', 'unified' if unified else 'standard', 'USB replay and event tests', flush=True)
+
+
+PRE = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <sys/uio.h>
+typedef uintptr_t vm_offset_t;
+typedef void *mbuf_t, *ifnet_t, *socket_t;
+typedef int lck_mtx_t;
+'''
+
+MOCK = r'''
+static _Alignas(128) uint8_t dma[UD_SIZE];
+static uint32_t mask, caps=(16u<<12)|(8u<<18), address, configs, fifo, stops, arms, setupArms;
+static uint32_t stalls, clearEp, failEp=99, opened, closed, sent, reply, pending, errorCode, shortSend;
+static uint32_t lastEp, lastCtl, lastSize, txSize;
+static char logText[32768];
+static void marble_log_append(const char *p, int n) {
+    assert(n>0 && n<240 && p[n-1]=='\n' && strlen(logText)+(size_t)n<sizeof(logText));
+    strncat(logText,p,(size_t)n);
+}
+static void delay(unsigned t) { assert(t==100); }
+static void ud_sync(uint32_t off,uint32_t size) { assert(off+size<=UD_SIZE); }
+static void dwc_wr(uint32_t reg,uint32_t value) {
+    if(reg==DCFG)address=value;
+    else { assert(reg==DALEPENA); mask=value; }
+}
+static uint32_t dwc_rd(uint32_t reg) {
+    if(reg==DCFG)return address;
+    if(reg==DSTS)return 0;
+    if(reg==0xc14c)return caps;
+    if(reg==DALEPENA)return mask;
+    assert(reg==DEPCMD(6)||reg==DEPCMD(9)); return 4u<<16;
+}
+static int ud_epcmd(unsigned ep,uint32_t cmd,uint32_t p0,uint32_t p1,uint32_t p2) {
+    assert(!p2);
+    if(ep==failEp)return -1;
+    if(cmd==DEPCMD_SETEPCONFIG) {
+        assert((p1>>25)==ep);
+        if(ep<2) {assert(!(p0&6));return 0;}
+        assert(ep<16 && ((p0>>1)&3)==(ep==11 ? 3u : 2u));
+        assert(((p0>>3)&2047)==(ep==11 ? 16u : 512u));
+        assert(((p0>>17)&31)==((ep&1) ? ep/2 : 0));
+        if(ep&1)fifo|=1u<<((p0>>17)&31);
+        configs|=1u<<ep;
+    } else if(cmd==DEPCMD_STARTTRANSFER) {
+        assert(!p0 && p1+16<=sizeof(dma));
+        const uint32_t *trb=(const uint32_t *)(dma+p1);
+        lastEp=ep; lastCtl=trb[3]&0x3f0; lastSize=trb[2];
+        assert((trb[3]&TRB_HWO) && trb[0]+trb[2]<=UD_SIZE);
+        if(ep==6) { assert(p1==0x1400); arms++; }
+        if(ep==9) { assert(p1==0x1500); txSize=trb[2]; }
+        if(ep==0 && lastCtl==TRBCTL_SETUP)setupArms++;
+    } else if(cmd==DEPCMD_SETSTALL) { if(!ep)stalls++; }
+    else if(cmd==DEPCMD_CLEARSTALL)clearEp=ep;
+    else if((cmd&15)==8) { assert((ep==6 || ep==9) && (cmd>>16)==4); stops++; }
+    return 0;
+}
+static void lck_mtx_lock(lck_mtx_t *p) { (void)p; assert(false); }
+static void lck_mtx_unlock(lck_mtx_t *p) { (void)p; assert(false); }
+static void ud_tx_kick_locked(void) { assert(false); }
+static void ud_rx_done(void) { assert(false); }
+static void ud_setup(void) { assert(false); }
+static int sock_socket(int domain,int type,int protocol,void *a,void *b,socket_t *out) {
+    assert(domain==PF_INET && type==SOCK_STREAM && protocol==IPPROTO_TCP && !a && !b);
+    *out=&opened; ++opened; return 0;
+}
+static int sock_connect(socket_t so,const struct sockaddr *addr,int flags) {
+    const struct sockaddr_in *a=(const struct sockaddr_in *)addr;
+    assert(so && flags==MSG_DONTWAIT && ntohl(a->sin_addr.s_addr)==0x7f000001 && ntohs(a->sin_port)==62078);
+    return pending ? EINPROGRESS : (int)errorCode;
+}
+static int sock_getsockopt(socket_t so,int level,int opt,int *v,int *size) {
+    assert(so && level==SOL_SOCKET && opt==SO_ERROR && *size==4); *v=(int)errorCode; return 0;
+}
+static bool sock_isconnected(socket_t so) { assert(so); return !pending; }
+static void sock_close(socket_t so) { assert(so); ++closed; }
+static int sock_receive(socket_t so,struct msghdr *msg,int flags,size_t *n) {
+    assert(so && flags==MSG_DONTWAIT);
+    if(!reply)return EWOULDBLOCK;
+    assert(msg->msg_iov->iov_len>=reply); memset(msg->msg_iov->iov_base,0x76,reply); *n=reply; reply=0; return 0;
+}
+static int sock_send(socket_t so,struct msghdr *msg,int flags,size_t *n) {
+    assert(so && flags==MSG_DONTWAIT); *n=msg->msg_iov->iov_len-shortSend; sent+=(uint32_t)*n; return 0;
+}
+'''
+
+EXERCISE = r'''
+static void ctrl(uint8_t type,uint8_t req,uint16_t value,uint16_t index,uint16_t len) {
+    uint8_t data[]={type,req,value,value>>8,index,index>>8,len,len>>8};
+    assert(ud.state==EP0_SETUP); memcpy(dma+UD_SETUP,data,8); ud_event(0xc040);
+}
+static void statusIn(void) {
+    assert(ud.state==EP0_WAIT_STATUS2); ud_event(0x20c2);
+    assert(lastEp==1 && lastCtl==TRBCTL_STATUS2 && !lastSize);
+    ud_event(0xc042); assert(ud.state==EP0_SETUP);
+}
+static void dataIn(unsigned n) {
+    assert(ud.state==EP0_DATA && lastEp==1 && lastCtl==TRBCTL_DATA && lastSize==n);
+    ud_event(0xc042); ud_event(0x20c0);
+    assert(lastEp==0 && lastCtl==TRBCTL_STATUS3); ud_event(0xc040); assert(ud.state==EP0_SETUP);
+}
+static void usbIn(const uint8_t *p,unsigned n) {
+    assert(umx.rx_busy && n<=UD_FRAME_MAX); memcpy(dma+UD_RX,p,n);
+    uint32_t *trb=(uint32_t *)(dma+UMX_TRB_RX); trb[2]=UD_FRAME_MAX-n; trb[3]&=~TRB_HWO;
+    ud_event(0x40|(6<<1)); assert(umx.rx_busy);
+}
+static void txDone(void) { assert(umx.tx_busy); ud_event(0x40|(9<<1)); }
+static void tcp(uint16_t dest,uint8_t flags,uint32_t seq,uint32_t ack,uint32_t n) {
+    uint8_t p[5000]={}; assert(n<=sizeof(p)-36);
+    umx_put32(p,6); umx_put32(p+4,36+n); umx_put32(p+8,UMX_MAGIC); umx_put16(p+12,17);
+    umx_put16(p+16,330); umx_put16(p+18,dest); umx_put32(p+20,seq); umx_put32(p+24,ack);
+    p[28]=0x50; p[29]=flags; umx_put16(p+30,32);
+    for(unsigned off=0;off<36+n;) { unsigned l=36+n-off; if(l>2048)l=2048; usbIn(p+off,l); off+=l; }
+}
+int main(void) {
+    uint8_t *tx=dma+UD_TX;
+    ud.dma=(uintptr_t)dma; ud.mux=true; ud_start_setup();
+    ud_event(0x101); ud_event(0x201); assert(setupArms==1);
+    ctrl(0,5,1,0,0); statusIn(); assert(address==8);
+    ctrl(0x80,6,0x100,0,18); dataIn(18); assert(dma[UD_DATA+8]==0xac);
+    ctrl(0x80,6,0x200,0,9); dataIn(9); assert(dma[UD_DATA+2]==94);
+    ctrl(0x80,6,0x200,0,94); dataIn(94);
+    ctrl(0x80,6,0xf00,0,5); assert(stalls==1 && ud.state==EP0_SETUP);
+    ctrl(0,9,1,0,0); assert(stalls==2 && !ud.configured);
+    ctrl(0,9,5,0,0); assert(!ud.configured && umx.cfg_pending && umx.rx_busy);
+    assert(configs==0x9a64 && mask==(configs|3) && fifo==0xb4);
+    ud_event(0x20c0); assert(ud.state==EP0_WAIT_STATUS2);
+    statusIn(); assert(ud.configured && arms==1);
+    ctrl(0x80,8,0,0,1); dataIn(1); assert(dma[UD_DATA]==5 && strstr(logText,"get-complete"));
+    ctrl(2,1,0,3,0); statusIn(); assert(clearEp==6 && arms==1);
+    ctrl(2,1,0,0x84,0); statusIn(); assert(clearEp==9 && arms==1);
+    puts("PASS J configuration 5, EP0 STATUS2/3, descriptor-derived bulk/FIFO IDs, no duplicate OUT");
+    uint8_t v[37]={0,0,0,0,0,0,0,20,0,0,0,2,0,0,0,9,0,0,0,0,
+        0,0,0,2,0,0,0,17,0xfe,0xed,0xfa,0xce,0,0,0xff,0xff,7};
+    usbIn(v,5); usbIn(v+5,32); assert(umx.negotiated && umx.setup && !umx.fill);
+    assert(umx.tx_busy && txSize==20 && umx_get32(tx+8)==2 && !umx_get32(tx+12)); txDone();
+    usbIn(v,37); assert(txSize==20 && umx.setup); txDone();
+    tcp(123,2,0,0,0); assert(!opened && !umx.tx_busy);
+    pending=1; tcp(62078,2,0,0,0); umx_poll(); assert(!umx.tx_busy && opened==1);
+    pending=0; umx_poll(); assert(txSize==36 && tx[29]==0x12 && umx_get16(tx+14)==17); txDone();
+    tcp(62078,16,1,1,0); tcp(62078,16,1,1,4024);
+    assert(sent==4024 && umx_get32(tx+24)==4025); txDone();
+    reply=448; umx_poll(); assert(txSize==484 && tx[36]==0x76 && tx[483]==0x76 && umx_get32(tx+20)==1);
+    assert(strstr(logText,"service-reply")); txDone();
+    shortSend=1; tcp(62078,16,4025,449,20); assert(closed==1 && tx[29]==0x14); txDone(); shortSend=0;
+    errorCode=ECONNREFUSED; tcp(62078,2,0,0,0); assert(closed==2 && tx[29]==0x14); txDone(); errorCode=0;
+    tcp(62078,2,0,0,0); assert(opened==3 && umx.tx_busy);
+    ud_event(0x101); assert(!umx.negotiated && !umx.tx_busy && !umx.rx_busy && !ud.configured && closed==3 && stops==2);
+    ud_event(0x201); ctrl(0,9,5,0,0); statusIn(); usbIn(v,37); assert(txSize==20); txDone();
+    puts("PASS split, combined and repeated VERSION/SETUP, real framing, port filtering, partial I/O, reconnect");
+    uint8_t bad[8]={0,0,0,0,0xff,0xff,0xff,0xff}; usbIn(bad,8); assert(umx.rejected==1 && !umx.fill);
+    ctrl(0,9,0,0,0); statusIn(); assert(!ud.configured && mask==3);
+    failEp=9; ctrl(0,9,5,0,0); assert(!ud.configured && ud.state==EP0_SETUP && mask==3);
+    failEp=99; caps=0; ctrl(0,9,5,0,0); assert(!ud.configured && mask==3);
+    caps=(16u<<12)|(8u<<18); ctrl(0,9,5,0,0); ud_event(0x20c2); ud_event(0x101);
+    assert(ud.state==EP0_SETUP && !ud.configured && !umx.cfg_pending);
+    ud_event(0xc042); assert(ud.state==EP0_SETUP);
+    ctrl(0,9,5,0,0); statusIn(); failEp=6; ctrl(0,9,5,0,0);
+    assert(!ud.configured && umx.failed && umx.rx_resource==4 && mask==3);
+    failEp=99; ctrl(0,9,5,0,0); statusIn(); assert(ud.configured && !umx.failed);
+    puts("PASS deconfiguration, invalid length, endpoint failure, insufficient pipes and reset during EP0 status");
+}
+'''
+
+if __name__ == '__main__':
+    main()

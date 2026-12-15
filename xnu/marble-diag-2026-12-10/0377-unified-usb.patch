@@ -1,0 +1,586 @@
+diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
+index a4c8d06..13049e3 100644
+--- a/bsd/dev/marble_usb.c
++++ b/bsd/dev/marble_usb.c
+@@ -40,7 +40,7 @@
+ 
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ void marble_usb_probe(void);
+-static void marble_usb_gadget_start(vm_offset_t dwc);
++static void marble_usb_gadget_start(vm_offset_t dwc, bool mux);
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ 
+ #define GCC_PA                  0x00100000
+@@ -90,7 +90,7 @@ marble_usb_probe(void)
+ 	uint32_t gdscr, cbcr[sizeof(usb_cbcr) / sizeof(usb_cbcr[0])];
+ 	bool clocks_on = true;
+ 
+-	/* marbleusb=0 off, 1 (default) report state only, 2 also start the USB device */
++	/* marbleusb=0 off, 1 probe, 2 Ethernet, 3 iOS USB multiplexor */
+ 	PE_parse_boot_argn("marbleusb", &enabled, sizeof(enabled));
+ 	/* marbleusb=1: skip the marble GCC clock gate and the QUSB2 PHY block
+ 	 * (marble uses eUSB2 at 0x88e3000; 0x88e2000 is only an EUD register). */
+@@ -213,7 +213,7 @@ marble_usb_probe(void)
+ 	    usb_rd(dwc, 0xc404), usb_rd(dwc, 0xc400), usb_rd(dwc, 0xc408), usb_rd(dwc, 0xc40c),
+ 	    usb_rd(dwc, 0xc140));
+ 	if (enabled >= 2) {
+-		marble_usb_gadget_start(dwc);
++		marble_usb_gadget_start(dwc, enabled == 3);
+ 	}
+ 	if (marble) {
+ 		printf("MARBLE USB: marble eUSB2 PHY left to ABL\n");
+@@ -312,11 +312,9 @@ marble_usb_probe(void)
+ #define UD_SIZE         0x4000
+ 
+ /* Physical endpoints: 2n = OUT, 2n+1 = IN */
+-#define EP_PTP_OUT      1               /* 0x01 bulk OUT (PTP, unused) */
+-#define EP_PTP_IN       2               /* 0x82 bulk IN  (PTP, unused) */
+-#define EP_RX           3               /* 0x03 bulk OUT (usbmux) */
+-#define EP_TX           4               /* 0x84 bulk IN  (usbmux) */
+-#define EP_INT          5               /* 0x85 interrupt IN */
++#define EP_RX           2               /* 0x01 bulk OUT */
++#define EP_TX           3               /* 0x81 bulk IN */
++#define EP_INT          5               /* 0x82 interrupt IN */
+ #define TRBCTL_NORMAL   (1u << 4)
+ 
+ #define UD_TXQ          32
+@@ -331,6 +329,7 @@ static struct {
+ 	bool        data_in;        /* data stage direction */
+ 	uint32_t    events;
+ 	bool        configured;
++	bool        mux;
+ 	uint8_t     data_alt;       /* data interface alternate setting */
+ 	/* network */
+ 	ifnet_t     ifp;
+@@ -339,8 +338,6 @@ static struct {
+ 	unsigned    txq_head, txq_count;
+ 	bool        tx_busy;
+ 	uint64_t    rx_frames, tx_frames;
+-	bool        usbmux;             /* Apple vendor interface: bulk data is
+-	                                 * usbmux frames, not Ethernet */
+ } ud;
+ 
+ static inline void
+@@ -395,7 +392,7 @@ ud_epcmd(unsigned ep, uint32_t cmd, uint32_t p0, uint32_t p1, uint32_t p2)
+ }
+ 
+ /* One TRB (at DMA offset trb) on physical endpoint ep. */
+-static void
++static int
+ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl)
+ {
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + trb);
+@@ -410,7 +407,7 @@ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl
+ 		ud_sync(buf, len);
+ 	}
+ 	uint64_t tpa = ud.dma_pa + trb;
+-	ud_epcmd(ep, DEPCMD_STARTTRANSFER, (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
++	return ud_epcmd(ep, DEPCMD_STARTTRANSFER, (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
+ }
+ 
+ static void
+@@ -433,33 +430,33 @@ ud_stall(void)
+ 	ud_start_setup();
+ }
+ 
++extern void marble_log_append(const char *, int);
++#include "marble_usbmux.h"
++
+ /*
+  * USB descriptors: a CDC-ECM (Ethernet) function, which Linux (cdc_ether)
+  * and macOS drive without extra drivers. VID 0x1209 / PID 0x0001 =
+  * pid.codes test ID, not a product.
+  */
+ static const uint8_t ud_dev_desc[18] = {
+-	18, 1, 0x00, 0x02, 0x00, 0x00, 0x00, 64,   /* bDeviceClass 0 = composite */
+-	0xac, 0x05, 0xa8, 0x12, 0x06, 0x10, 1, 2, 3, 1,   /* 05ac:12a8, bcdDevice 0x1006 */
++	18, 1, 0x00, 0x02, 0x02, 0x00, 0x00, 64,
++	0x09, 0x12, 0x01, 0x00, 0x00, 0x01, 1, 2, 3, 1,
+ };
+-static const uint8_t ud_cfg_desc[94] = {
+-	9, 2, 94, 0, 4, 5, 0, 0x80, 250,                /* 4 interfaces, cfg value 5 */
+-	9, 4, 0, 0, 3, 0x06, 0x01, 0x01, 6,             /* if0: PTP */
+-	7, 5, 0x01, 0x02, 0x00, 0x02, 0,                /*   ep 0x01 bulk OUT */
+-	7, 5, 0x82, 0x02, 0x00, 0x02, 0,                /*   ep 0x82 bulk IN */
+-	7, 5, 0x85, 0x03, 0x10, 0x00, 9,                /*   ep 0x85 interrupt IN */
+-	9, 4, 1, 0, 2, 0xff, 0xfe, 0x02, 5,             /* if1: Apple USB Multiplexor */
+-	7, 5, 0x03, 0x02, 0x00, 0x02, 0,                /*   ep 0x03 bulk OUT (usbmux) */
+-	7, 5, 0x84, 0x02, 0x00, 0x02, 0,                /*   ep 0x84 bulk IN  (usbmux) */
+-	9, 4, 2, 0, 0, 0x02, 0x0d, 0x00, 7,             /* if2: NCM Control */
+-	9, 4, 3, 0, 2, 0x0a, 0x00, 0x01, 8,             /* if3: NCM Data */
+-	7, 5, 0x06, 0x02, 0x00, 0x02, 0,                /*   ep 0x06 bulk OUT */
+-	7, 5, 0x87, 0x02, 0x00, 0x02, 0,                /*   ep 0x87 bulk IN */
++static const uint8_t ud_cfg_desc[80] = {
++	9, 2, 80, 0, 2, 1, 0, 0x80, 250,                /* config: 2 interfaces, 500 mA */
++	9, 4, 0, 0, 1, 0x02, 0x06, 0x00, 0,             /* comm interface 0: CDC ECM, 1 endpoint */
++	5, 0x24, 0x00, 0x10, 0x01,                      /* header, CDC 1.10 */
++	5, 0x24, 0x06, 0, 1,                            /* union: control 0, data 1 */
++	13, 0x24, 0x0f, 4, 0, 0, 0, 0, 0xea, 0x05, 0, 0, 0, /* ethernet: MAC string 4, max segment 1514 */
++	7, 5, 0x82, 0x03, 16, 0, 9,                     /* ep 0x82 interrupt IN, 16 bytes, 2^(9-1) uframes */
++	9, 4, 1, 0, 0, 0x0a, 0x00, 0x00, 0,             /* data interface 1 alt 0: no endpoints */
++	9, 4, 1, 1, 2, 0x0a, 0x00, 0x00, 0,             /* data interface 1 alt 1: two bulk endpoints */
++	7, 5, 0x81, 0x02, 0x00, 0x02, 0,                /* ep 0x81 bulk IN, 512 */
++	7, 5, 0x01, 0x02, 0x00, 0x02, 0,                /* ep 0x01 bulk OUT, 512 */
+ };
+ /* The host side's MAC (ECM iMACAddress); the phone's own is ..:02 */
+ static const char *const ud_strings[] = {
+-	NULL, "Apple Inc.", "iPhone", "00008030001d54540a05002e1b2c3d4e5f607182", "02005E77EE01",
+-	"Apple USB Multiplexor", "PTP", "NCM Control", "NCM Data",
++	NULL, "ios-marble", "Marble iOS (USB Ethernet)", "0001", "02005E77EE01",
+ };
+ static const uint8_t ud_phone_mac[ETHER_ADDR_LEN] = { 0x02, 0x00, 0x5e, 0x77, 0xee, 0x02 };
+ 
+@@ -485,26 +482,6 @@ ud_string(unsigned idx, uint8_t *out)
+ }
+ 
+ static void ud_rx_arm(void);
+-static void ud_dump_rx(const uint8_t *p, uint32_t len);
+-#define UMX_CONNS 4
+-struct umx_conn {
+-	bool     used;
+-	uint16_t sport;                 /* host side port */
+-	uint16_t dport;                 /* device port, e.g. lockdownd 62078 */
+-	uint32_t tx_seq;                /* our next sequence number */
+-	uint32_t rx_seq;                /* next byte we expect from the host */
+-	socket_t so;
+-};
+-
+-static struct umx_conn umx_conns[UMX_CONNS];
+-static bool     umx_v2;                 /* host negotiated 2.x: 16-byte header */
+-static uint16_t umx_tx_seq, umx_rx_seq;
+-
+-static void ud_usbmux_queue(uint32_t version, uint32_t type, uint32_t tag,
+-    const uint32_t *extra, uint32_t words);
+-static void ud_mux_tcp(uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack,
+-    uint8_t flags, const void *data, uint32_t len);
+-static void ud_mux_pump_thread(void *arg, wait_result_t wr);
+ static void ud_tx_kick_locked(void);
+ static void ud_link_event(bool up);
+ 
+@@ -528,27 +505,17 @@ ud_configure(void)
+ 		return;
+ 	}
+ 	if (ud_epcmd(0, DEPCMD_DEPSTARTCFG | (2u << 16), 0, 0, 0) ||
+-	    ud_epcmd(EP_PTP_OUT, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3), (1u << 8) | ((uint32_t)EP_PTP_OUT << 25), 0) ||
+-	    ud_epcmd(EP_PTP_OUT, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+-	    ud_epcmd(EP_PTP_IN, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3) | (1u << 17), (1u << 8) | ((uint32_t)EP_PTP_IN << 25), 0) ||
+-	    ud_epcmd(EP_PTP_IN, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+ 	    ud_epcmd(EP_RX, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3), (1u << 8) | ((uint32_t)EP_RX << 25), 0) ||
+ 	    ud_epcmd(EP_RX, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+ 	    ud_epcmd(EP_TX, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3) | (1u << 17), (1u << 8) | ((uint32_t)EP_TX << 25), 0) ||
+ 	    ud_epcmd(EP_TX, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+ 	    ud_epcmd(EP_INT, DEPCMD_SETEPCONFIG, (3u << 1) | (16u << 3) | (2u << 17),
+ 	    (1u << 8) | (8u << 16) | ((uint32_t)EP_INT << 25), 0) ||
+-	    ud_epcmd(EP_INT, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+-	    ud_epcmd(6, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3), (1u << 8) | (6u << 25), 0) ||
+-	    ud_epcmd(6, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0) ||
+-	    ud_epcmd(7, DEPCMD_SETEPCONFIG, (2u << 1) | (512u << 3) | (1u << 17), (1u << 8) | (7u << 25), 0) ||
+-	    ud_epcmd(7, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0)) {
++	    ud_epcmd(EP_INT, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0)) {
+ 		printf("MARBLE USB: data endpoints setup failed\n");
+ 		return;
+ 	}
+-	dwc_wr(DALEPENA, dwc_rd(DALEPENA) | (1u << EP_PTP_OUT) | (1u << EP_PTP_IN) |
+-	    (1u << 6) | (1u << 7) |
+-	    (1u << EP_RX) | (1u << EP_TX) | (1u << EP_INT));
++	dwc_wr(DALEPENA, dwc_rd(DALEPENA) | (1u << EP_RX) | (1u << EP_TX) | (1u << EP_INT));
+ 	ud.configured = true;
+ 	ud_rx_arm();
+ 	printf("MARBLE USB: ECM endpoints configured\n");
+@@ -584,22 +551,7 @@ ud_setup(void)
+ 	if ((type & 0x60) == 0x20) {    /* class request (e.g. SET_ETHERNET_PACKET_FILTER) */
+ 		ok = (length == 0);
+ 	} else if ((type & 0x60) != 0) {
+-		/* Vendor request: answer with a zero-length success instead of a
+-		 * stall.  macOS reads Apple-specific values (e.g. the ECID that
+-		 * shows up as UsbAppleDeviceECID) right after it opens the mux
+-		 * interface; stalling made it close the interface, which surfaced
+-		 * as kIOReturnNoDevice on usbmuxd's first write. */
+-		/* macOS reads the ECID with a vendor GET (0xc0/0x45, 4 bytes).
+-		 * Answering with nothing made it retry dozens of times and then
+-		 * drop the interface (usbmuxd saw kIOReturnNoDevice). */
+-		if (req == 0x45 && length >= 4) {
+-			uint32_t ecid = 0x00097a3b;
+-			memcpy(data, &ecid, 4);
+-			n = 4;
+-		} else {
+-			n = 0;
+-		}
+-		ok = true;
++		ok = false;
+ 	} else if (req == 6) {          /* GET_DESCRIPTOR */
+ 		switch (value >> 8) {
+ 		case 1: memcpy(data, ud_dev_desc, sizeof(ud_dev_desc)); n = sizeof(ud_dev_desc); break;
+@@ -612,21 +564,22 @@ ud_setup(void)
+ 		dwc_wr(DCFG, dcfg | ((uint32_t)(value & 0x7f) << 3));
+ 		printf("MARBLE USB: address %u\n", value & 0x7f);
+ 	} else if (req == 9) {          /* SET_CONFIGURATION */
+-		/* The descriptor advertises bConfigurationValue 5 (like the real
+-		 * iPhone), so accept any non-zero value instead of only 1. */
+-		if (value != 0) {
++		if (value == 1) {
+ 			ud_configure();
+ 		}
+ 		printf("MARBLE USB: configured (%u)\n", value);
+ 	} else if (req == 8) {          /* GET_CONFIGURATION */
+-		data[0] = ud.configured ? 5 : 0; n = 1;
++		data[0] = ud.configured ? 1 : 0; n = 1;
+ 	} else if (req == 0) {          /* GET_STATUS */
+ 		data[0] = 0; data[1] = 0; n = 2;
+ 	} else if (req == 11) {         /* SET_INTERFACE */
+-		/* No ECM notifications any more: the interrupt endpoint belongs to
+-		 * the PTP interface now, and sending a bogus link event there made
+-		 * macOS reset the device (usbmuxd then failed with NoDevice). */
+-		ud.data_alt = (uint8_t)value;
++		if (index == 1) {
++			ud.data_alt = (uint8_t)value;
++			if (value == 1 && ud.configured) {
++				ud_notify_connected();
++				ud_link_event(true);
++			}
++		}
+ 	} else if (req == 10) {         /* GET_INTERFACE */
+ 		data[0] = index == 1 ? ud.data_alt : 0; n = 1;
+ 	} else if (req == 1) {          /* CLEAR_FEATURE */
+@@ -692,105 +645,6 @@ ud_rx_done(void)
+ 	ud_sync(UD_TRB_RX, 16);
+ 	uint32_t len = UD_FRAME_MAX - (t[2] & 0xffffff);
+ 	ud_sync(UD_RX, UD_FRAME_MAX);
+-	if (ud.usbmux) {
+-		ud_dump_rx((const uint8_t *)(ud.dma + UD_RX), len);
+-		const uint32_t *raw = (const uint32_t *)(ud.dma + UD_RX);
+-		if (len >= 8) {
+-			const uint32_t proto = ntohl(raw[0]);
+-			const uint32_t flen = ntohl(raw[1]);
+-			static int frames;
+-			if (frames++ < 16) {
+-				printf("MARBLE USB: mux proto %u len %u p0 %u p1 %u p2 %u\n",
+-				    proto, flen, len >= 12 ? ntohl(raw[2]) : 0,
+-				    len >= 16 ? ntohl(raw[3]) : 0, len >= 20 ? ntohl(raw[4]) : 0);
+-			}
+-			if (proto == 6 && len >= (umx_v2 ? 36u : 28u)) {
+-				const uint8_t *t = (const uint8_t *)(ud.dma + UD_RX) + (umx_v2 ? 16 : 8);
+-				uint16_t sport = ntohs(*(const uint16_t *)(t + 0));
+-				uint16_t dport = ntohs(*(const uint16_t *)(t + 2));
+-				uint32_t seq = ntohl(*(const uint32_t *)(t + 4));
+-				uint8_t flags = t[13];
+-				uint32_t plen = len - (umx_v2 ? 36 : 28);
+-				if (frames++ < 16) {
+-					printf("MARBLE USB: mux tcp sport %u dport %u seq %u flags 0x%02x len %u\n",
+-					    sport, dport, seq, flags, plen);
+-				}
+-				if (flags & 0x02) {             /* SYN: open a local connection */
+-					struct umx_conn *c = NULL;
+-					for (int i = 0; i < UMX_CONNS; i++) {
+-						if (!umx_conns[i].used) { c = &umx_conns[i]; break; }
+-					}
+-					if (c != NULL) {
+-						struct sockaddr_in sin;
+-						bzero(&sin, sizeof(sin));
+-						sin.sin_len = sizeof(sin);
+-						sin.sin_family = AF_INET;
+-						sin.sin_port = htons(dport);
+-						sin.sin_addr.s_addr = htonl(0x0100007f);   /* 127.0.0.1 */
+-						if (sock_socket(PF_INET, SOCK_STREAM, IPPROTO_TCP, NULL, NULL, &c->so) == 0 &&
+-						    sock_connect(c->so, (struct sockaddr *)&sin, 0) == 0) {
+-							c->used = true;
+-							c->sport = sport;
+-							c->dport = dport;
+-							c->tx_seq = 0;
+-							c->rx_seq = seq + 1;
+-							thread_t th;
+-							if (kernel_thread_start(ud_mux_pump_thread, c, &th) == KERN_SUCCESS) {
+-								thread_deallocate(th);
+-							}
+-							/* SYN|ACK */
+-							ud_mux_tcp(dport, sport, 0, seq + 1, 0x12, NULL, 0);
+-							c->tx_seq = 1;
+-							printf("MARBLE USB: mux tcp connect %u ok\n", dport);
+-						} else if (c->so != NULL) {
+-							sock_close(c->so);
+-							c->so = NULL;
+-						}
+-					}
+-				} else if ((flags & 0x10) && plen > 0) {   /* ACK carrying data */
+-					for (int i = 0; i < UMX_CONNS; i++) {
+-						struct umx_conn *c = &umx_conns[i];
+-						if (!c->used || c->sport != sport || c->so == NULL) {
+-							continue;
+-						}
+-						struct iovec iov = { .iov_base = (void *)((const uint8_t *)(ud.dma + UD_RX) + (umx_v2 ? 36 : 28)),
+-						                     .iov_len = plen };
+-						struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
+-						size_t sent = 0;
+-						sock_send(c->so, &msg, 0, &sent);
+-						c->rx_seq += plen;
+-					}
+-				}
+-				ud_rx_arm();
+-				return;
+-			}
+-			/* The 20-byte frame is the mux VERSION handshake
+-			 * {protocol=0, length=20, major, minor, pad}: the host asks
+-			 * what device protocol we speak.  Answer VERSION 1.0 so it
+-			 * stays on the simple 8-byte framing instead of the v2
+-			 * sequence-number/magic variant. */
+-			if (proto == 2) {                       /* SETUP: no reply needed */
+-				ud_rx_arm();
+-				return;
+-			}
+-			if (proto != 0) {                       /* CONTROL etc.: ignore */
+-				ud_rx_arm();
+-				return;
+-			}
+-			/* Answer 2.0: the host asked 2.8 and does not fall back to
+-			 * the v1 framing, so match it and speak the 16-byte header. */
+-			uint32_t answer[3] = { 2, 8, 0 };       /* echo the host 2.8 */
+-			/* The reply itself still uses the pre-negotiation framing:
+-			 * the host sent 20 bytes (8-byte header) and has not switched
+-			 * to the 16-byte header yet.  Only after this does v2 apply. */
+-			ud_usbmux_queue(0, 0, 0, answer, 3);
+-			umx_v2 = true;
+-			umx_tx_seq = 0;
+-			umx_rx_seq = 0xffff;
+-		}
+-		ud_rx_arm();
+-		return;
+-	}
+ 	if (ud.ifp != NULL && len >= ETHER_HDR_LEN && len <= ETHER_MAX_LEN) {
+ 		/*
+ 		 * One mbuf with a 2 KiB cluster holds any frame. (mbuf_allocpacket
+@@ -847,151 +701,6 @@ ud_tx_kick_locked(void)
+ 	}
+ }
+ 
+-/* ---- usbmux replies ------------------------------------------------- */
+-#define UMX_QLEN 8
+-static uint8_t  umxq[UMX_QLEN][24];
+-static uint32_t umxq_len[UMX_QLEN];
+-static int      umxq_head, umxq_tail;
+-static bool     umx_busy;
+-
+-static void ud_usbmux_kick(void);
+-
+-/* ---- mux TCP: bridge a host connection to a local port ---------------- */
+-/* One TCP frame: mux header + a 20-byte tcphdr + payload. */
+-static void
+-ud_mux_tcp(uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack,
+-    uint8_t flags, const void *data, uint32_t len)
+-{
+-	lck_mtx_lock(ud.lock);
+-	int next = (umxq_tail + 1) % UMX_QLEN;
+-	if (next == umxq_head || len > 1000) {
+-		lck_mtx_unlock(ud.lock);
+-		return;
+-	}
+-	uint8_t *p = umxq[umxq_tail];
+-	const uint32_t hsz = umx_v2 ? 16 : 8;
+-	uint32_t total = hsz + 20 + len;
+-	*(uint32_t *)(p + 0) = htonl(6);                 /* MUX_PROTO_TCP */
+-	*(uint32_t *)(p + 4) = htonl(total);
+-	if (umx_v2) {
+-		*(uint32_t *)(p + 8) = htonl(0xfeedface);
+-		*(uint16_t *)(p + 12) = htons(umx_tx_seq++);
+-		*(uint16_t *)(p + 14) = htons(umx_rx_seq);
+-	}
+-	uint8_t *t = p + hsz;
+-	bzero(t, 20);
+-	*(uint16_t *)(t + 0) = htons(sport);
+-	*(uint16_t *)(t + 2) = htons(dport);
+-	*(uint32_t *)(t + 4) = htonl(seq);
+-	*(uint32_t *)(t + 8) = htonl(ack);
+-	t[12] = 5 << 4;                                  /* data offset 20 bytes */
+-	t[13] = flags;
+-	*(uint16_t *)(t + 14) = htons(0x2000);           /* window */
+-	if (len) {
+-		memcpy(t + 20, data, len);
+-	}
+-	umxq_len[umxq_tail] = total;
+-	umxq_tail = next;
+-	ud_usbmux_kick();
+-	lck_mtx_unlock(ud.lock);
+-}
+-
+-/* Pump data the device service sends back to the host. */
+-static void
+-ud_mux_pump_thread(void *arg, wait_result_t wr __unused)
+-{
+-	struct umx_conn *c = (struct umx_conn *)arg;
+-	uint8_t buf[512];
+-	for (;;) {
+-		if (!c->used || c->so == NULL) {
+-			ud_sleep_ms(100);
+-			continue;
+-		}
+-		struct iovec iov = { .iov_base = buf, .iov_len = sizeof(buf) };
+-		struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
+-		size_t got = 0;
+-		if (sock_receive(c->so, &msg, 0, &got) != 0 || got == 0) {
+-			ud_sleep_ms(50);
+-			continue;
+-		}
+-		ud_mux_tcp(c->dport, c->sport, c->tx_seq, c->rx_seq, 0x10 /* ACK */, buf, (uint32_t)got);
+-		c->tx_seq += (uint32_t)got;
+-	}
+-}
+-
+-/* The wire format here is usbmuxd's device ("mux") layer, not its user-space
+- * protocol: an 8-byte header {protocol, length} followed by the payload.
+- * VERSION packets carry {major, minor, padding}, so a handshake is 20 bytes. */
+-static void
+-ud_usbmux_queue(uint32_t protocol, uint32_t unused, uint32_t unused2,
+-    const uint32_t *payload, uint32_t words)
+-{
+-	(void)unused;
+-	(void)unused2;
+-	lck_mtx_lock(ud.lock);
+-	int next = (umxq_tail + 1) % UMX_QLEN;
+-	if (next == umxq_head) {
+-		lck_mtx_unlock(ud.lock);
+-		return;                          /* full: the host will retry */
+-	}
+-	uint8_t *p = umxq[umxq_tail];
+-	const uint32_t hsz = umx_v2 ? 16 : 8;
+-	const uint32_t total = hsz + 4 * words;
+-	*(uint32_t *)(p + 0) = htonl(protocol);
+-	*(uint32_t *)(p + 4) = htonl(total);
+-	if (umx_v2) {
+-		*(uint32_t *)(p + 8) = htonl(0xfeedface);
+-		*(uint16_t *)(p + 12) = htons(umx_tx_seq++);
+-		*(uint16_t *)(p + 14) = htons(umx_rx_seq);
+-	}
+-	for (uint32_t i = 0; i < words; i++) {
+-		*(uint32_t *)(p + hsz + 4 * i) = htonl(payload[i]);
+-	}
+-	umxq_len[umxq_tail] = total;
+-	umxq_tail = next;
+-	ud_usbmux_kick();
+-	lck_mtx_unlock(ud.lock);
+-}
+-
+-static void
+-ud_usbmux_kick(void)
+-{
+-	if (umx_busy || umxq_head == umxq_tail || !ud.configured) {
+-		return;
+-	}
+-	uint32_t len = umxq_len[umxq_head];
+-	memcpy((void *)(ud.dma + UD_TX), umxq[umxq_head], len);
+-	umxq_head = (umxq_head + 1) % UMX_QLEN;
+-	umx_busy = true;
+-	static int txlogs;
+-	if (txlogs++ < 8) {
+-		uint32_t *w = (uint32_t *)umxq[umxq_head == 0 ? UMX_QLEN - 1 : umxq_head - 1];
+-		printf("MARBLE USB: mux tx len %u proto %u magic %08x seq %u/%u\n",
+-		    len, ntohl(w[0]), len >= 12 ? ntohl(w[2]) : 0,
+-		    len >= 16 ? ntohs(*(uint16_t *)((uint8_t *)w + 12)) : 0,
+-		    len >= 16 ? ntohs(*(uint16_t *)((uint8_t *)w + 14)) : 0);
+-	}
+-	ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, len, TRBCTL_NORMAL);
+-}
+-
+-/* Dump the first bytes of a bulk-IN packet as hex, so the host's usbmuxd
+- * handshake can be read back from the ring without guessing the protocol. */
+-static void
+-ud_dump_rx(const uint8_t *p, uint32_t len)
+-{
+-	static int dumps;
+-	if (dumps >= 12) {
+-		return;
+-	}
+-	dumps++;
+-	char line[160];
+-	int n = snprintf(line, sizeof(line), "MARBLE USB: rx %u:", len);
+-	for (uint32_t i = 0; i < len && i < 32 && n < (int)sizeof(line) - 3; i++) {
+-		n += snprintf(line + n, sizeof(line) - n, " %02x", p[i]);
+-	}
+-	printf("%s\n", line);
+-}
+-
+ static errno_t
+ ud_if_output(ifnet_t ifp, mbuf_t m)
+ {
+@@ -1141,6 +850,9 @@ ud_if_create(void)
+ static void
+ ud_event(uint32_t ev)
+ {
++	if (ud.mux && umx_event(ev)) {
++		return;
++	}
+ 	if (ev & 1) {                   /* device event */
+ 		uint32_t type = (ev >> 8) & 0xf;
+ 		if (type == 1) {        /* USB reset */
+@@ -1169,13 +881,8 @@ ud_event(uint32_t ev)
+ 	}
+ 	if (ep == EP_TX && type == 1) {
+ 		lck_mtx_lock(ud.lock);
+-		if (ud.usbmux) {
+-			umx_busy = false;
+-			ud_usbmux_kick();
+-		} else {
+-			ud.tx_busy = false;
+-			ud_tx_kick_locked();
+-		}
++		ud.tx_busy = false;
++		ud_tx_kick_locked();
+ 		lck_mtx_unlock(ud.lock);
+ 		return;
+ 	}
+@@ -1192,12 +899,19 @@ ud_event(uint32_t ev)
+ 		switch (ud.state) {
+ 		case EP0_SETUP:
+ 			ud_sync(UD_SETUP, 8);
+-			ud_setup();
++			if (ud.mux) {
++				umx_setup();
++			} else {
++				ud_setup();
++			}
+ 			break;
+ 		case EP0_DATA:
+ 			ud.state = EP0_WAIT_STATUS3;
+ 			break;
+ 		case EP0_STATUS:
++			if (ud.mux) {
++				umx_status_done();
++			}
+ 			ud_start_setup();
+ 			break;
+ 		default:
+@@ -1232,7 +946,9 @@ ud_thread(void *arg __unused, wait_result_t wr __unused)
+ 			}
+ 			dwc_wr(GEVNTCOUNT, count);
+ 		}
+-		if ((++ticks % 30000) == 0) {
++		if (ud.mux) {
++			umx_poll();
++		} else if ((++ticks % 30000) == 0) {
+ 			printf("MARBLE USB: ue0 rx %llu tx %llu frames\n", ud.rx_frames, ud.tx_frames);
+ 		}
+ 		ud_sleep_ms(1);
+@@ -1493,12 +1209,12 @@ ud_reset_thread(void *arg, wait_result_t wr __unused)
+ }
+ 
+ static void
+-marble_usb_gadget_start(vm_offset_t dwc)
++marble_usb_gadget_start(vm_offset_t dwc, bool mux)
+ {
+ 	thread_t thread;
+ 
+ 	ud.dwc = dwc;
+-	ud.usbmux = true;       /* the descriptor is the Apple vendor interface */
++	ud.mux = mux;
+ 	if (kmem_alloc_contig(kernel_map, &ud.dma, UD_SIZE, PAGE_MASK, 0, 0,
+ 	    KMA_DATA | KMA_ZERO | KMA_PERMANENT, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
+ 		printf("MARBLE USB: no DMA memory\n");
+@@ -1513,7 +1229,9 @@ marble_usb_gadget_start(vm_offset_t dwc)
+ 		return;
+ 	}
+ 	ud.dma_pa = ptoa_64(pn);
+-	ud_if_create();
++	if (!ud.mux) {
++		ud_if_create();
++	}
+ 
+ 	/* Device controller soft reset (PHY and global setup stay as ABL left them). */
+ 	dwc_wr(DCTL, DCTL_CSFTRST);

@@ -349,6 +349,8 @@ jobs:
                    "MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x" \
                    "MARBLE UI LIVE1: b=%u off=%u vs=%u swap=%u/%u pid=%u id=%u copies=%u f=%u/%u q=%u age_ms=%u" \
                    "MARBLE GPU LIVE1: b=%u calls=%u/%u sub=%u/%u live=%u wait=%u held=%u lost=%u id=%llu pid=%u m=%u phase=%u ms=%u" \
+                   "MARBLE USB MUX1: stage=%s rc=%d cfg=%u ep=%u/%u rx=%u tx=%u bad=%u" \
+                   "MARBLE USB CTRL1: type=%02x req=%02x value=%04x index=%04x len=%u" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do
             if ! LC_ALL=C grep -aq "$s" "$K"; then

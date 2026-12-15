@@ -1,0 +1,842 @@
+diff --git a/bsd/dev/marble_usb.c b/bsd/dev/marble_usb.c
+index 5e07bbb..0b83a8f 100644
+--- a/bsd/dev/marble_usb.c
++++ b/bsd/dev/marble_usb.c
+@@ -39,7 +39,7 @@
+ 
+ extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+ void marble_usb_probe(void);
+-static void marble_usb_gadget_start(vm_offset_t dwc);
++static void marble_usb_gadget_start(vm_offset_t dwc, bool mux);
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ 
+ #define GCC_PA                  0x00100000
+@@ -89,7 +89,7 @@ marble_usb_probe(void)
+ 	uint32_t gdscr, cbcr[sizeof(usb_cbcr) / sizeof(usb_cbcr[0])];
+ 	bool clocks_on = true;
+ 
+-	/* marbleusb=0 off, 1 (default) report state only, 2 also start the USB device */
++	/* marbleusb=0 off, 1 probe, 2 Ethernet, 3 iOS USB multiplexor */
+ 	PE_parse_boot_argn("marbleusb", &enabled, sizeof(enabled));
+ 	/* marbleusb=1: skip the marble GCC clock gate and the QUSB2 PHY block
+ 	 * (marble uses eUSB2 at 0x88e3000; 0x88e2000 is only an EUD register). */
+@@ -212,7 +212,7 @@ marble_usb_probe(void)
+ 	    usb_rd(dwc, 0xc404), usb_rd(dwc, 0xc400), usb_rd(dwc, 0xc408), usb_rd(dwc, 0xc40c),
+ 	    usb_rd(dwc, 0xc140));
+ 	if (enabled >= 2) {
+-		marble_usb_gadget_start(dwc);
++		marble_usb_gadget_start(dwc, enabled == 3);
+ 	}
+ 	if (marble) {
+ 		printf("MARBLE USB: marble eUSB2 PHY left to ABL\n");
+@@ -328,6 +328,7 @@ static struct {
+ 	bool        data_in;        /* data stage direction */
+ 	uint32_t    events;
+ 	bool        configured;
++	bool        mux;
+ 	uint8_t     data_alt;       /* data interface alternate setting */
+ 	/* network */
+ 	ifnet_t     ifp;
+@@ -390,7 +391,7 @@ ud_epcmd(unsigned ep, uint32_t cmd, uint32_t p0, uint32_t p1, uint32_t p2)
+ }
+ 
+ /* One TRB (at DMA offset trb) on physical endpoint ep. */
+-static void
++static int
+ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl)
+ {
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + trb);
+@@ -405,7 +406,7 @@ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl
+ 		ud_sync(buf, len);
+ 	}
+ 	uint64_t tpa = ud.dma_pa + trb;
+-	ud_epcmd(ep, DEPCMD_STARTTRANSFER, (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
++	return ud_epcmd(ep, DEPCMD_STARTTRANSFER, (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
+ }
+ 
+ static void
+@@ -428,6 +429,9 @@ ud_stall(void)
+ 	ud_start_setup();
+ }
+ 
++extern void marble_log_append(const char *, int);
++#include "marble_usbmux.h"
++
+ /*
+  * USB descriptors: a CDC-ECM (Ethernet) function, which Linux (cdc_ether)
+  * and macOS drive without extra drivers. VID 0x1209 / PID 0x0001 =
+@@ -845,6 +849,9 @@ ud_if_create(void)
+ static void
+ ud_event(uint32_t ev)
+ {
++	if (ud.mux && umx_event(ev)) {
++		return;
++	}
+ 	if (ev & 1) {                   /* device event */
+ 		uint32_t type = (ev >> 8) & 0xf;
+ 		if (type == 1) {        /* USB reset */
+@@ -891,12 +898,19 @@ ud_event(uint32_t ev)
+ 		switch (ud.state) {
+ 		case EP0_SETUP:
+ 			ud_sync(UD_SETUP, 8);
+-			ud_setup();
++			if (ud.mux) {
++				umx_setup();
++			} else {
++				ud_setup();
++			}
+ 			break;
+ 		case EP0_DATA:
+ 			ud.state = EP0_WAIT_STATUS3;
+ 			break;
+ 		case EP0_STATUS:
++			if (ud.mux) {
++				umx_status_done();
++			}
+ 			ud_start_setup();
+ 			break;
+ 		default:
+@@ -931,7 +945,9 @@ ud_thread(void *arg __unused, wait_result_t wr __unused)
+ 			}
+ 			dwc_wr(GEVNTCOUNT, count);
+ 		}
+-		if ((++ticks % 30000) == 0) {
++		if (ud.mux) {
++			umx_poll();
++		} else if ((++ticks % 30000) == 0) {
+ 			printf("MARBLE USB: ue0 rx %llu tx %llu frames\n", ud.rx_frames, ud.tx_frames);
+ 		}
+ 		ud_sleep_ms(1);
+@@ -997,11 +1013,12 @@ ud_log_thread(void *arg __unused, wait_result_t wr __unused)
+ }
+ 
+ static void
+-marble_usb_gadget_start(vm_offset_t dwc)
++marble_usb_gadget_start(vm_offset_t dwc, bool mux)
+ {
+ 	thread_t thread;
+ 
+ 	ud.dwc = dwc;
++	ud.mux = mux;
+ 	if (kmem_alloc_contig(kernel_map, &ud.dma, UD_SIZE, PAGE_MASK, 0, 0,
+ 	    KMA_DATA | KMA_ZERO | KMA_PERMANENT, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
+ 		printf("MARBLE USB: no DMA memory\n");
+@@ -1009,10 +1026,13 @@ marble_usb_gadget_start(vm_offset_t dwc)
+ 	}
+ 	ppnum_t pn = pmap_find_phys(kernel_pmap, (addr64_t)ud.dma);
+ 	if (!pn) {
++		printf("MARBLE USB: DMA translation unavailable\n");
+ 		return;
+ 	}
+ 	ud.dma_pa = ptoa_64(pn);
+-	ud_if_create();
++	if (!ud.mux) {
++		ud_if_create();
++	}
+ 
+ 	/* Device controller soft reset (PHY and global setup stay as ABL left them). */
+ 	dwc_wr(DCTL, DCTL_CSFTRST);
+diff --git a/bsd/dev/marble_usbmux.h b/bsd/dev/marble_usbmux.h
+new file mode 100644
+index 0000000..fe00866
+--- /dev/null
++++ b/bsd/dev/marble_usbmux.h
+@@ -0,0 +1,698 @@
++/* marbleusb=3. Only the DWC3 event thread owns this state, the USB DMA
++ * buffers and the nonblocking sockets. No Ethernet producer on these pipes. */
++#define UMX_PHYS(a) ((((a) & 15u) << 1) | (((a) >> 7) & 1u))
++#define UMX_OUT UMX_PHYS(0x03)
++#define UMX_IN  UMX_PHYS(0x84)
++#define UMX_PORT 62078u
++#define UMX_LIMIT 16384u
++#define UMX_QUEUE 8u
++#define UMX_CLIENTS 4u
++#define UMX_MAGIC 0xfeedfaceu
++/* Keep simultaneous control, receive and transmit descriptors on separate
++ * cache lines. The DMA pool is not cache coherent on this board. */
++#define UMX_TRB_RX 0x1400u
++#define UMX_TRB_TX 0x1500u
++
++static const uint8_t umx_device[] = {
++	18, 1, 0, 2, 0, 0, 0, 64, 0xac, 5, 0xa8, 0x12, 6, 0x10, 1, 2, 3, 1,
++};
++/* Keep the J interface layout. Only the multiplexor implements bulk I/O. */
++static const uint8_t umx_config[] = {
++	9, 2, 94, 0, 4, 5, 0, 0x80, 250,
++	9, 4, 0, 0, 3, 6, 1, 1, 6,
++	7, 5, 0x01, 2, 0, 2, 0, 7, 5, 0x82, 2, 0, 2, 0, 7, 5, 0x85, 3, 16, 0, 9,
++	9, 4, 1, 0, 2, 0xff, 0xfe, 2, 5,
++	7, 5, 0x03, 2, 0, 2, 0, 7, 5, 0x84, 2, 0, 2, 0,
++	9, 4, 2, 0, 0, 2, 13, 0, 7, 9, 4, 3, 0, 2, 10, 0, 1, 8,
++	7, 5, 0x06, 2, 0, 2, 0, 7, 5, 0x87, 2, 0, 2, 0,
++};
++_Static_assert(sizeof(umx_config) == 94, "USB configuration length");
++static const char *const umx_strings[] = {
++	NULL, "Apple Inc.", "iPhone", "00008030001d54540a05002e1b2c3d4e5f607182", NULL,
++	"Apple USB Multiplexor", "PTP", "NCM Control", "NCM Data",
++};
++
++struct umx_client {
++	socket_t so;
++	uint16_t port;
++	uint32_t send, recv, ack, window, attempts;
++	bool connecting, established;
++};
++
++static struct {
++	struct umx_client clients[UMX_CLIENTS];
++	uint8_t input[UMX_LIMIT], queue[UMX_QUEUE][UD_FRAME_MAX];
++	uint32_t fill, length[UMX_QUEUE], head, count, rx, tx, rejected;
++	uint16_t tx_seq, rx_seq, halted;
++	uint8_t rx_resource, tx_resource, request, status_ep;
++	bool negotiated, setup, rx_busy, tx_busy, cfg_pending, failed;
++} umx;
++
++static uint16_t
++umx_get16(const uint8_t *p)
++{
++	return (uint16_t)((uint16_t)p[0] << 8 | p[1]);
++}
++
++static uint32_t
++umx_get32(const uint8_t *p)
++{
++	return ((uint32_t)umx_get16(p) << 16) | umx_get16(p + 2);
++}
++
++static void
++umx_put16(uint8_t *p, uint16_t v)
++{
++	p[0] = (uint8_t)(v >> 8);
++	p[1] = (uint8_t)v;
++}
++
++static void
++umx_put32(uint8_t *p, uint32_t v)
++{
++	umx_put16(p, (uint16_t)(v >> 16));
++	umx_put16(p + 2, (uint16_t)v);
++}
++
++static void
++umx_trace(const char *stage, int result)
++{
++	static uint32_t total;
++	char line[192];
++	if (++total > 100 && (total & 63)) {
++		return;
++	}
++	int n = snprintf(line, sizeof(line),
++	    "MARBLE USB MUX1: stage=%s rc=%d cfg=%u ep=%u/%u rx=%u tx=%u bad=%u\n",
++	    stage, result, (unsigned)ud.configured, UMX_OUT, UMX_IN, umx.rx, umx.tx, umx.rejected);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++}
++
++static void
++umx_close(struct umx_client *c)
++{
++	if (c->so) {
++		sock_close(c->so);
++	}
++	bzero(c, sizeof(*c));
++}
++
++static bool
++umx_stop(unsigned ep, unsigned resource)
++{
++	if (resource) {
++		/* ENDTRANSFER, ForceRM, no asynchronous command-complete event. */
++		if (ud_epcmd(ep, (resource << 16) | (1u << 11) | 8u, 0, 0, 0)) {
++			umx_trace("stop-failed", (int)ep);
++			return false;
++		}
++		delay(100);
++	}
++	return true;
++}
++
++static bool
++umx_reset(void)
++{
++	ud.configured = false;
++	ud.data_alt = 0;
++	bool stoppedOut = umx_stop(UMX_OUT, umx.rx_resource);
++	bool stoppedIn = umx_stop(UMX_IN, umx.tx_resource);
++	dwc_wr(DALEPENA, 3);
++	for (unsigned i = 0; i < UMX_CLIENTS; i++) {
++		umx_close(&umx.clients[i]);
++	}
++	if (!stoppedOut || !stoppedIn) {
++		/* Do not reuse DMA until both endpoints are quiescent. */
++		if (stoppedOut) {
++			umx.rx_resource = 0;
++		}
++		if (stoppedIn) {
++			umx.tx_resource = 0;
++		}
++		umx.failed = true;
++		umx.cfg_pending = false;
++		return false;
++	}
++	bzero(&umx, sizeof(umx));
++	return true;
++}
++
++static bool
++umx_arm(void)
++{
++	if (umx.rx_busy || (umx.halted & (1u << UMX_OUT))) {
++		return true;
++	}
++	if (ud_start_trb(UMX_OUT, UMX_TRB_RX, UD_RX, UD_FRAME_MAX, TRBCTL_NORMAL)) {
++		umx_trace("rx-arm-failed", -1);
++		return false;
++	}
++	umx.rx_resource = (uint8_t)((dwc_rd(DEPCMD(UMX_OUT)) >> 16) & 127);
++	umx.rx_busy = true;
++	return true;
++}
++
++/* Derive direction, packet size, interval and FIFO from the same bytes the
++ * host read. Never use bEndpointAddress directly as a DEPCMD index. */
++static bool
++umx_configure(void)
++{
++	uint32_t hw = dwc_rd(0xc14c), endpoints = (hw >> 12) & 63, in = (hw >> 18) & 31;
++	uint32_t mask = 3;
++	if ((dwc_rd(DSTS) & 7) != 0 || endpoints < 16 || in < 8 || in > endpoints || endpoints - in < 7) {
++		umx_trace("unsupported-hw", (int)hw);
++		return false;
++	}
++	if (ud_epcmd(0, DEPCMD_DEPSTARTCFG | (2u << 16), 0, 0, 0)) {
++		return false;
++	}
++	for (unsigned i = 0; i < sizeof(umx_config); i += umx_config[i]) {
++		const uint8_t *d = umx_config + i;
++		if (d[1] != 5) {
++			continue;
++		}
++		unsigned ep = UMX_PHYS(d[2]);
++		uint32_t size = d[4] | ((uint32_t)d[5] << 8);
++		uint32_t p0 = ((uint32_t)d[3] << 1) | (size << 3);
++		uint32_t p1 = (1u << 8) | (ep << 25);
++		if (ep < 2 || ep >= endpoints || (mask & (1u << ep))) {
++			return false;
++		}
++		if (ep & 1) {
++			p0 |= (ep >> 1) << 17;
++		}
++		if (d[6]) {
++			p1 |= (uint32_t)(d[6] - 1) << 16;
++		}
++		if (ud_epcmd(ep, DEPCMD_SETEPCONFIG, p0, p1, 0) ||
++		    ud_epcmd(ep, DEPCMD_SETTRANSFRESOURCE, 1, 0, 0)) {
++			umx_trace("ep-failed", (int)ep);
++			return false;
++		}
++		mask |= 1u << ep;
++	}
++	dwc_wr(DALEPENA, mask);
++	if ((dwc_rd(DALEPENA) & mask) != mask || !umx_arm()) {
++		umx_reset();
++		return false;
++	}
++	umx.cfg_pending = true;
++	umx_trace("armed", 0);
++	return true;
++}
++
++static unsigned
++umx_endpoint(uint16_t address)
++{
++	for (unsigned i = 0; i < sizeof(umx_config); i += umx_config[i]) {
++		if (umx_config[i + 1] == 5 && umx_config[i + 2] == address) {
++			return UMX_PHYS(address);
++		}
++	}
++	return 0;
++}
++
++static void
++umx_setup(void)
++{
++	const uint8_t *s = (const uint8_t *)(ud.dma + UD_SETUP);
++	uint8_t *data = (uint8_t *)(ud.dma + UD_DATA);
++	uint8_t type = s[0], req = s[1];
++	uint16_t value = (uint16_t)(s[2] | s[3] << 8), index = (uint16_t)(s[4] | s[5] << 8);
++	uint16_t length = (uint16_t)(s[6] | s[7] << 8);
++	uint32_t n = 0;
++	bool ok = false;
++	static uint32_t requests;
++	if (++requests <= 48 || !(requests & 255)) {
++		printf("MARBLE USB CTRL1: type=%02x req=%02x value=%04x index=%04x len=%u\n",
++		    type, req, value, index, length);
++	}
++	ud.data_in = (type & 0x80) != 0;
++	if (type == 0x80 && req == 6 && length) {
++		unsigned id = value & 255;
++		if (value == 0x100) {
++			n = sizeof(umx_device);
++			memcpy(data, umx_device, n);
++		} else if (value == 0x200) {
++			n = sizeof(umx_config);
++			memcpy(data, umx_config, n);
++		} else if (value == 0x300) {
++			n = 4;
++			data[0] = 4; data[1] = 3; data[2] = 9; data[3] = 4;
++		} else if ((value >> 8) == 3 && id < sizeof(umx_strings) / sizeof(*umx_strings) && umx_strings[id]) {
++			n = 2;
++			for (const char *p = umx_strings[id]; *p && n < 126; p++) {
++				data[n++] = (uint8_t)*p;
++				data[n++] = 0;
++			}
++			data[0] = (uint8_t)n;
++			data[1] = 3;
++		}
++		ok = n != 0;
++	} else if (type == 0 && req == 5 && value <= 127 && !index && !length && !ud.configured) {
++		dwc_wr(DCFG, (dwc_rd(DCFG) & ~(127u << 3)) | ((uint32_t)value << 3));
++		ok = true;
++	} else if (type == 0 && req == 9 && !index && !length && (value == 0 || value == 5)) {
++		ok = umx_reset() && (value == 0 || umx_configure());
++	} else if (type == 0x80 && req == 8 && !value && !index && length == 1) {
++		data[0] = ud.configured ? 5 : 0;
++		n = 1;
++		ok = true;
++	} else if (type == 1 && req == 11 && ud.configured && index < 4 && !value && !length) {
++		ok = true;
++	} else if (type == 0x81 && req == 10 && ud.configured && index < 4 && !value && length == 1) {
++		data[0] = 0;
++		n = 1;
++		ok = true;
++	} else if (req == 0 && !value && length == 2) {
++		unsigned ep = umx_endpoint(index);
++		ok = (type == 0x80 && !index) || (type == 0x81 && index < 4 && ud.configured) ||
++		    (type == 0x82 && ((ud.configured && ep) || index == 0 || index == 0x80));
++		data[0] = type == 0x82 && (umx.halted & (1u << ep)) ? 1 : 0;
++		data[1] = 0;
++		n = 2;
++	} else if (type == 2 && (req == 1 || req == 3) && !value && !length && ud.configured) {
++		unsigned ep = umx_endpoint(index);
++		if (ep && !ud_epcmd(ep, req == 1 ? DEPCMD_CLEARSTALL : DEPCMD_SETSTALL, 0, 0, 0)) {
++			if (req == 1) {
++				umx.halted &= ~(1u << ep);
++			} else {
++				umx.halted |= 1u << ep;
++			}
++			ok = ep != UMX_OUT || umx_arm();
++		}
++	} else if (type == 0x40 && req == 0x40 && !length) {
++		ok = true; /* No change to charging hardware. */
++	} else if (type == 0xc0 && req == 0x45 && length == 4) {
++		/* Preserve J's 4-byte compatibility response. */
++		data[0] = 0x3b; data[1] = 0x7a; data[2] = 9; data[3] = 0;
++		n = 4;
++		ok = true;
++	}
++	if (!ok) {
++		ud_stall();
++		return;
++	}
++	umx.request = req;
++	umx.status_ep = ud.data_in ? 0 : 1;
++	if (!length) {
++		ud.state = EP0_WAIT_STATUS2;
++	} else {
++		ud.state = EP0_DATA;
++		if (ud_start_trb(1, UD_TRB_IN, UD_DATA, n < length ? n : length, TRBCTL_DATA)) {
++			ud_stall();
++		}
++	}
++}
++
++static void
++umx_status_done(void)
++{
++	if (umx.request == 9) {
++		ud.configured = umx.cfg_pending;
++		umx.cfg_pending = false;
++		umx_trace("set-complete", 0);
++	} else if (umx.request == 8) {
++		umx_trace("get-complete", 0);
++	}
++	umx.request = 0;
++}
++
++/* Queue lengths are always host order. The one outstanding IN transfer has
++ * its own DMA buffer. The queue contains complete wire frames only. */
++static void
++umx_kick(void)
++{
++	if (!ud.configured || umx.failed || umx.tx_busy || !umx.count || (umx.halted & (1u << UMX_IN))) {
++		return;
++	}
++	uint32_t n = umx.length[umx.head];
++	memcpy((void *)(ud.dma + UD_TX), umx.queue[umx.head], n);
++	if (ud_start_trb(UMX_IN, UMX_TRB_TX, UD_TX, n, TRBCTL_NORMAL)) {
++		umx.failed = true;
++		umx_trace("tx-failed", -1);
++		return;
++	}
++	umx.tx_resource = (uint8_t)((dwc_rd(DEPCMD(UMX_IN)) >> 16) & 127);
++	umx.tx_busy = true;
++	umx.head = (umx.head + 1) % UMX_QUEUE;
++	umx.count--;
++}
++
++static uint8_t *
++umx_alloc(uint32_t proto, uint32_t n)
++{
++	if (umx.count >= UMX_QUEUE || n > UD_FRAME_MAX || umx.failed) {
++		return NULL;
++	}
++	unsigned slot = (umx.head + umx.count++) % UMX_QUEUE;
++	uint8_t *p = umx.queue[slot];
++	umx.length[slot] = n;
++	umx_put32(p, proto);
++	umx_put32(p + 4, n);
++	if (proto == 6) {
++		umx_put32(p + 8, UMX_MAGIC);
++		umx_put16(p + 12, umx.tx_seq++);
++		umx_put16(p + 14, umx.rx_seq);
++	}
++	return p;
++}
++
++static bool
++umx_tcp(struct umx_client *c, uint8_t flags, const void *data, uint32_t n)
++{
++	if (n > UD_FRAME_MAX - 36 || (n && !data)) {
++		return false;
++	}
++	uint8_t *p = umx_alloc(6, 36 + n);
++	if (!p) {
++		return false;
++	}
++	uint8_t *t = p + 16;
++	bzero(t, 20);
++	umx_put16(t, UMX_PORT);
++	umx_put16(t + 2, c->port);
++	umx_put32(t + 4, c->send);
++	umx_put32(t + 8, c->recv);
++	t[12] = 5 << 4;
++	t[13] = flags;
++	umx_put16(t + 14, 32); /* mux window units are 256 bytes */
++	if (n) {
++		memcpy(t + 20, data, n);
++	}
++	c->send += n + ((flags & 2) != 0);
++	umx_kick();
++	return true;
++}
++
++static void
++umx_refuse(struct umx_client *c, int error)
++{
++	umx_trace("refused", error);
++	(void)umx_tcp(c, 0x14, NULL, 0);
++	umx_close(c);
++}
++
++static void
++umx_connected(struct umx_client *c)
++{
++	c->connecting = false;
++	if (!umx_tcp(c, 0x12, NULL, 0)) {
++		umx_close(c);
++		return;
++	}
++	umx_trace("loopback-connected", 0);
++}
++
++static void
++umx_receive_tcp(uint8_t *t, uint32_t bytes)
++{
++	if (bytes < 20 || (t[12] >> 4) < 5 || (uint32_t)(t[12] >> 4) * 4 > bytes ||
++	    umx_get16(t + 2) != UMX_PORT || !umx_get16(t)) {
++		umx.rejected++;
++		umx_trace("reject-header-or-port", -1);
++		return;
++	}
++	uint16_t port = umx_get16(t);
++	uint32_t seq = umx_get32(t + 4), ack = umx_get32(t + 8), off = (t[12] >> 4) * 4;
++	uint32_t win = (uint32_t)umx_get16(t + 14) << 8;
++	uint8_t flags = t[13];
++	struct umx_client *c = NULL, *available = NULL;
++	for (unsigned i = 0; i < UMX_CLIENTS; i++) {
++		if (umx.clients[i].port == port) {
++			c = &umx.clients[i];
++		} else if (!umx.clients[i].so) {
++			available = &umx.clients[i];
++		}
++	}
++	if (flags & 4) {
++		if (c) {
++			umx_close(c);
++		}
++		return;
++	}
++	if (flags == 2 && bytes == off) {
++		if (c) {
++			umx_close(c);
++		} else {
++			c = available;
++		}
++		if (!c) {
++			struct umx_client denied = { .port = port, .recv = seq + 1 };
++			umx_refuse(&denied, ENOBUFS);
++			return;
++		}
++		c->port = port;
++		c->recv = seq + 1;
++		c->window = win;
++		/* Delegate all device identity, trust and pairing decisions to the
++		 * real iOS service. Never route a host-selected address or port. */
++		struct sockaddr_in addr = { .sin_len = sizeof(addr), .sin_family = AF_INET,
++			.sin_port = htons(UMX_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
++		int err = sock_socket(PF_INET, SOCK_STREAM, IPPROTO_TCP, NULL, NULL, &c->so);
++		if (!err) {
++			err = sock_connect(c->so, (const struct sockaddr *)&addr, MSG_DONTWAIT);
++		}
++		if (err == EINPROGRESS) {
++			c->connecting = true;
++		} else if (err) {
++			umx_refuse(c, err);
++		} else {
++			umx_connected(c);
++		}
++		return;
++	}
++	if (!c || c->connecting || !(flags & 0x10) || (flags & 2)) {
++		umx.rejected++;
++		return;
++	}
++	if (flags & 1) {
++		umx_close(c);
++		return;
++	}
++	if (seq != c->recv || (int32_t)(ack - c->send) > 0 || (int32_t)(ack - c->ack) < 0 ||
++	    (!c->established && ack != 1)) {
++		umx_refuse(c, EPROTO);
++		return;
++	}
++	c->established = true;
++	c->ack = ack;
++	c->window = win;
++	if (bytes == off) {
++		return;
++	}
++	struct iovec iov = { .iov_base = t + off, .iov_len = bytes - off };
++	struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
++	size_t sent = 0;
++	int err = sock_send(c->so, &msg, MSG_DONTWAIT, &sent);
++	if (err || sent != bytes - off) {
++		umx_refuse(c, err ? err : ENOBUFS);
++		return;
++	}
++	c->recv += (uint32_t)sent;
++	if (!umx_tcp(c, 0x10, NULL, 0)) {
++		umx_close(c);
++	}
++}
++
++static void
++umx_frame(uint8_t *p, uint32_t n)
++{
++	uint32_t proto = umx_get32(p);
++	if (proto == 0 && n == 20 && umx_get32(p + 8) == 2) {
++		/* VERSION is always an 8-byte header, including a renegotiation. */
++		for (unsigned i = 0; i < UMX_CLIENTS; i++) {
++			umx_close(&umx.clients[i]);
++		}
++		umx.head = umx.count = 0;
++		umx.tx_seq = 0;
++		umx.rx_seq = 0xffff;
++		umx.setup = false;
++		uint8_t *answer = umx_alloc(0, 20);
++		if (!answer) {
++			return;
++		}
++		umx_put32(answer + 8, 2);
++		umx_put32(answer + 12, 0);
++		umx_put32(answer + 16, 0);
++		umx.negotiated = true;
++		umx_kick();
++		umx_trace("version", (int)umx_get32(p + 12));
++		return;
++	}
++	if (!umx.negotiated || n < 16 || umx_get32(p + 8) != UMX_MAGIC) {
++		umx.rejected++;
++		umx_trace("reject-frame", (int)proto);
++		return;
++	}
++	umx.rx_seq = umx_get16(p + 12);
++	if (proto == 2 && n == 17 && p[16] == 7) {
++		umx.setup = true;
++		umx_trace("setup", 0);
++	} else if (proto == 6 && umx.setup) {
++		umx_receive_tcp(p + 16, n - 16);
++	} else {
++		umx.rejected++;
++		umx_trace("unhandled", (int)proto);
++	}
++}
++
++static void
++umx_input(const uint8_t *data, uint32_t len)
++{
++	while (len) {
++		uint32_t target = umx.fill < 8 ? 8 : umx_get32(umx.input + 4);
++		if (target < 8 || target > UMX_LIMIT || target <= umx.fill) {
++			umx.fill = 0;
++			umx.rejected++;
++			umx_trace("bad-length", -1);
++			return;
++		}
++		uint32_t take = target - umx.fill;
++		if (take > len) {
++			take = len;
++		}
++		memcpy(umx.input + umx.fill, data, take);
++		umx.fill += take;
++		data += take;
++		len -= take;
++		if (umx.fill >= 8) {
++			uint32_t size = umx_get32(umx.input + 4);
++			if (size < 8 || size > UMX_LIMIT) {
++				umx.fill = 0;
++				umx.rejected++;
++				umx_trace("bad-length", -1);
++				return;
++			}
++			if (umx.fill == size) {
++				umx_frame(umx.input, size);
++				umx.fill = 0;
++			}
++		}
++	}
++}
++
++static void
++umx_poll(void)
++{
++	if (!ud.configured || umx.failed) {
++		return;
++	}
++	umx_kick();
++	for (unsigned i = 0; i < UMX_CLIENTS && umx.count < UMX_QUEUE; i++) {
++		struct umx_client *c = &umx.clients[i];
++		if (!c->so) {
++			continue;
++		}
++		if (c->connecting) {
++			int cause = 0, size = sizeof(cause);
++			int err = sock_getsockopt(c->so, SOL_SOCKET, SO_ERROR, &cause, &size);
++			if (err || cause) {
++				umx_refuse(c, err ? err : cause);
++			} else if (sock_isconnected(c->so)) {
++				umx_connected(c);
++			} else if (++c->attempts >= 2000) {
++				umx_refuse(c, ETIMEDOUT);
++			}
++			continue;
++		}
++		uint32_t outstanding = c->send - c->ack;
++		if (!c->established || outstanding >= c->window) {
++			continue;
++		}
++		uint8_t buf[448]; /* one short USB transfer including the mux and TCP headers */
++		uint32_t room = c->window - outstanding;
++		struct iovec iov = { .iov_base = buf, .iov_len = room < sizeof(buf) ? room : sizeof(buf) };
++		struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
++		size_t got = 0;
++		int err = sock_receive(c->so, &msg, MSG_DONTWAIT, &got);
++		if (err == EWOULDBLOCK) {
++			continue;
++		}
++		if (err || !got || got > sizeof(buf)) {
++			umx_refuse(c, err ? err : ECONNRESET);
++		} else if (umx_tcp(c, 0x10, buf, (uint32_t)got)) {
++			if (c->send == 1 + got) {
++				umx_trace("service-reply", (int)got);
++			}
++		} else {
++			umx_refuse(c, ENOBUFS);
++		}
++	}
++}
++
++/* Consume only mux traffic here. Keep the proven EP0 data/status state
++ * machine for both personalities. An already armed SETUP survives reset. */
++static bool
++umx_event(uint32_t ev)
++{
++	if (ev & 1) {
++		unsigned event = (ev >> 8) & 15;
++		if (event == 0 || event == 1) {
++			bool rearm = ud.state != EP0_SETUP;
++			umx_trace(event ? "reset" : "disconnect", (int)ud.state);
++			umx_reset();
++			if (rearm) {
++				ud_start_setup();
++			}
++		}
++		return false;
++	}
++	unsigned ep = (ev >> 1) & 31, type = (ev >> 6) & 15, status = (ev >> 12) & 15;
++	if (ep < 2) {
++		if (type == 1) {
++			bool match = (ud.state == EP0_SETUP && ep == 0) ||
++			    (ud.state == EP0_DATA && ep == (unsigned)ud.data_in) ||
++			    (ud.state == EP0_STATUS && ep == umx.status_ep);
++			if (!match) {
++				return true;
++			}
++			if (status & 1) {
++				umx_trace("control-error", (int)ev);
++				if (umx.cfg_pending) {
++					umx_reset();
++				}
++				ud_stall();
++				return true;
++			}
++		}
++		return type == 3 && status == 2 && ep != umx.status_ep;
++	}
++	if (!ud.configured || type != 1 || umx.failed) {
++		return true;
++	}
++	if (ep == UMX_OUT && umx.rx_busy) {
++		umx.rx_busy = false;
++		umx.rx_resource = 0;
++		ud_sync(UMX_TRB_RX, 16);
++		volatile uint32_t *trb = (volatile uint32_t *)(ud.dma + UMX_TRB_RX);
++		uint32_t left = trb[2] & 0xffffff;
++		if ((status & 1) || left > UD_FRAME_MAX || (trb[3] & TRB_HWO)) {
++			umx.failed = true;
++			umx_trace("rx-failed", (int)ev);
++			return true;
++		}
++		ud_sync(UD_RX, UD_FRAME_MAX);
++		umx.rx++;
++		umx_input((const uint8_t *)(ud.dma + UD_RX), UD_FRAME_MAX - left);
++		if (!umx_arm()) {
++			umx.failed = true;
++		}
++	} else if (ep == UMX_IN && umx.tx_busy) {
++		umx.tx_busy = false;
++		umx.tx_resource = 0;
++		if (status & 1) {
++			umx.failed = true;
++			umx_trace("tx-error", (int)ev);
++		} else {
++			if (++umx.tx == 1) {
++				umx_trace("first-in-complete", 0);
++			}
++			umx_kick();
++		}
++	}
++	return true;
++}
