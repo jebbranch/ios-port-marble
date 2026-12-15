@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_native_metal import (ROOT, RAW_KERNELS, KERNELS, FAST_KERNELS, MUX_KERNELS, FB_ARGS_SHA256,
-                                 boot_header, check_fb_markers, sha)
+                                 REBOOT_90M_KERNELS, boot_header, check_fb_markers, sha)
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
@@ -22,7 +22,7 @@ def main():
     ap.add_argument('raw_kernel', type=Path)
     ap.add_argument('label')
     ap.add_argument('--kernel', choices=RAW_KERNELS, default='0371')
-    ap.add_argument('--reboot-90m', action='store_true', help='0378 only: request reset after the 90-minute ADSP delay')
+    ap.add_argument('--reboot-90m', action='store_true', help='0378/0379: reset after the 90-minute ADSP delay')
     ap.add_argument('--fb-hz', type=int, choices=FB_ARGS_SHA256, default=30)
     args = ap.parse_args()
     if not __debug__ or not re.fullmatch(r'[a-z0-9-]+', args.label):
@@ -31,8 +31,8 @@ def main():
         ap.error('120 Hz requires the 8333 us framebuffer timer')
     if args.kernel in MUX_KERNELS and args.fb_hz != 120:
         ap.error('USB mux tests keep the 120 Hz baseline')
-    if args.reboot_90m != (args.kernel == '0378'):
-        ap.error('--reboot-90m is required for 0378 and unavailable for other kernels')
+    if args.reboot_90m != (args.kernel in REBOOT_90M_KERNELS):
+        ap.error('--reboot-90m is required for 0378/0379 and unavailable for other kernels')
     out = ROOT / 'out' / args.label
     dest = ROOT / 'images' / (args.label + '.img')
     if dest.exists() or out.exists():

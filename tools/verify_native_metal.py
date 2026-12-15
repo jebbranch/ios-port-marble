@@ -22,6 +22,7 @@ KERNELS = {
     '0374': '99e44df4e86d786461d49cc621d14563a2fb5b49fadb8e0833027f4f9a967c1d',
     '0377': 'a759b5762f782d1889ed5f3356e62afcfa6b2611467948c13a2553e36209c9d5',
     '0378': '59292a42cc66b190cc0f151f64aff28042fcd8fae9be932d0e8be15132609d19',
+    '0379': 'd26d0dca9a83bbd1d700ac4b7fae0e39fed964e18ebd40805d84e9ef3e8c4da2',
 }
 RAW_KERNELS = {
     '0371': '46f4d67a81217c62be6a504950c23b0a2f2a19a741026b2cf2453df0cefd8ac7',
@@ -30,6 +31,7 @@ RAW_KERNELS = {
     '0374': '588fa0914b5e729079bdb8d47baec3fc2b4d4d51254c905bbc3ec00ed2cc5ca8',
     '0377': '69827c1728df4651aa2d03489221e31be42fb57364666f1f3c83f6a9686aaa42',
     '0378': 'fd1549f3e11d1b66e3d8d7354a76b07b5fc72bab45238f969e8dc04d88798ccd',
+    '0379': '7e21cad7762437171475f92cfd243b50c55f90380d6a68e4e20fd591df8bd34e',
 }
 # Keep E's payload. Only prelink.rel is rebased for each kernel.
 FB_DISKS = {
@@ -39,6 +41,7 @@ FB_DISKS = {
     '0374': '313b3b53f56143640f307d479d8eec780d4b8246816589a2c28a1561502ff309',
     '0377': '5d25036b9be0a9e9902ece4288e412f7e7c6dd0b317f7998d1406433028c6dc1',
     '0378': '85bd63634787d488143ff941670a77c37a5fb74195b6ea008be3c272bcc5b2e5',
+    '0379': '174a5d30618ba825f72696c21f2298067faafe89379b4b373dd6509bb3219908',
 }
 # Literal framebuffer test command line, excluding the final space and marbletime argument.
 FB_ARGS_SHA256 = {
@@ -74,7 +77,12 @@ L_MARKERS = (
     b'MARBLE USB RUN1: marbletime=%u reboot=%u delay_ms=%u v=%u setup=%u syn=%u connected=%u replies=%u refused=%u err=%d',
 )
 L_ARGS_SHA256 = '6649548dd41fdb28eeee02464b2ba4725946423086aa21fd3b643117307f6a82'
-MUX_KERNELS = {'0377', '0378'}
+M_MARKERS = (
+    b'MARBLE USB LINK1: active=%u cfg=%u setup=%u edges=%u rc=%d',
+    b'MARBLE USB FLOW1: stage=%s link=%u conn=%u wrote=%u win=%u tosvc=%u fromsvc=%u usb_in=%u',
+)
+REBOOT_90M_KERNELS = {'0378', '0379'}
+MUX_KERNELS = {'0377'} | REBOOT_90M_KERNELS
 PM_KERNELS = {'0374'} | MUX_KERNELS
 FAST_KERNELS = {'0373'} | PM_KERNELS
 IB_KERNELS = {'0372'} | FAST_KERNELS
@@ -83,7 +91,8 @@ IB_KERNELS = {'0372'} | FAST_KERNELS
 def check_fb_markers(kernel, version, image=None):
     for markers, present in ((FB_MARKERS, version in FB_DISKS), (IB_MARKERS, version in IB_KERNELS),
                              ((RATECFG,), version in FAST_KERNELS), (PM_MARKERS, version in PM_KERNELS),
-                             (K_MARKERS, version in MUX_KERNELS), (L_MARKERS, version == '0378')):
+                             (K_MARKERS, version in MUX_KERNELS), (L_MARKERS, version in REBOOT_90M_KERNELS),
+                             (M_MARKERS, version == '0379')):
         for marker in markers:
             assert kernel.count(marker + b'\n\0') == int(present), marker
             if image is not None:
@@ -133,7 +142,7 @@ def main():
     required = ('cpus=8 marbleprelink=1 marblegpu=2 marblegpudelay=2000 marblemetal=1 '
                 'sweetwpa=0 marbleaudioinstall=0 marbleglink=0 marbleamp=0 marblei2c=0 '
                 'marbleadsp=1 marblebufs=30 marblelisten=0 marblebatt=0 marbletime=' + args.marbletime)
-    if args.kernel == '0378':
+    if args.kernel in REBOOT_90M_KERNELS:
         required += ' marbleadspdelay=5400000 marblereboot=1'
         assert not args.keepalive and not any(w.startswith(('marblebringup=', 'marblereset=')) for w in words)
     else:
@@ -203,7 +212,11 @@ def main():
         assert sha(files[name]) == digest, name
     for name in ('metal.bin', 'metalprobe.bin', 'shim.bin'):
         subprocess.run(['codesign', '--verify', '--strict', native / name], check=True)
-    if args.keepalive or args.kernel == '0378':
+    if args.kernel == '0379':
+        # The built-in mux is the only controller owner in this profile.
+        for name in (b'AppleUSBDeviceMux', b'IOUSBDeviceInterface'):
+            assert name + b'\0' in kernel and name not in bytes(files['prelink.plist']), name
+    if args.keepalive or args.kernel in REBOOT_90M_KERNELS:
         for marker in (b'MARBLE NMV2 XR: pid=%d attachment=%lu mtl=%lu storage=%u fs=%.72s',
                        b'MARBLE NMV2 AIR: pid=%d fn=%s chip=%#x ir3=%zu fc=%u samplers=%u/%u',
                        b'MARBLE NMV2 DRAW: pid=%d n=%u fence=%llu retired=%d wrc=%d completed=%d draws=%u rp=%ux%u presents=%lu'):
