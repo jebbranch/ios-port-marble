@@ -1418,4 +1418,5 @@ usbmuxd 精确列出 USB 目标，随后核到接口独占和 62078 连接成功
 ## 2026-12-15 NativeMetal M 向 iOS 发布 USB 连接状态
 
 0379 保留 L 的 90 分钟等待和原用户态。11:32:21 完成一次 RAM 启动交接，停止设备轮询。
-`marbletime=1797304270`，LINK1 和 FLOW1 待后续核验。见 [M 轮交接记录](../../verify/native-metal-0379-20261215-m/result.md)。
+操作者反馈无信任提示后，核到三次配置 5。11:35:47 连上 62078，随后 24 秒内 QueryType 收到 0 字节。
+`marbletime=1797304270`，LINK1 和 FLOW1 待回收核验。见 [M 轮实测](../../verify/native-metal-0379-20261215-m/result.md)。
