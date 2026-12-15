@@ -5,7 +5,8 @@
 
 ## 一句话
 
-0379 M 已回 Recovery。17 次本地连接合计写入 4817 字节，未见服务回包。下一步确认 `lockdownd` 是否完成启动。
+0379 M 已回 Recovery。手机当前 `lockdownd.log` 的 187 段启动记录均止于 `using Raptor Certs`。
+下一步采样启动线程，确认是否已进入服务监听。见 [同机型与 Pong 对照](../handoff/usb-lockdown-20H392.md)。
 
 ## 2026-12-15，0379 M 向 iOS 发布 USB 连接状态
 

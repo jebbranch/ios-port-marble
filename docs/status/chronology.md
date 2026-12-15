@@ -1421,3 +1421,7 @@ usbmuxd 精确列出 USB 目标，随后核到接口独占和 62078 连接成功
 操作者反馈无信任提示后，核到三次配置 5。11:35:47 连上 62078，随后 24 秒内 QueryType 收到 0 字节。
 11:39:30 同端口重新枚举为 Redmi，随后确认在 Recovery。`marbletime=1797304270` 匹配，5 次状态发布成功，
 17 次连接合计写入 4817 字节，服务回复入队 0 字节。复位原因未确认。见 [M 轮实测](../../verify/native-metal-0379-20261215-m/result.md)。
+
+Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `lockdownd.log` 的 187 段启动记录均止于
+`using Raptor Certs`，与 Pong 恢复 QueryType 前的现象接近。具体阻塞位置仍需线程采样。
+见 [USB 服务启动与参考项目对照](../handoff/usb-lockdown-20H392.md)。
