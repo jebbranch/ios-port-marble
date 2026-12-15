@@ -2,8 +2,13 @@
 """Exercise the actual 0381 sampler, with synthetic tasks and a memory-backed log."""
 import argparse
 from pathlib import Path
+import struct
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from read_sample_ring import decode
 
 
 STUB = r'''
@@ -175,8 +180,54 @@ def simulate(source):
         return subprocess.check_output([exe])
 
 
+def check_decode(sample):
+    stamp = '1797311828'
+    size = 4 << 20
+    cfg = b'MARBLE CFG1: marbletime=1797311828 cfg=m1 touch=0/1 noconsole=1 batt=0 glink=0 i2c=0 logsecs=1 wpa=0\n'
+
+    def ring(data, stale=b''):
+        header = struct.pack('<8sIIQQ', b'SWEETLOG', 1, size, len(data), 42)
+        window = data[-size:]
+        if len(data) > size:
+            cut = len(data) % size
+            window = window[-cut:] + window[:-cut]
+        return header.ljust(4096, b'\0') + (window + stale).ljust(size, b'\0')
+
+    def reject(raw, match, text=None):
+        try:
+            decode(raw, stamp, text)
+        except ValueError as exc:
+            assert match in str(exc), exc
+        else:
+            raise AssertionError('accepted ' + match)
+
+    data = cfg + b'unterminated console output' + sample
+    raw = ring(data, b'marbletime=1797304270\n' + sample)
+    report = decode(raw, stamp, data)
+    assert report['armed'] and report['cfg1'] and len(report['rounds']) == 40
+    for i, record in enumerate(report['rounds']):
+        thread = record['tasks']['75']['threads']['1000']
+        assert record['s'] == i and thread['bt'] == [f'{0x10000ddf4 + j*4:x}' for j in range(16)]
+    wrapped = decode(ring(b'\n' * size + data), stamp)
+    assert wrapped['wrapped'] and wrapped['rounds'] == report['rounds']
+    reject(raw[:-1], 'incomplete ring')
+    reject(raw, 'differs', data[:-1])
+    reject(ring(data.replace(stamp.encode(), b'1797304270', 1)), 'mixed boot')
+    group = next(line for line in sample.splitlines(True) if b' at=8 ' in line)
+    reject(ring(data.replace(group, b'', 1)), 'frame group')
+    reject(ring(data.replace(group, group * 2, 1)), 'frame group')
+    reject(ring(data.replace(group, group.replace(b'1000 ', b'1001 '), 1)), 'missing thread')
+    reject(ring(data.replace(b'saved=1', b'saved=2', 1)), 'missing thread')
+    reject(ring(data.replace(b'n=16 ', b'n=15 ', 1)), 'nonzero padding')
+    reject(ring(data.replace(group, b'MARBLE SMP2 drop format\n', 1)), 'format drop')
+    reject(ring(data[:-1]), 'torn final')
+    reject(ring(data[:data.rindex(b'MARBLE SMP2 done')]), 'unfinished last round')
+    print('PASS: 640 frames reassembled, stale tail ignored, wrap and 11 negative cases checked')
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--source', type=Path, required=True)
     sample = simulate(ap.parse_args().source)
     assert sample.count(b'MARBLE SMP2 done ') == 40 and sample.count(b'MARBLE SMP2 bt ') == 160
+    check_decode(sample)
