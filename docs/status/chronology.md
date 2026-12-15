@@ -1398,3 +1398,10 @@ Recovery 开始临时启动一次，02:04:45 同一端口枚举为 iPhone。镜�
 枚举为 iPhone。06:57:55 主机记录端口断开，随后重新枚举失败。操作者确认线缆始终连接。长测后回 Recovery，
 `marbletime=1797288332` 匹配。458 次八核恢复，456 次提前退出。6 次亮屏有新帧，最终打开时钟后界面卡死，
 HID 仍工作。见 [J 轮实机记录](../../verify/native-metal-0374-20261215-j/result.md)。
+
+## 2026-12-15 NativeMetal K 加入界面心跳和唤醒采样，修正 USB 端点映射
+
+08:44:18 从 Recovery 开始一次 0377 RAM 启动。08:45:14.961 Mac 枚举为 iPhone，配置 5 成功。
+08:46:50.662 主机记录断开，0.814 秒后重新枚举，配置 5 再次成功。两次 usbmuxd 均在连接约 5 秒后报
+`SetConfiguration` 失败，USB 设备列表仍空。`marbletime=1797295231`，交互测试待回收。
+见 [K 轮实机记录](../../verify/native-metal-0377-20261215-k/result.md)。

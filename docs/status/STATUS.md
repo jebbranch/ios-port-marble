@@ -5,7 +5,14 @@
 
 ## 一句话
 
-0374 J 已回 Recovery。458 次八核恢复，456 次连续提前唤醒。接下来查界面卡死、唤醒来源和 USB 配置 5。
+0377 K 已执行一次交互启动。Mac 两次选中 USB 配置 5，usbmuxd 尚未列出设备。待实测后回收 K 日志。
+
+## 2026-12-15，0377 K 已启动，USB 重新枚举成功
+
+0375 增加独立 UI/GPU 心跳，0376 采样提前唤醒中断，0377 修正 USB 物理端点并分离 mux 与 ECM。
+Mac 两次以 480 Mbps 识别 iPhone，重连恢复配置 5。usbmuxd 反复报 `kIOReturnNotFound`，未读到机型或版本。
+本轮保持 KEEPALIVE，不重复启动。回 Recovery 后核 `marbletime=1797295231` 和完整命令行，再检查卡死、
+提前唤醒与 mux 进度。见 [K 轮实机记录](../../verify/native-metal-0377-20261215-k/result.md)。
 
 ## 2026-12-15，0374 J 八核浅休眠验证
 
