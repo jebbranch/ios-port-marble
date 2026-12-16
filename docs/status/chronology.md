@@ -1450,3 +1450,6 @@ Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `l
 候选 `marbletime=1797416673`、509 B、镜像 SHA-256 `2a1ca6174e9b4a7e3cdc0b2039245e3b0985cf82cc381119716cf4f493e9f4e5`，
 独立预链接与 RAMDisk、10 个内核段和 37 个文件核验通过。初次 Python 隔离模式工具目录导入失败已修正，旧 O checker 回归通过。
 下一步依赖设备，真实 1203/1303 链路未实测。见 [本地结果](../../verify/native-metal-0382-20261216-p/local-result.md)。
+
+同日操作者授权连接后直接启动。22:09:07 执行一次 0382 P `fastboot boot`，发送 123456 KB 和 Booting 均 OKAY，
+总计 3.060 秒；等待屏幕反馈及 Recovery 日志，不再启动第二次。见 [实机进度](../../verify/native-metal-0382-20261216-p/result.md)。
