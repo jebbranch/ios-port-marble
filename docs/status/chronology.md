@@ -1441,3 +1441,12 @@ Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `l
 同日只读补查三份 launchd 日志，完整启动参数与 L、M、O 的 ring 逐项一致。`fairplayd.H2` 分别有
 228、36、24 次短时运行后 `exit(0)`，三轮首轮退出后均延后 9 秒重启，之后每次延后 10 秒。
 无新增开机。见 [PID 配对及复核方法](../handoff/usb-lockdown-20H392.md)。
+
+## 2026-12-16：0382 P 完成本地审计与原生服务 IPC 诊断准备
+
+接续 599b0e1。本轮未连接设备、未新增启动。0382 默认关闭，显式 `marblelddiag=1` 后限量记录 lockdownd / H2
+的请求号、发送/出队/copyout 结果、UID/PID、端口 token 与退出 PC/LR，不改用户态或配对行为。
+标准补丁链及干净 0381 基线重放与构建代码相同，严格 stub、ASan/UBSan、USB/SMP2/PE 回归和完整内核构建通过。
+候选 `marbletime=1797416673`、509 B、镜像 SHA-256 `2a1ca6174e9b4a7e3cdc0b2039245e3b0985cf82cc381119716cf4f493e9f4e5`，
+独立预链接与 RAMDisk、10 个内核段和 37 个文件核验通过。初次 Python 隔离模式工具目录导入失败已修正，旧 O checker 回归通过。
+下一步依赖设备，真实 1203/1303 链路未实测。见 [本地结果](../../verify/native-metal-0382-20261216-p/local-result.md)。

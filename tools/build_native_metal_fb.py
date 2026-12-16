@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_native_metal import (ROOT, RAW_KERNELS, KERNELS, FAST_KERNELS, MUX_KERNELS, FB_ARGS_SHA256,
-                                 M1_ARGS_SHA256, M1_KERNELS, REBOOT_90M_KERNELS, boot_header, check_fb_markers, sha)
+                                 M1_ARGS_SHA256, M1_KERNELS, LD1_KERNELS, REBOOT_90M_KERNELS, boot_header, check_fb_markers, sha)
 
 FLAGS = ('marblebatt=0 marbleglink=0 marbleprelink=1 marblegpu=2 marblegpudelay=2000 '
          'marblemetal=1 sweetwpa=0 marbleaudioinstall=0 marblebringup=0 marblelisten=0 '
@@ -29,6 +29,8 @@ def boot_flags(version, hz, sample):
         # Keep the reference values in FLAGS. mkimage elides exact matches only.
         flags.insert(0, 'marblecfg=m1')
         flags.append('marblesample=' + sample)
+    if version in LD1_KERNELS:
+        flags.append('marblelddiag=1')
     return flags
 
 

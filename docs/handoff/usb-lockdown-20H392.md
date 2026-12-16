@@ -9,6 +9,10 @@
 进程快照未见 `fairplayd.H2`。事后核对同轮 `launchd.log`，确认服务短时运行后以 `exit(0)` 退出。
 现有日志仍无法确认服务端是否接收请求。保留正常配对和用户确认。
 
+0382 已完成[本地审计与限量消息阶段诊断](lockdown-ipc-0382-audit.md)，候选镜像核验通过，未连接或启动设备。
+下一次按 [P 冻结判据](../../verify/native-metal-0382-20261216-p/criteria.md)分别检查发送、出队、复制回用户态和退出位置；
+本地合成测试通过不等于原生服务已恢复。
+
 ## 2026-12-15 从 Recovery 补查 L、M、O 的服务生命周期
 
 按实机 HFSX 卷头和当前目录只读读取 `/private/var/log/com.apple.xpc.launchd/launchd.log`、`.1`、`.2`。
