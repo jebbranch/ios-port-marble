@@ -367,6 +367,14 @@ jobs:
                    "MARBLE SMP2 fail s=%u pid=%d why=alloc" \
                    "MARBLE SMP2 fail s=%u pid=%d why=changed" \
                    "MARBLE SMP2 drop format" \
+                   "MARBLE LD1 arm marbletime=%u actors=%u records=%u misc=%u" \
+                   "MARBLE LD1 actor a=%u pid=%d uid=%llu who=%u" \
+                   "MARBLE LD1 msg a=%u n=%u us=%llu tid=%llu ph=%u id=%d sz=%u rc=%x dst=%llx rp=%llx" \
+                   "MARBLE LD1 exit us=%llu pid=%d uid=%llu who=%u rv=%x self=%u mh=%llx pc=%llx lr=%llx" \
+                   "MARBLE LD1 counts pid=%d uid=%llu send=%u/%u/%u wait=%u recv=%u/%u req=%u/%u rep=%u/%u err=%u events=%u" \
+                   "MARBLE LD1 limit records" \
+                   "MARBLE LD1 limit actors" \
+                   "MARBLE LD1 drop format" \
                    "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=0 marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do

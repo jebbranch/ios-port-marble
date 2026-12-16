@@ -1,0 +1,454 @@
+diff --git a/bsd/conf/files b/bsd/conf/files
+index d34607f..3682b47 100644
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -106,6 +106,7 @@ bsd/dev/random/randomdev.c		standard
+ bsd/dev/memdev.c			standard
+ bsd/dev/marble_ufs.c			standard
+ bsd/dev/marble_sample.c			standard
++bsd/dev/marble_lddiag.c			standard
+ bsd/dev/marble_keys.c			standard
+ bsd/dev/marble_touch_i2c.c			standard
+ bsd/dev/marble_touch.c			standard
+diff --git a/bsd/dev/marble_lddiag.c b/bsd/dev/marble_lddiag.c
+new file mode 100644
+index 0000000..fe08829
+--- /dev/null
++++ b/bsd/dev/marble_lddiag.c
+@@ -0,0 +1,188 @@
++/*
++ * Bounded, metadata-only witness. It never reads a message body or changes a
++ * message, result, timeout, service configuration, or pairing decision.
++ */
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <sys/proc.h>
++#include <sys/proc_internal.h>
++#include <kern/task.h>
++#include <kern/thread.h>
++#include <kern/clock.h>
++#include <arm/thread.h>
++#include <stdatomic.h>
++#include <pexpert/pexpert.h>
++#include <ipc/marble_lddiag.h>
++
++extern void marble_log_append(const char *, int);
++
++/* Slots are never reused: a late event cannot contaminate the next lifetime. */
++enum { LD_ACTORS = 64, LD_RECORDS = 2048, LD_MISC = 32 };
++struct marble_ld_actor {
++	uint64_t _Atomic uid;
++	uint32_t _Atomic events, send, ready, sent, wait, dequeue, copyout;
++	uint32_t _Atomic txreq, rxreq, txrep, rxrep, errors;
++};
++static struct marble_ld_actor marble_ld_actors[LD_ACTORS];
++static uint32_t _Atomic marble_ld_records, marble_ld_actor_limit;
++int marble_lddiag_enabled;
++
++static void marble_ld_emit(const char *, ...) __printflike(1, 2);
++
++static void
++marble_ld_emit(const char *fmt, ...)
++{
++	static const char limit[] = "\nMARBLE LD1 limit records\n";
++	static const char drop[] = "\nMARBLE LD1 drop format\n";
++	char line[240];
++	va_list ap;
++	int n;
++	uint32_t seq = atomic_fetch_add_explicit(&marble_ld_records, 1, memory_order_relaxed);
++
++	if (seq >= LD_RECORDS) {
++		if (seq == LD_RECORDS) {
++			marble_log_append(limit, sizeof(limit) - 1);
++		}
++		return;
++	}
++	line[0] = '\n';
++	va_start(ap, fmt);
++	n = vsnprintf(line + 1, sizeof(line) - 1, fmt, ap);
++	va_end(ap);
++	if (n <= 0 || n >= (int)sizeof(line) - 1 || line[n] != '\n') {
++		marble_log_append(drop, sizeof(drop) - 1);
++		return;
++	}
++	marble_log_append(line, n + 1);
++}
++
++static unsigned
++marble_ld_who(proc_t p)
++{
++	const char *name = p->p_comm;
++	return !strcmp(name, "lockdownd") ? 1 : (!strcmp(name, "fairplayd.H2") ? 2 : 0);
++}
++
++static uint64_t
++marble_ld_us(void)
++{
++	uint64_t ns;
++	absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
++	return ns / 1000;
++}
++
++static struct marble_ld_actor *
++marble_ld_actor(proc_t p, unsigned who)
++{
++	uint64_t uid = proc_uniqueid(p);
++	for (unsigned i = 0; i < LD_ACTORS; i++) {
++		struct marble_ld_actor *a = &marble_ld_actors[i];
++		uint64_t empty = 0;
++		if (atomic_load_explicit(&a->uid, memory_order_relaxed) == uid) {
++			return a;
++		}
++		if (atomic_compare_exchange_strong_explicit(&a->uid, &empty, uid,
++		    memory_order_relaxed, memory_order_relaxed)) {
++			marble_ld_emit("MARBLE LD1 actor a=%u pid=%d uid=%llu who=%u\n", i, proc_pid(p), uid, who);
++			return a;
++		}
++		/* Another thread of this same process may have won the claim. */
++		if (atomic_load_explicit(&a->uid, memory_order_relaxed) == uid) {
++			return a;
++		}
++	}
++	if (!atomic_exchange_explicit(&marble_ld_actor_limit, 1, memory_order_relaxed)) {
++		marble_ld_emit("MARBLE LD1 limit actors\n");
++	}
++	return NULL;
++}
++
++void
++marble_lddiag_start(void)
++{
++	int enabled = 0;
++	uint32_t stamp = 0;
++	(void)PE_parse_boot_argn("marblelddiag", &enabled, sizeof(enabled));
++	if (enabled != 1) {
++		return;
++	}
++	(void)PE_parse_boot_argn("marbletime", &stamp, sizeof(stamp));
++	marble_ld_emit("MARBLE LD1 arm marbletime=%u actors=%u records=%u misc=%u\n",
++	    stamp, LD_ACTORS, LD_RECORDS, LD_MISC);
++	/* Root-device attach runs before the first user process. */
++	marble_lddiag_enabled = 1;
++}
++
++void
++marble_lddiag_msg(unsigned phase, int id, unsigned size, unsigned rc, uint64_t dst, uint64_t reply)
++{
++	proc_t p;
++	struct marble_ld_actor *a;
++	unsigned who, n;
++	if (!marble_lddiag_enabled || (p = current_proc()) == PROC_NULL || !(who = marble_ld_who(p))) {
++		return;
++	}
++	a = marble_ld_actor(p, who);
++	if (a == NULL) {
++		return;
++	}
++	n = atomic_fetch_add_explicit(&a->events, 1, memory_order_relaxed);
++#define LD_INC(field) (void)atomic_fetch_add_explicit(&a->field, 1, memory_order_relaxed)
++	switch (phase) {
++	case MARBLE_LD_SEND: LD_INC(send); break;
++	case MARBLE_LD_READY: LD_INC(ready); break;
++	case MARBLE_LD_SENT:
++		LD_INC(sent);
++		if (!rc && id == 1203) { LD_INC(txreq); }
++		if (!rc && id == 1303) { LD_INC(txrep); }
++		break;
++	case MARBLE_LD_WAIT: LD_INC(wait); break;
++	case MARBLE_LD_DEQUEUE: LD_INC(dequeue); break;
++	case MARBLE_LD_COPYOUT:
++		LD_INC(copyout);
++		if (!rc && id == 1203) { LD_INC(rxreq); }
++		if (!rc && id == 1303) { LD_INC(rxrep); }
++		break;
++	default: break;
++	}
++	if (rc) { LD_INC(errors); }
++#undef LD_INC
++	if (n < LD_MISC || id == 1203 || id == 1303 || (who == 1 && phase == MARBLE_LD_WAIT)) {
++		marble_ld_emit("MARBLE LD1 msg a=%u n=%u us=%llu tid=%llu ph=%u id=%d sz=%u rc=%x dst=%llx rp=%llx\n",
++		    (unsigned)(a - marble_ld_actors), n, marble_ld_us(), thread_tid(current_thread()), phase, id, size, rc, dst, reply);
++	}
++}
++
++void
++marble_lddiag_exit(void *process, int rv)
++{
++	proc_t p = process;
++	struct marble_ld_actor *a;
++	unsigned who, self;
++	uint64_t pc = 0, lr = 0, mh = 0;
++	arm_saved_state_t *ss;
++	if (!marble_lddiag_enabled || !(who = marble_ld_who(p))) {
++		return;
++	}
++	a = marble_ld_actor(p, who);
++	if (a == NULL) {
++		return;
++	}
++	self = p == current_proc();
++	ss = self ? find_user_regs(current_thread()) : NULL;
++	if (ss != NULL && is_saved_state64(ss)) {
++		pc = get_saved_state_pc(ss);
++		lr = get_saved_state_lr(ss);
++		mh = marble_lddiag_mh();
++	}
++	marble_ld_emit("MARBLE LD1 exit us=%llu pid=%d uid=%llu who=%u rv=%x self=%u mh=%llx pc=%llx lr=%llx\n",
++	    marble_ld_us(), proc_pid(p), proc_uniqueid(p), who, (unsigned)rv, self, mh, pc, lr);
++#define LD_GET(field) atomic_load_explicit(&a->field, memory_order_relaxed)
++	marble_ld_emit("MARBLE LD1 counts pid=%d uid=%llu send=%u/%u/%u wait=%u recv=%u/%u req=%u/%u rep=%u/%u err=%u events=%u\n",
++	    proc_pid(p), proc_uniqueid(p), LD_GET(send), LD_GET(ready), LD_GET(sent), LD_GET(wait),
++	    LD_GET(dequeue), LD_GET(copyout), LD_GET(txreq), LD_GET(rxreq), LD_GET(txrep), LD_GET(rxrep),
++	    LD_GET(errors), LD_GET(events));
++#undef LD_GET
++}
++#endif /* ARM64_BOARD_CONFIG_MARBLE */
+diff --git a/bsd/dev/marble_sample.c b/bsd/dev/marble_sample.c
+index ba99b3d..9177458 100644
+--- a/bsd/dev/marble_sample.c
++++ b/bsd/dev/marble_sample.c
+@@ -16,6 +16,7 @@
+ #include <kern/task.h>
+ #include <kern/thread.h>
+ #include <pexpert/pexpert.h>
++#include <ipc/marble_lddiag.h>
+ 
+ extern task_t proc_task(proc_t);
+ extern int hz;
+@@ -109,6 +110,9 @@ marble_sample_start(void)
+ 	thread_t thread;
+ 	kern_return_t kr;
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	marble_lddiag_start();
++#endif
+ 	if (!PE_parse_boot_arg_str("marblesample", marble_sample_names, sizeof(marble_sample_names))) {
+ 		strlcpy(marble_sample_names, "SpringBoard,backboardd", sizeof(marble_sample_names));
+ 	}
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 52d3af5..63d748e 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -137,6 +137,7 @@
+ #include <os/system_event_log.h>
+ 
+ #include <pexpert/pexpert.h>
++#include <ipc/marble_lddiag.h>
+ 
+ #include <kdp/kdp_dyld.h>
+ 
+@@ -1583,6 +1584,9 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate,
+ 	proc_transend(p, 1);
+ 	proc_unlock(p);
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	marble_lddiag_exit(p, rv);
++#endif
+ 	proc_prepareexit(p, rv, perf_notify);
+ 
+ 	/* Last thread to terminate will call proc_exit() */
+diff --git a/osfmk/ipc/Makefile b/osfmk/ipc/Makefile
+index 475de29..75e654e 100644
+--- a/osfmk/ipc/Makefile
++++ b/osfmk/ipc/Makefile
+@@ -9,7 +9,8 @@ include $(MakeInc_def)
+ DATAFILES =
+ 
+ EXPORT_ONLY_FILES =	\
+-	ipc_types.h
++	ipc_types.h	\
++	marble_lddiag.h
+ 
+ EXPORT_PRIVATE_FILES =	\
+ 	ipc_port.h	\
+diff --git a/osfmk/ipc/mach_msg.c b/osfmk/ipc/mach_msg.c
+index 9771464..91ab7b3 100644
+--- a/osfmk/ipc/mach_msg.c
++++ b/osfmk/ipc/mach_msg.c
+@@ -106,6 +106,7 @@
+ #include <ipc/ipc_entry.h>
+ #include <ipc/ipc_importance.h>
+ #include <ipc/ipc_voucher.h>
++#include <ipc/marble_lddiag.h>
+ 
+ #include <machine/machine_routines.h>
+ #include <security/mac_mach_internal.h>
+@@ -228,6 +229,17 @@ mach_msg_receive_results_kevent(
+ 	mach_port_seqno_t seqno = self->ith_seqno;
+ 
+ 	mach_msg_size_t   cpout_msg_size = 0, cpout_aux_size = 0;
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/* Snapshot before copyout/put-to-user can consume or free the kmsg. */
++	bool ld_message = marble_lddiag_enabled && mr == MACH_MSG_SUCCESS;
++	int ld_id = ld_message ? ikm_header(kmsg)->msgh_id : 0;
++	unsigned ld_size = ld_message ? ikm_header(kmsg)->msgh_size : 0;
++	uint64_t ld_dst = ld_message ? VM_KERNEL_ADDRPERM((uintptr_t)ikm_header(kmsg)->msgh_remote_port) : 0;
++	uint64_t ld_reply = ld_message ? VM_KERNEL_ADDRPERM((uintptr_t)ikm_header(kmsg)->msgh_local_port) : 0;
++	if (ld_message) {
++		MARBLE_LD_MSG(MARBLE_LD_DEQUEUE, ld_id, ld_size, 0, ld_dst, ld_reply);
++	}
++#endif
+ 
+ 	/*
+ 	 * unlink the special_reply_port before releasing reference to object.
+@@ -303,6 +315,7 @@ mach_msg_receive_results_kevent(
+ 		if (aux_sizep) {
+ 			*aux_sizep = cpout_aux_size;
+ 		}
++		MARBLE_LD_MSG(MARBLE_LD_COPYOUT, ld_id, ld_size, mr, ld_dst, ld_reply);
+ 		return mr;
+ 	}
+ 
+@@ -378,6 +391,7 @@ mach_msg_receive_results_kevent(
+ 	self->ith_msize = msg_size;
+ 	self->ith_receiver_name = receiver_name;
+ 
++	MARBLE_LD_MSG(MARBLE_LD_COPYOUT, ld_id, ld_size, mr, ld_dst, ld_reply);
+ 	return mr;
+ }
+ 
+@@ -787,6 +801,7 @@ mach_msg_trap_send(
+ 	ipc_space_t space = current_space();
+ 
+ 	assert(option64 & MACH64_SEND_MSG);
++	MARBLE_LD_MSG(MARBLE_LD_SEND, user_header.msgh_id, msg_send_size, 0, 0, 0);
+ 
+ 	/*
+ 	 * Bound checks on msg_send_size to cover mach_msg2() scalar send case.
+@@ -799,9 +814,11 @@ mach_msg_trap_send(
+ 	 * But checking again here can't hurt.
+ 	 */
+ 	if ((msg_send_size < sizeof(mach_msg_user_header_t)) || (msg_send_size & 3)) {
++		MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, MACH_SEND_MSG_TOO_SMALL, 0, 0);
+ 		return MACH_SEND_MSG_TOO_SMALL;
+ 	}
+ 	if (msg_send_size > ipc_kmsg_max_body_space) {
++		MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, MACH_SEND_TOO_LARGE, 0, 0);
+ 		return MACH_SEND_TOO_LARGE;
+ 	}
+ 	/*
+@@ -810,9 +827,11 @@ mach_msg_trap_send(
+ 	 */
+ 	if (user_header.msgh_bits & MACH_MSGH_BITS_COMPLEX) {
+ 		if (msg_send_size < sizeof(mach_msg_user_base_t)) {
++			MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, MACH_SEND_MSG_TOO_SMALL, 0, 0);
+ 			return MACH_SEND_MSG_TOO_SMALL;
+ 		}
+ 		if (desc_count > (msg_send_size - sizeof(mach_msg_user_base_t)) / MACH_MSG_DESC_MIN_SIZE) {
++			MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, MACH_SEND_MSG_TOO_SMALL, 0, 0);
+ 			return MACH_SEND_MSG_TOO_SMALL;
+ 		}
+ 	} else if (desc_count != 0) {
+@@ -822,6 +841,7 @@ mach_msg_trap_send(
+ 		 * argument.
+ 		 */
+ 		assert(option64 & MACH64_MACH_MSG2);
++		MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, MACH_SEND_TOO_LARGE, 0, 0);
+ 		return MACH_SEND_TOO_LARGE;
+ 	}
+ 
+@@ -833,6 +853,7 @@ mach_msg_trap_send(
+ 	    0 : aux_addr, aux_send_size, user_header, desc_count, option64, &kmsg);
+ 
+ 	if (mr != MACH_MSG_SUCCESS) {
++		MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, mr, 0, 0);
+ 		return mr;
+ 	}
+ 
+@@ -848,9 +869,13 @@ mach_msg_trap_send(
+ 
+ 	if (mr != MACH_MSG_SUCCESS) {
+ 		ipc_kmsg_free(kmsg);
++		MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, mr, 0, 0);
+ 		return mr;
+ 	}
+ 
++	MARBLE_LD_MSG(MARBLE_LD_READY, user_header.msgh_id, msg_send_size, 0,
++	    VM_KERNEL_ADDRPERM((uintptr_t)ikm_header(kmsg)->msgh_remote_port),
++	    VM_KERNEL_ADDRPERM((uintptr_t)ikm_header(kmsg)->msgh_local_port));
+ 	mr = ipc_kmsg_send(kmsg, option64, msg_timeout);
+ 
+ 	if (mr != MACH_MSG_SUCCESS) {
+@@ -861,6 +886,7 @@ mach_msg_trap_send(
+ 		/* kmsg is freed */
+ 	}
+ 
++	MARBLE_LD_MSG(MARBLE_LD_SENT, user_header.msgh_id, msg_send_size, mr, 0, 0);
+ 	return mr;
+ }
+ 
+@@ -894,9 +920,11 @@ mach_msg_trap_receive(
+ 	mach_msg_return_t  mr = MACH_MSG_SUCCESS;
+ 
+ 	assert(option64 & MACH64_RCV_MSG);
++	MARBLE_LD_MSG(MARBLE_LD_WAIT, 0, max_msg_rcv_size, 0, 0, 0);
+ 
+ 	mr = ipc_mqueue_copyin(space, rcv_name, &object);
+ 	if (mr != MACH_MSG_SUCCESS) {
++		MARBLE_LD_MSG(MARBLE_LD_WAIT_ERROR, 0, max_msg_rcv_size, mr, 0, 0);
+ 		return mr;
+ 	}
+ 	/* hold ref for object */
+@@ -907,6 +935,7 @@ mach_msg_trap_receive(
+ 		mr = mach_msg_rcv_link_special_reply_port(special_reply_port, sync_send);
+ 		if (mr != MACH_MSG_SUCCESS) {
+ 			io_release(object);
++			MARBLE_LD_MSG(MARBLE_LD_WAIT_ERROR, 0, max_msg_rcv_size, mr, 0, 0);
+ 			return mr;
+ 		}
+ 	}
+@@ -1107,6 +1136,8 @@ mach_msg2_trap(
+ 	mach_msg_user_header_t user_header = {};
+ 	mach_msg_vector_t msg_vec = {}, aux_vec = {};         /* zeroed */
+ 
++	MARBLE_LD_MSG(MARBLE_LD_TRAP, (option64 & MACH64_SEND_MSG) ? (int)(mv_id >> 32) : 0,
++	    (option64 & MACH64_MSG_VECTOR) ? 0 : (unsigned)(mb_ss >> 32), 0, 0, 0);
+ 	option64 &= MACH64_MSG_OPTION_USER;
+ 	option64 |= MACH64_MACH_MSG2;
+ 
+diff --git a/osfmk/ipc/marble_lddiag.h b/osfmk/ipc/marble_lddiag.h
+new file mode 100644
+index 0000000..7c43233
+--- /dev/null
++++ b/osfmk/ipc/marble_lddiag.h
+@@ -0,0 +1,21 @@
++/* Metadata-only, opt-in diagnostics for the native lockdown/FairPlay startup. */
++#ifndef _IPC_MARBLE_LDDIAG_H_
++#define _IPC_MARBLE_LDDIAG_H_
++
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++enum {
++	MARBLE_LD_SEND = 1, MARBLE_LD_READY, MARBLE_LD_SENT,
++	MARBLE_LD_WAIT, MARBLE_LD_DEQUEUE, MARBLE_LD_COPYOUT, MARBLE_LD_WAIT_ERROR, MARBLE_LD_TRAP
++};
++extern int marble_lddiag_enabled;
++void marble_lddiag_start(void);
++void marble_lddiag_msg(unsigned, int, unsigned, unsigned, uint64_t, uint64_t);
++void marble_lddiag_exit(void *, int);
++uint64_t marble_lddiag_mh(void);
++#define MARBLE_LD_MSG(...) do { \
++	if (marble_lddiag_enabled) { marble_lddiag_msg(__VA_ARGS__); } \
++} while (0)
++#else
++#define MARBLE_LD_MSG(...) do { } while (0)
++#endif
++#endif
+diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
+index 3c6f59c..7f93fda 100644
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -823,6 +823,13 @@ exception_triage(
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+ #include <vm/vm_shared_region.h>
+ #include <arm/thread.h>
++#include <ipc/marble_lddiag.h>
++
++uint64_t
++marble_lddiag_mh(void)
++{
++	return current_task()->mach_header_vm_address;
++}
+ 
+ /*
+  * MARBLE crash report on the console. The phone has no way to get crash
