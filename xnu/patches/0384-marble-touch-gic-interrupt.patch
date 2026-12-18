@@ -1,0 +1,182 @@
+--- a/bsd/dev/marble_touch.c
++++ b/bsd/dev/marble_touch.c
+@@ -28,6 +28,8 @@
+ extern int marble_wifi_rpmh_settled(void);
+ extern void marble_hid_touch(int finger, int down, int x, int y);
+ extern void marble_log_sync(void);
++extern int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *,
++    uint32_t *, uint64_t *) __attribute__((weak_import));
+ void marble_touch_init(void);
+ 
+ #define MARBLE_SE_PA       0x00990000u   /* QUP wrapper 0 SE4, spi@990000 */
+@@ -117,8 +119,14 @@
+ 
+ #define GPIO_CFG(n) ((uint32_t)(n) * 0x1000u)
+ #define GPIO_IO(n)  (GPIO_CFG(n) + 4u)
++#define GPIO_INTR_CFG(n)    (GPIO_CFG(n) + 8u)
++#define GPIO_INTR_STATUS(n) (GPIO_CFG(n) + 0xcu)
++#define MARBLE_TOUCH_GIC_SPI (32u + 208u)
+ 
+ static int marble_touch_chan;
++static volatile uint32_t touch_irq_count;
++static volatile uint32_t *touch_irq_pin;
++static bool touch_irq_attached;
+ 
+ static uint32_t
+ mt_rd(vm_offset_t base, uint32_t off)
+@@ -134,6 +142,74 @@
+ 	__asm__ volatile("dmb oshst" ::: "memory");
+ 	*(volatile uint32_t *)(base + off) = val;
+ 	__asm__ volatile("dsb osh" ::: "memory");
++}
++
++/*
++ * GPIO21's falling-edge status is latched by TLMM. Route its level-held
++ * output to GIC SPI 240; clear the TLMM latch before waking the worker.
++ */
++static void
++marble_touch_irq_handler(void *arg)
++{
++	volatile uint32_t *pin;
++
++	(void)arg;
++	pin = __atomic_load_n(&touch_irq_pin, __ATOMIC_ACQUIRE);
++	if (pin == NULL || !(pin[3] & 1u)) {
++		return;
++	}
++	pin[3] = 0;
++	__asm__ volatile("dsb sy" ::: "memory");
++	__atomic_fetch_add(&touch_irq_count, 1u, __ATOMIC_RELEASE);
++	thread_wakeup((event_t)&touch_irq_count);
++}
++
++static bool
++marble_touch_irq_arm(vm_offset_t gpio)
++{
++	volatile uint32_t *pin;
++	uint32_t cfg, readback = 0;
++	int status = -1;
++
++	if (armcpu_spi_attach != NULL) {
++		pin = (volatile uint32_t *)(gpio + GPIO_CFG(21));
++		cfg = mt_rd(gpio, GPIO_INTR_CFG(21));
++		cfg &= ~((7u << 5) | (3u << 2) | (1u << 1) | 1u);
++		cfg |= (3u << 5) | (2u << 2) | (1u << 1) | (1u << 4);
++		mt_wr(gpio, GPIO_INTR_CFG(21), cfg);
++		mt_wr(gpio, GPIO_INTR_STATUS(21), 0);
++		__atomic_store_n(&touch_irq_pin, pin, __ATOMIC_RELEASE);
++		status = armcpu_spi_attach(MARBLE_TOUCH_GIC_SPI, false,
++		    marble_touch_irq_handler, NULL, &readback, NULL);
++		if (status == 0) {
++			touch_irq_attached = true;
++			if ((readback & 7u) == 3u) {
++				mt_wr(gpio, GPIO_INTR_STATUS(21), 0);
++				mt_wr(gpio, GPIO_INTR_CFG(21), cfg | 1u);
++			} else {
++				status = -1;
++			}
++		} else {
++			__atomic_store_n(&touch_irq_pin,
++			    (volatile uint32_t *)0, __ATOMIC_RELEASE);
++		}
++	}
++	printf("MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x\n",
++	    MARBLE_TOUCH_GIC_SPI, status, readback);
++	return status == 0;
++}
++
++static void
++marble_touch_irq_disarm(vm_offset_t gpio)
++{
++	if (!touch_irq_attached) {
++		return;
++	}
++	mt_wr(gpio, GPIO_INTR_CFG(21),
++	    mt_rd(gpio, GPIO_INTR_CFG(21)) & ~1u);
++	mt_wr(gpio, GPIO_INTR_STATUS(21), 0);
++	__atomic_store_n(&touch_irq_pin, (volatile uint32_t *)0, __ATOMIC_RELEASE);
++	touch_irq_attached = false;
+ }
+ 
+ static void
+@@ -731,7 +807,7 @@
+ marble_touch_thread(void *arg, wait_result_t result)
+ {
+ 	int enabled = 0;
+-	vm_offset_t se, gpio, gcc;
++	vm_offset_t se = 0, gpio = 0, gcc = 0;
+ 
+ 	(void)arg;
+ 	(void)result;
+@@ -898,14 +974,28 @@
+ 		lastx[i] = 0;
+ 		lasty[i] = 0;
+ 	}
+-	printf("MARBLE MARBLE TOUCH: polling IRQ gpio21\n");
++	bool interrupt_driven = marble_touch_irq_arm(gpio);
++	uint32_t seen = __atomic_load_n(&touch_irq_count, __ATOMIC_ACQUIRE);
++	bool retry = false;
++	printf("MARBLE MARBLE TOUCH: event loop gpio21 interrupt=%d\n",
++	    interrupt_driven ? 1 : 0);
+ 	for (unsigned iter = 0; ; ++iter) {
+ 		if (dbg && (iter % 500) == 0) {
+ 			printf("MARBLE MARBLE TOUCH: poll iter=%u irq=%u tda=%#x\n",
+ 			    iter, mt_rd(gpio, GPIO_IO(21)) & 1u, tda);
+ 		}
++		if (interrupt_driven && !retry &&
++		    (mt_rd(gpio, GPIO_IO(21)) & 1u)) {
++			assert_wait((event_t)&touch_irq_count, THREAD_UNINT);
++			if (__atomic_load_n(&touch_irq_count, __ATOMIC_ACQUIRE) != seen)
++				clear_wait(current_thread(), THREAD_AWAKENED);
++			else
++				thread_block(THREAD_CONTINUE_NULL);
++			seen = __atomic_load_n(&touch_irq_count, __ATOMIC_ACQUIRE);
++		}
+ 		if (mt_rd(gpio, GPIO_IO(21)) & 1u) {
+-			mt_wait(2);
++			retry = false;
++			if (!interrupt_driven) mt_wait(2);
+ 			continue;
+ 		}
+ 		uint8_t ev[8 + 10 * 8 + 2];
+@@ -921,7 +1011,8 @@
+ 			printf("\n");
+ 		}
+ 		if (status == 0) {
+-			mt_wait(2);
++			retry = true;
++			mt_wait(1);
+ 			continue;
+ 		}
+ 		uint32_t hsum = 0;
+@@ -931,7 +1022,12 @@
+ 		if ((hsum & 0xffffu) != (unsigned)(ev[6] | (ev[7] << 8))) {
+ 			printf("MARBLE MARBLE TOUCH: head checksum bad %#x/%#x\n",
+ 			    hsum & 0xffffu, ev[6] | (ev[7] << 8));
+-		} else if (status & 0x80u) {
++			retry = true;
++			mt_wait(1);
++			continue;
++		}
++		retry = false;
++		if (status & 0x80u) {
+ 			unsigned tn = ev[2] & 0x0fu;
+ 			if (tn > 10) {
+ 				tn = 10;
+@@ -999,7 +1095,7 @@
+ 		}
+ 		uint8_t z[4] = {0};
+ 		mt_write(tda, z, sizeof(z));
+-		mt_wait(2);
++		if (!interrupt_driven) mt_wait(2);
+ 	}
+ 	/* The event loop is the driver: it must live for the whole boot,
+ 	 * not stop after a fixed self-test window (24000 x 10 ms = 4 min,
+@@ -1009,6 +1105,7 @@
+ 
+ 
+ out:
++	marble_touch_irq_disarm(gpio);
+ 	(void)thread_terminate(current_thread());
+ 	thread_block(THREAD_CONTINUE_NULL);
+ }

@@ -6,6 +6,15 @@
 
 ---
 
+## 2026-12-18 · GT9916R GPIO/GIC 中断事件路径（本地候选，未上机）
+
+FoXLinne 参考实现用 TLMM GPIO21、GIC SPI INTID 240、ISR 唤醒 worker；注册失败回到轮询。
+在独立分支 `touch/foxlinne-interrupt` 添加 0384：只替换 GPIO 事件等待，保留现有 GENI SPI
+FIFO/PIO 和 Goodix/HID 路径，不引入 DMA/SMMU bypass。15 个既有触摸补丁加 0384 的文件级
+重放成功；严格 Clang 语法检查通过，marker 已加入 kernel 检查。尚未全量构建、CI、实机核对
+GPIO/GIC 触发型态或触摸行为；没有制作镜像或启动设备。详见
+[触摸中断交接](../handoff/touch-gic-interrupt-2026-12-18.md)。
+
 ## 2026-12-18 · 0383 Q 实机确认 FairPlayIOKit 零匹配
 
 按冻结判据仅执行一次 RAM-only `fastboot boot`，镜像身份 `marbletime=1797571862`，SHA-256
