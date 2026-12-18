@@ -20,8 +20,11 @@
 #include <assert.h>
 #include <stdarg.h>
 
-static size_t captured_bytes;
-static int captured_peak;
+static size_t captured_payload_bytes;
+static UInt32 captured_payload_frames;
+static int32_t captured_peak;
+static unsigned start_commands;
+static unsigned stop_commands;
 static struct marble_audio_volume captured_volume;
 static unsigned volume_calls;
 
@@ -55,17 +58,33 @@ marble_test_write(int fd, const void *data, size_t size)
 		return (ssize_t)size;
 	}
 	assert(fd == 42);
-	assert(size % MARBLE_AUDIO_FRAME == 0);
-	const int16_t *samples = data;
+	assert(size >= sizeof(MarbleSpeakerPacket));
+	const MarbleSpeakerPacket *packet = data;
+	assert(packet->magic == MARBLE_SPEAKER_MAGIC && packet->version == 1);
+	assert(packet->rate == MARBLE_SPEAKER_RATE);
+	if (packet->flags == MARBLE_SPEAKER_START || packet->flags == MARBLE_SPEAKER_STOP) {
+		assert(packet->frames == 0 && size == sizeof(*packet));
+		if (packet->flags == MARBLE_SPEAKER_START) {
+			start_commands++;
+		} else {
+			stop_commands++;
+		}
+		return (ssize_t)size;
+	}
+	assert(packet->flags == 0 && packet->frames != 0);
+	assert(size == sizeof(*packet) + (size_t)packet->frames * 8);
+	const int32_t *samples = (const int32_t *)((const uint8_t *)data + sizeof(*packet));
 
-	for (size_t i = 0; i < size / sizeof(*samples); i++) {
-		int value = samples[i] < 0 ? -samples[i] : samples[i];
+	for (UInt32 i = 0; i < packet->frames * 2; i++) {
+		int64_t wide = samples[i];
+		int32_t value = (int32_t)(wide < 0 ? -wide : wide);
 
 		if (value > captured_peak) {
 			captured_peak = value;
 		}
 	}
-	captured_bytes += size;
+	captured_payload_bytes += size - sizeof(*packet);
+	captured_payload_frames += packet->frames;
 	return (ssize_t)size;
 }
 
@@ -94,11 +113,15 @@ main(void)
 	UInt32 ids[8] = { 0 }, out_size = 0;
 	UInt32 data_size = sizeof(ids);
 	int16_t samples[256 * 2];
+	UInt32 timestamp_period = 0;
 	Float64 sample_time;
 	UInt64 host_time, seed;
 	Float32 nan_volume = NAN;
 	AudioObjectPropertyAddress scalar = {
 		kAudioLevelControlPropertyScalarValue, kAudioObjectPropertyScopeGlobal, 0
+	};
+	AudioObjectPropertyAddress timestamp = {
+		kAudioDevicePropertyZeroTimeStampPeriod, kAudioObjectPropertyScopeGlobal, 0
 	};
 
 	assert(MarbleAudio_Create(NULL, kAudioServerPlugInTypeUUID) == &driver);
@@ -109,16 +132,22 @@ main(void)
 	assert(out_size == 4 * sizeof(UInt32));
 	assert(ids[0] == OBJECT_SPEAKER && ids[1] == OBJECT_HAWKING &&
 	    ids[2] == OBJECT_ACTUATOR && ids[3] == OBJECT_CODEC);
+	assert(get_property_data(&driver, OBJECT_SPEAKER, 0, &timestamp, 0, NULL,
+	    sizeof(timestamp_period), &out_size, &timestamp_period) == 0);
+	assert(out_size == sizeof(timestamp_period));
+	assert(timestamp_period == TIMESTAMP_PERIOD && timestamp_period == 2048);
+	assert(fabsf(MARBLE_HEADROOM - 0.2512f) < 0.00001f);
 
 	assert(start_io(&driver, OBJECT_SPEAKER, 1) == 0);
 	for (unsigned i = 0; i < 256; i++) {
-		samples[2 * i] = (int16_t)(i * 32);
-		samples[2 * i + 1] = (int16_t)-(int)(i * 32);
+		samples[2 * i] = INT16_MAX;
+		samples[2 * i + 1] = INT16_MIN;
 	}
 	assert(do_io_operation(&driver, OBJECT_SPEAKER, OBJECT_SPEAKER_OUTPUT,
 	    1, kAudioServerPlugInIOOperationWriteMix, 256, NULL, samples, NULL) == 0);
-	assert(captured_bytes == sizeof(samples));
-	assert(captured_peak == 255 * 32);
+	assert(captured_payload_frames == 512);
+	assert(captured_payload_bytes == 512 * 8);
+	assert(captured_peak == (int32_t)(32768 * MARBLE_HEADROOM) * 65536);
 	assert(written == 256 && refused == 0);
 
 	assert(set_property_data(&driver, OBJECT_SPEAKER_VOLUME, 0, &scalar,
@@ -131,5 +160,6 @@ main(void)
 	    &host_time, &seed) == 0);
 	assert(sample_time >= 0 && host_time != 0 && seed == 1);
 	assert(stop_io(&driver, OBJECT_SPEAKER, 1) == 0);
+	assert(start_commands == 1 && stop_commands == 1);
 	return 0;
 }

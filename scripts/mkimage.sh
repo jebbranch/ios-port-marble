@@ -16,9 +16,11 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-OUT="$ROOT/out"
-K="${KERNEL:-$OUT/kernel.adsp}"
+BUILD_OUT="${BUILD_OUT_DIR:-$ROOT/out}"
+K="${KERNEL:-$BUILD_OUT/kernel.adsp}"
 FW_DIR="${ADSP_FW_DIR:-$HOME/Desktop/marble-ios/work/adsp-fw}"
+SHIM_BUILD_OUT="${SHIM_BUILD_OUT_DIR:-$ROOT/shim/out-xnu}"
+IMAGE_OUT="${IMAGE_OUT:-$ROOT/images/shim-iosroot-adsp.img}"
 
 [ -f "$K" ] || { echo "missing $K; run scripts/fetch_kernel.sh first" >&2; exit 1; }
 cmdline_only=0
@@ -64,7 +66,7 @@ fi
 [ -f "$FW_DIR/adsp2.mdt" ] || {
   echo "missing $FW_DIR/adsp2.mdt; run scripts/extract_adsp_fw.sh" >&2; exit 1; }
 
-mkdir -p "$OUT"
+mkdir -p "$BUILD_OUT"
 
 # The ADT needs Apple's D22AP device tree (product metadata).  It is not in
 # this repo; extract it from YOUR iPhone X IPSW and point D22AP_ADT at it
@@ -74,12 +76,12 @@ BASE_ADT="${D22AP_ADT:-$ROOT/research/ipsw-x/d22ap.adt}"
   echo "missing Apple base ADT: $BASE_ADT" >&2
   echo "set D22AP_ADT=/path/to/d22ap.adt (see scripts/mkadt.py header)" >&2
   exit 1; }
-D22AP_ADT="$BASE_ADT" python3 -I "$ROOT/scripts/mkadt.py" "$OUT/marble.adt" --highmem
+D22AP_ADT="$BASE_ADT" python3 -I "$ROOT/scripts/mkadt.py" "$BUILD_OUT/marble.adt" --highmem
 
 FW_ARGS=()
 WIFI_FW="${WIFI_FW_DIR:-}"
 if [ -z "$WIFI_FW" ] && printf '%s' "$CMDLINE" | grep -q 'marblewifi=3'; then
-  WIFI_FW="$OUT/wifi-full/firmware"
+  WIFI_FW="$BUILD_OUT/wifi-full/firmware"
 fi
 if [ -n "$WIFI_FW" ]; then
   [ -f "$WIFI_FW/amss.bin" ] || {
@@ -105,7 +107,7 @@ fi
 # Route A: the prelink blob and its rebind table ride along only when the boot
 # asks for them, so a normal image stays byte-identical.
 PRE_ARGS=()
-PRELINK_DIR="${PRELINK_DIR:-$OUT/prelink}"
+PRELINK_DIR="${PRELINK_DIR:-$BUILD_OUT/prelink}"
 if [[ " $CMDLINE " == *" marbleprelink=1 "* ]]; then
   [ -f "$PRELINK_DIR/prelink.bin" ] || {
     echo "missing $PRELINK_DIR/prelink.bin; run tools/prelink_build.py" >&2; exit 1; }
@@ -121,31 +123,36 @@ case "${AUDIO_PAYLOAD:-1}" in
 esac
 if [ "${AUDIO_PAYLOAD:-1}" = 1 ] &&
    printf '%s' "$CMDLINE" | grep -q 'marble-audio=' &&
-   [ -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" ]; then
-  mkdir -p "$OUT/audio-payload"
-  cp -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" "$OUT/audio-payload/audio.bin"
-  cp -f "$ROOT/userland/audio/Info.plist" "$OUT/audio-payload/audio.plist"
+   [ -f "${AUDIO_BUNDLE_DIR:-$ROOT/userland/audio/out/MarbleAudio.driver}/MarbleAudio" ]; then
+  AUDIO_BUNDLE_DIR="${AUDIO_BUNDLE_DIR:-$ROOT/userland/audio/out/MarbleAudio.driver}"
+  mkdir -p "$BUILD_OUT/audio-payload"
+  cp -f "$AUDIO_BUNDLE_DIR/MarbleAudio" "$BUILD_OUT/audio-payload/audio.bin"
+  cp -f "$AUDIO_BUNDLE_DIR/Info.plist" "$BUILD_OUT/audio-payload/audio.plist"
   # The bundle being replaced is Apple's AOP HAL; its executable is named
   # AppleAOPAudioPlugin, and the plist has to agree with the file on disk.
   plutil -replace CFBundleExecutable -string AppleAOPAudioPlugin \
-    "$OUT/audio-payload/audio.plist"
-  AUDIO_ARGS=(--audio "$OUT/audio-payload")
+    "$BUILD_OUT/audio-payload/audio.plist"
+  AUDIO_ARGS=(--audio "$BUILD_OUT/audio-payload")
   if [ -n "${MUSIC_FILE:-}" ] && [ -f "$MUSIC_FILE" ]; then
-    cp -f "$MUSIC_FILE" "$OUT/audio-payload/music.bin"
+    cp -f "$MUSIC_FILE" "$BUILD_OUT/audio-payload/music.bin"
   fi
 elif [ "${AUDIO_PAYLOAD:-1}" = 0 ] &&
      printf '%s' "$CMDLINE" | grep -q 'marble-audio='; then
   echo "audio HAL payload omitted; relying on the installed volume copy"
+elif [ -n "${AUDIO_BUNDLE_DIR:-}" ] &&
+     printf '%s' "$CMDLINE" | grep -q 'marble-audio='; then
+  echo "error: AUDIO_BUNDLE_DIR has no MarbleAudio executable" >&2
+  exit 1
 fi
 RING_ARGS=()
 if [ -n "${RINGTONE_FILE:-}" ] && [ -f "$RINGTONE_FILE" ]; then
-  mkdir -p "$OUT/audio-payload"
-  cp -f "$RINGTONE_FILE" "$OUT/audio-payload/ringtone.bin"
-  RING_ARGS=(--ringtone "$OUT/audio-payload/ringtone.bin")
+  mkdir -p "$BUILD_OUT/audio-payload"
+  cp -f "$RINGTONE_FILE" "$BUILD_OUT/audio-payload/ringtone.bin"
+  RING_ARGS=(--ringtone "$BUILD_OUT/audio-payload/ringtone.bin")
 fi
 MUSIC_ARGS=()
-if [[ " $CMDLINE " != *" marbleaudioinstall=0 "* ]] && [ -f "$OUT/audio-payload/music.bin" ]; then
-  MUSIC_ARGS=(--music "$OUT/audio-payload/music.bin")
+if [[ " $CMDLINE " != *" marbleaudioinstall=0 "* ]] && [ -f "$BUILD_OUT/audio-payload/music.bin" ]; then
+  MUSIC_ARGS=(--music "$BUILD_OUT/audio-payload/music.bin")
 fi
 METAL_ARGS=()
 case "${METAL_PAYLOAD:-1}" in
@@ -157,21 +164,22 @@ esac
 if [[ "${METAL_PAYLOAD:-1}" = 1 && " $CMDLINE " != *" marblemetal=0 "* && ( " $CMDLINE " == *" marblemetal=1 "* ||
       ( " $CMDLINE " == *" marblegpu=2 "* && " $CMDLINE " == *" marbleprelink=1 "* ) ) ]]; then
   [[ " $CMDLINE " == *" marbleprelink=1 "* ]] || { echo 'Metal requires marbleprelink=1' >&2; exit 1; }
-  METAL_ARGS=(--metal "$OUT/nativemetal/payload")
+  METAL_ARGS=(--metal "$BUILD_OUT/nativemetal/payload")
 elif [[ "${METAL_PAYLOAD:-1}" = 0 && " $CMDLINE " != *" marblemetal=0 "* &&
         ( " $CMDLINE " == *" marblemetal=1 "* ||
           ( " $CMDLINE " == *" marblegpu=2 "* && " $CMDLINE " == *" marbleprelink=1 "* ) ) ]]; then
   echo "Metal installer payload omitted; relying on the installed volume copy"
 fi
-python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
+python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$BUILD_OUT/adsp2.fwblob" \
   ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"} ${AUDIO_ARGS[@]+"${AUDIO_ARGS[@]}"} ${MUSIC_ARGS[@]+"${MUSIC_ARGS[@]}"} ${RING_ARGS[@]+"${RING_ARGS[@]}"}
-python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$OUT/marble.adt" \
-  "$OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
-  --ramdisk "$OUT/adsp2.fwblob" | tail -2
+python3 -I "$ROOT/scripts/mkpayload.py" "$K" "$BUILD_OUT/marble.adt" \
+  "$BUILD_OUT/marble-adsp.payload" --cmdline "$CMDLINE" \
+  --ramdisk "$BUILD_OUT/adsp2.fwblob" | tail -2
 
-( cd "$ROOT/shim" && ./build_xnu.sh "$OUT/marble-adsp.payload" 2>&1 | tail -2 )
+( cd "$ROOT/shim" && SHIM_BUILD_OUT_DIR="$SHIM_BUILD_OUT" \
+  ./build_xnu.sh "$BUILD_OUT/marble-adsp.payload" 2>&1 | tail -2 )
 
-mkdir -p "$ROOT/images"
-cp -f "$ROOT/shim/out-xnu/shim-xnu.img" "$ROOT/images/shim-iosroot-adsp.img"
+mkdir -p "$(dirname "$IMAGE_OUT")"
+cp -f "$SHIM_BUILD_OUT/shim-xnu.img" "$IMAGE_OUT"
 echo "cmdline: $CMDLINE"
-ls -lh "$ROOT/images/shim-iosroot-adsp.img"
+ls -lh "$IMAGE_OUT"

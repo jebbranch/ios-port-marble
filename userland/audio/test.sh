@@ -2,7 +2,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-OUT="$HERE/out"
+OUT="${AUDIO_TEST_OUT_DIR:-$HERE/out}"
 mkdir -p "$OUT"
 
 clang -std=gnu11 -O1 -g -Wall -Wextra -Wformat=2 -Werror \

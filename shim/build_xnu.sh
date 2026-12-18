@@ -41,7 +41,7 @@ CFLAGS="-O2 -ffreestanding -nostdlib -fno-pic -fno-jump-tables \
 -DGP_STAGE=${GP_STAGE:-0} \
 -DGP_SMPREL=${GP_SMPREL:-0}"
 STRIDE=4320
-OUT="out-xnu"
+OUT="${SHIM_BUILD_OUT_DIR:-out-xnu}"
 PAYLOAD="${1:-../xnu/out/marble.payload}"
 
 if [ ! -f "$PAYLOAD" ]; then

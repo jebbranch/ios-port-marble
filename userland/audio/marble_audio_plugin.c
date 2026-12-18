@@ -237,8 +237,9 @@ static struct device devices[] = {
  */
 #define MIC_SOURCE              'imic'
 #define MANUFACTURER            CFSTR("marble")
-/* How often a device says where its clock is, in frames; also the HAL's I/O buffer size, so this
- * is most of the audible latency.  The reference used 16384 (341 ms at 48 kHz). */
+/* Keep the last tested 2,048-frame timestamp period (42.7 ms at 48 kHz). A shorter period can
+ * reduce scheduling slack enough that CoreAudio stops issuing I/O; measure the HAL cycle and
+ * backend lead before reducing it. */
 #define TIMESTAMP_PERIOD        2048
 
 /*
@@ -269,7 +270,7 @@ static Boolean inactive[OBJECT_LAST + 1];       /* streams the HAL has switched 
  * default value here is not a loudness limit: iOS sets it to 1.0 the moment it routes.  The
  * headroom is therefore a separate, fixed factor in the sample path.
  */
-#define MARBLE_HEADROOM 0.1778f   /* -15 dB */
+#define MARBLE_HEADROOM 0.2512f   /* -12 dB; +3 dB from the tested -15 dB while retaining headroom */
 static Float32 volume = 1.0f;           /* the speaker's volume control, 0 to 1 (iOS sets it once it routes there) */
 static unsigned sink_open_tries;
 static UInt64 sink_last_try;
