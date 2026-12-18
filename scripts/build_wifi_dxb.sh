@@ -71,9 +71,11 @@ else
     git -C "$dxb" checkout -q --detach "$dxb_rev"
 fi
 if [[ -n ${WIFI_UNIFIED_PATCH:-} ]]; then
-    # One authoritative patch replaces the numbered series: no skipped/corrupt patches.
+    # One authoritative patch replaces the numbered series. Apply it just
+    # after DXB clones the pinned XNU, before DXB rewrites build files and runs
+    # its own generic compatibility patches.
     [[ -f $WIFI_UNIFIED_PATCH ]] || die "WIFI_UNIFIED_PATCH not found: $WIFI_UNIFIED_PATCH"
-    cp "$WIFI_UNIFIED_PATCH" "$dxb/patches/0001-marble-unified.patch"
+    [[ -n ${WIFI_XNU_SOURCE:-} ]] || die "WIFI_UNIFIED_PATCH requires the pinned local WIFI_XNU_SOURCE"
     cp "$repo"/xnu/patches/*.sh "$dxb/patches/"
     # The authoritative patch already carries the staged HFS / libpthread / BearSSL
     # trees; DXB's staging scripts would create them first and make the patch look
@@ -119,7 +121,11 @@ if text.count(old_version) != 1:
     raise SystemExit("DXB local-XNU adaptation expected exactly one release tag query")
 text = text.replace(old_version, new_version)
 old = 'git clone --branch "${XNU_VERSION}" https://github.com/apple-oss-distributions/xnu.git "${WORK_DIR}/xnu"'
-new = 'git clone --depth 1 --single-branch --branch "${XNU_VERSION}" "file://${WIFI_XNU_SOURCE}" "${WORK_DIR}/xnu"'
+new = '''git clone --depth 1 --single-branch --branch "${XNU_VERSION}" "file://${WIFI_XNU_SOURCE}" "${WORK_DIR}/xnu"
+        if [ -n "${WIFI_UNIFIED_PATCH:-}" ]; then
+            git -C "${WORK_DIR}/xnu" apply --check "$WIFI_UNIFIED_PATCH"
+            git -C "${WORK_DIR}/xnu" apply "$WIFI_UNIFIED_PATCH"
+        fi'''
 if text.count(old) != 1:
     raise SystemExit("DXB local-XNU adaptation expected exactly one clone command")
 path.write_text(text.replace(old, new))
@@ -131,6 +137,7 @@ bash -n "$dxb_script"
     cd "$dxb"
     unset MARBLE_WIFI_EMBEDDED MAKEFLAGS MFLAGS
     export MACOS_VERSION=13.5 KERNEL_CONFIG=DEVELOPMENT ARCH_CONFIG=ARM64 MACHINE_CONFIG=MARBLE
+    export MARBLE_XNU_IOS_TARGET=1
     export JSONDB=0 BUILDKC=0 BUILDLIB=0 CODEQL=0
     export WIFI_REPO="$repo" WIFI_BUNDLE="$output/bundle" WIFI_JQ="$xnu_jq"
     bash build.sh

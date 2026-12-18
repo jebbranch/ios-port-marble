@@ -20,6 +20,8 @@ def main():
     parser.add_argument("--buildtree", type=Path, required=True,
                         help="extracted DXB buildtree containing recorded BSD flags and headers")
     parser.add_argument("--bundle", type=Path, required=True)
+    parser.add_argument("--source", type=Path,
+                        help="marble_wifi.c to compile (defaults to the Wi-Fi chain tree)")
     args = parser.parse_args()
     tree = args.buildtree.resolve()
     bsd = tree / "build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/bsd/DEVELOPMENT"
@@ -34,12 +36,16 @@ def main():
                    "-I" + sdk + "/", flags)
     flags = [arg.replace(dxb, str(tree)) for arg in shlex.split(flags)[1:]
              if not arg.startswith("-mmacosx-version-min=")]
-    source = ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi.c"
+    source = (args.source.resolve() if args.source else
+              ROOT.parent / "chain-tree-wifi/bsd/dev/marble_wifi.c")
+    if not source.is_file():
+        raise SystemExit(f"Wi-Fi XNU hook source not found: {source}")
     runtime = "_marble_wifi_runtime_start"
     with tempfile.TemporaryDirectory(prefix="wifi-xnu-hook-") as folder:
         for enabled in (0, 1):
             obj = Path(folder) / f"wifi-hook-{enabled}.o"
-            subprocess.run(["xcrun", "clang", *flags, "-Werror=implicit-function-declaration",
+            subprocess.run(["xcrun", "clang", *flags, "-UMARBLE_WIFI_EMBEDDED",
+                            "-Werror=implicit-function-declaration",
                             "-Werror=incompatible-pointer-types", "-mmacosx-version-min=15.0",
                             f"-DMARBLE_WIFI_EMBEDDED={enabled}", "-c", str(source),
                             "-o", str(obj)], cwd=bsd, check=True)
