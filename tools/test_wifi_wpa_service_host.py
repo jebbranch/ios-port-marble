@@ -79,11 +79,21 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true")
     parser.parse_args()
     payload = BINARY.read_bytes()
+    signature = subprocess.run(
+        ["codesign", "-d", "--verbose=4", str(SHIM)],
+        capture_output=True, text=True,
+    )
+    signature_text = signature.stdout + signature.stderr
+    if signature.returncode != 0 or \
+            "Identifier=com.apple.launchd_cache_loader" not in signature_text:
+        raise SystemExit("shim is not signed as com.apple.launchd_cache_loader")
+    run(["codesign", "--verify", "--strict", str(SHIM)])
     checks = []
     for name, blob in (("daemon", payload), ("shim", SHIM.read_bytes())):
         if blob[:4] != b"\xcf\xfa\xed\xfe":
             raise SystemExit(f"{name} payload is not a 64-bit Mach-O")
     checks.append("both payloads are 64-bit Mach-O files")
+    checks.append("the boot shim has the launchd_cache_loader signing identity")
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="wpa-service."))
     try:
