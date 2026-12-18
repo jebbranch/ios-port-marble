@@ -6,7 +6,21 @@
 
 ---
 
-## 2026-12-18 · 0383 Q 本地准备 IOKit 服务匹配诊断
+## 2026-12-18 · 0383 Q 实机确认 FairPlayIOKit 零匹配
+
+按冻结判据仅执行一次 RAM-only `fastboot boot`，镜像身份 `marbletime=1797571862`，SHA-256
+`cca284ea677ae2b5ae26f33d0ceaf33ddc22fcdc3797f4d9ae8621376645383e`。新 ring `total=355956`、
+`seq=292`，身份匹配且未环绕；LD1 有 30 个 actor（1 个 lockdownd、29 个 H2），无 limit/drop。
+29 个 H2 生命周期每次都查询 `com_apple_driver_FairPlayIOKit`，29 次均 `0 found`，继而 `exit(0)`；
+H2 的 req/rep 计数全为零。lockdownd 1203 客户端发送 1 次，H2 未出队/复制，未发送 1303。
+结果强力支持缺少匹配服务是 H2 在请求前退出的直接门槛。
+
+GPU/Metal 关闭且 GPU 计数为零时，USB 仍有 5 个本地连接、`tosvc=1189` B、
+`fromsvc=0`、`usb_in=0`；不支持 Metal 导致 USB 无回复。采集时设备已回 Recovery，
+本轮没有确定其返回 Recovery 的触发原因。Q 不重跑；不直接补入 Apple kext，先做本地安全性分析。
+详见 [Q 实测](../../verify/native-metal-0383-20261218-q/result.md)。
+
+## 2026-12-18 · 0383 Q 本地准备 IOKit 服务匹配诊断（启动前记录）
 
 0382 P 后的静态路径分析发现同版 `fairplayd.H2` 查询 `com_apple_driver_FairPlayIOKit`。0382 P 的
 20H392 预链接清单不含该 kext；iPhone X 原版 20H392 kernelcache 含它，参考 I/O Registry 记录有 active 实例。
@@ -14,7 +28,8 @@
 
 0382 内核已有按进程名筛选的 `marbleiolog`，因此 Q 仅启用 `marbleiolog=fairplayd.H2`，沿用 P 内核/预链接，
 并关闭 GPU/Metal。镜像 SHA-256 `cca284ea677ae2b5ae26f33d0ceaf33ddc22fcdc3797f4d9ae8621376645383e`，
-`marbletime=1797571862`，512 B 参数，RAMDisk 30 文件。未连接设备、未启动；下一步需操作者授权。
+`marbletime=1797571862`，512 B 参数，RAMDisk 30 文件。该段仅记录启动前的本地准备状态；
+实机结果见上节。
 见 [Q 本地结果](../../verify/native-metal-0383-20261218-q/local-result.md)及
 [冻结判据](../../verify/native-metal-0383-20261218-q/criteria.md)。
 
