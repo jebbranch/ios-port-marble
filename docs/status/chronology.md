@@ -6,7 +6,7 @@
 
 ---
 
-## 2026-12-19 · 0387 Wi-Fi 修复候选本地完成，待一次设备验证
+## 2026-12-19 · 0387 Wi-Fi 修复候选已交接，等待操作者测试
 
 基于 0386 匹配 ring，Wi-Fi 失败点仍是接口初始化前的 PCI Command guard
 `EBUSY` 与 station control `ENOENT`；0386 未留下原始 PCI Command，不能反推是哪一位
@@ -31,12 +31,14 @@ CNTP 唯一位点 `0x584388` NOP 后为
 `marbletime=1797617160`，boot line 588 bytes，含触摸 IRQ + GPU/Metal + Wi-Fi + 音频，
 RAMDisk 39 entries / 91,997,932 bytes。Metal 重复安装 payload 省略，因为卷中已有内容。
 
-目前 0387 **尚未启动**；0386 不重跑。用户已授权修复后打包并上机测试。下一步先提交
-冻结判据，做立即只读 Recovery/HFS/ring 核验，再只执行一次 RAM-only `fastboot boot`。
-预算启动前 Wi-Fi **86/120**、GPU **244/300**；若启动则计 **87/120** 与 **245/300**。
+0387 已按冻结判据做完一次 RAM-only `fastboot boot`：`Sending` / `Booting` 均 OKAY，
+3.063 秒交接。当前等待操作者完成 UI/Wi-Fi 测试并返回 Recovery；新 ring 必须匹配
+`marbletime=1797617160` 且计数高于预检。0387 不重跑；本轮预算已计 Wi-Fi **87/120**、
+GPU **245/300**。
 详见 [0387 criteria](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [build record](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 与
-[static audit](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
+[static audit](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)、
+[launch result](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
 
 ## 2026-12-18 · GT9916R GPIO/GIC 中断路径与 0384/0385 实机核验
 

@@ -9,14 +9,15 @@
 SMMU step 1 因 PCI Command guard 第二次检查失败（`errno=16`）退出。0386 没有原始
 PCI Command 值，故变化位/写入者仍未知，不重跑。0387 已加入只在 BME 仍关闭时恢复
 MEM 的 guard、before/after/action witness，以及 WPA 控制口对 `ENOENT/EAGAIN/EINTR`
-的有界重试；新组合镜像已静态验证，尚未上机。当前下一步是提交冻结判据，立即做只读
-Recovery/HFS/ring 核验，再按用户已给的授权只执行一次 `fastboot boot`。
-预算启动前 Wi-Fi 86/120、GPU 244/300；0387 启动后分别计 87/120、245/300。
+的有界重试；新组合镜像已静态验证并按授权启动一次，fastboot 交接成功，但尚无新 ring
+或用户测试结果。0387 不重跑；待操作者测 Wi-Fi 并回 Recovery 后再按 `marbletime`
+核日志。预算 Wi-Fi 87/120、GPU 245/300（0387 已计一次）。
 见 [0387 判据](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [构建记录](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 和
-[静态验证](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
+[静态验证](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json) 与
+[启动记录](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
 
-## 2026-12-19 · 0387 Wi-Fi 修复候选已打包，待一次 RAM-only 验证
+## 2026-12-19 · 0387 已完成一次 RAM-only 交接，等待操作者测试
 
 候选镜像
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-repair-0387-20261219/touch-gpu-wifi-audio-0387-20261219.img`
