@@ -79,6 +79,13 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true")
     parser.parse_args()
     payload = BINARY.read_bytes()
+    for marker in (
+        b"sheng: control endpoint not ready attempt",
+        b"sheng: native control ready after",
+        b"native control open failed after",
+    ):
+        if marker not in payload:
+            raise SystemExit(f"station daemon is missing retry marker: {marker!r}")
     signature = subprocess.run(
         ["codesign", "-d", "--verbose=4", str(SHIM)],
         capture_output=True, text=True,

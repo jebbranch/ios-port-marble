@@ -21,6 +21,8 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 
+#define SHENG_CONTROL_OPEN_RETRIES 60u
+
 struct sheng_driver {
   void *context;
   struct nw_control_client *client;
@@ -35,6 +37,36 @@ struct sheng_driver {
 static void sheng_drain(void *context, void *unused);
 static void sheng_read(int fd, void *context, void *unused);
 void nw_sheng_wireless_event(void *context, const struct nw_control_view *view);
+
+static struct nw_control_client *sheng_open_control(void)
+{
+  int last_error = ENOENT;
+  for (unsigned attempt = 1; attempt <= SHENG_CONTROL_OPEN_RETRIES; ++attempt) {
+    struct nw_control_client *client = nw_control_client_open();
+    if (client) {
+      if (attempt > 1) {
+        wpa_printf(MSG_INFO,
+                   "sheng: native control ready after %u retries",
+                   attempt - 1u);
+      }
+      return client;
+    }
+    last_error = errno;
+    if (last_error != ENOENT && last_error != EAGAIN &&
+        last_error != EINTR) {
+      break;
+    }
+    if (attempt == 1 || attempt % 10u == 0) {
+      wpa_printf(MSG_INFO,
+                 "sheng: control endpoint not ready attempt %u/%u errno=%d",
+                 attempt, SHENG_CONTROL_OPEN_RETRIES, last_error);
+    }
+    if (attempt < SHENG_CONTROL_OPEN_RETRIES) sleep(1);
+  }
+  errno = last_error;
+  return NULL;
+}
+
 static void sheng_release(struct sheng_driver *driver)
 {
   if (--driver->references) return;
@@ -739,8 +771,8 @@ static void *sheng_init(void *context, const char *ifname)
   struct sheng_driver *driver = os_zalloc(sizeof(*driver));
   if (!driver) return NULL;
   driver->context = context; driver->references = 1;
-  driver->client = nw_control_client_open();
-  if (!driver->client) { wpa_printf(MSG_ERROR, "sheng: native control open failed: %s", strerror(errno)); os_free(driver); return NULL; }
+  driver->client = sheng_open_control();
+  if (!driver->client) { wpa_printf(MSG_ERROR, "sheng: native control open failed after %u attempts: %s", SHENG_CONTROL_OPEN_RETRIES, strerror(errno)); os_free(driver); return NULL; }
   u8 bytes[64]; struct nw_control_builder b; struct nw_control_view reply;
   if (sheng_begin(driver, &b, bytes, sizeof(bytes), NW_CONTROL_INFO) ||
       sheng_rpc(driver, &b, &reply)) {

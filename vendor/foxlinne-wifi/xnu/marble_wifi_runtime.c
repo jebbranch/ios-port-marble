@@ -5,6 +5,7 @@
 #include "marble_wifi_dma_arena.h"
 #include "marble_wifi_firmware.h"
 #include "marble_wifi_net_abi.h"
+#include "marble_wifi_pci_guard.h"
 #include "marble_wifi_smmu.h"
 #include <errno.h>
 #include <stdio.h>
@@ -287,11 +288,46 @@ owns(void *arg, unsigned bank, unsigned slot)
 }
 
 static int
+pci_guard_read_command(void *arg, uint32_t *value)
+{
+	if (!arg || !value) return EINVAL;
+	*value = rd((uintptr_t)arg, 4);
+	return 0;
+}
+
+static int
+pci_guard_write_command16(void *arg, uint16_t value)
+{
+	if (!arg) return EINVAL;
+	__asm__ volatile("dmb oshst" ::: "memory");
+	*(volatile uint16_t *)((uintptr_t)arg + 4u) = value;
+	__asm__ volatile("dsb osh" ::: "memory");
+	return 0;
+}
+
+static int
 blocked(void *arg)
 {
+	struct marble_wifi_pci_guard_io guard_io = {
+		.arg = (void *)wifi.cfg,
+		.read_command = pci_guard_read_command,
+		.write_command16 = pci_guard_write_command16,
+	};
+	uint32_t before, after;
+	unsigned action;
+	char line[144];
+	int error;
+	int n;
+
 	(void)arg;
-	uint32_t command = rd(wifi.cfg, 4);
-	return command != UINT32_MAX && (command & 6u) == 2u;
+	error = marble_wifi_pci_command_guard(&guard_io, &before, &after,
+	    &action);
+	n = snprintf(line, sizeof(line),
+	    "MARBLE WIFI PCICMD: before=%#x after=%#x action=%u errno=%d\n",
+	    before, after, action, error);
+	if (n > 0 && (size_t)n < sizeof(line))
+		marble_log_append(line, n);
+	return error == 0;
 }
 
 static int

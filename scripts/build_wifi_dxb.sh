@@ -165,6 +165,7 @@ for marker in \
     'MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x' \
     'MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x' \
     'MARBLE WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d' \
+    'MARBLE WIFI PCICMD: before=%#x after=%#x action=%u errno=%d' \
     'smmu-banks'; do
     LC_ALL=C grep -aFq -- "$marker" "$kernel" || die "final kernel missing marker: $marker"
 done
