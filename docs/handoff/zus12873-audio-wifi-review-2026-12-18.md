@@ -53,6 +53,22 @@ CoreAudio patch as-is.
   Use marble's own previously validated `sweetwpa=1` station path; do not replace its
   WCN6855/PCIe/MSI implementation with Ath12kWifi.
 
+## Marble's separate cold-start delay
+
+- The exact 0384 ring says `MARBLE ADSP: waiting 60000 ms before Q6 bring-up`;
+  `marbleadspdelay` was omitted, so XNU used the 60-second default. Earlier marble
+  records estimate roughly another 40 seconds to load the ADSP firmware partitions
+  before the graph is ready. This is a concrete boot-to-audio delay, separate from
+  per-sound scheduling latency.
+- A prior marble/GPU recipe used `marbleadspdelay=3000` while delaying GPU startup to
+  20 seconds. That demonstrates a shorter ADSP delay was tried, but it does not prove
+  the same overlap is safe with the 0384 GPU delay of 2 seconds.
+- `sweetwpa=1` would grow the current 577-byte boot line to 588 bytes; adding a
+  `marbleadspdelay` argument would exceed the 590-byte cap. If the user confirms the
+  complaint is boot-to-first-sound, use a new boot profile (preserving `m1`) or a
+  safely shortened flag set, then freeze the profile's effective values in the
+  criteria. Do not claim per-sound latency is fixed by shortening boot delay.
+
 ## Current local state
 
 - `userland/audio/marble_audio_plugin.c`: headroom is now `0.2512f` (`-12 dB`); timestamp
