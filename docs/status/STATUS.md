@@ -5,16 +5,30 @@
 
 ## 一句话
 
-0386 已启动一次并回 Recovery，匹配 ring 证明系统进入用户态，但 Wi-Fi 未启动：`wpa_supplicant`
-打开 `en0` 的 `sheng` 控制口得到 `ENOENT`；内核 SMMU commit 在 step 1 因 PCI Command
-blocked guard 第二次检查失败（`errno=16`）而退出，尚未进入固件/MHI/接口阶段。拒绝点没有记录原始
-PCI Command，不能认定具体变化位或写入者。正确签名的 69,568 B loader shim 已运行，不是 0385
-平台签名 panic。镜像 SHA-256 `401ec10bdb53cb5da827f59ea588971ebc02248628a16fbf5cd7ac0c41b0771b`，
-`marbletime=1797608617`。0386 不重跑；下一步先本地追踪两次 PCI Command 检查间状态并修正 WPA
-服务就绪门，之后另冻候选并取得新启动授权。预算 Wi-Fi 86/120、GPU 244/300。
-见 [0386 判据](../../verify/touch-gpu-wifi-audio-0386-20261218/criteria.md)、
-[构建记录](../../verify/touch-gpu-wifi-audio-0386-20261218/build.md) 与
-[启动记录](../../verify/touch-gpu-wifi-audio-0386-20261218/result.md)。
+0386 已证明系统进入用户态，但 Wi-Fi 在接口初始化前失败：控制口 `ENOENT`，之后
+SMMU step 1 因 PCI Command guard 第二次检查失败（`errno=16`）退出。0386 没有原始
+PCI Command 值，故变化位/写入者仍未知，不重跑。0387 已加入只在 BME 仍关闭时恢复
+MEM 的 guard、before/after/action witness，以及 WPA 控制口对 `ENOENT/EAGAIN/EINTR`
+的有界重试；新组合镜像已静态验证，尚未上机。当前下一步是提交冻结判据，立即做只读
+Recovery/HFS/ring 核验，再按用户已给的授权只执行一次 `fastboot boot`。
+预算启动前 Wi-Fi 86/120、GPU 244/300；0387 启动后分别计 87/120、245/300。
+见 [0387 判据](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
+[构建记录](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 和
+[静态验证](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
+
+## 2026-12-19 · 0387 Wi-Fi 修复候选已打包，待一次 RAM-only 验证
+
+候选镜像
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-repair-0387-20261219/touch-gpu-wifi-audio-0387-20261219.img`
+为 122,892,288 bytes，SHA-256
+`5508b2685defa0b60e93bc9dcd0235f109f138d1f3366702dd2fbe41b0b7304d`，
+`marbletime=1797617160`。保留触摸 IRQ、GPU/Metal、Wi-Fi 与更新音频 HAL；
+Metal 重复安装 payload 按既有约定省略。boot line 为 588/590 bytes，ramdisk
+39 entries / 91,997,932 bytes。静态镜像门、预链接、XNU hook、Wi-Fi PCI/WPA/join
+host tests 均通过；硬件是否恢复 Wi-Fi 尚未验证。冻结判据和证据见
+[0387 criteria](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
+[build](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md)、
+[static preflight](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
 
 ## 2026-12-18 · 0386 启动交接
 

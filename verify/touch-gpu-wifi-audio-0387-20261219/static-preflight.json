@@ -1,0 +1,85 @@
+{
+  "passed": true,
+  "device_booted": false,
+  "device_writes": false,
+  "branch": "touch/foxlinne-interrupt",
+  "source_commit": "08d79b0",
+  "image": "/Volumes/\u6570\u636e\u76d8/marble-wifi-20261201.zooEQTtT/wifi-repair-0387-20261219/touch-gpu-wifi-audio-0387-20261219.img",
+  "image_bytes": 122892288,
+  "image_sha256": "5508b2685defa0b60e93bc9dcd0235f109f138d1f3366702dd2fbe41b0b7304d",
+  "marbletime": "1797617160",
+  "boot_line_bytes": 588,
+  "boot_line_budget": 590,
+  "keepalive": true,
+  "cpus": 8,
+  "automatic_reset": false,
+  "raw_kernel_sha256": "9386e0ada3a096c3c0e43dcb59b9e1fb5598e732f96a045a84f62ca45980af6e",
+  "patched_kernel_sha256": "64a67e73d83aee7f17f584fb10968af43debe1aa51263342e9757afc81f2eef9",
+  "cntp_ctl_raw_occurrences": 1,
+  "cntp_ctl_nop_offset": "0x584388",
+  "wifi_archive": {
+    "wireless_objects": 111,
+    "missing_imports": 0,
+    "duplicate_definitions": 0,
+    "xnu_collisions": 0,
+    "archive_sha256": "89eb8eccc07ab52efa894db974eac82ac13fba8f09b35d1bae508368bf053413"
+  },
+  "wifi_runtime_symbols": [
+    "_marble_wifi_runtime_start",
+    "_nw_wifi_start",
+    "_marble_wifi_smmu_commit"
+  ],
+  "signed_wifi_payloads": {
+    "station_shim": {
+      "bytes": 69568,
+      "sha256": "eeb30b616f9adae04bd72aef8a1b0f3b58165a152af920db4515deb419ddc514",
+      "embedded_matches": 1
+    },
+    "supplicant": {
+      "bytes": 780176,
+      "sha256": "91b2eb752a8d928376af0b2dcebd6441ed5a83ee87d7004e378487ebfab9f2ad",
+      "embedded_matches": 1
+    }
+  },
+  "prelink": {
+    "prelink.bin": {
+      "bytes": 48185344,
+      "sha256": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f"
+    },
+    "prelink.rel": {
+      "bytes": 6257744,
+      "sha256": "82e16f2b3de6fc8e65c85a29c72a974050a04087f877ba9216110b64ae45acf3"
+    },
+    "prelink.plist": {
+      "bytes": 2106587,
+      "sha256": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+    }
+  },
+  "android_boot_image_v4": true,
+  "android_kernel_body_matches_shim_image": true,
+  "shim_image_ends_with_payload": true,
+  "payload_kernel_segments_verified": 10,
+  "payload_segments_total": 11,
+  "ramdisk_entries": 39,
+  "ramdisk_bytes": 91997932,
+  "ramdisk_required_entries_present": true,
+  "ramdisk_duplicate_metal_installer_entries": false,
+  "adt_ramdisk_mapping_matches_segment": true,
+  "touch_irq_marker_count": 1,
+  "wifi_runtime_marker_count": 1,
+  "wifi_pci_command_marker_count": 1,
+  "audio_installer_marker_count": 1,
+  "updated_audio_hal_bytes": 87408,
+  "updated_audio_plist_bytes": 937,
+  "metal_installer_payload_included": false,
+  "marker_checks": [
+    "MARBLE MARK: wifi runtime v1 embedded=%d admitted=%d",
+    "MARBLE MARK: wifi handoff v1 readonly=1 stage=%d gdsc=%#x halted=%#x wlan=%#x perst=%#x",
+    "MARBLE MARK: wifi pcie v2 stage=%d id=%#x subsystem=%#x bar=%#x bytes=%#x soc=%#x sub=%#x",
+    "MARBLE WIFI CAPS: reject=%s offset=%#x raw=%#x errno=%d",
+    "MARBLE WIFI PCICMD: before=%#x after=%#x action=%u errno=%d",
+    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x",
+    "MARBLE MARBLE TOUCH: event loop gpio21 interrupt=%d",
+    "MARBLE AUDIO: HAL staged binary=%d plist=%d bytes=%u/%u"
+  ]
+}

@@ -6,6 +6,38 @@
 
 ---
 
+## 2026-12-19 · 0387 Wi-Fi 修复候选本地完成，待一次设备验证
+
+基于 0386 匹配 ring，Wi-Fi 失败点仍是接口初始化前的 PCI Command guard
+`EBUSY` 与 station control `ENOENT`；0386 未留下原始 PCI Command，不能反推是哪一位
+被谁改动。0387 在 PCI Command 第 2 次及后续检查记录 raw before/after/action；
+只在 BME 清零时恢复 MEM，BME active 或写后读回不符仍失败关闭。station driver
+对 control 端点 `ENOENT/EAGAIN/EINTR` 最多重试 60 次、间隔 1 秒。改动提交
+`08d79b0`，新增 host PCI 模型 6/6、WPA service 6 项及 join 14 项均 PASS。
+
+Clang 19.1.7 生成 111-object Wi-Fi archive，未解析导入、重复定义、XNU 冲突均为 0；
+XNU 8796.141.3 / DXB `663906528d1cd5ea8fde7de6f16de73db9511549` 完成链接并安装。
+构建中发现集成树引用但未跟踪的 `marble_torch.c`，将其加入本地完整统一补丁；另在
+构建专属 PATH 添加 Python 3.14 alias，使 `config_all` 后处理完成。未改动共享 DXB
+开发树，也未推送。
+
+0387 raw kernel `9386e0ada3a096c3c0e43dcb59b9e1fb5598e732f96a045a84f62ca45980af6e`，
+CNTP 唯一位点 `0x584388` NOP 后为
+`64a67e73d83aee7f17f584fb10968af43debe1aa51263342e9757afc81f2eef9`。针对该 kernel
+重算 prelink：391,107 relocations、0 uncatchable、0 unresolved。首版静态参数比对
+发现少了 `marbleglink=1 marblei2c=1`，在任何设备操作前作废并重建；最终镜像
+`touch-gpu-wifi-audio-0387-20261219.img` 为 122,892,288 bytes，SHA-256
+`5508b2685defa0b60e93bc9dcd0235f109f138d1f3366702dd2fbe41b0b7304d`，
+`marbletime=1797617160`，boot line 588 bytes，含触摸 IRQ + GPU/Metal + Wi-Fi + 音频，
+RAMDisk 39 entries / 91,997,932 bytes。Metal 重复安装 payload 省略，因为卷中已有内容。
+
+目前 0387 **尚未启动**；0386 不重跑。用户已授权修复后打包并上机测试。下一步先提交
+冻结判据，做立即只读 Recovery/HFS/ring 核验，再只执行一次 RAM-only `fastboot boot`。
+预算启动前 Wi-Fi **86/120**、GPU **244/300**；若启动则计 **87/120** 与 **245/300**。
+详见 [0387 criteria](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
+[build record](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 与
+[static audit](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
+
 ## 2026-12-18 · GT9916R GPIO/GIC 中断路径与 0384/0385 实机核验
 
 FoXLinne 参考实现用 TLMM GPIO21、GIC SPI INTID 240、ISR 唤醒 worker；注册失败回到轮询。
