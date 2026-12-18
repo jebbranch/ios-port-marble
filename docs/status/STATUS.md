@@ -5,13 +5,26 @@
 
 ## 一句话
 
-0385 已按冻结判据启动一次并回收身份匹配 ring；用户报告 `launchd_cache_loader` panic，设备现处于
-Recovery。镜像复用了 0384 内核，实际安装的 WPA shim 为 50,904 B、未签名，与已知 platform-binary
-校验失败完全吻合。HAL 和 WPA 文件 staging 的错误码为 0，但声音、Wi-Fi、触摸/GPU 交互均未完成验收。
-0385 不重跑。下一步从当前 station shim 源码构建带 `com.apple.launchd_cache_loader` 签名的版本，
-把这些字节重新嵌入并重链 Wi-Fi 内核；新候选需重新冻结判据和 preflight。当前预算 Wi-Fi 85/120、GPU 243/300。
-见 [0385 实测](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md) 与
-[判据](../../verify/touch-gpu-wifi-audio-0385-20261218/criteria.md)。
+0386 已启动一次并回 Recovery，匹配 ring 证明系统进入用户态，但 Wi-Fi 未启动：`wpa_supplicant`
+打开 `en0` 的 `sheng` 控制口得到 `ENOENT`；内核 SMMU commit 在 step 1 因 PCI Command
+blocked guard 第二次检查失败（`errno=16`）而退出，尚未进入固件/MHI/接口阶段。拒绝点没有记录原始
+PCI Command，不能认定具体变化位或写入者。正确签名的 69,568 B loader shim 已运行，不是 0385
+平台签名 panic。镜像 SHA-256 `401ec10bdb53cb5da827f59ea588971ebc02248628a16fbf5cd7ac0c41b0771b`，
+`marbletime=1797608617`。0386 不重跑；下一步先本地追踪两次 PCI Command 检查间状态并修正 WPA
+服务就绪门，之后另冻候选并取得新启动授权。预算 Wi-Fi 86/120、GPU 244/300。
+见 [0386 判据](../../verify/touch-gpu-wifi-audio-0386-20261218/criteria.md)、
+[构建记录](../../verify/touch-gpu-wifi-audio-0386-20261218/build.md) 与
+[启动记录](../../verify/touch-gpu-wifi-audio-0386-20261218/result.md)。
+
+## 2026-12-18 · 0386 启动交接
+
+0385 的 loader panic 根因已在本地构建中修复：loader shim 正确签名并精确嵌入新内核；
+不能复用 0384/0385 内核或 prelink。0386 只执行一次 `fastboot boot`，系统完成用户态启动。
+Wi-Fi 实测失败：station driver 在控制端点缺失时返回 `ENOENT`，随后内核在 SMMU step 1
+发现 PCI Command 不满足“memory decode 开、BME 关”，以 `EBUSY` 失败关闭；当前日志未保留原始
+Command 值。设备已回 Recovery，0386 不重跑。先本地追踪检查间状态并补服务就绪判据。
+0385 的 ring 和判决见 [0385 实测](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md)；
+0386 的证据见 [启动记录](../../verify/touch-gpu-wifi-audio-0386-20261218/result.md)。
 
 ## 2026-12-18 · 0385 实机失败与 loader 根因
 

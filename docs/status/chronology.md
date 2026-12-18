@@ -25,6 +25,25 @@ panic并重启回 Recovery。身份匹配 ring 显示 WPA 与 HAL 的 VFS stagin
 [0385 实测](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md) 与
 [触摸中断交接](../handoff/touch-gic-interrupt-2026-12-18.md)。
 
+0386 修正构建链：把离线 unified patch 放在 DXB 对 XNU 构建文件改写之前应用，
+并启用 `MARBLE_XNU_IOS_TARGET=1`。Wi-Fi loader shim 为 69,568 B，签名身份正确，
+其精确字节唯一嵌入新内核；重新生成匹配 prelink，完成触摸/GPU/Wi-Fi/音频组合镜像。
+镜像 SHA-256 `401ec10bdb53cb5da827f59ea588971ebc02248628a16fbf5cd7ac0c41b0771b`，
+`marbletime=1797608617`。冻结判据并做 Recovery/HFS/ring 复核后，按授权只执行一次
+RAM-only `fastboot boot`；`Sending`、`Booting` 均 OKAY，2.975 秒交接。操作者报告 Wi-Fi 打不开，
+设备回 Recovery。新 ring `total=411398/seq=1688` 身份匹配。WPA supervisor 启动后，
+`driver_sheng` 打开 `en0` 控制口得到 `ENOENT`（行795），未添加接口；内核 runtime 在
+SMMU commit 的 step 1 以 `errno=16` 失败关闭（行1454–1455）。源码显示该步是在读取 SMMU
+ID/route/context 前复查 endpoint blocked 条件；要求 PCI Command memory decode 开、BME 关。
+首次 runtime guard 已过、第二次未过，但镜像没有记录原始 PCI Command 值，故具体哪一位变化及
+写入者未定。没有 control endpoint、en0 up、固件/MHI、扫描、关联或 DHCP 证据；这不是 WPA 密码
+或 Metal 已被关闭的证据。此次遗漏是把 host/staging pass 当成 runtime readiness，没有先要求
+PCI Command 双点 witness 与 control endpoint/en0 初始化通过。先做本地定位，不重跑 0386；
+新候选需新判据和新的单次启动授权。预算 Wi-Fi 86/120、GPU 244/300。详见
+[0386 判据](../../verify/touch-gpu-wifi-audio-0386-20261218/criteria.md)、
+[本地构建记录](../../verify/touch-gpu-wifi-audio-0386-20261218/build.md) 与
+[启动记录](../../verify/touch-gpu-wifi-audio-0386-20261218/result.md)。
+
 ## 2026-12-18 · 0383 Q 实机确认 FairPlayIOKit 零匹配
 
 按冻结判据仅执行一次 RAM-only `fastboot boot`，镜像身份 `marbletime=1797571862`，SHA-256
