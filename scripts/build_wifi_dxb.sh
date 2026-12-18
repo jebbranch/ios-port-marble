@@ -103,14 +103,21 @@ sed -i '' \
     -e 's/^        build_xnu$/        MARBLE_WIFI_EMBEDDED=1 build_xnu/' \
     "$dxb_script"
 if [[ -n ${WIFI_XNU_SOURCE:-} ]]; then
-    # Retain DXB's release-selected tag while cloning the immutable local
-    # source, rather than fetching the complete public XNU history again.
+    # The environment gate above pins this checkout to the exact 8796.141.3
+    # commit. Avoid querying DXB's release JSON for the XNU tag: that API can
+    # be unavailable on the local build host even though the pinned source is
+    # already present.
     python3 - "$dxb_script" <<'PY'
 from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
 text = path.read_text()
+old_version = 'XNU_VERSION=$(curl -s $RELEASE_URL | "$WIFI_JQ" -r \'.projects[] | select(.project=="xnu") | .tag\')'
+new_version = 'XNU_VERSION=xnu-8796.141.3'
+if text.count(old_version) != 1:
+    raise SystemExit("DXB local-XNU adaptation expected exactly one release tag query")
+text = text.replace(old_version, new_version)
 old = 'git clone --branch "${XNU_VERSION}" https://github.com/apple-oss-distributions/xnu.git "${WORK_DIR}/xnu"'
 new = 'git clone --depth 1 --single-branch --branch "${XNU_VERSION}" "file://${WIFI_XNU_SOURCE}" "${WORK_DIR}/xnu"'
 if text.count(old) != 1:
