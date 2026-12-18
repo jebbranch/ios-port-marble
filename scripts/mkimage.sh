@@ -115,7 +115,12 @@ fi
 # the bundle in the HFS root before launchd starts, so the pairing of kernel and
 # userspace plugin needs no host-side image edit.
 AUDIO_ARGS=()
-if printf '%s' "$CMDLINE" | grep -q 'marble-audio=' &&
+case "${AUDIO_PAYLOAD:-1}" in
+  0|1) ;;
+  *) echo "AUDIO_PAYLOAD must be 0 or 1" >&2; exit 1 ;;
+esac
+if [ "${AUDIO_PAYLOAD:-1}" = 1 ] &&
+   printf '%s' "$CMDLINE" | grep -q 'marble-audio=' &&
    [ -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" ]; then
   mkdir -p "$OUT/audio-payload"
   cp -f "$ROOT/userland/audio/out/MarbleAudio.driver/MarbleAudio" "$OUT/audio-payload/audio.bin"
@@ -128,6 +133,9 @@ if printf '%s' "$CMDLINE" | grep -q 'marble-audio=' &&
   if [ -n "${MUSIC_FILE:-}" ] && [ -f "$MUSIC_FILE" ]; then
     cp -f "$MUSIC_FILE" "$OUT/audio-payload/music.bin"
   fi
+elif [ "${AUDIO_PAYLOAD:-1}" = 0 ] &&
+     printf '%s' "$CMDLINE" | grep -q 'marble-audio='; then
+  echo "audio HAL payload omitted; relying on the installed volume copy"
 fi
 RING_ARGS=()
 if [ -n "${RINGTONE_FILE:-}" ] && [ -f "$RINGTONE_FILE" ]; then
@@ -140,12 +148,20 @@ if [[ " $CMDLINE " != *" marbleaudioinstall=0 "* ]] && [ -f "$OUT/audio-payload/
   MUSIC_ARGS=(--music "$OUT/audio-payload/music.bin")
 fi
 METAL_ARGS=()
+case "${METAL_PAYLOAD:-1}" in
+  0|1) ;;
+  *) echo "METAL_PAYLOAD must be 0 or 1" >&2; exit 1 ;;
+esac
 # Select the native driver for GPU + prelink boots. Keep CPU-only boots and
 # marblemetal=0 independent of cached GPU files, including the old M2V output.
-if [[ " $CMDLINE " != *" marblemetal=0 "* && ( " $CMDLINE " == *" marblemetal=1 "* ||
+if [[ "${METAL_PAYLOAD:-1}" = 1 && " $CMDLINE " != *" marblemetal=0 "* && ( " $CMDLINE " == *" marblemetal=1 "* ||
       ( " $CMDLINE " == *" marblegpu=2 "* && " $CMDLINE " == *" marbleprelink=1 "* ) ) ]]; then
   [[ " $CMDLINE " == *" marbleprelink=1 "* ]] || { echo 'Metal requires marbleprelink=1' >&2; exit 1; }
   METAL_ARGS=(--metal "$OUT/nativemetal/payload")
+elif [[ "${METAL_PAYLOAD:-1}" = 0 && " $CMDLINE " != *" marblemetal=0 "* &&
+        ( " $CMDLINE " == *" marblemetal=1 "* ||
+          ( " $CMDLINE " == *" marblegpu=2 "* && " $CMDLINE " == *" marbleprelink=1 "* ) ) ]]; then
+  echo "Metal installer payload omitted; relying on the installed volume copy"
 fi
 python3 -I "$ROOT/scripts/mkfwblob.py" "$FW_DIR" "$OUT/adsp2.fwblob" \
   ${FW_ARGS[@]+"${FW_ARGS[@]}"} ${GPU_ARGS[@]+"${GPU_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} ${METAL_ARGS[@]+"${METAL_ARGS[@]}"} ${AUDIO_ARGS[@]+"${AUDIO_ARGS[@]}"} ${MUSIC_ARGS[@]+"${MUSIC_ARGS[@]}"} ${RING_ARGS[@]+"${RING_ARGS[@]}"}
