@@ -6,13 +6,23 @@
 
 ---
 
-## 2026-12-18 · GT9916R GPIO/GIC 中断事件路径（本地候选，未上机）
+## 2026-12-18 · GT9916R GPIO/GIC 中断路径与 0384/0385 实机核验
 
 FoXLinne 参考实现用 TLMM GPIO21、GIC SPI INTID 240、ISR 唤醒 worker；注册失败回到轮询。
-在独立分支 `touch/foxlinne-interrupt` 添加 0384：只替换 GPIO 事件等待，保留现有 GENI SPI
-FIFO/PIO 和 Goodix/HID 路径，不引入 DMA/SMMU bypass。15 个既有触摸补丁加 0384 的文件级
-重放成功；严格 Clang 语法检查通过，marker 已加入 kernel 检查。尚未全量构建、CI、实机核对
-GPIO/GIC 触发型态或触摸行为；没有制作镜像或启动设备。详见
+独立分支 `touch/foxlinne-interrupt` 的 0384 只替换 GPIO 事件等待，保留 GENI SPI FIFO/PIO
+和 Goodix/HID 路径，不引入 DMA/SMMU bypass。0384 实机交互中操作者报告触摸、GPU 等正常，
+但 Wi-Fi 无法连接、声音启动慢且偏小。
+
+0385 保留 0384 内核，改为 `sweetwpa=1`，安装 `-12 dB` MarbleAudio HAL，并把
+`marbleadspdelay` 降为 3000 ms。镜像 SHA-256
+`5d8fa4806352d00083a9d2e45e688727fe87c47d0713ce89d4802cc4d7f3280a`，
+`marbletime=1797600519`。一次 RAM-only 启动后操作者报告 `launchd_cache_loader`
+panic并重启回 Recovery。身份匹配 ring 显示 WPA 与 HAL 的 VFS staging 错误码均为 0，
+但 WPA loader shim 实际仅 50,904 B；这是未签名的 Metal-probe 版本，复现了既有
+`platform binary` 校验失败。0385 不重跑；下一构建必须嵌入完整、签名身份为
+`com.apple.launchd_cache_loader` 的当前 station shim。预算 Wi-Fi 85/120、GPU 243/300。
+详见 [0385 判据](../../verify/touch-gpu-wifi-audio-0385-20261218/criteria.md)、
+[0385 实测](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md) 与
 [触摸中断交接](../handoff/touch-gic-interrupt-2026-12-18.md)。
 
 ## 2026-12-18 · 0383 Q 实机确认 FairPlayIOKit 零匹配

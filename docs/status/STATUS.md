@@ -5,11 +5,21 @@
 
 ## 一句话
 
-0383 Q 已按冻结判据完成一次 RAM-only 启动并回收新 ring。实机 29 次 `fairplayd.H2` 对
-`com_apple_driver_FairPlayIOKit` 的匹配均为 `0 found`，随后 H2 全部 `exit(0)`；lockdownd
-1203 已发送但 H2 未接收、未回复。GPU/Metal 计数为零时 USB 本地服务仍收不到回复，因此没有证据表明 Metal 干扰 USB。
-当前设备已在 Recovery；Q 不重跑。下一步只做本地分析，不直接把有 34 个未能安全重定位值的 Apple kext 塞入预链接。
-见 [Q 实测](../../verify/native-metal-0383-20261218-q/result.md) 与 [冻结判据](../../verify/native-metal-0383-20261218-q/criteria.md)。
+0385 已按冻结判据启动一次并回收身份匹配 ring；用户报告 `launchd_cache_loader` panic，设备现处于
+Recovery。镜像复用了 0384 内核，实际安装的 WPA shim 为 50,904 B、未签名，与已知 platform-binary
+校验失败完全吻合。HAL 和 WPA 文件 staging 的错误码为 0，但声音、Wi-Fi、触摸/GPU 交互均未完成验收。
+0385 不重跑。下一步从当前 station shim 源码构建带 `com.apple.launchd_cache_loader` 签名的版本，
+把这些字节重新嵌入并重链 Wi-Fi 内核；新候选需重新冻结判据和 preflight。当前预算 Wi-Fi 85/120、GPU 243/300。
+见 [0385 实测](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md) 与
+[判据](../../verify/touch-gpu-wifi-audio-0385-20261218/criteria.md)。
+
+## 2026-12-18 · 0385 实机失败与 loader 根因
+
+`marbletime=1797600519` 的 ring 身份匹配，`total=46,599/seq=5`。它记录
+`wpa=1`、loader shim install error `0`（50,904 B）、WPA installer `staged=1`，
+以及 HAL binary/plist 写入错误码 `0/0`。operator-reported panic 文本没有进入 ring；
+与此前 50,904 B loader identity 失败记录相符。新的 full shim 已在本地编译签名
+（69,568 B，待嵌入），但尚未进入候选内核。详见 [0385 result](../../verify/touch-gpu-wifi-audio-0385-20261218/result.md)。
 
 ## 2026-12-18，0383 Q 实机核验与离线追踪
 
