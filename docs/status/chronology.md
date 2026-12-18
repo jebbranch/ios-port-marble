@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-12-18 · 0383 Q 本地准备 IOKit 服务匹配诊断
+
+0382 P 后的静态路径分析发现同版 `fairplayd.H2` 查询 `com_apple_driver_FairPlayIOKit`。0382 P 的
+20H392 预链接清单不含该 kext；iPhone X 原版 20H392 kernelcache 含它，参考 I/O Registry 记录有 active 实例。
+离线模拟在合成空匹配时返回 0，但所有外部依赖结果均为 stub，不能当作实机结论。
+
+0382 内核已有按进程名筛选的 `marbleiolog`，因此 Q 仅启用 `marbleiolog=fairplayd.H2`，沿用 P 内核/预链接，
+并关闭 GPU/Metal。镜像 SHA-256 `cca284ea677ae2b5ae26f33d0ceaf33ddc22fcdc3797f4d9ae8621376645383e`，
+`marbletime=1797571862`，512 B 参数，RAMDisk 30 文件。未连接设备、未启动；下一步需操作者授权。
+见 [Q 本地结果](../../verify/native-metal-0383-20261218-q/local-result.md)及
+[冻结判据](../../verify/native-metal-0383-20261218-q/criteria.md)。
+
 ## 2026-12-16 · 0382 P 请求已发送，H2 在处理之前退出
 
 22:09:07 已授权一次 RAM 启动；操作者报告没有信任提示并手动回 Recovery，22:18 回收日志。

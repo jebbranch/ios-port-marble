@@ -12,7 +12,10 @@
 0382 的[限量消息阶段诊断](lockdown-ipc-0382-audit.md)已取得 [P 实测](../../verify/native-metal-0382-20261216-p/result.md)：
 客户端 1203 的 trap、copyin、send 都成功，随后等待；40 次 H2 全部 req=0/0、rep=0/0、exit(0)。
 三次线程采样保持原调用链，USB 17 个连接向本地服务写入 4947 B、回复为 0。操作者未见信任提示，已回 Recovery。
-退出 PC/LR 只定位到 libc exit / 内核 syscall 封装；正在本地追 H2 的选择退出分支。
+退出 PC/LR 只定位到 libc exit / 内核 syscall 封装。12 月 18 日离线追踪把候选路径收窄到 H2 启动时对
+`com_apple_driver_FairPlayIOKit` 的 IOKit 匹配，但还没有 marble 实机命中数。0383 Q 已准备只读记录该进程的
+匹配字典/命中数和 `IOServiceOpen` 返回值；GPU/Metal 均关闭。**尚未启动，需操作者授权**，见
+[本地结果](../../verify/native-metal-0383-20261218-q/local-result.md)与[判据](../../verify/native-metal-0383-20261218-q/criteria.md)。
 
 ## 2026-12-15 从 Recovery 补查 L、M、O 的服务生命周期
 

@@ -8,8 +8,22 @@
 0382 P 已完成一次 RAM 启动，操作者确认没有信任提示并手动回 Recovery，日志已回收。
 同身份 `1797416673` 窗口内，lockdownd 发出 1203 并成功返回，随后等待回复；40 次 H2 生命周期
 全部未接收 1203、未发送 1303，以同一 `exit(0)` 封装位置退出。三次主线程栈保持不变。
-下一步本地分析 H2 的初始化及返回路径，暂不需要再次开机。
+12 月 18 日的离线追踪把候选路径收窄到 `fairplayd.H2` 查询 `com_apple_driver_FairPlayIOKit`；
+0382 P 的预链接清单不含该 kext，原版 20H392 参考 registry 则有 active 实例。0383 Q 已准备只读 IOKit
+匹配日志，GPU/Metal 均关闭，尚未启动；下一步需操作者授权一次 RAM 启动。
 见 [P 实测](../../verify/native-metal-0382-20261216-p/result.md) 和 [冻结判据](../../verify/native-metal-0382-20261216-p/criteria.md)。
+
+## 2026-12-18，离线追踪指向 FairPlayIOKit 匹配
+
+同版 `fairplayd.H2` 启动路径查询 `com_apple_driver_FairPlayIOKit`。P 镜像的 20H392 预链接清单没有此 bundle；
+原版 kernelcache/参考 I/O Registry 中存在且 active。模拟器在空匹配时返回 0、非空时继续到 `IOServiceOpen`，
+但外部结果是合成 stub，只能作为路径线索。
+
+0382 内核已有按进程过滤的 `marbleiolog`，所以 0383 Q 不改 XNU，只为 `fairplayd.H2` 打开匹配结果记录。
+候选镜像 SHA-256 为 `cca284ea677ae2b5ae26f33d0ceaf33ddc22fcdc3797f4d9ae8621376645383e`，启动参数 512 B，
+GPU/Metal 关闭且不含相应 RAMDisk 负载。尚待操作者授权一次实机验证。详见
+[本地准备](../../verify/native-metal-0383-20261218-q/local-result.md)和
+[冻结判据](../../verify/native-metal-0383-20261218-q/criteria.md)。
 
 ## 2026-12-16，0382 P 本地准备完成
 

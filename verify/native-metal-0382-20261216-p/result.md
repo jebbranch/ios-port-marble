@@ -30,8 +30,10 @@ LR 对应 `libsystem_c.exit+0x34` 的返回地址。仅找最近本地符号会�
 
 ## 下一步
 
-继续本地分析已只读提取的同版 `fairplayd.H2` 入口及返回路径。当前证据定位在服务处理请求之前，
-尚不足以确定缺少的依赖或应修改的分支；不改配对、证书或信任决定。
+本地入口追踪已在 2026-12-18 完成一轮：H2 查询 `com_apple_driver_FairPlayIOKit`，P 预链接清单不含该 kext；
+这仍只是候选原因。0383 Q 已用已有 `marbleiolog` 准备按进程记录真实匹配结果和 `IOServiceOpen` 返回值，
+GPU/Metal 关闭，尚未启动，需操作者授权。见 [Q 本地结果](../native-metal-0383-20261218-q/local-result.md)
+和[冻结判据](../native-metal-0383-20261218-q/criteria.md)。不改配对、证书或信任决定。
 
 ```sh
 python3 -I -B tools/read_lockdown_diag.py logs/raw/ring-native-metal-0382-20261216-p.bin 1797416673 \
