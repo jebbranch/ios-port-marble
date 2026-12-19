@@ -34,6 +34,9 @@ build_test_blob(size_t *out_size)
 		{"board-2.bin", 7237392, 0x22},
 		{"m3.bin", 266684, 0x33},
 		{"regdb.bin", 24310, 0x44},
+		{"gmu_gen70000.bin", 32, 0x55},
+		{"a730_sqe.fw", 48, 0x66},
+		{"a730_zap.mbn", 64, 0x77},
 	};
 	size_t count = sizeof(items) / sizeof(items[0]);
 	size_t entries_off = sizeof(struct fw_hdr);
@@ -44,7 +47,7 @@ build_test_blob(size_t *out_size)
 	}
 	uint8_t *blob = calloc(1, total);
 	assert(blob);
-	struct fw_hdr hdr = {{'S','W','E','E','T','F','W','1'}, 1, (uint32_t)count, (uint32_t)entries_off, 0};
+	struct fw_hdr hdr = {{'M','A','R','B','L','E','F','W'}, 1, (uint32_t)count, (uint32_t)entries_off, 0};
 	memcpy(blob, &hdr, sizeof(hdr));
 	size_t cursor = data_off;
 	for (size_t i = 0; i < count; ++i) {
@@ -74,6 +77,9 @@ main(void)
 		{"ath11k/WCN6855/hw2.1/board-2.bin", 7237392, 0x22},
 		{"m3.bin", 266684, 0x33},
 		{"regdb.bin", 24310, 0x44},
+		{"gmu_gen70000.bin", 32, 0x55},
+		{"a730_sqe.fw", 48, 0x66},
+		{"a730_zap.mbn", 64, 0x77},
 	};
 	size_t blob_size = 0;
 	uint8_t *blob = build_test_blob(&blob_size);
@@ -96,8 +102,8 @@ main(void)
 	marble_wifi_firmware_diag(&diag);
 	assert(diag.mode == MARBLE_WIFI_FW_MODE_AUTO);
 	assert(diag.step == 10u && diag.scan_err == 0 && diag.last_rc == 0);
-	assert(diag.blob_size == blob_size && diag.count == 5u);
-	assert(memcmp(&diag.magic0, "SWEE", 4) == 0 && memcmp(&diag.magic1, "TFW1", 4) == 0);
+	assert(diag.blob_size == blob_size && diag.count == 8u);
+	assert(memcmp(&diag.magic0, "MARB", 4) == 0 && memcmp(&diag.magic1, "LEFW", 4) == 0);
 
 	for (unsigned m = 0; m <= MARBLE_WIFI_FW_MODE_AUTO + 2u; ++m) {
 		marble_wifi_firmware_set_mode(m);
