@@ -1648,13 +1648,33 @@ CB74 与其冲突。不得覆盖或共享此 route。WPA 已启动，但
 `en0` 控制端点仍为 `ENOENT`，无扫描/关联/DHCP 证据，也无 route install、BME enable 或
 firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
 
-下一轮用于隔离这个冲突：仅将 boot-arg `marble-audio=3` 改为 `marble-audio=1`，保持它非零以
-跳过 legacy APM 路径，同时按已集成源码不建立 MarbleAudio DMA/SMMU route；Wi-Fi 其余参数不变，
-本轮不测音频。还需对下一轮冻结判据、重新打包并通过完整静态门后再执行单次启动。
-
 逐项证据见
 [`0388 criteria`](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
 [`build`](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
 [`static preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)、
 [`device preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/preflight-launch.json)、
 [`launch result`](../../verify/touch-gpu-wifi-audio-0388-20261219/result.md)。
+
+## 2026-12-19 · 0389 隔离 MarbleAudio CB74 后单次启动，等待回收 ring
+
+0389 复用 0388 的精确 kernel/RAMDisk 与 Wi-Fi 参数，只改
+`marble-audio=3` → `marble-audio=1` 并刷新身份。源代码规定 1 是非零（跳过 legacy APM/amp/tone），
+但小于 2 时 native MarbleAudio DMA 初始化直接返回，不写音频 SMMU 路由；此轮不测试音频。
+新镜像 122,892,288 B，SHA-256
+`9e80e19fcba9edf3b003e416384637c718745390716a470611e719552a8a0f3e`，
+`marbletime=1797690084`。10 个 kernel segments、RAMDisk、ADT mapping、CNTP NOP、冲突 marker、
+588/590 B boot line 均静态验证通过。
+
+即时 Recovery 预检通过：HFSX `HX`、4096 B blocks、free `393887`，pre-ring `278275/271`。
+用户在本线程授权下一次启动后，仅执行一次 RAM-only `fastboot boot`；Sending/Booting 均 OKAY，
+没有 flash 或分区写入。用户初步报告 Wi-Fi 看似连上后自行断开，状态栏图标仍为空心。该报告
+尚无 ring 印证，不足以定位失败阶段或认定稳定连接。等待用户停止额外连接尝试、回 Recovery 后
+回收 0389 ring；身份要求 `marbletime=1797690084`，total/seq 按 boot-local 计数记录，不要求跨启动增长。
+0389 已消耗，不重跑；预算更新为 Wi-Fi **89/120**、GPU **247/300**。
+
+证据见
+[`0389 criteria`](../../verify/touch-gpu-wifi-audio-0389-20261219/criteria.md)、
+[`build`](../../verify/touch-gpu-wifi-audio-0389-20261219/build.md)、
+[`static preflight`](../../verify/touch-gpu-wifi-audio-0389-20261219/static-preflight.json)、
+[`device preflight`](../../verify/touch-gpu-wifi-audio-0389-20261219/preflight-launch.json)、
+[`launch result`](../../verify/touch-gpu-wifi-audio-0389-20261219/result.md)。

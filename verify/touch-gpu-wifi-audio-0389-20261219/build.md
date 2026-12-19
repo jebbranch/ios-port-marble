@@ -44,6 +44,6 @@ copy was removed.
 - The only semantic boot-argument change against 0388 is the audio mode;
   the identity is refreshed as required.
 
-This is a local packaging/static result only. No 0389 device preflight or boot
-has occurred yet. The Wi-Fi code and previously passing 0388 host-test inputs
-are unchanged.
+This is a local packaging/static result. The immediate device preflight and
+one-shot launch are recorded in [`result.md`](result.md). The Wi-Fi code and
+previously passing 0388 host-test inputs are unchanged.

@@ -5,25 +5,39 @@
 
 ## 一句话
 
-0388 已按授权只启动一次并回收身份匹配 ring。PCI Command 两次均安全通过；SMMU
-snapshot 以 `EBUSY` 失败关闭，并记录 `slot=6 reason=2`、候选 `CB74`、
-`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录 MarbleAudio 已用 SID
-`0x1801`、CB74 建立 DMA context；slot 6 冲突来自本轮音频路径。`en0` 控制端点仍未就绪，
-Wi-Fi 不可用。0388 post `total/seq=278275/271` 低于 pre-ring `1161376/5994`；
-精确构建源码确认 SWEETLOG 的 total/seq 每次 kernel boot 都从零开始，所以这是预期的 boot-local
-计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效。不要重跑 0388。Wi-Fi/GPU 预算为
-**88/120**、**246/300**。
+0389 已按授权只启动一次：与 0388 相同的 Wi-Fi 代码，只把 `marble-audio=3` 改为 `1`，
+避免音频先占 CB74；KEEPALIVE 启动已交接。操作者初报 Wi-Fi 看似连上后自行断开，状态栏图标仍空心；
+ring 尚未回收，不能判定失败阶段。需停止额外连接尝试，回 Recovery 后收集身份匹配 ring。
+Wi-Fi/GPU 预算为 **89/120**、**247/300**。
+
+0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
+`slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
+MarbleAudio 已用 SID `0x1801`、CB74 建立 DMA context；slot 6 冲突来自本轮音频路径。`en0`
+控制端点仍未就绪，Wi-Fi 不可用。0388 post `total/seq=278275/271` 低于 pre-ring
+`1161376/5994`；精确构建源码确认 SWEETLOG 的 total/seq 每次 kernel boot 都从零开始，所以
+这是预期的 boot-local 计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效，
+不重跑 0388。
 
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
 也不能把它归因于 Wi-Fi；0388 ring 未记录同一 panic 签名。
-0388 判据、构建和静态报告见
-[criteria](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
-[build](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
-[static preflight](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)、
-[preflight](../../verify/touch-gpu-wifi-audio-0388-20261219/preflight-launch.json)、
-[launch result](../../verify/touch-gpu-wifi-audio-0388-20261219/result.md)。
-本轮清理归档见 [`retired build fruits`](../../../../work/archive/retired-build-fruits-2026-12-19/MANIFEST.md)。
+
+## 2026-12-19 · 0389 MarbleAudio 路由隔离启动，等待操作者完成测试
+
+0389 使用与 0388 相同的内核、RAMDisk、Wi-Fi 配置和 GPU/touch profile，只将
+`marble-audio=3` 改为 `marble-audio=1`，并更新 `marbletime=1797690084`。静态审计确认
+image 122,892,288 B / SHA-256
+`9e80e19fcba9edf3b003e416384637c718745390716a470611e719552a8a0f3e`；10 个 kernel segments、
+RAMDisk 和 ADT mapping 匹配，boot line 588/590 B。Recovery 即时预检通过，free blocks `393887`，
+pre-ring `278275/271`。只执行一次 RAM-only `fastboot boot`，Sending/Booting 均 OKAY，无刷写。
+用户报告 Wi-Fi 看似连上后自行断开、状态栏图标仍空心；这只是操作者观察，当前尚未回收 ring，
+无法确定停在扫描、认证或更后阶段。此轮音频关闭；停止额外连接尝试，待设备回 Recovery 后收 ring。
+0389 不重跑。预算 Wi-Fi **89/120**、GPU **247/300**。判据、构建、预检和待完成结果见
+[criteria](../../verify/touch-gpu-wifi-audio-0389-20261219/criteria.md)、
+[build](../../verify/touch-gpu-wifi-audio-0389-20261219/build.md)、
+[static preflight](../../verify/touch-gpu-wifi-audio-0389-20261219/static-preflight.json)、
+[device preflight](../../verify/touch-gpu-wifi-audio-0389-20261219/preflight-launch.json)、
+[launch result](../../verify/touch-gpu-wifi-audio-0389-20261219/result.md)。
 
 ## 2026-12-19 · 0388 实机定位到 slot 6 / CB74 冲突
 
@@ -43,8 +57,8 @@ RAMDisk segment、ADT mapping、prelink、marker 与 588/590 B boot line 全部�
 context 造成，Wi-Fi allowlist 又仅准 CB74。Wi-Fi 没有修复。post `278275/271` 小于 pre
 `1161376/5994`，但源码确认 logger 的 total/seq 在每次 kernel boot 都重置；计数按 boot 记录，
 身份与本轮 marker 才是新鲜度判据。0388 不重跑。下一轮只把
-`marble-audio` 从 3 改为 1，禁止 audio DMA 分配、保留非零参数以跳过 legacy APM 路径，
-其余 Wi-Fi 参数不动；该轮不测音频。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
+`marble-audio` 从 3 改为 1 的 0389 隔离轮已启动，操作者观察与待收 ring 见上节。0388 不重跑。
+本轮启动后预算更新为 Wi-Fi **89/120**、GPU **247/300**。
 判据/构建/静态报告见
 [criteria](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
 [build](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
