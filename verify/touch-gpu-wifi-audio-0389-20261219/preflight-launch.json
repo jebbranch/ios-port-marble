@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "device": "<your-device>",
+  "product": "marble",
+  "state": "recovery",
+  "device_writes": false,
+  "partition_start_sectors": 24858624,
+  "partition_size_sectors": 470183896,
+  "hfs_signature": "HX",
+  "hfs_block_size": 4096,
+  "hfs_total_blocks": 4194304,
+  "hfs_free_blocks": 393887,
+  "hfs_header_sha256": "26a9c2b3ea3d55cb9ede208253fa1b6a4c8c47865ab06945341b81a20d62fa53",
+  "pre_ring_total": 278275,
+  "pre_ring_sequence": 271
+}
