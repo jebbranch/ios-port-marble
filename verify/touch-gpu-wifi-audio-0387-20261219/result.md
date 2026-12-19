@@ -98,10 +98,34 @@ failure caused this pager panic.
 performed after read-only log collection. Wi-Fi/GPU budgets are **87/120** and
 **245/300**.
 
-Before any new boot, prepare a new candidate that reports the exact conflicting
-SMR index and its raw SMR/S2CR values before the fail-closed return; do not
-overwrite or bypass an existing mapping without an explicit ownership proof.
-The panic remains a separate unresolved issue. A full panic report/backtrace
-or an additional bounded panic-path witness is needed before attributing it to
-the pager, GPU, Wi-Fi or a particular process. Any new device boot requires a
-fresh explicit operator authorization and a new frozen criteria record.
+### Local diagnostic follow-up
+
+A source-only diagnostic change now carries the route-planner rejection
+snapshot through to a bounded ring marker containing the conflicting slot,
+reason bits (`SID=1`, `candidate-bank=2`), SID/bank and raw SMR/S2CR values.
+It does not change candidate banks, route acceptance, context writes or BME
+gating; it is **not yet a functional Wi-Fi fix**.
+
+Validation completed:
+
+- Built the current 111-object Wi-Fi archive against the local audit kernel:
+  zero missing imports, duplicate definitions or XNU collisions.
+- Linked and ran `wifi_dma_plan_host` against that exact bundle object; SID
+  overlap, candidate-bank overlap, combined overlap and raw-value capture pass.
+- Linked and ran `wifi_smmu_host` against that bundle object: all 28 SMMU
+  scenarios pass. PCI-command (6), WPA-service (6), join (14) host scenarios
+  and `verify_wifi_xnu_hook.py` also pass. The new marker occurs once in the
+  compiled bundle.
+- The legacy `test_wifi_embedded_bundle.py` harness stops before tests because
+  its hard-coded chain-tree revision `80e5363` lacks `bsd/dev/marble_wifi.c`;
+  the planner/SMMU host tests above were instead linked directly to the newly
+  built bundle.
+
+No new full XNU kernel or boot image has been built: the external build volume
+has 1.1 GiB free, while the previous full 0387 output occupies 1.6 GiB. I did
+not consume the nearly-full internal volume or remove existing artifacts.
+Next: build and statically validate a new candidate after safe build space is
+available, then collect the conflict snapshot on a newly authorized one-shot
+boot. Do not override or bypass the conflicting mapping without an ownership
+proof. The shared-region pager panic remains separately unresolved and needs a
+full panic report/backtrace before causal attribution.

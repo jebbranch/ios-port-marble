@@ -1666,6 +1666,18 @@ marble_wifi_runtime_start(uint32_t cfg_pa, uint32_t dbi_pa, uint32_t bar_pa,
 	    wifi.backing_pa, &result);
 	if (error || !result.configured) {
 		mark("smmu-rejected", (unsigned)error, result.last_step);
+		if (result.conflict.reason) {
+			char line[160];
+			int n = snprintf(line, sizeof(line),
+			    "MARBLE WIFI SMMU CONFLICT: slot=%u reason=%u sid=%#x "
+			    "bank=%u smr=%#x s2cr=%#x\n",
+			    result.conflict.slot, result.conflict.reason,
+			    MARBLE_WIFI_DMA_SID, result.route.bank,
+			    result.conflict.smr, result.conflict.s2cr);
+			if (n > 0 && (size_t)n < sizeof(line))
+				marble_log_append(line, n);
+			marble_log_sync();
+		}
 		for (unsigned i = 0; i < wifi.candidate_count; ++i) {
 			if (!wifi.contexts[i]) continue;
 			unsigned b = wifi.candidates[i];

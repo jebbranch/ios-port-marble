@@ -8,7 +8,8 @@
 int
 marble_wifi_dma_plan_route(uint32_t id0, uint32_t id1, uint32_t scr0,
     const struct marble_wifi_smmu_group *groups, unsigned count,
-    unsigned bank, uint32_t sctlr, struct marble_wifi_dma_route *route)
+    unsigned bank, uint32_t sctlr, struct marble_wifi_dma_route *route,
+    struct marble_wifi_dma_conflict *conflict)
 {
 	unsigned cb_count = id1 & 255u;
 	unsigned stage2_count = (id1 >> 16) & 255u;
@@ -16,6 +17,7 @@ marble_wifi_dma_plan_route(uint32_t id0, uint32_t id1, uint32_t scr0,
 	unsigned sid_bits = (id0 >> 9) & 15u;
 	unsigned slot = count;
 
+	if (conflict) *conflict = (struct marble_wifi_dma_conflict){0};
 	if (!groups || !route || id0 == UINT32_MAX || id1 == UINT32_MAX ||
 	    scr0 == UINT32_MAX || !(id0 & (1u << 30)) || !(id0 & (1u << 27)) ||
 	    (id0 & (1u << 8)) || (id1 & (1u << 31)) ||
@@ -44,8 +46,17 @@ marble_wifi_dma_plan_route(uint32_t id0, uint32_t id1, uint32_t scr0,
 			continue;
 		}
 		uint32_t mask = (smr >> 16) & 0x7fffu;
-		if (!((smr ^ MARBLE_WIFI_DMA_SID) & ~mask & sid_mask) ||
-		    (!(s2cr & (3u << 16)) && (s2cr & 255u) == bank)) {
+		unsigned reason = 0;
+		if (!((smr ^ MARBLE_WIFI_DMA_SID) & ~mask & sid_mask))
+			reason |= MARBLE_WIFI_DMA_CONFLICT_SID;
+		if (!(s2cr & (3u << 16)) && (s2cr & 255u) == bank)
+			reason |= MARBLE_WIFI_DMA_CONFLICT_BANK;
+		if (reason) {
+			if (conflict) {
+				*conflict = (struct marble_wifi_dma_conflict){
+					.reason = reason, .slot = i, .smr = smr, .s2cr = s2cr,
+				};
+			}
 			return EBUSY;
 		}
 	}

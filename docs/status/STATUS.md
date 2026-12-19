@@ -10,8 +10,11 @@
 源码路径指向活动 SMR/S2CR 冲突；本轮未记录具体冲突槽和值，不能安全地覆盖或绕过。
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
-也不能把它归因于 Wi-Fi。0387 不重跑；下一步先准备只读冲突槽诊断和 panic 证据方案，
-任何新启动都需重新授权。预算 Wi-Fi 87/120、GPU 245/300。
+也不能把它归因于 Wi-Fi。当前分支 `interrupt` 已加只读诊断 marker，能在下轮报告
+冲突 slot/reason/raw SMR/S2CR；bundle 与相关 host tests 通过，但完整 DXB 内核/镜像尚未重建。
+外置构建盘剩 1.1 GiB，低于上一轮 1.6 GiB 输出体积；不清理用户产物、不往近满的内部盘写大构建。
+0387 不重跑；后续需先有安全构建空间，再完成全量静态门，并为新的一次性启动重新授权。
+预算 Wi-Fi 87/120、GPU 245/300。
 见 [0387 判据](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [构建记录](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 和
 [静态验证](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json) 与

@@ -11,36 +11,72 @@ test_routes(void)
 	const uint32_t id0 = 0x4c017e71, id1 = 0x6000004b, scr0 = 0x200406;
 	struct marble_wifi_smmu_group groups[113];
 	struct marble_wifi_dma_route route;
+	struct marble_wifi_dma_conflict conflict = {0};
 
 	/* Representative existing translation and free faulting slots. */
 	for (unsigned i = 0; i < 113; ++i) {
 		groups[i] = (struct marble_wifi_smmu_group){0, 0x20000};
 	}
 	groups[0] = (struct marble_wifi_smmu_group){0x80000060u, 2};
-	assert(!marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0, &route));
+	assert(!marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict));
 	assert(route.slot == 1 && route.bank == 72);
 	assert(route.context_offset == 0xc8000u);
 	assert(route.smr == 0x80001c01u && route.s2cr == 72);
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 2, 0, &route) == EBUSY);
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 1, &route) == EBUSY);
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 75, 0, &route) == EINVAL);
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 114, 72, 0, &route) == EINVAL);
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0 & ~0x400u, groups, 113, 72, 0, &route) == EINVAL);
-	assert(marble_wifi_dma_plan_route(id0 | 0x100u, id1, scr0, groups, 113, 72, 0, &route) == EINVAL);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_NONE);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 2, 0,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_BANK);
+	assert(conflict.slot == 0 && conflict.smr == 0x80000060u &&
+	    conflict.s2cr == 2u);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 1,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_NONE);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 75, 0,
+	    &route, &conflict) == EINVAL);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 114, 72, 0,
+	    &route, &conflict) == EINVAL);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0 & ~0x400u, groups, 113,
+	    72, 0, &route, &conflict) == EINVAL);
+	assert(marble_wifi_dma_plan_route(id0 | 0x100u, id1, scr0, groups, 113,
+	    72, 0, &route, &conflict) == EINVAL);
 
 	/* A masked match (SID 0x1c00 with bit 0 ignored) still owns our SID. */
 	groups[112] = (struct marble_wifi_smmu_group){0x80011c00u, 0x20000};
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0, &route) == EBUSY);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_SID);
+	assert(conflict.slot == 112 && conflict.smr == 0x80011c00u &&
+	    conflict.s2cr == 0x20000u);
 	groups[112].smr = 0x80001c01u;
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0, &route) == EBUSY);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_SID);
+	assert(conflict.slot == 112 && conflict.smr == 0x80001c01u &&
+	    conflict.s2cr == 0x20000u);
+	groups[112] = (struct marble_wifi_smmu_group){0x80000010u, 72u};
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_BANK);
+	assert(conflict.slot == 112 && conflict.smr == 0x80000010u &&
+	    conflict.s2cr == 72u);
+	groups[112] = (struct marble_wifi_smmu_group){0x80001c01u, 72u};
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == EBUSY);
+	assert(conflict.reason == (MARBLE_WIFI_DMA_CONFLICT_SID |
+	    MARBLE_WIFI_DMA_CONFLICT_BANK));
 	groups[112].smr = UINT32_MAX;
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0, &route) == EIO);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == EIO);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_NONE);
 
 	/* Invalid does not mean free: skip a slot still configured for S1. */
 	for (unsigned i = 1; i < 113; ++i) {
 		groups[i] = (struct marble_wifi_smmu_group){0, 0};
 	}
-	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0, &route) == ENOSPC);
+	assert(marble_wifi_dma_plan_route(id0, id1, scr0, groups, 113, 72, 0,
+	    &route, &conflict) == ENOSPC);
+	assert(conflict.reason == MARBLE_WIFI_DMA_CONFLICT_NONE);
 }
 
 static void

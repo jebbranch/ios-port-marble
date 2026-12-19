@@ -54,6 +54,7 @@ enum marble_wifi_smmu_step {
 
 struct marble_wifi_smmu_result {
 	struct marble_wifi_dma_route route;
+	struct marble_wifi_dma_conflict conflict;
 	unsigned last_step;
 	unsigned translations;
 	int configured;

@@ -1584,6 +1584,16 @@ PCI guard 已通过且 route planner 的 `sctlr` 输入为 0；`EBUSY` 指向活
 ring 还在 launchd 初始化期记录两条 `vm_shared_region_start_address() failed`，仅作为未证实关联线索。
 无完整 panic backtrace/page identity，不能判断哪个对象或进程触发，也不能把 panic 归因于 Wi-Fi。
 
-0387 已计入 Wi-Fi 87/120、GPU 245/300；禁止重跑。下一步先准备只读记录冲突 SMR/S2CR 的新候选，
-并补齐 panic 证据；新设备启动需重新取得操作者明确授权。详见
+0387 已计入 Wi-Fi 87/120、GPU 245/300；禁止重跑。详见
 [`0387 result`](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
+
+## 2026-12-19 · Wi-Fi SMMU 冲突只读诊断准备
+
+为避免下一次再只得到 `EBUSY/step=1`，本地 route planner 现在在拒绝时带出原 snapshot 中的
+conflicting slot、reason bits、SID/bank 和原始 SMR/S2CR；路由准入、CB74 allowlist、SMMU 写入及 BME
+逻辑都未放宽。基于新 bundle 的 planner/SMMU host tests 通过（SMMU 28 场景），PCI/WPA/join tests
+分别 6/6、6/6、14/14；XNU hook verifier 通过，marker 在 bundle 中唯一。完整 build/image 未生成：
+外置盘可用 1.1 GiB，0387 完整输出约 1.6 GiB；没有清理旧产物或把大构建写入近满的内部盘。
+
+下一步是有足够安全空间后完成全量 XNU/镜像静态验证，再经新授权做一次 RAM-only 启动，确认精确冲突映射；
+在取得 owner 证明前不更换 bank、不改写或复用现有 SMMU route。pager panic 仍须单独取得完整回溯。

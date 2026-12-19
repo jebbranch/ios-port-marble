@@ -17,6 +17,20 @@ struct marble_wifi_smmu_group {
 	uint32_t s2cr;
 };
 
+enum marble_wifi_dma_conflict_reason {
+	MARBLE_WIFI_DMA_CONFLICT_NONE = 0,
+	MARBLE_WIFI_DMA_CONFLICT_SID = 1u << 0,
+	MARBLE_WIFI_DMA_CONFLICT_BANK = 1u << 1,
+};
+
+/* Exact snapshot entry that blocked a route; this is diagnostic data only. */
+struct marble_wifi_dma_conflict {
+	unsigned reason;
+	unsigned slot;
+	uint32_t smr;
+	uint32_t s2cr;
+};
+
 struct marble_wifi_dma_route {
 	unsigned slot;
 	unsigned bank;
@@ -29,7 +43,8 @@ struct marble_wifi_dma_route {
  * not necessarily writable from the Android bootloader's handoff state. */
 int marble_wifi_dma_plan_route(uint32_t id0, uint32_t id1, uint32_t scr0,
     const struct marble_wifi_smmu_group *, unsigned group_count,
-    unsigned bank, uint32_t sctlr, struct marble_wifi_dma_route *);
+    unsigned bank, uint32_t sctlr, struct marble_wifi_dma_route *,
+    struct marble_wifi_dma_conflict *);
 
 /* Construct 4K-granule S1 tables for the fixed IOVA and 128 MiB arena.
  * The CPU and endpoint's cache attributes are a board-adapter decision. */

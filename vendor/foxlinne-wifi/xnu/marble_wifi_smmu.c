@@ -104,7 +104,7 @@ marble_wifi_smmu_commit(const struct marble_wifi_smmu_io *io,
 	for (unsigned i = 0; ; ++i) {
 		bank = grant->candidates ? grant->candidates[i] : grant->bank;
 		error = marble_wifi_dma_plan_route(id0, id1, scr0, groups, count,
-		    bank, 0, &result->route);
+		    bank, 0, &result->route, &result->conflict);
 		if (!error) {
 			slot = result->route.slot;
 			cb = result->route.context_offset;
