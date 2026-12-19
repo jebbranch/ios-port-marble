@@ -7,8 +7,9 @@
 
 0388 已按授权只启动一次并回收身份匹配 ring。PCI Command 两次均安全通过；SMMU
 snapshot 以 `EBUSY` 失败关闭，并记录 `slot=6 reason=2`、候选 `CB74`、
-`SMR=0x80001801`、`S2CR=0x4a`。这定位到候选 bank 与活动映射冲突，但 owner 未知；
-`en0` 控制端点仍未就绪，Wi-Fi 不可用。注意 ring 的 `marbletime` 匹配，但 post
+`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录 MarbleAudio 已用 SID
+`0x1801`、CB74 建立 DMA context；slot 6 冲突来自本轮音频路径。`en0` 控制端点仍未就绪，
+Wi-Fi 不可用。注意 ring 的 `marbletime` 匹配，但 post
 `total/seq=278275/271` 低于 pre-ring `1161376/5994`，冻结的计数递增条件未通过；
 不要重跑 0388。Wi-Fi/GPU 预算为 **88/120**、**246/300**。
 
@@ -35,8 +36,14 @@ RAMDisk segment、ADT mapping、prelink、marker 与 588/590 B boot line 全部�
 新 ring 的身份匹配，记录 PCI Command 安全通过与
 `slot=6 reason=2 sid=0x1c01 bank=74 smr=0x80001801 s2cr=0x4a`；SMMU 在 step 1
 以 `EBUSY` 退出，`en0` 仍未就绪，无 route install、BME enable 或固件/MHI ready 证据。
-Wi-Fi 没有修复。ring 计数递增判据失败（post `278275/271` 小于 pre `1161376/5994`），
-原因待查；0388 不重跑。预算更新为 Wi-Fi **88/120**、GPU **246/300**。判据/构建/静态报告见
+同一 ring 在 Wi-Fi 之前记录 `MarbleAudio: DMA stream=1801 ... bank=74` 和 DSP framework ready；
+对应的 0388 integrated source 在 `marble-audio=3` 时由 `native_marble_audio_dma_prepare()`
+先选 CB74、再写 SID `0x1801` 到 slot 6。因此这次候选 bank 冲突由本轮 MarbleAudio DMA
+context 造成，Wi-Fi allowlist 又仅准 CB74。Wi-Fi 没有修复。ring 计数递增判据失败
+（post `278275/271` 小于 pre `1161376/5994`），原因待查；0388 不重跑。下一轮只把
+`marble-audio` 从 3 改为 1，禁止 audio DMA 分配、保留非零参数以跳过 legacy APM 路径，
+其余 Wi-Fi 参数不动；该轮不测音频。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
+判据/构建/静态报告见
 [criteria](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
 [build](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
 [static preflight](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)、

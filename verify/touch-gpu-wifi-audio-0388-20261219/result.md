@@ -64,8 +64,18 @@ The new capture is kept locally (device logs are not committed):
 
   Per the frozen reason map, `reason=2` means candidate-bank overlap. The
   conflict is in slot 6 while the planner considers CB74; the raw SMR/S2CR
-  values are preserved above. This does not identify who owns that route and
-  is not authorization to replace it.
+  values are preserved above.
+- The same identity-matched ring records `MarbleAudio: DMA stream=1801
+  IOVA=30000000 ... bank=74` at line 1316 and `DSP audio framework ready` at
+  line 1325, before the Wi-Fi conflict at line 1449. The exact integrated XNU
+  patch used for this build (SHA-256
+  `024aef33b9041a6465edea43a4e48c88d1c42d924d8684e30892a410e47b86c3`)
+  shows `native_marble_audio_dma_prepare()` selecting the highest eligible
+  unused bank, then programming `SMR` for SID `0x1801` and `S2CR` for that
+  bank. With `marble-audio=3`, this path ran first and selected CB74 / slot 6.
+  The conflict is therefore attributable to this boot's MarbleAudio DMA
+  context, not an unidentified pre-existing route. It still does not authorize
+  changing or sharing that route.
 - The runtime exited with `errno=16 milestone=5`. No context-bank check, route
   installation, BME enable, firmware/MHI-ready witness, or evidence that
   `en0` became operational followed. Wi-Fi remains unavailable; 0388 was
@@ -80,6 +90,6 @@ does not establish or refute a causal relationship with Wi-Fi.
 
 0388 is consumed and must not be retried. Hardware budgets are now Wi-Fi
 **88/120** and GPU **246/300**. Keep the route fail-closed; next investigate
-slot 6's route owner from safe offline evidence before considering any routing
-change. Separately determine why the SWEETLOG counters regressed across this
-boot.
+the interaction between the independently allocated MarbleAudio CB74 and the
+Wi-Fi CB74 allowlist. Separately determine why the SWEETLOG counters regressed
+across this boot.

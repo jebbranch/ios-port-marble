@@ -1635,9 +1635,19 @@ ring 含匹配的 `marbletime=1797668190` 和 0388 Wi-Fi marker，但头部 `tot
 此偏差明确记录，不重跑 0388。PCI Command 两次均为
 `before=after=0x100002 action=0 errno=0`；MSI capability 通过，SMMU snapshot 以
 `EBUSY/step=1` 失败关闭。marker 捕获 `slot=6 reason=2 sid=0x1c01 bank=74
-smr=0x80001801 s2cr=0x4a`，即候选 bank 冲突；owner 未知，不据此改写路由。WPA 已启动，但
+smr=0x80001801 s2cr=0x4a`，即候选 bank 冲突。身份匹配 ring 更早记录
+`MarbleAudio: DMA stream=1801 IOVA=30000000 ... bank=74` 和 DSP audio framework ready。
+与本轮使用的 integrated source（patch SHA-256
+`024aef33b9041a6465edea43a4e48c88d1c42d924d8684e30892a410e47b86c3`）对照，
+`marble-audio=3` 会调用 `native_marble_audio_dma_prepare()`；它选最高可用 CB 并为 SID
+`0x1801` 写 SMR/S2CR。故 slot 6 / CB74 是本轮 MarbleAudio DMA context，Wi-Fi 唯一准入
+CB74 与其冲突。不得覆盖或共享此 route。WPA 已启动，但
 `en0` 控制端点仍为 `ENOENT`，无扫描/关联/DHCP 证据，也无 route install、BME enable 或
 firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
+
+下一轮用于隔离这个冲突：仅将 boot-arg `marble-audio=3` 改为 `marble-audio=1`，保持它非零以
+跳过 legacy APM 路径，同时按已集成源码不建立 MarbleAudio DMA/SMMU route；Wi-Fi 其余参数不变，
+本轮不测音频。还需对下一轮冻结判据、重新打包并通过完整静态门后再执行单次启动。
 
 逐项证据见
 [`0388 criteria`](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
