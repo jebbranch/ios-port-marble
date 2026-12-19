@@ -1610,7 +1610,7 @@ Wi-Fi bundle/firmware 等可复用结果。六个旧 `chain-tree-*` 克隆的 re
 0387 父目录和镜像继续保留。详细清单、哈希与恢复入口：
 [`retired build fruits`](../../../../work/archive/retired-build-fruits-2026-12-19/MANIFEST.md)。
 
-## 2026-12-19 · 0388 SMMU 冲突诊断镜像完成静态验收（未启动）
+## 2026-12-19 · 0388 实机确认 slot 6 / CB74 SMMU 冲突
 
 先将已提交的只读诊断 `e630104` 推到 `origin/interrupt`。清理后在独立外置目录重建 Wi-Fi bundle 与完整
 DXB/XNU；DXB 第一次尝试在联网获取 bootstrap_cmds 时 TLS 失败，随后从保留的 pinned 开发树复制同版本
@@ -1625,9 +1625,23 @@ host tests、PCI 6/6、WPA 6/6、join 14/14、真实 XNU hook compile/link 与�
 静态审计均通过。固件 host fixture 同步改为当前 `MARBLEFW1` 格式并加入 GPU 固件槽，
 提交 `4cece08`。
 
-0388 **尚未启动**；没有新的设备预检、写入或 `fastboot` 操作。Wi-Fi 仍未硬件修复，下一步需要用户
-对一次新的 RAM-only `fastboot boot` 明确授权，然后按冻结判据回收身份匹配 ring。预算保持 Wi-Fi
-87/120、GPU 245/300。逐项证据见
+0388 的即时 Recovery 预检通过：userdata 几何匹配，HFSX `HX`、4096 B blocks、free `386152`；
+pre-ring 为 `total=1161376/seq=5994`。用户明确授权后，只执行一次 RAM-only
+`fastboot boot`，Sending/Booting 均 OKAY，未进行 flash/erase/format 或分区操作。用户报告重启后，
+Recovery ADB 状态确认，回收 ring。
+
+ring 含匹配的 `marbletime=1797668190` 和 0388 Wi-Fi marker，但头部 `total=278275/seq=271`
+低于 pre-ring，故冻结判据要求的计数递增未通过；回退原因未确定。仍保留 ring 中的本轮诊断值，并将
+此偏差明确记录，不重跑 0388。PCI Command 两次均为
+`before=after=0x100002 action=0 errno=0`；MSI capability 通过，SMMU snapshot 以
+`EBUSY/step=1` 失败关闭。marker 捕获 `slot=6 reason=2 sid=0x1c01 bank=74
+smr=0x80001801 s2cr=0x4a`，即候选 bank 冲突；owner 未知，不据此改写路由。WPA 已启动，但
+`en0` 控制端点仍为 `ENOENT`，无扫描/关联/DHCP 证据，也无 route install、BME enable 或
+firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
+
+逐项证据见
 [`0388 criteria`](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
 [`build`](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
-[`static preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)。
+[`static preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)、
+[`device preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/preflight-launch.json)、
+[`launch result`](../../verify/touch-gpu-wifi-audio-0388-20261219/result.md)。
