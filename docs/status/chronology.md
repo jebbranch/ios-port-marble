@@ -1597,3 +1597,37 @@ conflicting slot、reason bits、SID/bank 和原始 SMR/S2CR；路由准入、CB
 
 下一步是有足够安全空间后完成全量 XNU/镜像静态验证，再经新授权做一次 RAM-only 启动，确认精确冲突映射；
 在取得 owner 证明前不更换 bank、不改写或复用现有 SMMU route。pager panic 仍须单独取得完整回溯。
+
+## 2026-12-19 · 清理旧镜像/构建树并固化产物
+
+在校验副本后清理旧打包镜像和废弃构建树。`work/xnu-gh/images/` 现在只留
+`shim-iosroot-adsp.img`；0385、0386 Wi-Fi 镜像及 0383 对照镜像已逐字节归档，其余 19 个旧测试镜像
+按归档清单记录 SHA-256 后移除。0384、0386 和 `wifi-full` 输出树只保留了预链接、内核、RAMDisk、
+Wi-Fi bundle/firmware 等可复用结果。六个旧 `chain-tree-*` 克隆的 refs/commits 被导入本地 bare Git
+归档；`chain-tree-wifi` 的未提交改动先落为 `767abca` 再归档。保留权威 `work/chain-tree`。
+
+0387 的外置 DXB 子树约 970 MiB；其本地修改版 `build.sh` 和四份 build log 已保存后才拆树，
+0387 父目录和镜像继续保留。详细清单、哈希与恢复入口：
+[`retired build fruits`](../../../../work/archive/retired-build-fruits-2026-12-19/MANIFEST.md)。
+
+## 2026-12-19 · 0388 SMMU 冲突诊断镜像完成静态验收（未启动）
+
+先将已提交的只读诊断 `e630104` 推到 `origin/interrupt`。清理后在独立外置目录重建 Wi-Fi bundle 与完整
+DXB/XNU；DXB 第一次尝试在联网获取 bootstrap_cmds 时 TLS 失败，随后从保留的 pinned 开发树复制同版本
+依赖与 fakeroot 快照，在新 scratch tree 内完成构建，未改动保留开发树。
+
+0388 镜像大小 122,892,288 B，SHA-256
+`a3278af6731fd108c4503bfd6635a9ac9fb1bcae2f34f834eefe22a74b063c65`，
+`marbletime=1797668190`，启动参数 588/590 B。新镜像含 conflict marker，预期只报告被拒绝的
+SMR/S2CR 冲突，不改变 route planner 或 BME 策略。预链接 13 kext / 391,107 relocations，
+不可解析重定位与未解析 kernel symbol 均为 0；RAMDisk 39 项 / 91,997,932 B。六项 bundle
+host tests、PCI 6/6、WPA 6/6、join 14/14、真实 XNU hook compile/link 与完整镜像段/ADT/RAMDisk
+静态审计均通过。固件 host fixture 同步改为当前 `MARBLEFW1` 格式并加入 GPU 固件槽，
+提交 `4cece08`。
+
+0388 **尚未启动**；没有新的设备预检、写入或 `fastboot` 操作。Wi-Fi 仍未硬件修复，下一步需要用户
+对一次新的 RAM-only `fastboot boot` 明确授权，然后按冻结判据回收身份匹配 ring。预算保持 Wi-Fi
+87/120、GPU 245/300。逐项证据见
+[`0388 criteria`](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
+[`build`](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
+[`static preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)。

@@ -7,13 +7,33 @@
 
 0387 的身份匹配 ring 已回收：PCI Command 两次均安全通过，但 SMMU 在 snapshot
 阶段以 `EBUSY` 退出，尚未选中 stream slot，`en0` 控制端点未就绪，因此 Wi-Fi 仍不可用。
-源码路径指向活动 SMR/S2CR 冲突；本轮未记录具体冲突槽和值，不能安全地覆盖或绕过。
+源码路径指向活动 SMR/S2CR 冲突；0387 未记录具体冲突槽和值。`interrupt` 上的只读诊断
+marker 已完整构建为 0388，并通过镜像段、RAMDisk、ADT、prelink、符号/marker 与 host
+静态门；它只记录冲突，不放宽 route、CB74 或 BME。0388 尚未启动，必须得到新的一次性
+`fastboot boot` 授权并通过即刻只读预检。0387 不重跑。
+
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
-也不能把它归因于 Wi-Fi。当前分支 `interrupt` 已加只读诊断 marker，能在下轮报告
-冲突 slot/reason/raw SMR/S2CR；bundle 与相关 host tests 通过，但完整 DXB 内核/镜像尚未重建。
-外置构建盘剩 1.1 GiB，低于上一轮 1.6 GiB 输出体积；不清理用户产物、不往近满的内部盘写大构建。
-0387 不重跑；后续需先有安全构建空间，再完成全量静态门，并为新的一次性启动重新授权。
+也不能把它归因于 Wi-Fi。最新硬件预算仍是 Wi-Fi 87/120、GPU 245/300。
+0388 判据、构建和静态报告见
+[criteria](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
+[build](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md)、
+[static preflight](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)、
+[launch status](../../verify/touch-gpu-wifi-audio-0388-20261219/result.md)。
+本轮清理归档见 [`retired build fruits`](../../../../work/archive/retired-build-fruits-2026-12-19/MANIFEST.md)。
+
+## 2026-12-19 · 0388 诊断镜像已静态验收，等待新授权
+
+0388 镜像 SHA-256 `a3278af6731fd108c4503bfd6635a9ac9fb1bcae2f34f834eefe22a74b063c65`，
+大小 `122,892,288` B，`marbletime=1797668190`。它只增加 fail-closed SMMU route rejection
+的冲突快照 marker，不换 bank、不覆盖任何 SMMU 路由、不放宽 BME。10 个 kernel segment、
+RAMDisk segment、ADT mapping、prelink、marker 与 588/590 B boot line 全部静态通过；
+六项 bundle host tests、PCI 6/6、WPA 6/6、join 14/14 与 XNU hook compile/link 通过。
+这不是 Wi-Fi 硬件通过证据。0388 **未启动**；先做即时只读 preflight，再等用户明确授权单次
+RAM-only boot。判据/构建/静态报告见
+[criteria](../../verify/touch-gpu-wifi-audio-0388-20261219/criteria.md)、
+[build](../../verify/touch-gpu-wifi-audio-0388-20261219/build.md) 和
+[static preflight](../../verify/touch-gpu-wifi-audio-0388-20261219/static-preflight.json)。
 预算 Wi-Fi 87/120、GPU 245/300。
 见 [0387 判据](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [构建记录](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 和

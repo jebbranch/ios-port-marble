@@ -1,0 +1,92 @@
+{
+  "passed": true,
+  "device_booted": false,
+  "device_writes": false,
+  "branch": "interrupt",
+  "production_source_commit": "e630104",
+  "test_fixture_commit": "4cece08",
+  "image": "/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-repair-0388-20261219/touch-gpu-wifi-audio-0388-20261219.img",
+  "image_bytes": 122892288,
+  "image_sha256": "a3278af6731fd108c4503bfd6635a9ac9fb1bcae2f34f834eefe22a74b063c65",
+  "marbletime": "1797668190",
+  "boot_line_bytes": 588,
+  "boot_line_budget": 590,
+  "keepalive": true,
+  "cpus": 8,
+  "automatic_reset": false,
+  "raw_kernel_sha256": "375c45d6b2702c9c23b3eafbf4de9ed1e360a2e88b172a075cff95c71d10eaa0",
+  "patched_kernel_sha256": "3c134ac5bf49b6ff567cc055e0c338bb31518fc8f4d2c54fe193b4fd8f5eb6c0",
+  "kernel_bytes": 19854272,
+  "cntp_ctl_raw_occurrences": 1,
+  "cntp_ctl_nop_offset": "0x584388",
+  "wifi_archive": {
+    "wireless_objects": 111,
+    "missing_imports": 0,
+    "duplicate_definitions": 0,
+    "xnu_collisions": 0,
+    "archive_sha256": "5d5a40bde2457e7af480cee89ef439a8a70a58d6f79d53b729b1c9cd2a077c44"
+  },
+  "wifi_runtime_symbols": [
+    "_marble_wifi_runtime_start",
+    "_nw_wifi_start",
+    "_marble_wifi_smmu_commit"
+  ],
+  "signed_wifi_payloads": {
+    "station_shim": {
+      "bytes": 69568,
+      "sha256": "eeb30b616f9adae04bd72aef8a1b0f3b58165a152af920db4515deb419ddc514",
+      "embedded_matches": 1
+    },
+    "supplicant": {
+      "bytes": 780176,
+      "sha256": "91b2eb752a8d928376af0b2dcebd6441ed5a83ee87d7004e378487ebfab9f2ad",
+      "embedded_matches": 1
+    }
+  },
+  "smmu_conflict_marker": {
+    "format": "MARBLE WIFI SMMU CONFLICT: slot=%u reason=%u sid=%#x bank=%u smr=%#x s2cr=%#x",
+    "count_in_kernel": 1,
+    "count_in_image": 1,
+    "route_policy_changed": false
+  },
+  "prelink": {
+    "kexts": 13,
+    "relocations": 391107,
+    "uncatchable_relocations": 0,
+    "kernel_symbols_without_symbol": 0,
+    "extra_kmod_info_entries": 0,
+    "prelink_bin_bytes": 48185344,
+    "prelink_bin_sha256": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f",
+    "prelink_rel_bytes": 6257744,
+    "prelink_rel_sha256": "20c4d404ba9535d3c9ea4bf9f4366c9b1087269c8e0c98d5504d65357b1f30d5",
+    "prelink_plist_bytes": 2106587,
+    "prelink_plist_sha256": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+  },
+  "payload": {
+    "kernel_segments_verified": 10,
+    "ramdisk_segment_verified": true,
+    "segments_total": 11,
+    "android_kernel_body_matches_shim_image": true,
+    "shim_image_ends_with_payload": true,
+    "adt_ramdisk_mapping_matches_segment": true,
+    "ramdisk_format": "MARBLEFW1",
+    "ramdisk_entries": 39,
+    "ramdisk_bytes": 91997932,
+    "required_wifi_gpu_audio_prelink_entries_present": true,
+    "metal_installer_payload_included": false
+  },
+  "host_tests": {
+    "bundle_firmware_provider": "PASS",
+    "bundle_dma_plan": "PASS",
+    "bundle_smmu": "PASS (28 scenarios)",
+    "bundle_dma_arena": "PASS",
+    "bundle_transfer": "PASS",
+    "bundle_capability_walker": "PASS (17 cases)",
+    "pci_command": "PASS (6 scenarios)",
+    "wpa_service": "PASS (6 checks)",
+    "wifi_join": "PASS (14 scenarios)",
+    "xnu_hook_compile_and_link": "PASS"
+  },
+  "wifi_budget_before_launch": "87/120",
+  "gpu_budget_before_launch": "245/300"
+}
