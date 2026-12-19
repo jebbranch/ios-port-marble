@@ -5,19 +5,19 @@
 
 ## 一句话
 
-0386 已证明系统进入用户态，但 Wi-Fi 在接口初始化前失败：控制口 `ENOENT`，之后
-SMMU step 1 因 PCI Command guard 第二次检查失败（`errno=16`）退出。0386 没有原始
-PCI Command 值，故变化位/写入者仍未知，不重跑。0387 已加入只在 BME 仍关闭时恢复
-MEM 的 guard、before/after/action witness，以及 WPA 控制口对 `ENOENT/EAGAIN/EINTR`
-的有界重试；新组合镜像已静态验证并按授权启动一次，fastboot 交接成功，但尚无新 ring
-或用户测试结果。0387 不重跑；待操作者测 Wi-Fi 并回 Recovery 后再按 `marbletime`
-核日志。预算 Wi-Fi 87/120、GPU 245/300（0387 已计一次）。
+0387 的身份匹配 ring 已回收：PCI Command 两次均安全通过，但 SMMU 在 snapshot
+阶段以 `EBUSY` 退出，尚未选中 stream slot，`en0` 控制端点未就绪，因此 Wi-Fi 仍不可用。
+源码路径指向活动 SMR/S2CR 冲突；本轮未记录具体冲突槽和值，不能安全地覆盖或绕过。
+用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
+initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
+也不能把它归因于 Wi-Fi。0387 不重跑；下一步先准备只读冲突槽诊断和 panic 证据方案，
+任何新启动都需重新授权。预算 Wi-Fi 87/120、GPU 245/300。
 见 [0387 判据](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [构建记录](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md) 和
 [静态验证](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json) 与
 [启动记录](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
 
-## 2026-12-19 · 0387 已完成一次 RAM-only 交接，等待操作者测试
+## 2026-12-19 · 0387 实机结果：Wi-Fi 仍失败，另有 shared-region pager panic
 
 候选镜像
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-repair-0387-20261219/touch-gpu-wifi-audio-0387-20261219.img`
@@ -26,10 +26,16 @@ MEM 的 guard、before/after/action witness，以及 WPA 控制口对 `ENOENT/EA
 `marbletime=1797617160`。保留触摸 IRQ、GPU/Metal、Wi-Fi 与更新音频 HAL；
 Metal 重复安装 payload 按既有约定省略。boot line 为 588/590 bytes，ramdisk
 39 entries / 91,997,932 bytes。静态镜像门、预链接、XNU hook、Wi-Fi PCI/WPA/join
-host tests 均通过；硬件是否恢复 Wi-Fi 尚未验证。冻结判据和证据见
+host tests 均通过；这些本地结果未能预告实机上的 SMMU stream mapping 冲突。启动后 ring
+身份匹配且计数推进。PCI Command 两次均为 `before=after=0x100002 action=0 errno=0`；
+SMMU snapshot 随后 `errno=16` / step 1 失败，WPA `en0` 控制端点报 `ENOENT`，没有
+interface-up 或扫描/关联/DHCP 证据。用户照片另显示
+`shared_region_pager_data_return: should never get called`；具体脏页来源和 Wi-Fi/panic
+之间的因果仍未知。0387 已计入预算，不重跑。判决及逐项证据见
 [0387 criteria](../../verify/touch-gpu-wifi-audio-0387-20261219/criteria.md)、
 [build](../../verify/touch-gpu-wifi-audio-0387-20261219/build.md)、
-[static preflight](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)。
+[static preflight](../../verify/touch-gpu-wifi-audio-0387-20261219/static-preflight.json)、
+[实机结果](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
 
 ## 2026-12-18 · 0386 启动交接
 

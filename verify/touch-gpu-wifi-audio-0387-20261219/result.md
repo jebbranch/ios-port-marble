@@ -30,13 +30,78 @@
   collected. Handoff is not proof of a completed iOS userland boot or Wi-Fi
   readiness.
 
-## Pending operator test
+## Operator report and ring result
 
-The user should report Wi-Fi toggle behavior, scan results, association,
-address assignment and real connectivity. Touch, UI rendering and a brief
-low-volume audio check may also be reported. Do not share Wi-Fi credentials.
-When testing is complete, return the device to Recovery so the new ring can be
-pulled and accepted only if its `marbletime=1797617160` matches this image and
-its counters advance past the preflight snapshot.
+After the one-shot launch, the operator reported “WiFi打不开，还有panic” and
+provided `IMG_2830.HEIC`. The device was in Recovery when checked read-only via
+ADB. The 0387 ring was collected with `scripts/pull_logs.sh`; its identity is
+`marbletime=1797617160`, matching this image, and its counters advanced from
+the preflight `total=411398 / seq=1688` to `total=1166874 / seq=5752`.
+The raw and decoded host-side captures were SHA-256
+`0232146d7a4a872f040b7345d9aa60090ac02d673551e83c8603354c485b3ecf` and
+`1031ad600905d9840475bfc618b2624cccda166a76a7282d462aef4dd0de21f0`.
+The full ring is kept locally under `logs/` and is not committed because it
+contains device logs beyond the minimal evidence recorded here.
 
-Count this launch once: Wi-Fi **87/120**, GPU **245/300**. Do not retry 0387.
+### Wi-Fi
+
+- The signed shim, WPA configuration and supplicant were staged. `wpa_supplicant
+  v2.12` initialized and attempted to open `en0`; the ring records
+  `sheng: control endpoint not ready attempt 1/60 errno=2` (`ENOENT`).
+- PCI Command safety checks passed twice:
+  `before=0x100002 after=0x100002 action=0 errno=0`. This is memory decode on
+  with bus mastering off, so the 0386 PCI Command failure did not recur.
+- SMMU selection still failed closed: `smmu-rejected a=0x10 b=0x1` and
+  `runtime exit errno=16 milestone=5`. Here `0x10` is `EBUSY` and step `1` is
+  the SMMU snapshot stage. The checkpoint identifies candidate bank 74 with
+  slot 128 still unset; no context-bank check or route installation occurred.
+- In the 0387 source, the route planner is called with `sctlr=0`; its remaining
+  `EBUSY` path is an active stream mapping that overlaps the requested Wi-Fi
+  stream ID or selected bank. The endpoint-blocked callback logged a successful
+  PCI Command check immediately before this rejection. Together, the logged
+  step/error and this source path identify an active SMR/S2CR overlap as the
+  route-planner rejection; the ring does not include the offending slot or raw
+  register pair, so the conflicting route and its owner remain unidentified.
+- No `en0` control endpoint-ready, interface-up, scan, association, WPA
+  handshake, DHCP or connectivity evidence was recorded. Wi-Fi did not pass.
+  The driver did not reach firmware/MHI startup, and this path did not enable
+  PCI bus mastering.
+- The ring continues into SpringBoard/UI activity and records framebuffer copy
+  progress through `MARBLE FB COST1 ok=3480`; it does not contain the panic
+  text itself.
+
+### Panic
+
+The operator photo shows the primary panic:
+`shared_region_pager_data_return: should never get called`, with a caller
+address of `0xfffffe0007535c78`. The exact 0387 `wifi-symbols.txt` maps
+`_shared_region_pager_data_return` to `0xfffffe0007535c50` and
+`_shared_region_pager_data_initialize` to `0xfffffe0007535c78`. Disassembly
+shows the `data_return` function calls `_panic` at `0xfffffe0007535c74`, making
+`0xfffffe0007535c78` the return address immediately after that call; it does
+not mean `data_initialize` was the panic source. The matching source at
+`work/xnu/osfmk/vm/vm_shared_region_pager.c:444` deliberately panics because
+shared-region pager pages are not expected to be paged out dirty.
+
+The following `handshake structure not initialized` text is a secondary KDP
+panic-reporting message, not the primary panic cause; this matches the prior
+analysis in `docs/status/status-log.md`. The ring contains two earlier
+`launchd` `vm_shared_region_start_address() failed` messages, which are a
+potentially related lead but not proof of causation. The photo and ring do not
+provide a full panic backtrace, the page/object identity, or the process that
+caused the pageout. The available evidence does not establish that the Wi-Fi
+failure caused this pager panic.
+
+### Decision and next evidence needed
+
+0387 is consumed and must not be retried. No further device operation was
+performed after read-only log collection. Wi-Fi/GPU budgets are **87/120** and
+**245/300**.
+
+Before any new boot, prepare a new candidate that reports the exact conflicting
+SMR index and its raw SMR/S2CR values before the fail-closed return; do not
+overwrite or bypass an existing mapping without an explicit ownership proof.
+The panic remains a separate unresolved issue. A full panic report/backtrace
+or an additional bounded panic-path witness is needed before attributing it to
+the pager, GPU, Wi-Fi or a particular process. Any new device boot requires a
+fresh explicit operator authorization and a new frozen criteria record.

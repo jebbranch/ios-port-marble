@@ -1561,3 +1561,29 @@ Recovery 只读核对了实机 20H392 服务、启动配置和日志。当前 `l
 
 同日操作者授权连接后直接启动。22:09:07 执行一次 0382 P `fastboot boot`，发送 123456 KB 和 Booting 均 OKAY，
 总计 3.060 秒；等待屏幕反馈及 Recovery 日志，不再启动第二次。见 [实机进度](../../verify/native-metal-0382-20261216-p/result.md)。
+
+## 2026-12-19 · 0387 Wi-Fi 失败与 shared-region pager panic
+
+0387 只执行一次 RAM-only 启动。操作者报告 Wi-Fi 无法打开并提供 panic 照片；设备在只读检查时已处于
+Recovery。回收 ring 的 `marbletime=1797617160` 与镜像身份一致，计数从 preflight `411398/1688`
+推进到 `1166874/5752`。
+
+Wi-Fi 路径：WPA 配置和 supplicant 已 staging，`wpa_supplicant v2.12` 初始化后尝试 `en0`，
+station shim 报 control endpoint not ready `errno=2`。0386 的 PCI Command 问题本轮没有重现：
+两次 witness 都是 `before=after=0x100002 action=0 errno=0`（MEM on、BME off）。之后 SMMU
+`snapshot` 步骤以 `EBUSY` 退出，step 仍是 1，候选 CB74 的 slot 保持未选。按 0387 代码，
+PCI guard 已通过且 route planner 的 `sctlr` 输入为 0；`EBUSY` 指向活动 SMR 与请求 SID/CB74
+重叠，但 ring 没记录冲突槽的原始 SMR/S2CR，故具体硬件映射仍待新只读 witness 确认。没有 route
+安装、BME enable、firmware/MHI ready、`en0` up 或扫描/关联/DHCP 证据。
+
+照片 panic 是 `shared_region_pager_data_return: should never get called`。0387 符号表将
+`_shared_region_pager_data_return` 放在 `0xfffffe0007535c50`，其 `_panic` 调用位于 `...5c74`；
+屏幕 caller `...5c78` 是该调用的 LR/下一符号地址，不表示执行了
+`_shared_region_pager_data_initialize`。源码注释说明 shared-region pager 页预期不应以 dirty 状态
+被 page out。后续 `handshake structure not initialized` 是 KDP panic-reporting 次级信息。
+ring 还在 launchd 初始化期记录两条 `vm_shared_region_start_address() failed`，仅作为未证实关联线索。
+无完整 panic backtrace/page identity，不能判断哪个对象或进程触发，也不能把 panic 归因于 Wi-Fi。
+
+0387 已计入 Wi-Fi 87/120、GPU 245/300；禁止重跑。下一步先准备只读记录冲突 SMR/S2CR 的新候选，
+并补齐 panic 证据；新设备启动需重新取得操作者明确授权。详见
+[`0387 result`](../../verify/touch-gpu-wifi-audio-0387-20261219/result.md)。
