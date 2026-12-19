@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "device_booted": false,
+  "device_writes": false,
+  "image": "work/xnu-gh/out/wifi-ui-0385-20261220/shim-xnu.img",
+  "image_bytes": 122896384,
+  "image_sha256": "66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c",
+  "raw_kernel_sha256": "1a81e583ec30999461c4b41f2b847cad9524c91fd0fab6062dbfa5c429b226fc",
+  "patched_kernel_sha256": "733ac96926e9430c38f45aead19bd095cca3e04ed034ef43e8f0754922a39115",
+  "kernel_bytes": 19857696,
+  "cntp_ctl_raw_occurrences": 1,
+  "cntp_nop_offset": "0x584388",
+  "marker": "MARBLE WIFI UC0385: open type=%u client=%p",
+  "marker_count_kernel": 1,
+  "marker_count_image": 1,
+  "user_client_class_symbols": true,
+  "command_line": "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblecfg=m1 marbleglink=1 marblei2c=1 marblebufs=30 marbleprelink=1 marblegpu=2 marblegpudelay=20000 marblemetal=1 marblefb_hz=30 marble-audio=1 marbleaudioinstall=1 marblewifi=3 marblewififw=3 marblewifimhi=30 marblewifidrv=4 marblewifinet=1 marblewifitouch=1 sweetwpa=1 marbleadspdelay=3000 marbletime=1797698666",
+  "boot_line_bytes": 588,
+  "payload_bytes": 111247888,
+  "payload_kernel_segments_verified": 10,
+  "payload_segment_count": 11,
+  "ramdisk_bytes": 91997932,
+  "ramdisk_entries": 39,
+  "ramdisk_changed_entries_vs_0388": [
+    "prelink.rel"
+  ],
+  "ramdisk_phys": "0x8427f4000",
+  "ramdisk_size_padded": "0x57c0000",
+  "prelink": {
+    "prelink.bin": {
+      "bytes": 48185344,
+      "sha256": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f"
+    },
+    "prelink.rel": {
+      "bytes": 6257744,
+      "sha256": "ffeba749ff57937b4a136346e08b63dbab60031c7cd3e8fd6c36f67897cf2cfb"
+    },
+    "prelink.plist": {
+      "bytes": 2106587,
+      "sha256": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+    }
+  }
+}

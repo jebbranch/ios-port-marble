@@ -1,0 +1,94 @@
+diff --git a/iokit/Kernel/arm/MarbleWifiNet.cpp b/iokit/Kernel/arm/MarbleWifiNet.cpp
+index a247019..a4ffd07 100644
+--- a/iokit/Kernel/arm/MarbleWifiNet.cpp
++++ b/iokit/Kernel/arm/MarbleWifiNet.cpp
+@@ -1288,1 +1288,40 @@
++class IO80211APIUserClient : public IOUserClient {
++	OSDeclareDefaultStructors(IO80211APIUserClient);
++public:
++	IOReturn clientClose(void) APPLE_KEXT_OVERRIDE
++	{
++		static unsigned closeCount;
++		if (__atomic_fetch_add(&closeCount, 1u, __ATOMIC_RELAXED) < 16) {
++			log_net(6, "MARBLE WIFI UC0385: client close");
++		}
++		terminate();
++		return kIOReturnSuccess;
++	}
++
++	IOReturn clientDied(void) APPLE_KEXT_OVERRIDE
++	{
++		static unsigned diedCount;
++		if (__atomic_fetch_add(&diedCount, 1u, __ATOMIC_RELAXED) < 16) {
++			log_net(6, "MARBLE WIFI UC0385: client died");
++		}
++		return IOUserClient::clientDied();
++	}
++
++	IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *arguments,
++	    IOExternalMethodDispatch *, OSObject *, void *) APPLE_KEXT_OVERRIDE
++	{
++		static unsigned methodCount;
++		if (__atomic_fetch_add(&methodCount, 1u, __ATOMIC_RELAXED) < 64) {
++			log_net(6, "MARBLE WIFI UC0385: selector=%u in=%u/%u out=%u/%u",
++			    selector,
++			    arguments ? arguments->scalarInputCount : 0,
++			    arguments ? arguments->structureInputSize : 0,
++			    arguments ? arguments->scalarOutputCount : 0,
++			    arguments ? arguments->structureOutputSize : 0);
++		}
++		return kIOReturnUnsupported;
++	}
++};
++OSDefineMetaClassAndStructors(IO80211APIUserClient, IOUserClient);
++
+ class IO80211Interface : public IONetworkInterface {
+@@ -1291,7 +1330,42 @@
+-	IOReturn newUserClient(task_t, void *, UInt32 type, OSDictionary *, IOUserClient **) APPLE_KEXT_OVERRIDE
+-	{
+-		static unsigned said;
+-		if (said++ < 4) log_net(6, "IO80211Interface uc type %u refused (ioctl path)", static_cast<unsigned>(type));
+-		return kIOReturnUnsupported;
+-	}
++	IOReturn newUserClient(task_t task, void *security, UInt32 type, OSDictionary *properties,
++	    IOUserClient **handler) APPLE_KEXT_OVERRIDE
++	{
++		if (!handler) {
++			return kIOReturnBadArgument;
++		}
++		*handler = NULL;
++		if (type != 0) {
++			static unsigned refusedCount;
++			if (__atomic_fetch_add(&refusedCount, 1u, __ATOMIC_RELAXED) < 16) {
++				log_net(6, "MARBLE WIFI UC0385: refused type=%u", static_cast<unsigned>(type));
++			}
++			return kIOReturnUnsupported;
++		}
++
++		IO80211APIUserClient *client = OSTypeAlloc(IO80211APIUserClient);
++		if (!client) {
++			return kIOReturnNoMemory;
++		}
++		if (!client->initWithTask(task, security, type, properties)) {
++			client->release();
++			return kIOReturnBadArgument;
++		}
++		if (!client->attach(this)) {
++			client->release();
++			return kIOReturnUnsupported;
++		}
++		if (!client->start(this)) {
++			client->detach(this);
++			client->release();
++			return kIOReturnUnsupported;
++		}
++
++		static unsigned openedCount;
++		if (__atomic_fetch_add(&openedCount, 1u, __ATOMIC_RELAXED) < 16) {
++			log_net(6, "MARBLE WIFI UC0385: open type=%u client=%p",
++			    static_cast<unsigned>(type), client);
++		}
++		*handler = client;
++		return kIOReturnSuccess;
++	}
+ };

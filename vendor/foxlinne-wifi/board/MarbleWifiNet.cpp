@@ -600,13 +600,73 @@ class IO80211Controller : public IOService { OSDeclareDefaultStructors(IO80211Co
 OSDefineMetaClassAndStructors(IO80211Controller, IOService);
 class IONetworkInterface : public IOService { OSDeclareDefaultStructors(IONetworkInterface); };
 OSDefineMetaClassAndStructors(IONetworkInterface, IOService);
+
+class IO80211APIUserClient : public IOUserClient {
+  OSDeclareDefaultStructors(IO80211APIUserClient);
+ public:
+  IOReturn clientClose(void) APPLE_KEXT_OVERRIDE {
+    static unsigned closeCount;
+    if (__atomic_fetch_add(&closeCount, 1u, __ATOMIC_RELAXED) < 16)
+      log(6, "MARBLE WIFI UC0385: client close");
+    terminate();
+    return kIOReturnSuccess;
+  }
+  IOReturn clientDied(void) APPLE_KEXT_OVERRIDE {
+    static unsigned diedCount;
+    if (__atomic_fetch_add(&diedCount, 1u, __ATOMIC_RELAXED) < 16)
+      log(6, "MARBLE WIFI UC0385: client died");
+    return IOUserClient::clientDied();
+  }
+  IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *arguments,
+                          IOExternalMethodDispatch *, OSObject *, void *) APPLE_KEXT_OVERRIDE {
+    static unsigned methodCount;
+    if (__atomic_fetch_add(&methodCount, 1u, __ATOMIC_RELAXED) < 64) {
+      log(6, "MARBLE WIFI UC0385: selector=%u in=%u/%u out=%u/%u",
+          selector, arguments ? arguments->scalarInputCount : 0,
+          arguments ? arguments->structureInputSize : 0,
+          arguments ? arguments->scalarOutputCount : 0,
+          arguments ? arguments->structureOutputSize : 0);
+    }
+    return kIOReturnUnsupported;
+  }
+};
+OSDefineMetaClassAndStructors(IO80211APIUserClient, IOUserClient);
+
 // The system's network configuration and wireless daemon tell a wireless interface by its class name.
 class IO80211Interface : public IONetworkInterface {
   OSDeclareDefaultStructors(IO80211Interface);
  public:
-  IOReturn newUserClient(task_t, void *, UInt32 type, OSDictionary *, IOUserClient **) APPLE_KEXT_OVERRIDE {
-    static unsigned said; if (said++ < 4) log(6, "wifi-net: a user client of type %u was asked for: none offered (ioctl path)", static_cast<unsigned>(type));
-    return kIOReturnUnsupported;
+  IOReturn newUserClient(task_t task, void *security, UInt32 type, OSDictionary *properties,
+                         IOUserClient **handler) APPLE_KEXT_OVERRIDE {
+    if (!handler) return kIOReturnBadArgument;
+    *handler = nullptr;
+    if (type != 0) {
+      static unsigned refusedCount;
+      if (__atomic_fetch_add(&refusedCount, 1u, __ATOMIC_RELAXED) < 16)
+        log(6, "MARBLE WIFI UC0385: refused type=%u", static_cast<unsigned>(type));
+      return kIOReturnUnsupported;
+    }
+    IO80211APIUserClient *client = OSTypeAlloc(IO80211APIUserClient);
+    if (!client) return kIOReturnNoMemory;
+    if (!client->initWithTask(task, security, type, properties)) {
+      client->release();
+      return kIOReturnBadArgument;
+    }
+    if (!client->attach(this)) {
+      client->release();
+      return kIOReturnUnsupported;
+    }
+    if (!client->start(this)) {
+      client->detach(this);
+      client->release();
+      return kIOReturnUnsupported;
+    }
+    static unsigned openedCount;
+    if (__atomic_fetch_add(&openedCount, 1u, __ATOMIC_RELAXED) < 16)
+      log(6, "MARBLE WIFI UC0385: open type=%u client=%p",
+          static_cast<unsigned>(type), client);
+    *handler = client;
+    return kIOReturnSuccess;
   }
 };
 OSDefineMetaClassAndStructors(IO80211Interface, IONetworkInterface);

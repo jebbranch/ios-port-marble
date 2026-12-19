@@ -1,6 +1,6 @@
 # Wi-Fi UI contract handoff after 0389
 
-Date: 2026-12-19.
+Date: 2026-12-20 (0385 follow-up to the 2026-12-19 handoff).
 
 ## Established by 0389
 
@@ -47,7 +47,7 @@ alter the working network path.
 
 ## Candidate scope (offline only)
 
-The first candidate should be intentionally narrow:
+The first candidate is intentionally narrow:
 
 1. Add an `IO80211APIUserClient` class with safe `initWithTask`,
    `clientClose`, `clientDied`, and bounded `externalMethod` logging.
@@ -65,6 +65,24 @@ external selectors the UI requests. A successful open with unsupported
 selectors is still useful evidence; selector behavior must be recorded before
 implementing data methods.
 
+## 0385 local candidate status
+
+The offline candidate is built and statically verified in
+[`verify/wifi-ui-0385-20261220`](../../verify/wifi-ui-0385-20261220/). It uses
+the exact 0388/0389 integrated source baseline and changes only the type-0
+user-client contract. Its kernel contains one
+`MARBLE WIFI UC0385: open type=%u client=%p` marker and the
+`IO80211APIUserClient` class/vtable; its 588-byte command line preserves the
+0389 profile with `marble-audio=1`. The 39-entry RAMDisk is identical to 0388
+except for `prelink.rel`, which was regenerated against the new kernel.
+
+The candidate image is
+[`shim-xnu.img`](../../out/wifi-ui-0385-20261220/shim-xnu.img). No device
+operation has yet occurred for 0385; the last fastboot enumeration was empty.
+The user authorized one RAM-only launch in the current thread. Before
+launch, require the device on serial `2aa26095` in Recovery and pass the
+immediate preflight in the frozen 0385 criteria.
+
 ## Required local gates before any future boot
 
 - Patch must be generated against the 0389 integrated source baseline and
@@ -76,5 +94,7 @@ implementing data methods.
   and boot-line budget.
 - Freeze a one-shot criteria file; only then ask/consume the next device boot.
 
-No device operation is authorized by this handoff. 0389 remains consumed and
-must not be retried.
+The 0385 criteria are frozen at
+[`criteria.md`](../../verify/wifi-ui-0385-20261220/criteria.md). The user's
+one-shot authorization is separate from this handoff; 0389 remains consumed
+and must not be retried.

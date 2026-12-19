@@ -18,6 +18,27 @@ MarbleAudio 已用 SID `0x1801`、CB74 建立 DMA context；slot 6 冲突来自�
 这是预期的 boot-local 计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效，
 不重跑 0388。
 
+## 2026-12-20 · 0385 UI user-client 候选已静态就绪，等待 Recovery 设备
+
+0385 针对 0389 的 `IO80211Interface uc type 0 refused`，只补 type-0
+`IO80211APIUserClient` 的创建/生命周期与有界 selector 日志；所有 selector 仍返回
+`kIOReturnUnsupported`。`en0 caps=0` 与已通过的 SMMU/BME/MHI/WPA2/DHCP/ARP 路径均未改。
+候选 kernel、prelink、39-entry RAMDisk、payload 与 Android boot image 已本地完整构建，
+静态核验通过；RAMDisk 相对 0388 仅 `prelink.rel` 随内核地址变化。
+
+镜像
+[`shim-xnu.img`](../../out/wifi-ui-0385-20261220/shim-xnu.img)，122,896,384 B，
+SHA-256 `66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`，
+`marbletime=1797698666`，boot line 588/590 B。完整单次启动判据、
+构建记录与静态报告见
+[`criteria`](../../verify/wifi-ui-0385-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0385-20261220/build.md) 和
+[`static preflight`](../../verify/wifi-ui-0385-20261220/static-preflight.json)。
+
+尚未启动：最后检查时 `fastboot devices` 为空。用户已授权下一次单次启动；
+须先让 `2aa26095` 进入 Recovery，再即时核对分区/HFSX/free-space 与 ring 身份。
+0385 一旦启动即消费；预算当前仍为 Wi-Fi **89/120**、GPU **247/300**。
+
 ## 2026-12-19 · 0389 Wi-Fi 底层连通通过，UI 图标契约待修
 
 0389 镜像 SHA-256
@@ -38,16 +59,15 @@ Wi-Fi 底层/网络连通通过。
 registry 有 `IO80211APIUserClient` / `IOUserUserClient`。空心图标与此一致；ring 中的 `leave`
 是 wifid 在重新 join 前的显式清理，之后 join/DHCP/ARP 持续成功，不是无线链路掉线证据。
 
-0389 不重跑。下一步留在离线：先准备最小、生命周期安全的 type-0
-`IO80211APIUserClient`/capability 补丁并静态验证；不要改动已经通过的 SMMU、BME、WPA2、
-DHCP 或 ARP 路径。完整证据见
+0389 不重跑。0385 已完成单独的 type-0 user-client 离线候选，但没有改 capability 位；
+其 selector 仍拒绝，目的是先观察真实请求并隔离判断。完整证据见
 [0389 result](../../verify/touch-gpu-wifi-audio-0389-20261219/result.md)。
 
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
 也不能把它归因于 Wi-Fi；0388 ring 未记录同一 panic 签名。
 
-## 2026-12-19 · 0389 MarbleAudio 路由隔离启动，等待操作者完成测试
+## 2026-12-19 · 0389 MarbleAudio 路由隔离启动记录
 
 0389 使用与 0388 相同的内核、RAMDisk、Wi-Fi 配置和 GPU/touch profile，只将
 `marble-audio=3` 改为 `marble-audio=1`，并更新 `marbletime=1797690084`。静态审计确认
@@ -55,9 +75,9 @@ image 122,892,288 B / SHA-256
 `9e80e19fcba9edf3b003e416384637c718745390716a470611e719552a8a0f3e`；10 个 kernel segments、
 RAMDisk 和 ADT mapping 匹配，boot line 588/590 B。Recovery 即时预检通过，free blocks `393887`，
 pre-ring `278275/271`。只执行一次 RAM-only `fastboot boot`，Sending/Booting 均 OKAY，无刷写。
-用户报告 Wi-Fi 看似连上后自行断开、状态栏图标仍空心；这只是操作者观察，当前尚未回收 ring，
-无法确定停在扫描、认证或更后阶段。此轮音频关闭；停止额外连接尝试，待设备回 Recovery 后收 ring。
-0389 不重跑。预算 Wi-Fi **89/120**、GPU **247/300**。判据、构建、预检和待完成结果见
+用户最初报告 Wi-Fi 看似连上后自行断开、状态栏图标仍空心；此后 ring 已回收并确认 join、
+DHCP、ARP 均成功，`leave` 是 wifid 主动清理而非意外 link-loss。0389 不重跑。
+预算 Wi-Fi **89/120**、GPU **247/300**。判据、构建、预检和结果见
 [criteria](../../verify/touch-gpu-wifi-audio-0389-20261219/criteria.md)、
 [build](../../verify/touch-gpu-wifi-audio-0389-20261219/build.md)、
 [static preflight](../../verify/touch-gpu-wifi-audio-0389-20261219/static-preflight.json)、

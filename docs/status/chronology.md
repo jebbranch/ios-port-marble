@@ -6,6 +6,37 @@
 
 ---
 
+## 2026-12-20 · 0385 Wi-Fi type-0 user-client candidate built; awaiting device Recovery
+
+0389's ring established that the radio, SMMU/BME/MHI, association, DHCP and ARP
+path passed, while the status icon remained hollow and type-0
+`IO80211Interface::newUserClient()` was refused. 0385 changes only that
+UI-facing contract: it creates a lifecycle-managed `IO80211APIUserClient` for
+type 0, logs at most 64 external selector calls, and returns
+`kIOReturnUnsupported` for selectors until their ABI is known. `en0 caps=0`
+and the working network/radio path remain unchanged.
+
+The candidate was built in an isolated copy of the exact 0388 DXB tree. The
+new class and unique marker are present in the linked kernel; the strict
+`-Wall -Wextra -Wformat=2 -Werror` stub check and existing PCI/WPA/join host
+tests pass. Prelink was regenerated (13 kexts, 391,107 relocations, zero
+unresolved symbols), and static validation proves all 10 kernel segments,
+the RAMDisk segment, the ADT mapping, the CNTP NOP, the 588-byte command line,
+and the Android boot-v4 wrapper. Of the 39 MARBLEFW entries, only
+`prelink.rel` differs from 0388.
+
+The one-shot image is
+[`shim-xnu.img`](../../out/wifi-ui-0385-20261220/shim-xnu.img),
+122,896,384 bytes, SHA-256
+`66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`,
+`marbletime=1797698666`. No device operation has yet occurred for 0385; the
+last `fastboot devices` check was empty. The user authorized one RAM-only boot,
+but the phone must first be in Recovery on serial `2aa26095` and pass the
+immediate frozen preflight. Budgets remain Wi-Fi **89/120**, GPU **247/300**.
+See [0385 criteria](../../verify/wifi-ui-0385-20261220/criteria.md),
+[build record](../../verify/wifi-ui-0385-20261220/build.md), and
+[static preflight](../../verify/wifi-ui-0385-20261220/static-preflight.json).
+
 ## 2026-12-19 · 0387 Wi-Fi 修复候选已交接，等待操作者测试
 
 基于 0386 匹配 ring，Wi-Fi 失败点仍是接口初始化前的 PCI Command guard
@@ -1655,7 +1686,7 @@ firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU
 [`device preflight`](../../verify/touch-gpu-wifi-audio-0388-20261219/preflight-launch.json)、
 [`launch result`](../../verify/touch-gpu-wifi-audio-0388-20261219/result.md)。
 
-## 2026-12-19 · 0389 隔离 MarbleAudio CB74 后单次启动，等待回收 ring
+## 2026-12-19 · 0389 隔离 MarbleAudio CB74 后单次启动
 
 0389 复用 0388 的精确 kernel/RAMDisk 与 Wi-Fi 参数，只改
 `marble-audio=3` → `marble-audio=1` 并刷新身份。源代码规定 1 是非零（跳过 legacy APM/amp/tone），
@@ -1667,10 +1698,10 @@ firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU
 
 即时 Recovery 预检通过：HFSX `HX`、4096 B blocks、free `393887`，pre-ring `278275/271`。
 用户在本线程授权下一次启动后，仅执行一次 RAM-only `fastboot boot`；Sending/Booting 均 OKAY，
-没有 flash 或分区写入。用户初步报告 Wi-Fi 看似连上后自行断开，状态栏图标仍为空心。该报告
-尚无 ring 印证，不足以定位失败阶段或认定稳定连接。等待用户停止额外连接尝试、回 Recovery 后
-回收 0389 ring；身份要求 `marbletime=1797690084`，total/seq 按 boot-local 计数记录，不要求跨启动增长。
-0389 已消耗，不重跑；预算更新为 Wi-Fi **89/120**、GPU **247/300**。
+没有 flash 或分区写入。用户最初报告 Wi-Fi 看似连上后自行断开、状态栏图标仍为空心；随后
+回收的身份匹配 ring 证明 WPA2 join、DHCP 和双向 ARP 均成功，`leave` 是 wifid 在新一轮
+join 前的显式清理，不是意外 link-loss。0389 已消耗，不重跑；预算更新为 Wi-Fi **89/120**、
+GPU **247/300**。
 
 证据见
 [`0389 criteria`](../../verify/touch-gpu-wifi-audio-0389-20261219/criteria.md)、
@@ -1697,6 +1728,6 @@ DHCP ACK 得到 `192.168.144.72`，DNS `192.168.144.25`，并持续看到双向 
 0389 中的 `leave` 是 wifid 为新一轮 join 做的显式清理，随后 join/DHCP/ARP 成功，不能当作
 无线链路意外掉线。0389 已消耗，不重跑。
 
-下一步只做离线工作：准备最小 type-0 `IO80211APIUserClient` 生命周期路径并评估合适的
-`en0` capability 广告，静态验证后再决定是否需要新一轮上机。不要改动已通过的 SMMU/BME、
-WPA2、DHCP/ARP 路径。
+下一步离线准备的最小 type-0 `IO80211APIUserClient` 生命周期候选现记录为 0385；
+`en0 caps=0` 仍独立留待后续评估。候选范围和判据见
+[`0385 criteria`](../../verify/wifi-ui-0385-20261220/criteria.md)。
