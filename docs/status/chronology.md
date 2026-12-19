@@ -1678,3 +1678,25 @@ firmware/MHI ready。Wi-Fi 仍不可用。预算更新为 Wi-Fi **88/120**、GPU
 [`static preflight`](../../verify/touch-gpu-wifi-audio-0389-20261219/static-preflight.json)、
 [`device preflight`](../../verify/touch-gpu-wifi-audio-0389-20261219/preflight-launch.json)、
 [`launch result`](../../verify/touch-gpu-wifi-audio-0389-20261219/result.md)。
+
+## 2026-12-19 · 0389 ring 判决：Wi-Fi 底层连通通过，UI 图标契约未完成
+
+0389 ring 身份匹配 `marbletime=1797690084`，SWEETLOG `total=322441/seq=259`。
+`MarbleAudio: DMA prepare failed stage 0` 证明音频没有再写 CB74；Wi-Fi SMMU 从 step 1 到
+step 7，随后完成 BME、MHI、BHI、MSI 与 `firmware-and-stack-ready`。`en0` up 后完成 5 次 scan，
+发现 `CMCC-EDU` 等 AP。`wifid` 的 WPA2 join 请求为 `layout=592 ssid_len=8 key_len=32 cipher=6`，
+结果 `join finished: result=0`，association result=1，状态 type 13 读回 4（UP）。
+DHCP ACK 得到 `192.168.144.72`，DNS `192.168.144.25`，并持续看到双向 ARP。
+这轮没有 `net-if-down`、`link lost`、SMMU reject 或 Wi-Fi runtime failure；底层 Wi-Fi
+和网络路径通过。
+
+空心图标对应 UI 契约缺口：ring 记录 `en0 is up ... caps=0`，并四次记录
+`IO80211Interface uc type 0 refused (ioctl path)`。现有 0304 实现的
+`IO80211Interface::newUserClient()` 明确返回 `kIOReturnUnsupported`，只提供 BSD ioctl
+路径；真实 iPhone X registry 则有 `IO80211APIUserClient`（`IOUserUserClient`）实例。
+0389 中的 `leave` 是 wifid 为新一轮 join 做的显式清理，随后 join/DHCP/ARP 成功，不能当作
+无线链路意外掉线。0389 已消耗，不重跑。
+
+下一步只做离线工作：准备最小 type-0 `IO80211APIUserClient` 生命周期路径并评估合适的
+`en0` capability 广告，静态验证后再决定是否需要新一轮上机。不要改动已通过的 SMMU/BME、
+WPA2、DHCP/ARP 路径。

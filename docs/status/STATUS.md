@@ -5,10 +5,10 @@
 
 ## 一句话
 
-0389 已按授权只启动一次：与 0388 相同的 Wi-Fi 代码，只把 `marble-audio=3` 改为 `1`，
-避免音频先占 CB74；KEEPALIVE 启动已交接。操作者初报 Wi-Fi 看似连上后自行断开，状态栏图标仍空心；
-ring 尚未回收，不能判定失败阶段。需停止额外连接尝试，回 Recovery 后收集身份匹配 ring。
-Wi-Fi/GPU 预算为 **89/120**、**247/300**。
+0389 已完成一次授权启动并回收身份匹配 ring：将 `marble-audio=3` 改为 `1` 后，
+音频不再占 CB74，Wi-Fi SMMU/BME/MHI/固件栈、`en0`、扫描、WPA2 join、DHCP 和 ARP
+均通过。操作者看到的空心图标对应剩余 UI 契约缺口：`IO80211Interface uc type 0 refused`
+四次，`en0 caps=0`；底层没有 `net-if-down` 或 link-loss。Wi-Fi/GPU 预算为 **89/120**、**247/300**。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
@@ -17,6 +17,31 @@ MarbleAudio 已用 SID `0x1801`、CB74 建立 DMA context；slot 6 冲突来自�
 `1161376/5994`；精确构建源码确认 SWEETLOG 的 total/seq 每次 kernel boot 都从零开始，所以
 这是预期的 boot-local 计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效，
 不重跑 0388。
+
+## 2026-12-19 · 0389 Wi-Fi 底层连通通过，UI 图标契约待修
+
+0389 镜像 SHA-256
+`9e80e19fcba9edf3b003e416384637c718745390716a470611e719552a8a0f3e`，
+`marbletime=1797690084`。预检通过后只执行一次 RAM-only `fastboot boot`，Sending/Booting
+均 OKAY；回 Recovery 后 ring 身份匹配，SWEETLOG `total=322441/seq=259`。
+
+`marble-audio=1` 的 stage-0 skip 见证出现，且无 SMMU conflict。Wi-Fi 从 SMMU step 1 走到
+step 7，完成 MSI/BME/MHI/BHI/firmware-and-stack-ready；`en0` up，5 次 scan；`wifid`
+发起 WPA2 join（`ssid_len=8 key_len=32 cipher=6`），`join finished: result=0`，状态读回
+为 4（UP），随后 DHCP ACK `192.168.144.72`、DNS `192.168.144.25`、`configd en0 add address`
+及多次双向 ARP。没有 `net-if-down`、`link lost` 或 runtime failure。0389 因此是当前范围内的
+Wi-Fi 底层/网络连通通过。
+
+剩余问题是 UI-facing IOKit 契约：`en0 is up ... caps=0`，并记录四次
+`IO80211Interface uc type 0 refused (ioctl path)`。当前 `0304-marble-wifi-net-interface.patch`
+明确让 `IO80211Interface::newUserClient()` 返回 `kIOReturnUnsupported`，而真实 iPhone X
+registry 有 `IO80211APIUserClient` / `IOUserUserClient`。空心图标与此一致；ring 中的 `leave`
+是 wifid 在重新 join 前的显式清理，之后 join/DHCP/ARP 持续成功，不是无线链路掉线证据。
+
+0389 不重跑。下一步留在离线：先准备最小、生命周期安全的 type-0
+`IO80211APIUserClient`/capability 补丁并静态验证；不要改动已经通过的 SMMU、BME、WPA2、
+DHCP 或 ARP 路径。完整证据见
+[0389 result](../../verify/touch-gpu-wifi-audio-0389-20261219/result.md)。
 
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
