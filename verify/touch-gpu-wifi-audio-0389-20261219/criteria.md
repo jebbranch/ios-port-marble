@@ -43,9 +43,16 @@ The complete command line is the 0388 frozen command line with only
   sectors, HFSX `HX`, 4096-byte allocation blocks, 4,194,304 total blocks,
   positive free blocks, and pre-ring `SWEETLOG` total/sequence.
 - Verify the exact image size/hash and `marbletime=1797690084` immediately
-  before launch. The post-ring identity must match. Record whether post-ring
-  counters advance; if not, report the same explicit criterion deviation as
-  0388 rather than treating it as a stale ring or retrying the image.
+  before launch. The post-ring identity must match and the captured ring must
+  contain this boot's audio-skip and Wi-Fi runtime witnesses.
+- Record the pre-ring and post-ring `SWEETLOG` counters, but do not require
+  cross-boot monotonic growth. The exact logger source used for this kernel
+  (`out/wifi-repair-0387/marble-unified-20261219.complete.patch`, SHA-256
+  `024aef33b9041a6465edea43a4e48c88d1c42d924d8684e30892a410e47b86c3`)
+  defines `marble_log_total` in zero-initialized BSS and initializes the
+  flusher's `flushed` and `seq` to zero on each kernel boot. A new post-ring
+  may therefore have lower counters than the pre-ring; identity plus
+  current-run markers are the freshness test.
 - Do not change the CB74 allowlist, force a route, overwrite an occupied
   SMR/S2CR, or enable BME outside the existing Wi-Fi runtime's successful
   SMMU path.

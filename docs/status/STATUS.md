@@ -9,9 +9,10 @@
 snapshot 以 `EBUSY` 失败关闭，并记录 `slot=6 reason=2`、候选 `CB74`、
 `SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录 MarbleAudio 已用 SID
 `0x1801`、CB74 建立 DMA context；slot 6 冲突来自本轮音频路径。`en0` 控制端点仍未就绪，
-Wi-Fi 不可用。注意 ring 的 `marbletime` 匹配，但 post
-`total/seq=278275/271` 低于 pre-ring `1161376/5994`，冻结的计数递增条件未通过；
-不要重跑 0388。Wi-Fi/GPU 预算为 **88/120**、**246/300**。
+Wi-Fi 不可用。0388 post `total/seq=278275/271` 低于 pre-ring `1161376/5994`；
+精确构建源码确认 SWEETLOG 的 total/seq 每次 kernel boot 都从零开始，所以这是预期的 boot-local
+计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效。不要重跑 0388。Wi-Fi/GPU 预算为
+**88/120**、**246/300**。
 
 用户照片中的 panic 是 `shared_region_pager_data_return`，而 `handshake structure not
 initialized` 是次级 KDP 报告信息；缺少完整回溯，尚不能确定触发 pageout 的对象/进程，
@@ -39,8 +40,9 @@ RAMDisk segment、ADT mapping、prelink、marker 与 588/590 B boot line 全部�
 同一 ring 在 Wi-Fi 之前记录 `MarbleAudio: DMA stream=1801 ... bank=74` 和 DSP framework ready；
 对应的 0388 integrated source 在 `marble-audio=3` 时由 `native_marble_audio_dma_prepare()`
 先选 CB74、再写 SID `0x1801` 到 slot 6。因此这次候选 bank 冲突由本轮 MarbleAudio DMA
-context 造成，Wi-Fi allowlist 又仅准 CB74。Wi-Fi 没有修复。ring 计数递增判据失败
-（post `278275/271` 小于 pre `1161376/5994`），原因待查；0388 不重跑。下一轮只把
+context 造成，Wi-Fi allowlist 又仅准 CB74。Wi-Fi 没有修复。post `278275/271` 小于 pre
+`1161376/5994`，但源码确认 logger 的 total/seq 在每次 kernel boot 都重置；计数按 boot 记录，
+身份与本轮 marker 才是新鲜度判据。0388 不重跑。下一轮只把
 `marble-audio` 从 3 改为 1，禁止 audio DMA 分配、保留非零参数以跳过 legacy APM 路径，
 其余 Wi-Fi 参数不动；该轮不测音频。预算更新为 Wi-Fi **88/120**、GPU **246/300**。
 判据/构建/静态报告见

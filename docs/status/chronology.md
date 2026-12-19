@@ -1630,9 +1630,12 @@ pre-ring 为 `total=1161376/seq=5994`。用户明确授权后，只执行一次 
 `fastboot boot`，Sending/Booting 均 OKAY，未进行 flash/erase/format 或分区操作。用户报告重启后，
 Recovery ADB 状态确认，回收 ring。
 
-ring 含匹配的 `marbletime=1797668190` 和 0388 Wi-Fi marker，但头部 `total=278275/seq=271`
-低于 pre-ring，故冻结判据要求的计数递增未通过；回退原因未确定。仍保留 ring 中的本轮诊断值，并将
-此偏差明确记录，不重跑 0388。PCI Command 两次均为
+ring 含匹配的 `marbletime=1797668190` 和 0388 Wi-Fi marker，头部为 `total=278275/seq=271`，
+低于 pre-ring。后续审计本轮 exact integrated source（patch SHA-256
+`024aef33b9041a6465edea43a4e48c88d1c42d924d8684e30892a410e47b86c3`）确认：
+`marble_log_total` 位于零初始化 BSS，flush thread 的 `flushed/seq` 每次 kernel boot 都从 0 开始，
+因此计数是 boot-local，不能要求跨 boot 单调递增。0388 冻结判据的该项原先过严；本轮 ring 的唯一
+identity 和本轮 marker 仍有效。保留预检与 post 计数供审计，不重跑 0388。PCI Command 两次均为
 `before=after=0x100002 action=0 errno=0`；MSI capability 通过，SMMU snapshot 以
 `EBUSY/step=1` 失败关闭。marker 捕获 `slot=6 reason=2 sid=0x1c01 bank=74
 smr=0x80001801 s2cr=0x4a`，即候选 bank 冲突。身份匹配 ring 更早记录

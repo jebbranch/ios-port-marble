@@ -40,10 +40,14 @@ The new capture is kept locally (device logs are not committed):
   0388 Wi-Fi runtime and conflict marker.
 - **Frozen counter-advance criterion did not pass:** post-ring total/sequence
   (`278275 / 271`) are lower than the pre-ring values (`1161376 / 5994`).
-  The reason for this regression is not established. Therefore the capture is
-  an image-identity-matched diagnostic observation, but the ring does not meet
-  every frozen acceptance condition. Do not silently treat the counters as
-  monotonic or retry 0388.
+  A later audit of the exact integrated XNU patch used by 0388
+  (`024aef33b9041a6465edea43a4e48c88d1c42d924d8684e30892a410e47b86c3`)
+  explains this: `marble_log_total` is static BSS, and the flush thread's
+  `flushed` and `seq` are initialized to zero on every kernel boot. These
+  counters are per-boot, not monotonic across boots. The cross-boot increment
+  check in the frozen 0388 criteria was therefore overstrict; the unique
+  matching identity and current Wi-Fi markers make this ring the 0388
+  diagnostic record. Do not retry 0388.
 
 ## Wi-Fi result
 
@@ -91,5 +95,6 @@ does not establish or refute a causal relationship with Wi-Fi.
 0388 is consumed and must not be retried. Hardware budgets are now Wi-Fi
 **88/120** and GPU **246/300**. Keep the route fail-closed; next investigate
 the interaction between the independently allocated MarbleAudio CB74 and the
-Wi-Fi CB74 allowlist. Separately determine why the SWEETLOG counters regressed
-across this boot.
+Wi-Fi CB74 allowlist. For future boots, record the pre-ring counters but use
+the unique image identity and current-run witnesses—not cross-boot counter
+growth—to validate the ring.

@@ -8,4 +8,7 @@ observation after handoff.
 
 Before launch, commit the frozen [`criteria.md`](criteria.md), perform the
 immediate read-only Recovery preflight, record the pre-ring counters, and
-reconfirm the image size/hash and `marbletime`. Do not boot if any gate fails.
+reconfirm the image size/hash and `marbletime`. After launch, validate the
+same identity and require current-run audio-skip/Wi-Fi witnesses; the
+SWEETLOG total/sequence are per-boot and are recorded without a cross-boot
+monotonicity requirement. Do not boot if any live preflight gate fails.

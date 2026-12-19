@@ -12,6 +12,7 @@
   "marbletime": "1797690084",
   "boot_line_bytes": 588,
   "boot_line_budget": 590,
+  "ring_counter_semantics": "per-boot; log total and flush sequence reset each kernel boot",
   "marble_audio_mode": 1,
   "only_semantic_cmdline_change": "marble-audio=3 to marble-audio=1",
   "kernel_segments_verified": 10,
