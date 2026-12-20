@@ -1,5 +1,5 @@
 diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
-index badbb01..106dfd6 100644
+index badbb01..1e194df 100644
 --- a/bsd/dev/marble_adsp.c
 +++ b/bsd/dev/marble_adsp.c
 @@ -17,7 +17,8 @@
@@ -20,7 +20,7 @@ index badbb01..106dfd6 100644
  
  #define PAS_ID          1
  #define ADSP_REGION_PA  0x9fd00000u     /* live DT adsp_region@9fd00000 */
-@@ -202,6 +204,94 @@ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
+@@ -202,6 +204,120 @@ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
  	    (unsigned long long)r1, (unsigned long long)r2);
  }
  
@@ -80,7 +80,7 @@ index badbb01..106dfd6 100644
 +	if (mode != 1) {
 +		goto done;
 +	}
-+	/* INFO is a fast SMC64 query, as in the vendor convention probe.
++	/* INFO is a standard SMC64 query, as in the vendor wrapper.
 +	 * The argument is the SiP-owned PIL/7 function number, not a pointer. */
 +	/* The vendor wrapper issues INFO_IS_CALL_AVAILABLE as standard SMC64. */
 +	answer = sa_pas_query_call(0, 0x42000601ull, 0x02000207ull);
@@ -109,27 +109,58 @@ index badbb01..106dfd6 100644
 +	    calls, supported, unknown);
 +	marble_log_sync();
 +}
++
++static int
++sa_pas_should_reset(int reboot)
++{
++	return reboot == 1;
++}
 +#undef PASQ_LOG
 +/* PASQ1 END */
++
++static void
++sa_pas_reset_after_query(void)
++{
++	static const char reset_line[] =
++	    "MARBLE PASQ1: PSCI SYSTEM_RESET after query\n";
++
++	marble_log_append(reset_line, (int)sizeof(reset_line) - 1);
++	marble_log_sync();
++	{
++		register uint64_t x0 __asm("x0") = 0x84000009ull;
++
++		__asm volatile ("dsb sy" ::: "memory");
++		__asm volatile ("smc #0" : "+r"(x0) ::
++		    "x1", "x2", "x3", "memory");
++	}
++	for (;;) {
++		sa_wait(1000);
++	}
++}
 +
  /* Copy from a device mapping into normal memory.  XNU's memcpy uses 32-byte
   * ldp/stp loads that fault on unaligned Device memory, so read byte-wise.
   */
-@@ -384,6 +474,7 @@ static void
+@@ -384,6 +500,8 @@ static void
  marble_adsp_thread(void *arg, wait_result_t result)
  {
  	int enabled = 0;
 +	int pas_query = 0;
++	int reboot = 0;
  	uint64_t blob_pa = 0, blob_size = 0;
  	DTEntry mmap_entry;
  	const void *prop = NULL;
-@@ -403,6 +494,11 @@ marble_adsp_thread(void *arg, wait_result_t result)
+@@ -403,6 +521,15 @@ marble_adsp_thread(void *arg, wait_result_t result)
  
  	(void)arg;
  	(void)result;
 +	(void)PE_parse_boot_argn("marblepasq", &pas_query, sizeof(pas_query));
 +	if (pas_query != 0) {
 +		sa_pas_query(pas_query);
++		(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++		if (sa_pas_should_reset(reboot)) {
++			sa_pas_reset_after_query();
++		}
 +		goto out; /* Exclusive: cannot fall through to amp/firmware/PAS init. */
 +	}
  	(void)PE_parse_boot_argn("marbleadsp", &enabled, sizeof(enabled));

@@ -79,6 +79,9 @@ int main(void) {
   assert(strstr(logbuf, "support pas=12 supported=0"));
   assert(strstr(logbuf, "done calls=3 supported=0x1 unknown=0"));
   assert(strstr(logbuf, "firmware=0"));
+  assert(!sa_pas_should_reset(0));
+  assert(sa_pas_should_reset(1));
+  assert(!sa_pas_should_reset(2));
 
   memset(logbuf, 0, sizeof logbuf); loglen = calls = 0;
   mode = 3; sa_pas_query(1);
