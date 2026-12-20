@@ -17,10 +17,13 @@
 仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；结果写 ring 后由查询线程
 同步并请求 PSCI reset，尚无设备侧支持结果。中间版本因 SCM INFO 调用 convention、
 旧 prelink 和缺少 PASQ 专用自动复位被否决；最终版使用标准 SMC64，并按本轮内核
-重算 `prelink.rel`。用户已授权单次 RAM-only 启动；现在先做 Recovery/存储/ring
-只读前置核验，尚未执行 fastboot。详见
+重算 `prelink.rel`。Recovery/存储/ring 严格前检通过后，已在 2026-12-21
+02:29:57–02:29:59 +08:00 完成唯一一次 RAM-only 启动，Sending/Booting 均
+`OKAY`；现在等待镜像自身复位与身份匹配 ring。独立 PASQ 启动 **1/1**，
+不自动重试；Wi-Fi/GPU/audio profile 均未启用，原子系统预算不变。详见
 [`0396 build`](../../verify/sensor-modem-0396/build.md) 与
-[`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json)。
+[`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json) 与
+[`0396 result`](../../verify/sensor-modem-0396/result.md)。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、

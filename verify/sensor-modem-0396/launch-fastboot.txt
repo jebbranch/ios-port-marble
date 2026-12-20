@@ -1,0 +1,9 @@
+Started: 2026-12-21T02:29:57.187666+08:00
+Image SHA256: 4b7b72552edb61dbc001268a40fd4530717bc7e5959f7bda2873d42978760ebe
+Exactly one fastboot -s <your-device> boot; no flash/erase/slot commands
+Sending 'boot.img' (107580 KB)                     OKAY [  2.513s]
+Booting                                            OKAY [  0.108s]
+Finished. Total time: 2.660s
+Exit code: 0
+Elapsed seconds: 2.682
+Finished: 2026-12-21T02:29:59.870142+08:00
