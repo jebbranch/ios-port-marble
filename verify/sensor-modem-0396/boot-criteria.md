@@ -29,10 +29,13 @@ explicitly authorized diagnostic launch.
    stop without boot.
 3. Execute exactly one `fastboot -s <device> boot <image>`; no `flash`, erase,
    slot, partition, or modem-state writes. Wait for the image's own reset.
-4. Read the ring from Recovery and accept it only if `MARBLE CFG1` contains
-   the frozen `marbletime`, ring magic/sequence/counter advance, PAS begin/result
-   records are present or the explicit pre-call witness proves the call
-   blocked, and the reset marker precedes handoff.
+4. Read the ring from Recovery and establish freshness using a valid ring
+   header, the frozen `marbletime` in `MARBLE CFG1`, and this candidate's new
+   PASQ witnesses. SWEETLOG total/sequence restart at zero on every kernel
+   boot; they need not exceed the previous boot's values. A completed query
+   requires its begin/return/result chain and the reset marker before reset.
+   A pre-call witness without its return is partial failure evidence only;
+   it does not establish PAS support or a completed reset.
 5. Never retry this image automatically. A missing or mismatched ring is
    inconclusive; report it and ask before another boot.
 
@@ -40,3 +43,11 @@ This is a baseband capability query, not modem bring-up. PAS 4/12 support is
 only a TZ-reported bit; it does not prove MPSS/SLPI firmware can boot or that
 cellular service works. Sensor codec host tests likewise do not prove SLPI,
 IOHID, or CoreMotion runtime support.
+
+## Launch preflight
+
+At 2026-12-21 02:27 local time, the read-only Recovery preflight passed:
+product marble, established userdata geometry, HFSX `HX`, block size 4096,
+total blocks 4194304, free blocks 367066, SWEETLOG total/sequence 316845/422.
+The exact final-image static preflight and strict PASQ ASan/UBSan host test
+were rerun before handoff. Evidence: [`preflight-launch.json`](preflight-launch.json).
