@@ -5,6 +5,16 @@
 
 ## 一句话
 
+0394 DPU page-flip 候选已完整构建并通过静态核验，尚未启动。候选只在
+framebuffer / pipe / SMMU 判据全部通过后启用；下一步是 Recovery 只读预检，
+再按授权做一次 RAM-only `fastboot boot`。预算当前为 Wi-Fi **95/120**、
+GPU **253/300**，启动后分别变为 **96/120**、**254/300**。黑色撕裂仍待实机目测。
+
+完整 0394 判据、构建记录和静态报告见
+[`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
+[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)。
+
 0393 纯计时诊断已完成：匹配 ring 证明充电状态在约 3 秒轮询中正确切换，
 `IOPMPowerSource::updateStatus()` 最长 638 微秒；插拔状态切换附近 UI 帧持续推进。
 末尾另有约 2 秒画面停更，但当时充电状态保持接入，ring 在恢复前结束，不能把它

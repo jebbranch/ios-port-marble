@@ -6,6 +6,28 @@
 
 ---
 
+## 2026-12-20 · 0394 DPU scanout 候选构建完成，等待单次启动
+
+0394 在隔离的完整源码树中加入失败关闭的 DPU page-flip scanout 路径。
+DPU 几何、pipe decode、flush mask、slot 顺序和源地址边界测试均通过；
+0393 baseline、0384/0385 versioned patches 和保留的本地 Torch 源 overlay
+一并用于构建。主 `trees/dev/dxb/xnu` 中的未提交修改没有被删除或覆盖。
+
+第一轮 numbered-patch build 发现 0361/0362/0363/0365 patch 文件格式损坏，
+因此没有采用该产物。改用从 pinned XNU tag 重放的 unified source patch，
+并从主树本地依赖恢复 DXB；最终 XNU build exit 0。prelink、RAMDisk、payload
+和 Android boot v4 静态验证通过，`static-preflight.json` 证明 10 个内核段、
+RAMDisk、ADT 映射、唯一 CNTP NOP 和 DPU/Wi-Fi/framebuffer/battery markers
+均匹配。镜像 `marbletime=1797768770`，image size 122,912,768 B，SHA-256
+`1301e7a00cd1fbcfdcf3c5f126f0cbbfcc9a3b07eeb9a4691a7804ae2691f947`。
+
+尚未操作设备。用户已授权候选准备好后直接做一次 RAM-only 启动；立即
+Recovery 预检通过后启动并等待操作者目测黑色撕裂，再回 Recovery 收匹配 ring。
+0394 消耗后预算为 Wi-Fi **96/120**、GPU **254/300**。判据、构建和静态证据见
+[`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
+[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)。
+
 ## 2026-12-20 · 0393 充电响应计时结果：电池更新路径未见多秒阻塞
 
 0392's matching ring showed battmgr `usb-online` change across cable

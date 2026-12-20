@@ -199,7 +199,8 @@ def verify(args):
         "payload_segment_count": segment_count,
         "ramdisk_bytes": len(fwblob),
         "ramdisk_entries": len(entries),
-        "ramdisk_changed_entries_vs_0388": changed_entries,
+        "ramdisk_reference": args.base_label,
+        f"ramdisk_changed_entries_vs_{args.base_label}": changed_entries,
         "ramdisk_phys": hex(expected_ramdisk[0]),
         "ramdisk_size_padded": hex(expected_ramdisk[1]),
         "prelink": prelink,
@@ -216,6 +217,8 @@ def main():
     parser.add_argument("--payload", type=Path, required=True)
     parser.add_argument("--ramdisk", type=Path, required=True)
     parser.add_argument("--base-ramdisk", type=Path, required=True)
+    parser.add_argument("--base-label", default="0388",
+                        help="label for the supplied reference RAMDisk (default: 0388)")
     parser.add_argument("--prelink-dir", type=Path, required=True)
     parser.add_argument("--expected-cmdline", required=True)
     parser.add_argument("--extra-marker", action="append", default=[],
