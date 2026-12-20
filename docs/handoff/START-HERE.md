@@ -70,7 +70,7 @@ SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
 | ADSP 控制面 / 数据面 | ✅ | `GRAPH_OPEN/PREPARE/START`、`DATA_BUFFER done status=0` |
-| Wi-Fi 底层 / UI | 🚧 | 0389 已通过关联、DHCP、ARP；0385 type-0 `IO80211APIUserClient` 候选已静态验证，当前等设备 Recovery 做一次 UI 测试 |
+| Wi-Fi 底层 / UI | 🚧 | 0389 的关联、DHCP、ARP 通过；0385 确认 type-0 open 可用但 selector/caps 尚未实现。0386 fit 缩放启用但触控转换错误；0387 已修正并通过静态门，待单次 Recovery 测试 |
 | 音频出声 | ⏸ 未证 | 音频暂停在 73/120；0298 只完成离线验证 |
 
 ## 5. 音频数据面参考配置（当前暂停，不要自动重开）
@@ -105,10 +105,10 @@ MARBLE GLINK: data_buffer: dst=0x40bd done status=0
 ## 6. Wi-Fi 当前入口
 
 当前判决以 [`docs/status/STATUS.md`](../status/STATUS.md) 为准：0389 的底层 Wi-Fi
-通过，空心状态栏图标对应 IOKit type-0 user-client 缺口。0385 候选镜像与冻结判据见
-[`verify/wifi-ui-0385-20261220`](../../verify/wifi-ui-0385-20261220/)；它只尝试打开
-`IO80211APIUserClient` 并记录 selectors，capability bits 和 radio/network 路径不变。
-启动前仍要等 serial `2aa26095` 处于 Recovery 并完成即时预检。
+已通过关联、DHCP、ARP；0385 确认 type-0 `IO80211APIUserClient` 可以打开，但
+selector 仍拒绝且 `en0 caps=0`，所以空心图标问题尚未修复。0386 证明逻辑画布 fit
+marker 生效，但触控公式错误且本轮无法测试。0387 只修触控归一化，候选、静态报告、
+冻结判据和 Recovery 预检见 [`verify/wifi-ui-0387-20261220`](../../verify/wifi-ui-0387-20261220/)。
 
 ```bash
 # 1. 首次构建时预置 Wi-Fi 依赖与固件；已有锁定依赖则不重复拉取

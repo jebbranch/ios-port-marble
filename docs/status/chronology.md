@@ -6,6 +6,51 @@
 
 ---
 
+## 2026-12-20 · 0387 panel-normalized touch candidate built; Recovery preflight passed
+
+0386's ring matched `marbletime=1797740429` and proved the display fit path was
+active with `MARBLE FB FIT: logical=1125x2436 panel=1080x2400 mode=scale`.
+The operator could not test the interface because touch landed incorrectly.
+The 0386 source mapped a physical x/y sample by multiplying it by the logical
+extent, but did not divide by the logical extent to return the normalized
+16.16 HID coordinate. 0386 is consumed and will not be relaunched.
+
+0387 changes only that fit-mode HID conversion: panel x/y pixels are normalized
+directly by the panel extents (1080x2400), independent of framebuffer scaling.
+The host test checks origin, midpoint and last pixel; it passes along with the
+0386 fit and framebuffer owner-fence regression tests. The complete linked
+kernel, matching 13-kext prelink and 39-entry RAMDisk were rebuilt. Static
+validation passed: image 122,896,384 bytes, SHA-256
+`0c9d25eafc4cabc206d825ab07c8c48f290b7268a9ee8bc4208d72e193920956`,
+`marbletime=1797741356`, boot line 588 bytes, one CNTP NOP, all 10 kernel
+segments, RAMDisk segment, ADT mapping, and unique framebuffer/HID markers.
+
+Immediate read-only preflight on serial `2aa26095` passed: Recovery,
+product `marble`, userdata geometry `24858624 / 470183896` sectors, HFSX `HX`,
+4096-byte blocks, 4,194,304 total blocks, 386,109 free blocks, pre-ring
+`321916/306`; no device writes. The user authorized launch after packaging, so
+the next action is exactly one RAM-only `fastboot boot` via
+`scripts/boot_interactive.sh`. See [0387 criteria](../../verify/wifi-ui-0387-20261220/criteria.md),
+[build](../../verify/wifi-ui-0387-20261220/build.md),
+[preflight](../../verify/wifi-ui-0387-20261220/preflight-launch.json), and
+[static report](../../verify/wifi-ui-0387-20261220/static-preflight.json).
+
+## 2026-12-20 · 0386 framebuffer fit launched; touch coordinate transform was incorrect
+
+0386 launched once from Recovery using the interactive RAM-only script. Sending
+and Booting both returned `OKAY`; the phone returned to Recovery. The ring
+matched `marbletime=1797740429`, `total=321916/seq=306`, and contained the
+1125x2436-to-1080x2400 fit marker. The operator reported that touch was
+incorrect and the interface could not be tested.
+
+Review found the HID formula multiplied panel coordinates by the logical
+extent without dividing by the logical extent to return normalized 16.16
+values. The ring's 180 touch logs are raw panel pixels, not the computed HID
+event values; they do not independently prove the faulty normalized output.
+The 0386 result is recorded at
+[`result.md`](../../verify/wifi-ui-0386-20261220/result.md). 0386 is consumed;
+0387 is the isolated correction.
+
 ## 2026-12-20 · 0385 Wi-Fi type-0 user-client result; display crop root cause
 
 0389's ring established that the radio, SMMU/BME/MHI, association, DHCP and ARP

@@ -62,6 +62,10 @@ def verify(args):
             "kernel.adsp differs from raw kernel beyond the unique CNTP NOP")
     require(kernel.count(CNTP) == 0, "patched kernel still contains CNTP_CTL")
     require(kernel.count(MARKER.encode()) == 1, "0385 kernel marker is not unique")
+    extra_markers = args.extra_marker or []
+    for marker in extra_markers:
+        require(kernel.count(marker.encode()) == 1,
+                f"extra kernel marker is not unique: {marker}")
 
     symbols = subprocess.check_output(["xcrun", "nm", "-gU", str(args.kernel)], text=True)
     require("__ZN20IO80211APIUserClient10gMetaClassE" in symbols and
@@ -154,6 +158,9 @@ def verify(args):
     require(len(image) == ramdisk_offset + ((ramdisk_size + 4095) // 4096) * 4096 +
             signature_size, "Android boot image has unexpected trailing bytes")
     require(image.count(MARKER.encode()) == 1, "0385 marker is not unique in the boot image")
+    for marker in extra_markers:
+        require(image.count(marker.encode()) == 1,
+                f"extra marker is not unique in the boot image: {marker}")
 
     prelink = {}
     for name, size in (("prelink.bin", 48185344),
@@ -180,6 +187,11 @@ def verify(args):
         "marker_count_kernel": kernel.count(MARKER.encode()),
         "marker_count_image": image.count(MARKER.encode()),
         "user_client_class_symbols": True,
+        "extra_markers": [
+            {"marker": marker, "count_kernel": kernel.count(marker.encode()),
+             "count_image": image.count(marker.encode())}
+            for marker in extra_markers
+        ],
         "command_line": cmdline,
         "boot_line_bytes": len(cmdline_bytes),
         "payload_bytes": len(payload),
@@ -206,6 +218,8 @@ def main():
     parser.add_argument("--base-ramdisk", type=Path, required=True)
     parser.add_argument("--prelink-dir", type=Path, required=True)
     parser.add_argument("--expected-cmdline", required=True)
+    parser.add_argument("--extra-marker", action="append", default=[],
+                        help="additional exact marker that must occur once in kernel and image")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     result = verify(args)

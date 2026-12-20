@@ -5,13 +5,13 @@
 
 ## 一句话
 
-0385 已完成一次授权启动并回收身份匹配 ring：type-0 `IO80211APIUserClient`
-已成功创建十次，Wi-Fi 的 SMMU/BME/MHI/固件栈、扫描、WPA2 join、DHCP 和 ARP
-仍然通过；ring 没有 `net-if-down` 或 `link lost`。空心图标仍在，因为 selector
-仍是有界拒绝且 `en0 caps=0`。本轮同时钉住了新的显示根因：用户态看到的
-`375x812` 是 1125x2436 的 iPhone X 逻辑画布，当前代码不缩放而是拷贝到
-1080x2400 面板并裁掉边缘。下一步是离线准备“保留 375x812、完整缩放到面板”的候选。
-Wi-Fi/GPU 预算为 **90/120**、**248/300**。
+0386 已启动一次并回收身份匹配 ring：完整 fit marker 证明 1125x2436 画布
+已缩放至 1080x2400 面板，但操作者报告触控位置不对、无法测试界面。
+原因已定位为 0386 HID 归一化漏除逻辑宽高，点位被放大。0387 已离线修成
+`x/1080`、`y/2400` 的面板归一化；候选和静态门已完成，当前已做 Recovery/HFSX
+即时只读预检，下一步按授权直接单次启动。Wi-Fi 图标/连接本轮未测。
+预算仍为 Wi-Fi **91/120**、GPU **249/300**，0387 启动后将分别更新为 **92/120**、
+**250/300**。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
@@ -45,6 +45,23 @@ Wi-Fi 的显式 `leave`/rejoin 后仍完成关联、DHCP 与 ARP，没有意外�
 1080x2400 面板，正好解释浏览器 UA 的 375x812 与键盘两侧按钮缺失。
 完整判决见 [`result`](../../verify/wifi-ui-0385-20261220/result.md)。
 0385 不重跑；预算已更新为 Wi-Fi **90/120**、GPU **248/300**。
+
+## 2026-12-20 · 0386 framebuffer fit 实机结果与 0387 触控修正候选
+
+0386 保留 1125x2436 / 375x812 用户态画布，新增整屏 fit 到 1080x2400 面板。
+启动 ring 匹配 `marbletime=1797740429`，并出现唯一
+`MARBLE FB FIT: logical=1125x2436 panel=1080x2400 mode=scale`。操作者报告触控
+坐标不正确，界面无法测试。代码核对发现 0386 将物理触控坐标乘以逻辑尺寸比例后，
+遗漏 HID 归一化所需的除法；因此不是面板触控采样或坐标来源偏移。
+
+0387 只修 fit 模式下 HID 的 16.16 归一化为面板原始坐标除以面板宽高，
+不再把 UIKit 逻辑尺寸乘进事件值。归一化边界测试、framebuffer fit 和 owner-fence
+回归均通过；完整内核/prelink/镜像重新构建，静态校验包含唯一 fit/HID marker。
+即时 Recovery 预检通过：HFSX `HX`、4096 B blocks、free `386109`，
+pre-ring `321916/306`。判据、构建、静态和预检证据见
+[`0387 criteria`](../../verify/wifi-ui-0387-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0387-20261220/build.md)、
+[`static preflight`](../../verify/wifi-ui-0387-20261220/static-preflight.json)。
 
 ## 2026-12-19 · 0389 Wi-Fi 底层连通通过，UI 图标契约待修
 
