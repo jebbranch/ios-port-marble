@@ -1,0 +1,187 @@
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 5614c32..199bc2b 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -171,6 +171,7 @@ public:
+ 	uint32_t      fWidth, fHeight, fRowBytes;
+ 	uint32_t      fLogicalW, fLogicalH;     /* size reported to userland */
+ 	int32_t       fOffX, fOffY;             /* logical origin of the panel */
++	bool          fScaleToPanel;            /* preserve the logical canvas, fit it to the panel */
+ 	uintptr_t     fPixels;          /* kernel mapping of the panel memory */
+ 	IOMemoryMap  *fMap;
+ 	MarbleSurface *fSurface;         /* the panel memory as an IOSurface */
+@@ -259,8 +260,9 @@ AppleCLCD::start(IOService *provider)
+ 		fLogicalW = MARBLE_FB_LOGICAL_W;
+ 		fLogicalH = MARBLE_FB_LOGICAL_H;
+ 	}
+-	fOffX = (int32_t)(fLogicalW - fWidth) / 2;
+-	fOffY = (int32_t)(fLogicalH - fHeight) / 2;
++	fScaleToPanel = !native && (fLogicalW != fWidth || fLogicalH != fHeight);
++	fOffX = fScaleToPanel ? 0 : (int32_t)(fLogicalW - fWidth) / 2;
++	fOffY = fScaleToPanel ? 0 : (int32_t)(fLogicalH - fHeight) / 2;
+ 	fLock = IOLockAlloc();
+ 	fClients = OSArray::withCapacity(4);
+ 	fSurface = marble_surface_create_physical(fPhys, fWidth, fHeight, fRowBytes, MARBLE_FB_FORMAT_BGRA);
+@@ -300,6 +302,15 @@ AppleCLCD::start(IOService *provider)
+ 	if (rateLen > 0 && rateLen < (int)sizeof(rateLine)) {
+ 		marble_log_append(rateLine, rateLen);
+ 	}
++	if (fScaleToPanel) {
++		char fitLine[128];
++		int fitLen = snprintf(fitLine, sizeof(fitLine),
++		    "MARBLE FB FIT: logical=%ux%u panel=%ux%u mode=scale\n",
++		    fLogicalW, fLogicalH, fWidth, fHeight);
++		if (fitLen > 0 && fitLen < (int)sizeof(fitLine)) {
++			marble_log_append(fitLine, fitLen);
++		}
++	}
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	setProperty("external", false);
+@@ -726,6 +737,101 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ 			w = (int32_t)s->width;
+ 			h = (int32_t)s->height;
+ 		}
++		int32_t sw = (int32_t)get32(a, 8);
++		int32_t sh = (int32_t)get32(a, 12);
++		if (sw <= 0) {
++			sw = w;
++		}
++		if (sh <= 0) {
++			sh = h;
++		}
++		if (fScaleToPanel) {
++			/*
++			 * Keep the iPhone X logical canvas exposed to UIKit, but fit
++			 * every destination rectangle to the real panel. The old path
++			 * subtracted fOffX/fOffY and clipped; that made the 1125x2436
++			 * keyboard lose its edge controls on the 1080x2400 panel.
++			 */
++			int32_t srcX = sx;
++			int32_t srcY = sy;
++			int32_t srcW = sw;
++			int32_t srcH = sh;
++			int32_t dstX = dx;
++			int32_t dstY = dy;
++			int32_t dstW = w;
++			int32_t dstH = h;
++			if (srcX < 0) {
++				srcW += srcX;
++				srcX = 0;
++			}
++			if (srcY < 0) {
++				srcH += srcY;
++				srcY = 0;
++			}
++			if (srcX >= (int32_t)s->width || srcY >= (int32_t)s->height ||
++			    srcW <= 0 || srcH <= 0) {
++				if (!source) {
++					s->release();
++				}
++				continue;
++			}
++			if (srcX + srcW > (int32_t)s->width) {
++				srcW = (int32_t)s->width - srcX;
++			}
++			if (srcY + srcH > (int32_t)s->height) {
++				srcH = (int32_t)s->height - srcY;
++			}
++			int64_t rawPX0 = ((int64_t)dstX * fWidth) / fLogicalW;
++			int64_t rawPY0 = ((int64_t)dstY * fHeight) / fLogicalH;
++			int64_t rawPX1 = (((int64_t)dstX + dstW) * fWidth + fLogicalW - 1) / fLogicalW;
++			int64_t rawPY1 = (((int64_t)dstY + dstH) * fHeight + fLogicalH - 1) / fLogicalH;
++			int64_t rawPW = rawPX1 - rawPX0;
++			int64_t rawPH = rawPY1 - rawPY0;
++			int32_t px0 = rawPX0 < 0 ? 0 : (rawPX0 > fWidth ? fWidth : (int32_t)rawPX0);
++			int32_t py0 = rawPY0 < 0 ? 0 : (rawPY0 > fHeight ? fHeight : (int32_t)rawPY0);
++			int32_t px1 = rawPX1 < 0 ? 0 : (rawPX1 > fWidth ? fWidth : (int32_t)rawPX1);
++			int32_t py1 = rawPY1 < 0 ? 0 : (rawPY1 > fHeight ? fHeight : (int32_t)rawPY1);
++			uint64_t last = (uint64_t)s->offset + (uint64_t)(srcY + srcH - 1) * s->bytesPerRow +
++			    (uint64_t)(srcX + srcW) * 4;
++			if (rawPW <= 0 || rawPH <= 0 || px0 >= px1 || py0 >= py1 || src == 0 || bpe != 4 ||
++			    s->elementWidth != 1 || s->elementHeight != 1 || s->memory == NULL ||
++			    (uint64_t)(srcX + srcW) * 4 > s->bytesPerRow || last > s->memory->getLength()) {
++				if (!source) {
++					s->release();
++				}
++				continue;
++			}
++			for (int32_t y = py0; y < py1; y++) {
++				int64_t relY = (int64_t)y - rawPY0;
++				int32_t syi = srcY;
++				if (rawPH > 1 && srcH > 1) {
++					syi += (int32_t)((relY * (srcH - 1) + (rawPH - 1) / 2) / (rawPH - 1));
++				}
++				if (syi >= srcY + srcH) {
++					syi = srcY + srcH - 1;
++				}
++				const uint8_t *sp = (const uint8_t *)(src + s->offset +
++				    (uint64_t)syi * s->bytesPerRow);
++				uint8_t *dp = (uint8_t *)(fPixels + (uint64_t)y * fRowBytes +
++				    (uint64_t)px0 * 4);
++				for (int32_t x = px0; x < px1; x++) {
++					int64_t relX = (int64_t)x - rawPX0;
++					int32_t sxi = srcX;
++					if (rawPW > 1 && srcW > 1) {
++						sxi += (int32_t)((relX * (srcW - 1) + (rawPW - 1) / 2) / (rawPW - 1));
++					}
++					if (sxi >= srcX + srcW) {
++						sxi = srcX + srcW - 1;
++					}
++					memcpy(dp + (uint64_t)(x - px0) * 4, sp + (uint64_t)sxi * 4, 4);
++				}
++			}
++			bytes += (uint32_t)(px1 - px0) * (uint32_t)(py1 - py0) * 4;
++			if (!source) {
++				s->release();
++			}
++			continue;
++		}
+ 		if (sx < 0 || sy < 0) {
+ 			sx = sy = 0;
+ 		}
+diff --git a/iokit/Kernel/arm/hid/MarbleHID.cpp b/iokit/Kernel/arm/hid/MarbleHID.cpp
+index 1924044..b063da5 100644
+--- a/iokit/Kernel/arm/hid/MarbleHID.cpp
++++ b/iokit/Kernel/arm/hid/MarbleHID.cpp
+@@ -370,6 +370,7 @@ protected:
+ private:
+ 	IOLock *fLock;
+ 	int fLogicalW, fLogicalH, fOffX, fOffY;
++	bool fScaleToPanel;
+ 	bool fDown[MARBLE_TOUCH_FINGERS];
+ 	bool fEdge[MARBLE_TOUCH_FINGERS];
+ 	IOFixed fX[MARBLE_TOUCH_FINGERS];
+@@ -441,8 +442,9 @@ MarbleHIDTouch::start(IOService *provider)
+ 	PE_parse_boot_argn("marblefb_native", &native, sizeof(native));
+ 	fLogicalW = native ? 1080 : 1125;
+ 	fLogicalH = native ? 2400 : 2436;
+-	fOffX = (fLogicalW - 1080) / 2;
+-	fOffY = (fLogicalH - 2400) / 2;
++	fScaleToPanel = !native && (fLogicalW != 1080 || fLogicalH != 2400);
++	fOffX = fScaleToPanel ? 0 : (fLogicalW - 1080) / 2;
++	fOffY = fScaleToPanel ? 0 : (fLogicalH - 2400) / 2;
+ 	/* The digitizer covers the main display (backboardd maps it 1:1). */
+ 	setProperty("DisplayIntegrated", kOSBooleanTrue);
+ 	setProperty("SurfaceWidth", (unsigned long long)(68 << 16), 32);	/* mm, 16.16 */
+@@ -468,9 +470,16 @@ MarbleHIDTouch::touch(int finger, bool down, int x, int y)
+ 
+ 	IOLockLock(fLock);
+ 	bool was = fDown[finger];
+-	/* Panel pixels -> the presented 1125x2436 display (MarbleFramebuffer.cpp). */
+-	IOFixed nx = (IOFixed)(((int64_t)(x + fOffX) << 16) / fLogicalW);
+-	IOFixed ny = (IOFixed)(((int64_t)(y + fOffY) << 16) / fLogicalH);
++	/* Panel pixels -> the presented display (MarbleFramebuffer.cpp). */
++	IOFixed nx;
++	IOFixed ny;
++	if (fScaleToPanel) {
++		nx = (IOFixed)(((int64_t)x << 16) * fLogicalW / 1080);
++		ny = (IOFixed)(((int64_t)y << 16) * fLogicalH / 2400);
++	} else {
++		nx = (IOFixed)(((int64_t)(x + fOffX) << 16) / fLogicalW);
++		ny = (IOFixed)(((int64_t)(y + fOffY) << 16) / fLogicalH);
++	}
+ 	bool moved = down && (nx != fX[finger] || ny != fY[finger]);
+ 	if (was == down && !moved) {
+ 		IOLockUnlock(fLock);
+*** End Patch
