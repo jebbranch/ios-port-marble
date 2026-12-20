@@ -1,0 +1,73 @@
+diff --git a/iokit/Kernel/arm/MarbleBattery.cpp b/iokit/Kernel/arm/MarbleBattery.cpp
+index 079a7f7..f47a7f1 100644
+--- a/iokit/Kernel/arm/MarbleBattery.cpp
++++ b/iokit/Kernel/arm/MarbleBattery.cpp
+@@ -12,6 +12,7 @@
+ #include <IOKit/IOWorkLoop.h>
+ #include <IOKit/IOTimerEventSource.h>
+ #include <IOKit/pwr_mgt/IOPMPowerSource.h>
++#include <kern/clock.h>
+ #include <libkern/c++/OSCollectionIterator.h>
+ #include <pexpert/pexpert.h>
+ /* bsd/dev/marble_spmi.c */
+@@ -29,6 +30,8 @@ private:
+ 	IOWorkLoop *fLoop;
+ 	IOTimerEventSource *fTimer;
+ 	bool fTimerAdded, fRunning, fReal;
++	uint64_t fLastPollTime;
++	uint32_t fLastUpdateUS;
+ 	int fLastMode;
+ 	void putNumber(const char *key, UInt32 value);
+ 	void putBool(const char *key, bool value);
+@@ -55,6 +58,8 @@ MarbleBattery::init(OSDictionary *dictionary)
+ 	fLoop = NULL;
+ 	fTimer = NULL;
+ 	fTimerAdded = fRunning = fReal = false;
++	fLastPollTime = 0;
++	fLastUpdateUS = 0;
+ 	if (dictionary) {
+ 		OSCollectionIterator *it = OSCollectionIterator::withCollection(dictionary);
+ 		if (!it) {
+@@ -155,6 +160,11 @@ MarbleBattery::publish(unsigned percent, unsigned mv, int ma, bool external,
+ 		legacy->release();
+ 	}
+-	updateStatus(); /* Flush PS properties and send 0xe0024100 on change. */
++	uint64_t updateStart = mach_absolute_time();
++	updateStatus(); /* Flush PS properties and send 0xe0024100 on change. */
++	uint64_t updateNs = 0;
++	absolutetime_to_nanoseconds(mach_absolute_time() - updateStart, &updateNs);
++	fLastUpdateUS = (uint32_t)(updateNs / 1000u);
++
+ 	int mode = measured ? 1 : 0;
+ 	if (mode != fLastMode) {
+ 		IOLog("MARBLE BATTERY: %s, %u%% %umV external=%d charging=%d\n",
+@@ -211,6 +221,14 @@
+ void
+ MarbleBattery::poll(void)
+ {
++	uint64_t pollStart = mach_absolute_time();
++	uint64_t pollStartNs = 0, pollGapNs = 0;
++	if (fLastPollTime != 0 && pollStart >= fLastPollTime) {
++		absolutetime_to_nanoseconds(pollStart - fLastPollTime, &pollGapNs);
++	}
++	fLastPollTime = pollStart;
++	absolutetime_to_nanoseconds(pollStart, &pollStartNs);
++
+ 	unsigned bPercent, bMv, bStatus, bUsb;
+ 	int bMa;
+ 
+@@ -234,7 +252,14 @@
+ 		IOLog("MARBLE BATT MAP1: cap=%u mv=%u raw_ma=%d ma=%d usb=%u status=%u ext=%d capable=%d charging=%d full=%d\n",
+ 		    full ? 100 : bPercent, bMv, bMa, ma, bUsb, bStatus, ext,
+ 		    ext && (charging || full), charging, full);
+ 		publish(full ? 100 : bPercent, bMv, ma, ext,
+ 		    ext && (charging || full), charging, full, true, true);
++		uint64_t elapsedNs = 0;
++		absolutetime_to_nanoseconds(mach_absolute_time() - pollStart, &elapsedNs);
++		IOLog("MARBLE BATT TIME2: t_us=%llu gap_us=%llu poll_us=%llu update_us=%u usb=%u status=%u ext=%d charging=%d\n",
++		    (unsigned long long)(pollStartNs / 1000u),
++		    (unsigned long long)(pollGapNs / 1000u),
++		    (unsigned long long)(elapsedNs / 1000u), fLastUpdateUS,
++		    bUsb, bStatus, ext, charging);
+ 		return;
+ 	}
