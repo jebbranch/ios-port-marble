@@ -168,6 +168,9 @@ for marker in \
     'MARBLE WIFI PCICMD: before=%#x after=%#x action=%u errno=%d' \
     'MARBLE WIFI SMMU CONFLICT: slot=%u reason=%u sid=%#x bank=%u smr=%#x s2cr=%#x' \
     'MARBLE WIFI UC0385: open type=%u client=%p' \
+    'MARBLE FB DPU1: mode=%u ready=%u reason=%u pipes=%#x flush=%#x slot=%u ctx=%u' \
+    'MARBLE FB DPU1: latch timeout slot=%u count=%u' \
+    'MARBLE FB DPU1: flip=%u slot=%u timeout=%u' \
     'MARBLE BATT MAP1: cap=%u mv=%u raw_ma=%d ma=%d usb=%u status=%u ext=%d capable=%d charging=%d full=%d' \
     'MARBLE BATT TIME2: t_us=%llu gap_us=%llu poll_us=%llu update_us=%u usb=%u status=%u ext=%d charging=%d' \
     'smmu-banks'; do
