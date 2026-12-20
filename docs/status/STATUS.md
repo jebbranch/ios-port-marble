@@ -20,7 +20,11 @@
 重算 `prelink.rel`。Recovery/存储/ring 严格前检通过后，已在 2026-12-21
 02:29:57–02:29:59 +08:00 完成唯一一次 RAM-only 启动，Sending/Booting 均
 `OKAY`；现在等待镜像自身复位与身份匹配 ring。独立 PASQ 启动 **1/1**，
-不自动重试；Wi-Fi/GPU/audio profile 均未启用，原子系统预算不变。详见
+identity-matched ring 已证 INFO 可用、PAS 4/12 均由 TZ 返回 unsupported
+（`x0=0, x1=0`），无 unknown/error，`firmware=0`；随后有 PSCI reset marker，
+设备回到 Android 再由标准 reboot 进入 Recovery。HFSX 仍完整，free blocks
+未变。独立 PASQ 启动 **1/1**，不自动重试；Wi-Fi/GPU/audio profile 均未启用，
+原子系统预算不变。详见
 [`0396 build`](../../verify/sensor-modem-0396/build.md) 与
 [`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json) 与
 [`0396 result`](../../verify/sensor-modem-0396/result.md)。

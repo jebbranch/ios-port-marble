@@ -6,7 +6,7 @@
 
 ---
 
-## 2026-12-21 · 0396 read-only PASQ image passes static preflight; awaiting user startup
+## 2026-12-21 · 0396 PASQ query completes and auto-resets; TZ denies PAS 4/12
 
 在 0395 零开机资源审计后，增加唯一 boot-arg `marblepasq=1`，从 UFS worker
 查询标准 SMC64 `INFO_IS_CALL_AVAILABLE(PIL/7)`，随后查询 PAS ID 4（MPSS）
@@ -29,15 +29,29 @@ payload 10 kernel segments 及 ADSP+prelink-only RAMDisk 逐字节匹配，Andro
 boot-v4 wrapper、PAS result marker、reset marker 均通过。无 Wi-Fi/GPU/Metal/
 audio/Torch 运行 flag，未包含 modem firmware。
 
-用户已明确授权自动复位单次启动；设备前置核验阶段**尚未执行 fastboot、未写设备、
-没有 CI push**。PAS 支持结果仍未知，必须等自动复位后读取身份匹配 ring。
+Recovery 前检确认 marble、userdata geometry、HFSX `HX`/4096/4194304、
+free blocks 367066 与旧 root/ring 布局。用户授权的单次 RAM-only 启动在
+02:29:57 +08:00 执行，Sending/Booting 均 `OKAY`，总计 2.660 s；未刷写。
+新 SWEETLOG v1 header 为 4 MiB、total/seq 22185/5（计数是 boot-local）。
+唯一 `MARBLE CFG1` 身份匹配 `marbletime=1797789826`。INFO 返回
+`x0=0 x1=1`；PAS 4 与 12 各返回 `x0=0 x1=0`，最终
+`calls=3 supported=0 unknown=0 firmware=0`，之后记录专用 PSCI reset marker。
+设备随即在 adb 重新出现为 marble Android（boot_completed=1）；保存 ring 后
+用普通 `adb reboot recovery` 回到 Recovery。后检 HFSX geometry/free count
+未变（367066）。结论仅是当前 TZ 报两项 PAS unsupported，不表示设备物理
+不存在，也不授权绕过；没有启动 MPSS/SLPI 固件或做任何下一次 boot。
+设备写入限于已启动 XNU 正常运行时的既有 root/ring 路径；本次主机命令没有
+flash/erase/GPT/modem-state 写入。没有 CI push。
+
 0395 的低 PA metadata ownership gate 仍然关闭；镜像只能证明 build/static preflight，
-PAS 支持结果必须等这次已授权启动与身份匹配 ring。判据、实施修正、构建与
-最终静态证据见
+PAS query 不需要 metadata，但后续固件启动仍 blocked。判据、实施修正、构建、
+启动与结果证据见
 [`0396 criteria`](../../verify/sensor-modem-0396/criteria.md)、
 [`protocol correction`](../../verify/sensor-modem-0396/protocol-correction.md)、
-[`build`](../../verify/sensor-modem-0396/build.md) 和
-[`static preflight`](../../verify/sensor-modem-0396/static-preflight.json)。
+[`build`](../../verify/sensor-modem-0396/build.md)、
+[`static preflight`](../../verify/sensor-modem-0396/static-preflight.json)、
+[`device preflight`](../../verify/sensor-modem-0396/preflight-launch.json)、
+[`result`](../../verify/sensor-modem-0396/result.md)。
 
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
