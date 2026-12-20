@@ -1,0 +1,42 @@
+diff --git a/iokit/Kernel/arm/hid/MarbleHID.cpp b/iokit/Kernel/arm/hid/MarbleHID.cpp
+index b063da5..4f2db71 100644
+--- a/iokit/Kernel/arm/hid/MarbleHID.cpp
++++ b/iokit/Kernel/arm/hid/MarbleHID.cpp
+@@ -394,6 +394,15 @@ class MarbleHIDTouch : public IOHIDEventService {
+ };
+ OSDefineMetaClassAndStructors(MarbleHIDTouch, IOHIDEventService);
+ 
++/* HID digitizer coordinates are normalized, independently of the UIKit
++ * logical canvas. The display may scale that canvas to the panel, but touch
++ * points already arrive in panel pixels and must normalize against panel size. */
++static IOFixed
++marble_touch_fit_normalize(int coordinate, int panelExtent)
++{
++	return (IOFixed)(((int64_t)coordinate << 16) / panelExtent);
++}
++
+ static MarbleHIDButtons *gMarbleButtons;
+ static MarbleHIDTouch *gMarbleTouch;
+ 
+@@ -444,6 +451,10 @@ MarbleHIDTouch::start(IOService *provider)
+ 	fScaleToPanel = !native && (fLogicalW != 1080 || fLogicalH != 2400);
+ 	fOffX = fScaleToPanel ? 0 : (fLogicalW - 1080) / 2;
+ 	fOffY = fScaleToPanel ? 0 : (fLogicalH - 2400) / 2;
++	if (fScaleToPanel) {
++		IOLog("MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d\n",
++		    1080U, 2400U, fLogicalW, fLogicalH);
++	}
+ 	/* The digitizer covers the main display (backboardd maps it 1:1). */
+ 	setProperty("DisplayIntegrated", kOSBooleanTrue);
+ 	setProperty("SurfaceWidth", (unsigned long long)(68 << 16), 32);	/* mm, 16.16 */
+@@ -475,8 +486,8 @@ MarbleHIDTouch::touch(int finger, bool down, int x, int y)
+ 	IOFixed nx;
+ 	IOFixed ny;
+ 	if (fScaleToPanel) {
+-		nx = (IOFixed)(((int64_t)x << 16) * fLogicalW / 1080);
+-		ny = (IOFixed)(((int64_t)y << 16) * fLogicalH / 2400);
++		nx = marble_touch_fit_normalize(x, 1080);
++		ny = marble_touch_fit_normalize(y, 2400);
+ 	} else {
+ 		nx = (IOFixed)(((int64_t)(x + fOffX) << 16) / fLogicalW);
+ 		ny = (IOFixed)(((int64_t)(y + fOffY) << 16) / fLogicalH);
