@@ -2,6 +2,13 @@
   "schema_version": 1,
   "device_access": false,
   "live_fdt": {
+    "slpi_base": "0x88000000",
+    "slpi_size_bytes": 26214400,
+    "slpi_end": "0x89900000",
+    "slpi_no_map": true,
+    "slpi_memory_region_phandles": [
+      "0xb1"
+    ],
     "mpss_base": "0x8bc00000",
     "mpss_size_bytes": 320864256,
     "mpss_end": "0x9ee00000",
@@ -23,6 +30,8 @@
     "has_general_dram_below_4g": false
   },
   "gate": {
+    "slpi_carveout_fits_below_4g": true,
+    "slpi_disjoint_from_mpss": true,
     "mpss_carveout_fits_below_4g": true,
     "boot_adt_exposes_low_dram": false,
     "low_pool_is_reusable_cma": true,

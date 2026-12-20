@@ -489,7 +489,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
 | 基带 / modem | ⬜ 未开实验 | 0395 零开机审计确认 306 MiB MPSS carveout 存在于 live FDT，但当前 boot ADT 只暴露 33 GiB 高内存；PAS metadata 的低于 4 GiB 来源尚未证明，禁止继续到 PAS memory setup |
-| 传感器 / SLPI | ⬜ 未移植 | 当前 XNU 8796 树只有触摸 IOHID provider；0395 冻结最小 SSC → 独立 SLPI transport → IOHID/CoreMotion 分层，尚无固件或设备实验 |
+| 传感器 / SLPI | ⬜ 未移植 | live FDT 有独立 `0x88000000..0x89900000` / 25 MiB SLPI carveout；当前 XNU 8796 树只有触摸 IOHID provider，本地没有 SLPI 固件，SSC → transport → IOHID/CoreMotion 仍是待移植分层 |
 
 0395 是纯主机审计，不接触设备。检查器、合成测试、FDT/ADT 结果和移植边界见
 [`sensor-modem-0395 plan`](../../verify/sensor-modem-0395/plan.md) 与

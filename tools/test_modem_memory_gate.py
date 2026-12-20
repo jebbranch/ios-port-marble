@@ -20,6 +20,11 @@ LIVE_DTS = """
     reserved-memory {
         #address-cells = <1>;
         #size-cells = <1>;
+        slpi_region@88000000 {
+            no-map;
+            reg = <0x88000000 0x1900000>;
+            phandle = <0xb1>;
+        };
         mpss_region@8bc00000 {
             no-map;
             reg = <0x8bc00000 0x13200000>;
@@ -34,6 +39,9 @@ LIVE_DTS = """
         };
     };
     soc {
+        remoteproc-slpi@02400000 {
+            memory-region = <0xb1>;
+        };
         remoteproc-mss@04080000 {
             memory-region = <0x9d 0x9e>;
             child { note = "braces } in quoted text"; };
@@ -67,6 +75,10 @@ class ModemMemoryGateTests(unittest.TestCase):
         report = GATE.analyze(LIVE_DTS, self.make_boot_adt())
         self.assertEqual(report["live_fdt"]["mpss_base"], "0x8bc00000")
         self.assertEqual(report["live_fdt"]["mpss_size_bytes"], 0x13200000)
+        self.assertEqual(report["live_fdt"]["slpi_base"], "0x88000000")
+        self.assertEqual(report["live_fdt"]["slpi_size_bytes"], 0x1900000)
+        self.assertTrue(report["gate"]["slpi_carveout_fits_below_4g"])
+        self.assertTrue(report["gate"]["slpi_disjoint_from_mpss"])
         self.assertEqual(report["live_fdt"]["metadata_pool_size_bytes"], 0x2000000)
         self.assertTrue(report["live_fdt"]["metadata_pool_reusable"])
         self.assertFalse(report["boot_adt"]["has_general_dram_below_4g"])
@@ -81,6 +93,14 @@ class ModemMemoryGateTests(unittest.TestCase):
             "memory-region = <0x9e 0x9d>;",
         )
         with self.assertRaisesRegex(ValueError, "order"):
+            GATE.analyze(bad_dts, self.make_boot_adt())
+
+    def test_rejects_slpi_region_reference_mismatch(self):
+        bad_dts = LIVE_DTS.replace(
+            "remoteproc-slpi@02400000 {\n            memory-region = <0xb1>;",
+            "remoteproc-slpi@02400000 {\n            memory-region = <0x9d>;",
+        )
+        with self.assertRaisesRegex(ValueError, "SLPI memory-region"):
             GATE.analyze(bad_dts, self.make_boot_adt())
 
     def test_rejects_mpss_without_no_map(self):

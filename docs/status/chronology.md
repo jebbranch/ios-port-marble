@@ -20,7 +20,9 @@ PAS/SMEM/GLINK/QRTR 生命周期、最后再做 IOHID/CoreMotion 用户态验收
 因此常规 XNU allocation 不能作为 32-bit PAS metadata 地址的证据；
 CMA reusable 标记也不证明 XNU 拥有该池。0395 没有设备访问或 PAS 调用，
 当前 baseband gate 是先证明一个不与 MPSS 冲突、由 XNU 明确持有的低 PA
-metadata 来源。3 项合成测试通过。证据见
+metadata 来源。传感器方面，live FDT 另有 SLPI `no-map` carveout
+`0x88000000..0x89900000`（25 MiB），由独立 SLPI remoteproc 引用；本地仅有
+ADSP 固件，未找到 `slpi2.*` 输入。4 项合成测试通过。证据见
 [`0395 plan`](../../verify/sensor-modem-0395/plan.md)、
 [`static audit`](../../verify/sensor-modem-0395/static-audit.json) 和
 [`host checker`](../../tools/check_modem_memory_gate.py)。

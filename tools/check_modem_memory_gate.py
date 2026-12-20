@@ -100,6 +100,21 @@ def integer_property(node, name):
 
 
 def audit_live_fdt(text):
+    slpi = node_block(text, "slpi_region@88000000")
+    slpi_reg = cells(slpi, "reg")
+    if len(slpi_reg) != 2:
+        raise ValueError("SLPI reg must be a one-cell address/size pair")
+    slpi_base, slpi_size = slpi_reg
+    slpi_phandle = phandle(slpi, "phandle")
+    if not re.search(r"(?m)^[ \t]*no-map(?:[ \t]*=[ \t]*<>)?[ \t]*;", slpi):
+        raise ValueError("SLPI carveout is not marked no-map")
+    slpi_remoteproc = node_block(text, "remoteproc-slpi@02400000")
+    slpi_memory_regions = cells(slpi_remoteproc, "memory-region")
+    if slpi_memory_regions != [slpi_phandle]:
+        raise ValueError("SLPI memory-region does not match its reserved carveout")
+    if slpi_base < 0x1_0000_0000 and slpi_base + slpi_size > 0x1_0000_0000:
+        raise ValueError("SLPI carveout crosses the 4 GiB boundary")
+
     mpss = node_block(text, "mpss_region@8bc00000")
     mpss_reg = cells(mpss, "reg")
     if len(mpss_reg) != 2:
@@ -125,6 +140,10 @@ def audit_live_fdt(text):
         raise ValueError("MSS memory-region order does not match MPSS then CMA")
 
     return {
+        "slpi_base": slpi_base,
+        "slpi_size": slpi_size,
+        "slpi_phandle": slpi_phandle,
+        "slpi_memory_region_phandles": slpi_memory_regions,
         "mpss_base": mpss_base,
         "mpss_size": mpss_size,
         "mpss_no_map": True,
@@ -165,6 +184,13 @@ def analyze(live_dts_text, boot_adt_blob):
         "schema_version": 1,
         "device_access": False,
         "live_fdt": {
+            "slpi_base": hex(live["slpi_base"]),
+            "slpi_size_bytes": live["slpi_size"],
+            "slpi_end": hex(live["slpi_base"] + live["slpi_size"]),
+            "slpi_no_map": True,
+            "slpi_memory_region_phandles": [
+                hex(v) for v in live["slpi_memory_region_phandles"]
+            ],
             "mpss_base": hex(live["mpss_base"]),
             "mpss_size_bytes": live["mpss_size"],
             "mpss_end": hex(live["mpss_base"] + live["mpss_size"]),
@@ -183,6 +209,11 @@ def analyze(live_dts_text, boot_adt_blob):
             "has_general_dram_below_4g": boot["has_general_dram_below_4g"],
         },
         "gate": {
+            "slpi_carveout_fits_below_4g":
+                live["slpi_base"] + live["slpi_size"] <= 0x1_0000_0000,
+            "slpi_disjoint_from_mpss":
+                live["slpi_base"] + live["slpi_size"] <= live["mpss_base"]
+                or live["mpss_base"] + live["mpss_size"] <= live["slpi_base"],
             "mpss_carveout_fits_below_4g":
                 live["mpss_base"] + live["mpss_size"] <= 0x1_0000_0000,
             "boot_adt_exposes_low_dram": boot["has_general_dram_below_4g"],

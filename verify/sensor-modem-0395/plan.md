@@ -20,6 +20,14 @@ SLPI, SSC, motion-sensor, or sensor-user-client implementation. That touchscreen
 provider is useful as an event-publication reference; it does not establish the
 CoreMotion contract.
 
+The saved live FDT separately declares `slpi_region@88000000` at
+`0x88000000..0x89900000` (25 MiB, `no-map`) and points
+`remoteproc-slpi@02400000` at that region. This is distinct from MPSS and is a
+plausible firmware load domain, not proof that the current XNU boot ADT exposes
+it or that the required SLPI firmware is available locally. The current local
+firmware directory contains ADSP files only; no `slpi2.mdt` / `slpi2.b*` input
+was found.
+
 The smallest sensible port is staged:
 
 1. Keep the SSC/QMI wire codec independent of MMIO and firmware lifecycle, and
@@ -40,6 +48,8 @@ into this patch series.
 
 The live marble FDT identifies:
 
+- `slpi_region@88000000`, `no-map`, size `0x01900000` (25 MiB), separately
+  referenced by `remoteproc-slpi@02400000`;
 - `mpss_region@8bc00000`, `no-map`, size `0x13200000` (306 MiB), used as the
   first `remoteproc-mss` memory region;
 - a second, reusable 32 MiB CMA region whose alloc-range is below 4 GiB, used
@@ -65,9 +75,9 @@ or enable the modem under this plan.
 
 ## Validation performed
 
-- `python3 -I tools/test_modem_memory_gate.py` — 3 synthetic tests passed:
-  accepted layout, reversed memory-region rejection, and missing `no-map`
-  rejection.
+- `python3 -I tools/test_modem_memory_gate.py` — 4 synthetic tests passed:
+  accepted layout, reversed MSS memory-region rejection, wrong SLPI
+  memory-region rejection, and missing `no-map` rejection.
 - `python3 -I tools/check_modem_memory_gate.py --live-dts
   /Users/huxiaoshi/Desktop/marble-ios/logs/fdt/marble-live.dts --boot-adt
   out/marble.adt` — parsed the saved live FDT and exact current boot ADT.
