@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import sys
 
-M1 = ('marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=0 '
+M1 = ('marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=1 '
       'marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0')
 CFG1 = (b'MARBLE CFG1: marbletime=%u cfg=%s touch=%d/%d noconsole=%d batt=%d '
         b'glink=%d i2c=%d logsecs=%d wpa=%d')
