@@ -1,0 +1,135 @@
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 5543577..3d5b899 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -172,6 +172,7 @@ public:
+ 	uint32_t      fLogicalW, fLogicalH;     /* size reported to userland */
+ 	int32_t       fOffX, fOffY;             /* logical origin of the panel */
+ 	bool          fScaleToPanel;            /* preserve the logical canvas, fit it to the panel */
++	uint8_t      *fStagePixels;             /* compose off-scanout, then publish once */
+ 	uintptr_t     fPixels;          /* kernel mapping of the panel memory */
+ 	IOMemoryMap  *fMap;
+ 	MarbleSurface *fSurface;         /* the panel memory as an IOSurface */
+@@ -263,6 +264,7 @@ AppleCLCD::start(IOService *provider)
+ 	fScaleToPanel = !native && (fLogicalW != fWidth || fLogicalH != fHeight);
+ 	fOffX = fScaleToPanel ? 0 : (int32_t)(fLogicalW - fWidth) / 2;
+ 	fOffY = fScaleToPanel ? 0 : (int32_t)(fLogicalH - fHeight) / 2;
++	fStagePixels = NULL;
+ 	fLock = IOLockAlloc();
+ 	fClients = OSArray::withCapacity(4);
+ 	fSurface = marble_surface_create_physical(fPhys, fWidth, fHeight, fRowBytes, MARBLE_FB_FORMAT_BGRA);
+@@ -303,6 +305,11 @@ AppleCLCD::start(IOService *provider)
+ 		marble_log_append(rateLine, rateLen);
+ 	}
+ 	if (fScaleToPanel) {
++		size_t stageBytes = (size_t)fRowBytes * fHeight;
++		fStagePixels = static_cast<uint8_t *>(IOMalloc(stageBytes));
++		if (fStagePixels != NULL) {
++			memcpy(fStagePixels, (const void *)fPixels, stageBytes);
++		}
+ 		char fitLine[128];
+ 		int fitLen = snprintf(fitLine, sizeof(fitLine),
+ 		    "MARBLE FB FIT: logical=%ux%u panel=%ux%u mode=scale\n",
+@@ -310,6 +317,13 @@ AppleCLCD::start(IOService *provider)
+ 		if (fitLen > 0 && fitLen < (int)sizeof(fitLine)) {
+ 			marble_log_append(fitLine, fitLen);
+ 		}
++		char stageLine[128];
++		int stageLen = snprintf(stageLine, sizeof(stageLine),
++		    "MARBLE FB STAGE: enabled=%u bytes=%u\n",
++		    fStagePixels != NULL, fStagePixels != NULL ? (unsigned)stageBytes : 0U);
++		if (stageLen > 0 && stageLen < (int)sizeof(stageLine)) {
++			marble_log_append(stageLine, stageLen);
++		}
+ 	}
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+@@ -695,6 +709,7 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ {
+ 	uint32_t mask = get32(rec, 0x104);
+ 	uint32_t bytes = 0;
++	uint8_t *compose = fStagePixels != NULL ? fStagePixels : (uint8_t *)fPixels;
+ 
+ 	if (!fConsolePaused) {
+ 		int quiet = 0;
+@@ -801,29 +816,46 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ 				}
+ 				continue;
+ 			}
++			uint32_t yDen = rawPH > 1 ? (uint32_t)(rawPH - 1) : 1;
++			uint32_t yStep = rawPH > 1 && srcH > 1 ? (uint32_t)(srcH - 1) : 0;
++			uint64_t yNum = (uint64_t)((int64_t)py0 - rawPY0) * yStep + yDen / 2;
++			uint32_t yQ = yStep ? (uint32_t)(yNum / yDen) : 0;
++			uint32_t yRem = yStep ? (uint32_t)(yNum % yDen) : 0;
++			uint32_t xDen = rawPW > 1 ? (uint32_t)(rawPW - 1) : 1;
++			uint32_t xStep = rawPW > 1 && srcW > 1 ? (uint32_t)(srcW - 1) : 0;
+ 			for (int32_t y = py0; y < py1; y++) {
+-				int64_t relY = (int64_t)y - rawPY0;
+-				int32_t syi = srcY;
+-				if (rawPH > 1 && srcH > 1) {
+-					syi += (int32_t)((relY * (srcH - 1) + (rawPH - 1) / 2) / (rawPH - 1));
+-				}
++				int32_t syi = srcY + (int32_t)yQ;
+ 				if (syi >= srcY + srcH) {
+ 					syi = srcY + srcH - 1;
+ 				}
+ 				const uint8_t *sp = (const uint8_t *)(src + s->offset +
+ 				    (uint64_t)syi * s->bytesPerRow);
+-				uint8_t *dp = (uint8_t *)(fPixels + (uint64_t)y * fRowBytes +
+-				    (uint64_t)px0 * 4);
++				uint8_t *dp = compose + (uint64_t)y * fRowBytes +
++				    (uint64_t)px0 * 4;
++				uint64_t xNum = (uint64_t)((int64_t)px0 - rawPX0) * xStep + xDen / 2;
++				uint32_t xQ = xStep ? (uint32_t)(xNum / xDen) : 0;
++				uint32_t xRem = xStep ? (uint32_t)(xNum % xDen) : 0;
+ 				for (int32_t x = px0; x < px1; x++) {
+-					int64_t relX = (int64_t)x - rawPX0;
+-					int32_t sxi = srcX;
+-					if (rawPW > 1 && srcW > 1) {
+-						sxi += (int32_t)((relX * (srcW - 1) + (rawPW - 1) / 2) / (rawPW - 1));
+-					}
++					int32_t sxi = srcX + (int32_t)xQ;
+ 					if (sxi >= srcX + srcW) {
+ 						sxi = srcX + srcW - 1;
+ 					}
+-					memcpy(dp + (uint64_t)(x - px0) * 4, sp + (uint64_t)sxi * 4, 4);
++					((uint32_t *)dp)[x - px0] =
++					    ((const uint32_t *)sp)[sxi];
++					if (xStep) {
++						xRem += xStep;
++						while (xRem >= xDen) {
++							xRem -= xDen;
++							xQ++;
++						}
++					}
++				}
++				if (yStep) {
++					yRem += yStep;
++					while (yRem >= yDen) {
++						yRem -= yDen;
++						yQ++;
++					}
+ 				}
+ 			}
+ 			bytes += (uint32_t)(px1 - px0) * (uint32_t)(py1 - py0) * 4;
+@@ -874,7 +906,7 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ 		    (uint64_t)s->offset + (uint64_t)(sy + h - 1) * s->bytesPerRow +
+ 		    (uint64_t)(sx + w) * 4 <= s->memory->getLength()) {
+ 			for (int32_t y = 0; y < h; y++) {
+-				memcpy((void *)(fPixels + (uint64_t)(dy + y) * fRowBytes + (uint64_t)dx * 4),
++				memcpy((void *)(compose + (uint64_t)(dy + y) * fRowBytes + (uint64_t)dx * 4),
+ 				    (const void *)(src + s->offset + (uint64_t)(sy + y) * s->bytesPerRow + (uint64_t)sx * 4),
+ 				    (size_t)w * 4);
+ 			}
+@@ -884,7 +916,10 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ 		}
+ 	}
+-	if (source && bytes) {
++	if (fStagePixels != NULL && bytes) {
++		memcpy((void *)fPixels, fStagePixels, (size_t)fRowBytes * fHeight);
++	}
++	if (bytes) {
+ 		__asm__ volatile("dsb st" ::: "memory");
+ 	}
+ 	return bytes;
+ }

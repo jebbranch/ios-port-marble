@@ -39,6 +39,7 @@ STUBS = r'''
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #define OSDeclareDefaultStructors(name)
@@ -65,6 +66,8 @@ struct IOLock {} lock;
 static IOLock *IOLockAlloc() { return &lock; }
 static void IOLockLock(IOLock *) { assert(!locked); locked=true; }
 static void IOLockUnlock(IOLock *) { assert(locked); locked=false; }
+static void *IOMalloc(size_t size) __attribute__((unused));
+static void *IOMalloc(size_t size) { return std::malloc(size); }
 struct OSArray {
     static OSArray *withCapacity(int) { static OSArray clients; return &clients; }
     unsigned getCount() { return 0; }

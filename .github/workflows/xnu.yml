@@ -346,6 +346,7 @@ jobs:
                    "MARBLE FB RATE1: us=%u copies=%u bad=%u busy=%u drop=%u gap50=%u maxgap_us=%u total=%u" \
                    "MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u" \
                    "MARBLE FB FIT: logical=%ux%u panel=%ux%u mode=scale" \
+                   "MARBLE FB STAGE: enabled=%u bytes=%u" \
                    "MARBLE PM S1: cycle=%u phase=%s cpu=%u current=%d status=%d ticks=%llu" \
                    "MARBLE PM IRQ1: cycle=%u waits=%u short=%u run=%u first=%u/%u last=%u/%u same=%u gap=%llu badcv=%u end=%u/%u" \
                    "MARBLE FB POWER1: gen=%u off=%u metal=%u" \

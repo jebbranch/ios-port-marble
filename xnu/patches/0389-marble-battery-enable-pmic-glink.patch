@@ -1,0 +1,13 @@
+diff --git a/pexpert/gen/bootargs.c b/pexpert/gen/bootargs.c
+index c4353dd..9cab319 100644
+--- a/pexpert/gen/bootargs.c
++++ b/pexpert/gen/bootargs.c
+@@ -196,7 +196,7 @@ PE_parse_boot_arg_with_defaults(const char *name, void *value, int size, boolean
+ 	boolean_t found = PE_parse_boot_argn_internal(args, name, value, size, string);
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+ 	/* m1 is immutable. A different set of defaults needs a new selector. */
+-	static char m1[] = "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=0 "
++	static char m1[] = "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=1 "
+ 	    "marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0";
+ 	char profile[4]; /* One extra character so m10 cannot match m1. */
+ 
