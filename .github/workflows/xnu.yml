@@ -347,6 +347,7 @@ jobs:
                    "MARBLE FB RATECFG: hz=%u tick_us=%u flush_ticks=%u" \
                    "MARBLE FB FIT: logical=%ux%u panel=%ux%u mode=scale" \
                    "MARBLE FB STAGE: enabled=%u bytes=%u" \
+                   "MARBLE BATT MAP1: cap=%u mv=%u raw_ma=%d ma=%d usb=%u status=%u ext=%d capable=%d charging=%d full=%d" \
                    "MARBLE PM S1: cycle=%u phase=%s cpu=%u current=%d status=%d ticks=%llu" \
                    "MARBLE PM IRQ1: cycle=%u waits=%u short=%u run=%u first=%u/%u last=%u/%u same=%u gap=%llu badcv=%u end=%u/%u" \
                    "MARBLE FB POWER1: gen=%u off=%u metal=%u" \

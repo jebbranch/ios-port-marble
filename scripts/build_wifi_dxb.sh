@@ -168,6 +168,7 @@ for marker in \
     'MARBLE WIFI PCICMD: before=%#x after=%#x action=%u errno=%d' \
     'MARBLE WIFI SMMU CONFLICT: slot=%u reason=%u sid=%#x bank=%u smr=%#x s2cr=%#x' \
     'MARBLE WIFI UC0385: open type=%u client=%p' \
+    'MARBLE BATT MAP1: cap=%u mv=%u raw_ma=%d ma=%d usb=%u status=%u ext=%d capable=%d charging=%d full=%d' \
     'smmu-banks'; do
     LC_ALL=C grep -aFq -- "$marker" "$kernel" || die "final kernel missing marker: $marker"
 done
