@@ -12,13 +12,28 @@ matched SHA-256
 
 The authorized RAM-only `fastboot boot` was executed once. Sending and Booting
 both returned `OKAY`; total handoff time was 2.945 seconds. No flash or
-partition-write command was used. The image is a KEEPALIVE boot and remains
-running in iOS.
+partition-write command was used. The image is a KEEPALIVE boot; the operator
+later reported that the device had returned to Recovery.
 
-## Pending evidence
+## Runtime and visual result
 
-This handoff alone does not prove that the DPU page-flip path became ready or
-that black tearing was resolved. The operator should exercise normal scrolling
-and dragging and report whether tearing remains. After returning the device to
-Recovery, collect the ring and accept it only if its `MARBLE CFG1` identity is
-`marbletime=1797768770`. Do not retry this image.
+After the operator reported that the device had returned to Recovery, a second
+read-only preflight passed with the same product and userdata geometry
+([`preflight-recovery-after-boot.json`](preflight-recovery-after-boot.json)).
+The post-boot ring was collected at
+[`ring-wifi-ui-0394-20261220.txt`](../../logs/ring-wifi-ui-0394-20261220.txt)
+(raw SHA-256
+`c480d7fcb4b529598f858bbedf7a31ac7ece22ba524e21f1aeef9eabcc3e47a6`).
+Its single `MARBLE CFG1` record is `marbletime=1797768770`, matching this
+candidate.
+
+The DPU record is `mode=1 ready=1 reason=0 pipes=0x1 flush=0x1
+slot=10371072 ctx=1`. The ring contains five `MARBLE FB DPU1: flip=` records,
+with the last logged counter at 300, and no latch-timeout record. Thus the
+page-flip path became ready and ran; this does not establish that the visible
+output is correct.
+
+The operator reports that the black gap still appears during the normal UI
+workload. The visual criterion therefore failed: 0394 did not resolve the
+reported display defect, despite DPU readiness and flips. No cause is inferred
+from this result, and the one-shot image must not be retried.

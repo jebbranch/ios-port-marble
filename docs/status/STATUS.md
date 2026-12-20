@@ -7,14 +7,15 @@
 
 0394 DPU page-flip 候选已完整构建、静态核验，并按授权完成唯一一次 RAM-only
 `fastboot boot` handoff（Sending/Booting 均 `OKAY`）。设备目前处于 KEEPALIVE
-iOS；DPU runtime 和黑色撕裂结果尚未判定。下一步由操作者做普通滚动/拖动目测，
-然后返回 Recovery，由我们收集并核对 `marbletime=1797768770` 的 ring。预算为
-Wi-Fi **96/120**、GPU **254/300**。
+iOS 后已回到 Recovery。匹配 ring 证明 DPU `ready=1` 并有 300 次 flip 计数，
+无 latch timeout；但操作者目测普通 UI 滚动/拖动时黑色 gap 仍出现，因此视觉
+目标未达成。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
 [`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、
+[`matched ring`](../../logs/ring-wifi-ui-0394-20261220.txt)、
 [`launch result`](../../verify/wifi-ui-0394-20261220/result.md)。
 
 0393 纯计时诊断已完成：匹配 ring 证明充电状态在约 3 秒轮询中正确切换，

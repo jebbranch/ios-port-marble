@@ -25,12 +25,16 @@ RAMDisk、ADT 映射、唯一 CNTP NOP 和 DPU/Wi-Fi/framebuffer/battery markers
 geometry `24858624 / 470183896` sectors、HFSX `HX` / 4096 B blocks /
 4,194,304 total blocks；无设备写入。核对镜像 SHA-256 后按授权仅执行一次
 RAM-only `fastboot boot`；Sending 和 Booting 均 `OKAY`，总计 2.945 秒。
-设备现处 KEEPALIVE iOS。DPU runtime 与黑色撕裂尚无结论；等待操作者进行普通
-滚动/拖动目测、返回 Recovery 后再收集身份匹配的 ring。0394 已消耗，预算为
-Wi-Fi **96/120**、GPU **254/300**。判据、构建、静态和启动证据见
+随后设备已回 Recovery，恢复后的只读预检通过。操作者报告普通 UI 滚动/拖动时
+黑色 gap 仍出现。ring 的 `MARBLE CFG1` 为匹配身份 `marbletime=1797768770`；
+DPU marker 为 `mode=1 ready=1 reason=0 pipes=0x1 flush=0x1 ctx=1`，有 5 条
+flip 记录、最高计数 300，且无 latch timeout。结论是 page-flip 路径确实启动并
+运行，但视觉缺陷仍在；根因未由本轮证据确定，0394 不重跑。预算为 Wi-Fi
+**96/120**、GPU **254/300**。判据、构建、静态、启动及匹配 ring 证据见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
 [`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、
+[`matched ring`](../../logs/ring-wifi-ui-0394-20261220.txt)、
 [`launch result`](../../verify/wifi-ui-0394-20261220/result.md)。
 
 ## 2026-12-20 · 0393 充电响应计时结果：电池更新路径未见多秒阻塞
