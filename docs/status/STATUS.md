@@ -488,12 +488,15 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | ⬜ 未开实验 | 0395 零开机审计确认 306 MiB MPSS carveout 存在于 live FDT，但当前 boot ADT 只暴露 33 GiB 高内存；PAS metadata 的低于 4 GiB 来源尚未证明，禁止继续到 PAS memory setup |
+| 基带 / modem | ⬜ 未开实验 | 0395/v2 确认 MPSS carveout 为 306 MiB；0394 最终 payload → boot_args 合约为 `0x840000000+4 GiB`，不凭 chosen 推断 allocator。低 PA metadata 的交接所有权尚未证明，禁止 PAS init/memory setup；独立只读能力查询不需要 metadata |
 | 传感器 / SLPI | ⬜ 未移植 | live FDT 有独立 `0x88000000..0x89900000` / 25 MiB SLPI carveout；当前 XNU 8796 树只有触摸 IOHID provider，本地没有 SLPI 固件，SSC → transport → IOHID/CoreMotion 仍是待移植分层 |
 
 0395 是纯主机审计，不接触设备。检查器、合成测试、FDT/ADT 结果和移植边界见
 [`sensor-modem-0395 plan`](../../verify/sensor-modem-0395/plan.md) 与
 [`static audit`](../../verify/sensor-modem-0395/static-audit.json)。
+内存证明范围、最终 ADT `RAMDisk` 属性与只读查询的前置条件已更正，后续以
+[`0395 correction`](../../verify/sensor-modem-0395/correction.md) /
+[`v2 audit`](../../verify/sensor-modem-0395/static-audit-v2.json) 为准。
 
 ## 音频：停在哪儿
 

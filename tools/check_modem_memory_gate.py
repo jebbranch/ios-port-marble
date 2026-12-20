@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Offline-only audit of the MPSS and 32-bit metadata memory prerequisites.
 
-This tool reads an already captured marble live-FDT DTS and the ADT supplied to
-the current XNU candidate. It never opens adb/fastboot or accesses a device.
+This tool reads a saved live-FDT DTS, an input ADT, and optionally a packaged
+MARBLEXNU payload. ADT chosen/dram-* is not by itself a VM-allocation contract.
+It never opens adb/fastboot or accesses a device, and never grants boot approval.
 """
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -158,30 +161,85 @@ def audit_live_fdt(text):
 
 
 def audit_boot_adt(blob):
-    root, _ = adt.parse(blob)
+    root, consumed = adt.parse(blob)
+    if consumed != len(blob):
+        raise ValueError("ADT has trailing or truncated data")
     chosen = node_named(root, "chosen")
     base = integer_property(chosen, "dram-base")
     size = integer_property(chosen, "dram-size")
     memory_maps = [node for node in chosen.children if node.name == "memory-map"]
-    entries = 0
+    ranges = {}
+    child_count = 0
     if len(memory_maps) > 1:
         raise ValueError("multiple chosen/memory-map nodes")
     if memory_maps:
-        entries = len(memory_maps[0].children)
+        memory_map = memory_maps[0]
+        child_count = len(memory_map.children)
+        # XNU DTMemoryMapRange values are properties, not child nodes.
+        for name, flags, value in memory_map.props:
+            if name in ("name", "AAPL,phandle"):
+                continue
+            if name in ranges or flags or len(value) != 16:
+                raise ValueError(f"invalid memory-map range property: {name}")
+            paddr, length = struct.unpack("<2Q", value)
+            if paddr + length > 1 << 64:
+                raise ValueError(f"memory-map range overflows: {name}")
+            ranges[name] = {"paddr": hex(paddr), "size_bytes": length}
     return {
         "dram_base": base,
         "dram_size": size,
         "dram_end": base + size,
-        "memory_map_entries": entries,
-        "has_general_dram_below_4g": base < 0x1_0000_0000,
+        "memory_map_entries": len(ranges),
+        "memory_map_ranges": ranges,
+        "memory_map_child_nodes": child_count,
+        "chosen_dram_starts_below_4g": base < 0x1_0000_0000,
     }
 
 
-def analyze(live_dts_text, boot_adt_blob):
+def audit_payload(blob):
+    if len(blob) < 0x2A8:
+        raise ValueError("truncated payload header")
+    magic, version, count = struct.unpack_from("<8sII", blob)
+    if magic != b"MARBLEXN" or version != 1:
+        raise ValueError("unexpected payload magic/version")
+    table_end = 0x2A8 + count * 32
+    if count == 0 or table_end > len(blob):
+        raise ValueError("invalid payload segment table")
+    virt, _, adt_off, adt_size, kernel_end, phys, size = struct.unpack_from(
+        "<7Q", blob, 0x10
+    )
+    if (adt_size == 0 or adt_off < table_end or
+            adt_off + adt_size > len(blob)):
+        raise ValueError("invalid payload ADT bounds")
+    if size == 0 or phys + size > 1 << 64 or kernel_end < virt:
+        raise ValueError("invalid payload boot memory range")
+    for index in range(count):
+        vmaddr, vmsize, offset, length = struct.unpack_from(
+            "<4Q", blob, 0x2A8 + index * 32
+        )
+        if (length > vmsize or offset < table_end or
+                offset + length > adt_off or vmaddr < virt or
+                vmaddr + vmsize > kernel_end or
+                kernel_end - virt > size):
+            raise ValueError("invalid payload segment bounds")
+    packed_adt = blob[adt_off:adt_off + adt_size]
+    return {
+        "sha256": hashlib.sha256(blob).hexdigest(),
+        "phys_base": hex(phys),
+        "mem_size_bytes": size,
+        "mem_end": hex(phys + size),
+        "starts_below_4g": phys < 0x1_0000_0000,
+        "scope": "header copied to boot_args by shim/loader.c; not runtime proof",
+        "embedded_adt_sha256": hashlib.sha256(packed_adt).hexdigest(),
+        "embedded_adt": audit_boot_adt(packed_adt),
+    }
+
+
+def analyze(live_dts_text, boot_adt_blob, payload_blob=None):
     live = audit_live_fdt(live_dts_text)
     boot = audit_boot_adt(boot_adt_blob)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "device_access": False,
         "live_fdt": {
             "slpi_base": hex(live["slpi_base"]),
@@ -206,8 +264,12 @@ def analyze(live_dts_text, boot_adt_blob):
             "dram_size_bytes": boot["dram_size"],
             "dram_end": hex(boot["dram_end"]),
             "memory_map_entries": boot["memory_map_entries"],
-            "has_general_dram_below_4g": boot["has_general_dram_below_4g"],
+            "memory_map_ranges": boot["memory_map_ranges"],
+            "memory_map_child_nodes": boot["memory_map_child_nodes"],
+            "chosen_dram_starts_below_4g": boot["chosen_dram_starts_below_4g"],
+            "scope": "input ADT only; chosen/dram-* alone does not define XNU VM",
         },
+        "payload_boot_args": audit_payload(payload_blob) if payload_blob is not None else None,
         "gate": {
             "slpi_carveout_fits_below_4g":
                 live["slpi_base"] + live["slpi_size"] <= 0x1_0000_0000,
@@ -216,10 +278,12 @@ def analyze(live_dts_text, boot_adt_blob):
                 or live["mpss_base"] + live["mpss_size"] <= live["slpi_base"],
             "mpss_carveout_fits_below_4g":
                 live["mpss_base"] + live["mpss_size"] <= 0x1_0000_0000,
-            "boot_adt_exposes_low_dram": boot["has_general_dram_below_4g"],
             "low_pool_is_reusable_cma": live["metadata_pool_reusable"],
-            "ordinary_kmem_metadata_address_proven_low": False,
+            "low_metadata_ownership_proven": False,
+            "boot_approval": False,
+            "readonly_pas_query_requires_metadata": False,
             "status": "blocked-needs-explicit-low-PA-metadata-source",
+            "scope": "firmware PAS init/memory-setup only, not a readonly support query",
         },
     }
 
@@ -228,8 +292,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live-dts", type=Path, required=True)
     parser.add_argument("--boot-adt", type=Path, required=True)
+    parser.add_argument("--payload", type=Path,
+                        help="optional final payload; inspects its boot_args fields and ADT")
     args = parser.parse_args()
-    report = analyze(args.live_dts.read_text(), adt.load(args.boot_adt))
+    report = analyze(args.live_dts.read_text(), adt.load(args.boot_adt),
+                     args.payload.read_bytes() if args.payload else None)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

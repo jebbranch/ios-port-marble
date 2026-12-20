@@ -6,6 +6,19 @@
 
 ---
 
+## 2026-12-21 · 0395 审计口径更正：以最终 payload 核 boot_args，查询不依赖 metadata
+
+补看实际构建源码确认 `gDram*` 与 kernel-managed `gPhys*` 不同；不能只凭
+chosen/dram 范围推断 allocator。保存的 0394 final payload 的 header 与
+shim 赋值共同给出 `physBase=0x840000000, memSize=4 GiB` 的打包合约。
+`memory-map` 的对象是属性，不是子节点；final payload ADT 有
+`RAMDisk=<0x8427f8000,0x57c0000>`。旧报告只看 input ADT 为空，不能代表
+最终树。新版 checker 区分 input/final、校验边界、10 项主机测试通过。
+低地址 RAM 候选存在，但 ABL 后所有权未证明；固件 PAS init/memory setup
+仍封闭。只传 PAS ID 的独立 support query 不需要 metadata，允许单独设计。
+没有新内核、设备访问或启动。见
+[`scope correction`](../../verify/sensor-modem-0395/correction.md)。
+
 ## 2026-12-20 · 0395 传感器 / 基带移植边界与零开机内存门
 
 按当前 XNU 8796 / iOS 16 目标检查 iOS 27 传感器/蜂窝分支后，没有直接

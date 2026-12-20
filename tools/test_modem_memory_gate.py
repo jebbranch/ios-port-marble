@@ -64,12 +64,26 @@ def u64(value):
 
 
 class ModemMemoryGateTests(unittest.TestCase):
-    def make_boot_adt(self, base=0x840000000, size=0x100000000):
+    def make_boot_adt(self, base=0x840000000, size=0x100000000,
+                      ranges=(), children=()):
         chosen = adt_node("chosen", [
             ("dram-base", u64(base)),
             ("dram-size", u64(size)),
-        ], [adt_node("memory-map")])
+        ], [adt_node("memory-map", ranges, children)])
         return GATE.adt.serialize(adt_node("device-tree", children=[chosen]))
+
+    def make_payload(self, embedded_adt, phys=0x840000000):
+        segment_data = b"test"
+        adt_off = 0x2A8 + 32 + len(segment_data)
+        blob = bytearray(adt_off)
+        struct.pack_into("<8sII", blob, 0, b"MARBLEXN", 1, 1)
+        struct.pack_into("<7Q", blob, 0x10,
+                         0x1000000, 0x1000000, adt_off, len(embedded_adt),
+                         0x1004000, phys, 0x100000000)
+        struct.pack_into("<4Q", blob, 0x2A8,
+                         0x1000000, 0x4000, 0x2C8, len(segment_data))
+        blob[0x2C8:] = segment_data
+        return blob + embedded_adt
 
     def test_detects_high_only_boot_adt_and_reusable_low_cma(self):
         report = GATE.analyze(LIVE_DTS, self.make_boot_adt())
@@ -81,11 +95,60 @@ class ModemMemoryGateTests(unittest.TestCase):
         self.assertTrue(report["gate"]["slpi_disjoint_from_mpss"])
         self.assertEqual(report["live_fdt"]["metadata_pool_size_bytes"], 0x2000000)
         self.assertTrue(report["live_fdt"]["metadata_pool_reusable"])
-        self.assertFalse(report["boot_adt"]["has_general_dram_below_4g"])
+        self.assertFalse(report["boot_adt"]["chosen_dram_starts_below_4g"])
+        self.assertIsNone(report["payload_boot_args"])
         self.assertEqual(
             report["gate"]["status"],
             "blocked-needs-explicit-low-PA-metadata-source",
         )
+
+    def test_counts_memory_map_properties_not_children(self):
+        blob = self.make_boot_adt(
+            ranges=[("AAPL,phandle", struct.pack("<I", 2)),
+                    ("RAMDisk", struct.pack("<2Q", 0x8427F8000, 0x57C0000))],
+            children=[adt_node("not-a-range")],
+        )
+        report = GATE.analyze(LIVE_DTS, blob)
+        self.assertEqual(report["boot_adt"]["memory_map_entries"], 1)
+        self.assertEqual(report["boot_adt"]["memory_map_child_nodes"], 1)
+        self.assertEqual(report["boot_adt"]["memory_map_ranges"]["RAMDisk"],
+                         {"paddr": "0x8427f8000", "size_bytes": 0x57C0000})
+
+    def test_rejects_malformed_memory_map_property(self):
+        blob = self.make_boot_adt(ranges=[("RAMDisk", u64(1))])
+        with self.assertRaisesRegex(ValueError, "range property"):
+            GATE.analyze(LIVE_DTS, blob)
+
+    def test_payload_memory_is_distinct_from_input_chosen(self):
+        packed = self.make_boot_adt(ranges=[
+            ("RAMDisk", struct.pack("<2Q", 0x8427F8000, 0x57C0000)),
+        ])
+        report = GATE.analyze(
+            LIVE_DTS, self.make_boot_adt(base=0xF4600000),
+            self.make_payload(packed),
+        )
+        self.assertTrue(report["boot_adt"]["chosen_dram_starts_below_4g"])
+        self.assertFalse(report["payload_boot_args"]["starts_below_4g"])
+        self.assertEqual(report["payload_boot_args"]["embedded_adt"]["memory_map_entries"], 1)
+        self.assertFalse(report["gate"]["low_metadata_ownership_proven"])
+        self.assertFalse(report["gate"]["readonly_pas_query_requires_metadata"])
+        self.assertFalse(report["gate"]["boot_approval"])
+
+    def test_rejects_truncated_payload(self):
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            GATE.analyze(LIVE_DTS, self.make_boot_adt(), b"MARBLEXN")
+
+    def test_rejects_payload_adt_past_end(self):
+        blob = self.make_payload(self.make_boot_adt())
+        struct.pack_into("<Q", blob, 0x20, len(blob))
+        with self.assertRaisesRegex(ValueError, "ADT bounds"):
+            GATE.audit_payload(blob)
+
+    def test_rejects_payload_segment_past_adt(self):
+        blob = self.make_payload(self.make_boot_adt())
+        struct.pack_into("<Q", blob, 0x2A8 + 24, 0x4000)
+        with self.assertRaisesRegex(ValueError, "segment bounds"):
+            GATE.audit_payload(blob)
 
     def test_rejects_wrong_memory_region_order(self):
         bad_dts = LIVE_DTS.replace(
