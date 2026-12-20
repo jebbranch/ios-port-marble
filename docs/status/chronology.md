@@ -29,8 +29,13 @@ RAM-only `fastboot boot`；Sending 和 Booting 均 `OKAY`，总计 2.945 秒。
 黑色 gap 仍出现。ring 的 `MARBLE CFG1` 为匹配身份 `marbletime=1797768770`；
 DPU marker 为 `mode=1 ready=1 reason=0 pipes=0x1 flush=0x1 ctx=1`，有 5 条
 flip 记录、最高计数 300，且无 latch timeout。结论是 page-flip 路径确实启动并
-运行，但视觉缺陷仍在；根因未由本轮证据确定，0394 不重跑。预算为 Wi-Fi
-**96/120**、GPU **254/300**。判据、构建、静态、启动及匹配 ring 证据见
+运行，但视觉缺陷仍在。额外 telemetry 显示配置 30Hz 时约 13–15 次成功拷贝/秒；
+累计 `ok=360` 时平均拷贝/呈现耗时 44,680 us、最大 85,203 us，360 次都超过
+16,667 us，`gap50=292`。另有 4,068,685 us 的最大 copy gap 与 framebuffer
+`off=1` → `off=0` / `WAKE1` 同期，`UI LIVE1` frame age 达 3,943 ms。这是明确的
+cadence/wake 调查线索，但不能据此断言就是操作者看到的空间黑 gap 根因。
+0394 不重跑。预算为 Wi-Fi **96/120**、GPU **254/300**。判据、构建、静态、
+启动及匹配 ring 证据见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
 [`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、

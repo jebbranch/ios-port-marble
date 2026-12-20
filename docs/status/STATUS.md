@@ -6,10 +6,12 @@
 ## 一句话
 
 0394 DPU page-flip 候选已完整构建、静态核验，并按授权完成唯一一次 RAM-only
-`fastboot boot` handoff（Sending/Booting 均 `OKAY`）。设备目前处于 KEEPALIVE
-iOS 后已回到 Recovery。匹配 ring 证明 DPU `ready=1` 并有 300 次 flip 计数，
+`fastboot boot` handoff（Sending/Booting 均 `OKAY`）；设备已从 KEEPALIVE boot
+回到 Recovery。匹配 ring 证明 DPU `ready=1` 并有 300 次 flip 计数，
 无 latch timeout；但操作者目测普通 UI 滚动/拖动时黑色 gap 仍出现，因此视觉
-目标未达成。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
+目标未达成。ring 还显示 30Hz 配置下约 13–15 次拷贝/秒、平均 44.7ms，另有
+一次约 4.07 秒 copy gap 与 framebuffer off/on/wake 同期；这是后续只读分析线索，
+不是已证实根因。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、

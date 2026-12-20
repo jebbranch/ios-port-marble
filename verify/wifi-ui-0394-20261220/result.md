@@ -33,7 +33,18 @@ with the last logged counter at 300, and no latch-timeout record. Thus the
 page-flip path became ready and ran; this does not establish that the visible
 output is correct.
 
+The framebuffer telemetry supplies a concrete cadence concern. At
+`ok=360`, `MARBLE FB COST1` reports `avg_us=44680 max_us=85203 over16=360
+gap50=292`; the configured rate was 30 Hz, but `MARBLE FB RATE1` windows show
+only about 13–15 successful copies per second. One `maxgap_us=4068685`
+(4.07-second) interval spans a logged framebuffer `off=1` then `off=0` /
+`WAKE1` transition, and `UI LIVE1` frame age reaches 3943 ms there. This is
+strong evidence of a separate copy/present cadence and wake gap, but it does
+not prove the cause of the operator's reported spatial black gap.
+
 The operator reports that the black gap still appears during the normal UI
 workload. The visual criterion therefore failed: 0394 did not resolve the
 reported display defect, despite DPU readiness and flips. No cause is inferred
-from this result, and the one-shot image must not be retried.
+for the visual artifact from this result, and the one-shot image must not be
+retried. The measured copy/present cadence is the clearest lead for a
+read-only follow-up analysis before designing a new candidate.
