@@ -1,0 +1,136 @@
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index badbb01..9ead98d 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -17,7 +17,8 @@
+  * RAMDisk slot (the shim already reports it as /chosen/memory-map/RAMDisk),
+  * so the kernel needs no filesystem access to reach them.
+  *
+- * Everything is gated by marbleadsp=1; no SCM call is made otherwise.
++ * Firmware bring-up is gated by marbleadsp=1. The separate marblepasq=1
++ * diagnostic only queries support for MPSS/SLPI, then exits this worker.
+  */
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+ #include <sys/param.h>
+@@ -43,6 +44,7 @@ void marble_glink_probe(void);
+ extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
+ extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
+ extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
++extern void marble_log_append(const char *, int);
+ 
+ #define PAS_ID          1
+ #define ADSP_REGION_PA  0x9fd00000u     /* live DT adsp_region@9fd00000 */
+@@ -202,6 +204,93 @@ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
+ 	    (unsigned long long)r1, (unsigned long long)r2);
+ }
+ 
++/* PASQ1 BEGIN: scalar-only support query; host tests compile this exact block. */
++#define PASQ_MAX_CALLS 16u
++#define PASQ_LOG(...) do { \
++	char pasq_line[224]; \
++	int pasq_n = snprintf(pasq_line, sizeof(pasq_line), __VA_ARGS__); \
++	if (pasq_n > 0) { \
++		marble_log_append(pasq_line, pasq_n < (int)sizeof(pasq_line) ? \
++		    pasq_n : (int)sizeof(pasq_line) - 1); \
++	} \
++} while (0)
++
++struct sa_pas_result {
++	uint64_t ret, r1, r2;
++	unsigned calls;
++};
++
++static struct sa_pas_result
++sa_pas_query_call(unsigned step, uint64_t fnid, uint64_t arg)
++{
++	struct sa_pas_result answer = { 0, 0, 0, 0 };
++	uint64_t a6 = 0;
++
++	PASQ_LOG("MARBLE PASQ1: begin step=%u fn=%#llx arg=%#llx limit=%u\n",
++	    step, (unsigned long long)fnid, (unsigned long long)arg,
++	    PASQ_MAX_CALLS);
++	/* Flush the pre-call witness using the existing bounded ring writer. */
++	marble_log_sync();
++	do {
++		answer.ret = sa_scm_do(fnid, 1, arg, 0, 0, 0,
++		    &a6, &answer.r1, &answer.r2);
++		answer.calls++;
++		if (answer.ret != QCOM_SCM_INTERRUPTED) {
++			break;
++		}
++		fnid = 1; /* Qualcomm A6 continuation; never restart an interrupted call. */
++	} while (answer.calls < PASQ_MAX_CALLS);
++	/* Busy, WAITQ, exhausted continuations and all errors stay unknown.
++	 * No busy retry, WAITQ handler, convention fallback or firmware call. */
++	PASQ_LOG("MARBLE PASQ1: ret step=%u x0=%#llx r1=%#llx r2=%#llx calls=%u\n",
++	    step, (unsigned long long)answer.ret, (unsigned long long)answer.r1,
++	    (unsigned long long)answer.r2, answer.calls);
++	return answer;
++}
++
++static void
++sa_pas_query(int mode)
++{
++	static const unsigned ids[] = { 4, 12 };
++	struct sa_pas_result answer;
++	unsigned calls = 0, supported = 0, unknown = 3;
++
++	PASQ_LOG("MARBLE PASQ1: gate mode=%d readonly=1 adsp_blocked=1 ids=4,12 max_calls=%u\n",
++	    mode, PASQ_MAX_CALLS);
++	if (mode != 1) {
++		goto done;
++	}
++	/* INFO is a fast SMC64 query, as in the vendor convention probe.
++	 * The argument is the SiP-owned PIL/7 function number, not a pointer. */
++	answer = sa_pas_query_call(0, 0xc2000601ull, 0x02000207ull);
++	calls += answer.calls;
++	if (answer.ret != 0 || answer.r1 == 0) {
++		goto done;
++	}
++	for (unsigned i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
++		/* Vendor qcom_scm_pas_supported uses a standard SMC64 call.
++		 * x0 is transport status; x1 is a boolean, NOT a PAS errno. */
++		answer = sa_pas_query_call(i + 1, 0x42000207ull, ids[i]);
++		calls += answer.calls;
++		if (answer.ret != 0) {
++			break;
++		}
++		unknown &= ~(1u << i);
++		if (answer.r1 != 0) {
++			supported |= 1u << i;
++		}
++		PASQ_LOG("MARBLE PASQ1: support pas=%u supported=%u raw=%#llx\n",
++		    ids[i], answer.r1 != 0 ? 1u : 0u,
++		    (unsigned long long)answer.r1);
++	}
++done:
++	PASQ_LOG("MARBLE PASQ1: done calls=%u supported=%#x unknown=%#x firmware=0\n",
++	    calls, supported, unknown);
++	marble_log_sync();
++}
++#undef PASQ_LOG
++/* PASQ1 END */
++
+ /* Copy from a device mapping into normal memory.  XNU's memcpy uses 32-byte
+  * ldp/stp loads that fault on unaligned Device memory, so read byte-wise.
+  */
+@@ -384,6 +473,7 @@ static void
+ marble_adsp_thread(void *arg, wait_result_t result)
+ {
+ 	int enabled = 0;
++	int pas_query = 0;
+ 	uint64_t blob_pa = 0, blob_size = 0;
+ 	DTEntry mmap_entry;
+ 	const void *prop = NULL;
+@@ -403,6 +493,11 @@ marble_adsp_thread(void *arg, wait_result_t result)
+ 
+ 	(void)arg;
+ 	(void)result;
++	(void)PE_parse_boot_argn("marblepasq", &pas_query, sizeof(pas_query));
++	if (pas_query != 0) {
++		sa_pas_query(pas_query);
++		goto out; /* Exclusive: cannot fall through to amp/firmware/PAS init. */
++	}
+ 	(void)PE_parse_boot_argn("marbleadsp", &enabled, sizeof(enabled));
+ 	if (!enabled) {
+ 		printf("MARBLE ADSP: disabled (marbleadsp=1)\n");
