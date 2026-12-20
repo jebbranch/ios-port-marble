@@ -28,12 +28,17 @@ segments, RAMDisk segment, ADT mapping, and unique framebuffer/HID markers.
 Immediate read-only preflight on serial `2aa26095` passed: Recovery,
 product `marble`, userdata geometry `24858624 / 470183896` sectors, HFSX `HX`,
 4096-byte blocks, 4,194,304 total blocks, 386,109 free blocks, pre-ring
-`321916/306`; no device writes. The user authorized launch after packaging, so
-the next action is exactly one RAM-only `fastboot boot` via
-`scripts/boot_interactive.sh`. See [0387 criteria](../../verify/wifi-ui-0387-20261220/criteria.md),
+`321916/306`; no device writes. The user authorized one launch after packaging.
+`scripts/boot_interactive.sh` transitioned Recovery to the bootloader and
+handed off the image RAM-only; Sending/Booting both returned `OKAY` in 2.951
+seconds. The operator test is now in progress; return to Recovery before the
+identity-matched ring is collected. 0387 is consumed and must not be retried.
+Budgets are now Wi-Fi **92/120**, GPU **250/300**. See
+[0387 criteria](../../verify/wifi-ui-0387-20261220/criteria.md),
 [build](../../verify/wifi-ui-0387-20261220/build.md),
 [preflight](../../verify/wifi-ui-0387-20261220/preflight-launch.json), and
-[static report](../../verify/wifi-ui-0387-20261220/static-preflight.json).
+[static report](../../verify/wifi-ui-0387-20261220/static-preflight.json),
+plus the [launch handoff](../../verify/wifi-ui-0387-20261220/result.md).
 
 ## 2026-12-20 · 0386 framebuffer fit launched; touch coordinate transform was incorrect
 

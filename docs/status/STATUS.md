@@ -5,13 +5,12 @@
 
 ## 一句话
 
-0386 已启动一次并回收身份匹配 ring：完整 fit marker 证明 1125x2436 画布
-已缩放至 1080x2400 面板，但操作者报告触控位置不对、无法测试界面。
-原因已定位为 0386 HID 归一化漏除逻辑宽高，点位被放大。0387 已离线修成
-`x/1080`、`y/2400` 的面板归一化；候选和静态门已完成，当前已做 Recovery/HFSX
-即时只读预检，下一步按授权直接单次启动。Wi-Fi 图标/连接本轮未测。
-预算仍为 Wi-Fi **91/120**、GPU **249/300**，0387 启动后将分别更新为 **92/120**、
-**250/300**。
+0387 已按冻结判据完成一次 RAM-only handoff：Sending/Booting 均 `OKAY`，
+设备现在等待操作者测试。0386 的身份匹配 ring 已确认 framebuffer fit marker；
+触控失效根因是归一化漏除逻辑宽高。0387 改为物理面板坐标直接归一化，
+静态门与边界测试通过。用户正在测试触控边缘、键盘按键和多任务手势；
+完成后需回 Recovery 再收匹配 `marbletime=1797741356` 的 ring。
+预算更新为 Wi-Fi **92/120**、GPU **250/300**。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
@@ -62,6 +61,10 @@ pre-ring `321916/306`。判据、构建、静态和预检证据见
 [`0387 criteria`](../../verify/wifi-ui-0387-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0387-20261220/build.md)、
 [`static preflight`](../../verify/wifi-ui-0387-20261220/static-preflight.json)。
+随后按用户授权仅启动一次 RAM-only 候选，Sending/Booting 均 `OKAY`；
+当前等操作者完成界面测试并回 Recovery。0387 不可重跑，Wi-Fi/GPU 预算已计
+**92/120**、**250/300**。启动交接见
+[`result`](../../verify/wifi-ui-0387-20261220/result.md)。
 
 ## 2026-12-19 · 0389 Wi-Fi 底层连通通过，UI 图标契约待修
 
