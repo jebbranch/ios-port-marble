@@ -6,6 +6,17 @@
 
 ---
 
+## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
+
+从外部 `UniXNU_marble` 的本地固定 commit
+`7350a6e7cfb92e0ce83a63cd8c07171e524781bb` 原样导入 `MarbleSsc.c/.h`，
+保留 SPDX 与 `BSD-2-Clause-Patent` license。源文件 SHA-256 分别为
+`127d07d8...d809c3f` 和 `1890f5c2...c575`。新增主机测试以 strict Clang、
+ASan/UBSan 覆盖 QMI framing、截断/长度错误、SUID、report callback、
+标准样本浮点位解码和非有限值、proximity 边界。没有移植硬件生命周期、
+SLPI firmware、IOHID 或 CoreMotion；不是运行态传感器支持。见
+[`vendor note`](../../vendor/foxlinne-ssc/README.md)。
+
 ## 2026-12-21 · 0395 审计口径更正：以最终 payload 核 boot_args，查询不依赖 metadata
 
 补看实际构建源码确认 `gDram*` 与 kernel-managed `gPhys*` 不同；不能只凭
