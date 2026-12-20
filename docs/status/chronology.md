@@ -6,6 +6,35 @@
 
 ---
 
+## 2026-12-20 · 0393 battery update timing witness launched
+
+0392's matching ring showed battmgr `usb-online` change across cable
+disconnect/reconnect, but the operator clarified that the phone responds slowly
+around those transitions. The ring also contained a 5.35-second framebuffer
+copy gap while the last battery sample said USB offline; it did not establish
+that power-source notifications caused the pause.
+
+0393 therefore keeps 0392's battery mapping and adds only a monotonic poll
+start time, time between poll starts, full publish duration, and the duration
+of `IOPMPowerSource::updateStatus()`. The timing snippet passed a strict
+`-Wall -Wextra -Wformat=2 -Werror` host compile. The full XNU rebuild, prelink,
+image packaging, and exact-image static preflight passed. The boot line is
+588/590 bytes and the candidate identity is `marbletime=1797753997`.
+
+Immediate Recovery preflight passed on `<your-device>`: userdata geometry
+`24858624 / 470183896` sectors, HFSX `HX`, 4096-byte allocation blocks,
+4,194,304 total blocks, free blocks `367268`, pre-ring `382994/611`, no writes.
+At 16:11 CST the user-authorized single RAM-only `fastboot boot` completed:
+Sending/Booting both `OKAY`, 2.955 seconds total. The phone is left in iOS for
+the operator to repeat the connect/disconnect responsiveness test, then return
+to Recovery for the identity-matched ring. No runtime result is claimed yet.
+0393 is consumed; next combined budget is Wi-Fi **95/120**, GPU **253/300**.
+See [`0393 criteria`](../../verify/wifi-ui-0393-20261220/criteria.md),
+[`build`](../../verify/wifi-ui-0393-20261220/build.md),
+[`preflight`](../../verify/wifi-ui-0393-20261220/preflight-launch.json),
+[`static report`](../../verify/wifi-ui-0393-20261220/static-preflight.json),
+and [`launch handoff`](../../verify/wifi-ui-0393-20261220/result.md).
+
 ## 2026-12-20 · 0392 电池映射上机；插拔附近捕获长 UI 帧间隔
 
 0392 在 0391 battmgr USB/status/current 映射上只增加

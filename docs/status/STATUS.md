@@ -5,12 +5,16 @@
 
 ## 一句话
 
-0392 电量映射见证候选已按冻结判据启动一次并回收身份匹配 ring。
-用户澄清“反应慢”发生在充电器插拔前后；ring 在 USB 离线区间附近捕获到
-一次 5.35 秒 framebuffer copy gap，但不能证明由电池通知导致。`usb-online`
-本轮确实随拔线变 0、重连变 1；原始电流在 `status=1` 时正负交替，电流方向
-与可见充电状态还需核实。黑色撕裂仍在，0392 没有 DPU page-flip 路径。
-设备现在已回 Recovery；本轮不重启。预算更新为 Wi-Fi **94/120**、GPU **252/300**。
+0393 纯计时诊断候选已于 2026-12-20 16:11 按既有授权仅做一次 RAM-only
+启动，Sending/Booting 均 `OKAY`，总计 2.955 秒；设备以 KEEPALIVE 留在 iOS，
+当前等操作者复测插拔前后反应。完成后回 Recovery 收匹配
+`marbletime=1797753997` 的 ring。预算更新为 Wi-Fi **95/120**、GPU **253/300**。
+
+0392 对照 ring 已回收并证明 USB-online 随拔线变 0、重连变 1；但用户报告插拔
+前后设备响应慢。ring 在 USB 离线区间附近有 5.35 秒帧间隔，现有证据不能证明
+电池通知是原因。0393 不改 battery mapping，只新增 poll gap、publish 耗时和
+`IOPMPowerSource::updateStatus()` 耗时见证。黑色撕裂仍未解决，仍需另行审计
+marble DPU 前后缓冲和页翻转。
 
 详细证据见
 [`0392 criteria`](../../verify/wifi-ui-0392-20261220/criteria.md)、
@@ -19,6 +23,13 @@
 [`device preflight`](../../verify/wifi-ui-0392-20261220/preflight-launch.json)、
 [`result`](../../verify/wifi-ui-0392-20261220/result.md) 和
 [`ring`](../../logs/ring-wifi-ui-0392-20261220.txt)。
+
+0393 当前单次启动交接见
+[`criteria`](../../verify/wifi-ui-0393-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0393-20261220/build.md)、
+[`static preflight`](../../verify/wifi-ui-0393-20261220/static-preflight.json)、
+[`device preflight`](../../verify/wifi-ui-0393-20261220/preflight-launch.json) 和
+[`launch handoff`](../../verify/wifi-ui-0393-20261220/result.md)。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
