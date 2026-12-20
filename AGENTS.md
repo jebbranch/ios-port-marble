@@ -202,6 +202,9 @@ bash scripts/boot_one.sh images/<img> <label>
 1. 解析并记录唯一目标的绝对路径、所属仓库/构建轮次和 `du -sh`；禁止从不确定
    的当前目录对模糊的 `xnu` 执行递归删除，也禁止扩大到 workspace、DXB 根目录、
    `refs/`、`vendor/`、`work/archive/` 或补丁仓库。
+   若它是主 worktree（`.git` 对象库位于其中，其他 linked worktree 也指向它），
+   不得直接删除；先迁移/克隆仓库并验证所有 linked worktree 仍可用。普通 linked
+   worktree 优先用 Git worktree 管理命令精确移除，不要手删共享 `.git` 元数据。
 2. 若是 Git 仓库/工作树，检查 `git status --short --branch --untracked-files=all`、
    staged 与 unstaged diff、未跟踪文件，以及该树独有且尚未被其他 ref 保存的 commit。
    另查被忽略的文件；构建日志、内核/镜像、固件/对象、判据和测试结果不能误当作
