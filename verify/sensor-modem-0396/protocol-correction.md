@@ -20,4 +20,7 @@ continuations as unknown.
 The intermediate fast-INFO image was never booted and is superseded. The final
 kernel was rebuilt, its prelink relocation table regenerated against that
 kernel, and the final image was rebuilt and passed offline static preflight.
-No device access or SCM invocation occurred.
+The user then requested an auto-reset run; the final image adds
+`marblereboot=1`, and the PASQ-only path syncs its result before its own PSCI
+reset so it does not rely on disabled audio/Wi-Fi/GPU/GLINK workers. No device
+access or SCM invocation occurred.

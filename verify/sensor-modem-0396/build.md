@@ -56,13 +56,19 @@ is in the preflight JSON below.
 Image:
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/sensor-modem-0396-20261221/image/shim/shim-xnu.img`
 
-Final args are the M1 safe profile, eight CPUs, KEEPALIVE, prelink enabled,
-`marbleadsp=0 marblepasq=1`, and no Wi-Fi/GPU/Metal/audio/Torch flags. The
-351-byte boot line is stored in `static-preflight.json`. Its RAMDisk has 30
-entries: stock ADSP split files and the three prelink objects only. It contains
-no MPSS/modem firmware, Wi-Fi firmware, GPU firmware, or audio plugin. The
-PASQ worker exits before ADSP firmware parsing, amp probing, PAS init,
-memory setup, authentication, reset, and metadata access.
+The earlier 351-byte KEEPALIVE image was superseded after the user requested
+automatic reset. Final args are the M1 safe profile, eight CPUs,
+`marbleadsp=0 marblepasq=1 marblereboot=1`, prelink enabled, and no
+Wi-Fi/GPU/Metal/audio/Torch flags. Boot line is 366 bytes;
+`marbletime=1797789826`. Its RAMDisk has 30 entries: stock ADSP split files
+and the three prelink objects only. It contains no MPSS/modem firmware, Wi-Fi
+firmware, GPU firmware, or audio plugin.
+
+The PASQ-only worker exits before ADSP firmware parsing, amp probing, PAS init,
+memory setup, and authentication. After the final result it syncs the ring;
+when `marblereboot=1`, the query path itself writes and syncs
+`MARBLE PASQ1: PSCI SYSTEM_RESET after query`, then invokes the existing PSCI
+SYSTEM_RESET call. Reset does not depend on audio/Wi-Fi/GPU/GLINK workers.
 
 The preserved `out/marble.adt` was used as the prepack ADT input because the
 default private `research/ipsw-x/d22ap.adt` path is absent on this host. The
@@ -74,10 +80,11 @@ Final static preflight passed:
 [`static-preflight.json`](static-preflight.json).
 It verifies the unique CNTP_CTL → NOP change at `0x588388`, all ten kernel
 segment bytes, the single RAMDisk, its ADT mapping, the Android boot-image-v4
-wrapping, a 351-byte boot line, exact asset hashes, and one PAS result marker in
-both kernel and image. Image size is 110,161,920 bytes; SHA-256 is
-`7b652ea63a179a28780aed9d0537df4aecac4355c1976d5f9f2caaf70f2fdc42`.
+wrapping, the 366-byte boot line, exact asset hashes, and unique PAS result and
+auto-reset markers in kernel and image. Image size is 110,161,920 bytes;
+SHA-256 is `4b7b72552edb61dbc001268a40fd4530717bc7e5959f7bda2873d42978760ebe`.
 
-The image is ready for one user-authorized startup. A runtime PAS result is
-unknown until that startup returns an identity-matched ring. No result here
-claims modem support or sensor/CoreMotion support.
+The image is ready for the user-requested one-shot startup and should return
+to Recovery automatically. A runtime PAS result is unknown until startup
+returns an identity-matched ring. No result here claims modem support or
+sensor/CoreMotion support.

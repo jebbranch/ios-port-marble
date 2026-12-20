@@ -13,10 +13,12 @@
 一次约 4.07 秒 copy gap 与 framebuffer off/on/wake 同期；这是后续只读分析线索，
 不是已证实根因。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
 
-0396 的只读 PAS 查询镜像已完成主机侧构建与最终静态预检，现等用户决定唯一一次
-RAM-only 启动。仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；尚无设备侧
-支持结果。中间版本因 SCM INFO 调用 convention 与旧 prelink 被否决，最终版已改用
-标准 SMC64 并按该内核重算 `prelink.rel`。详见
+0396 的只读 PAS 查询镜像已完成主机侧构建与最终静态预检，带 `marblereboot=1`。
+仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；结果写 ring 后由查询线程
+同步并请求 PSCI reset，尚无设备侧支持结果。中间版本因 SCM INFO 调用 convention、
+旧 prelink 和缺少 PASQ 专用自动复位被否决；最终版使用标准 SMC64，并按本轮内核
+重算 `prelink.rel`。用户已授权单次 RAM-only 启动；现在先做 Recovery/存储/ring
+只读前置核验，尚未执行 fastboot。详见
 [`0396 build`](../../verify/sensor-modem-0396/build.md) 与
 [`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json)。
 

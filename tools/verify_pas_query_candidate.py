@@ -62,6 +62,9 @@ def verify(args):
     marker = args.marker.encode("ascii")
     require(raw.count(marker) == kernel.count(marker) == 1,
             "PAS result marker is not unique in raw/patched kernel")
+    reset_marker = args.reset_marker.encode("ascii")
+    require(raw.count(reset_marker) == kernel.count(reset_marker) == 1,
+            "PAS reset marker is not unique in raw/patched kernel")
     require(b"marblepasq" in kernel, "kernel lacks the PASQ boot-arg parser")
 
     payload = args.payload.read_bytes()
@@ -76,6 +79,10 @@ def verify(args):
     require(cmdline == args.expected_cmdline, "payload boot line differs from frozen line")
     require(cmdline.split().count("marblepasq=1") == 1,
             "marblepasq=1 is not present exactly once")
+    require(cmdline.split().count("marblereboot=1") == 1,
+            "marblereboot=1 is not present exactly once")
+    require(cmdline.split().count("marblereboot=1") == 1,
+            "marblereboot=1 is not present exactly once")
     require(cmdline.split().count("marbleadsp=0") == 1,
             "ADSP firmware bring-up must remain disabled")
     forbidden_keys = {
@@ -176,6 +183,10 @@ def verify(args):
     require(len(boot) == ramdisk_start + ((ramdisk_size + 4095) // 4096) * 4096 +
             signature_size, "unexpected bytes after boot image")
     require(boot.count(marker) == 1, "PAS result marker is not unique in final image")
+    require(boot.count(reset_marker) == 1,
+            "PAS reset marker is not unique in final image")
+    require(boot.count(b"marblereboot=1") == 1,
+            "auto-reset boot argument is not unique in final image")
     require(boot.count(b"marblepasq=1") == 1,
             "PASQ boot argument is not unique in final image")
 
@@ -210,6 +221,9 @@ def verify(args):
         "pas_result_marker": args.marker,
         "pas_marker_kernel_count": kernel.count(marker),
         "pas_marker_image_count": boot.count(marker),
+        "pas_reset_marker": args.reset_marker,
+        "pas_reset_marker_kernel_count": kernel.count(reset_marker),
+        "pas_reset_marker_image_count": boot.count(reset_marker),
         "prelink": prelink,
     }
 
@@ -220,6 +234,7 @@ def main():
                  "shim-ramdisk", "image", "prelink-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--marker", required=True)
+    parser.add_argument("--reset-marker", required=True)
     parser.add_argument("--expected-cmdline", required=True)
     args = parser.parse_args()
     report = verify(args)

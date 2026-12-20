@@ -15,20 +15,24 @@ PAS init/mem-setup/auth/reset，不读 metadata 或固件。查询前后证人�
 错误、WAITQ、busy 或超出 16 次 interrupted/A6 续调都保持 unknown。主机模拟测试
 严格编译并通过 ASan/UBSan，覆盖可用/不可用、续调与次数上限。
 
-首版主机镜像虽结构核验通过，但进一步核对发现 INFO command 应与 Qualcomm
+初版主机镜像虽结构核验通过，但进一步核对发现 INFO command 应与 Qualcomm
 `qcom_scm_call()` 一样走标准 SMC64；另发现工作区 `prelink.rel` 比 0394 产物旧，
-不能复用。首版未启动且已作废。最终修为 INFO `0x42000601` / target
-`0x02000207`、PAS `0x42000207`，完整 XNU 增量重建成功，并用本轮最终内核重算
-prelink：391,107 relocations、0 uncatchable、0 missing、0 outside、0 extra
-kmod entries。最终镜像 110,161,920 B，SHA-256
-`7b652ea63a179a28780aed9d0537df4aecac4355c1976d5f9f2caaf70f2fdc42`，
-boot-args 351 B，唯一 CNTP NOP offset `0x588388`；payload 10 kernel segments
-及 ADSP+prelink-only RAMDisk 逐字节匹配，Android boot-v4 wrapper 与 marker
-数量均通过。无 Wi-Fi/GPU/Metal/audio/Torch 运行 flag，未包含 modem firmware。
+不能复用。两版均未启动且均作废。最终修为 INFO `0x42000601` / target
+`0x02000207`、PAS `0x42000207`；在 PASQ 专属路径追加 query-result ring sync 和
+`marblereboot=1` 时显式 PSCI reset，避免依赖被关闭的 audio/Wi-Fi/GPU/GLINK
+线程。完整 XNU 增量重建成功，并用本轮最终内核重算 prelink：391,107
+relocations、0 uncatchable、0 missing、0 outside、0 extra kmod entries。
+最终镜像 110,161,920 B，SHA-256
+`4b7b72552edb61dbc001268a40fd4530717bc7e5959f7bda2873d42978760ebe`，
+boot-args 366 B / `marbletime=1797789826`，唯一 CNTP NOP offset `0x588388`；
+payload 10 kernel segments 及 ADSP+prelink-only RAMDisk 逐字节匹配，Android
+boot-v4 wrapper、PAS result marker、reset marker 均通过。无 Wi-Fi/GPU/Metal/
+audio/Torch 运行 flag，未包含 modem firmware。
 
-最终候选已到需实机启动的门槛；**没有执行 fastboot、没有读写设备、没有 CI push**。
+用户已明确授权自动复位单次启动；设备前置核验阶段**尚未执行 fastboot、未写设备、
+没有 CI push**。PAS 支持结果仍未知，必须等自动复位后读取身份匹配 ring。
 0395 的低 PA metadata ownership gate 仍然关闭；镜像只能证明 build/static preflight，
-PAS 支持结果必须等用户授权后的一次启动与身份匹配 ring。判据、实施修正、构建与
+PAS 支持结果必须等这次已授权启动与身份匹配 ring。判据、实施修正、构建与
 最终静态证据见
 [`0396 criteria`](../../verify/sensor-modem-0396/criteria.md)、
 [`protocol correction`](../../verify/sensor-modem-0396/protocol-correction.md)、

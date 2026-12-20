@@ -5,14 +5,14 @@
   "device_writes": false,
   "image": "/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/sensor-modem-0396-20261221/image/shim/shim-xnu.img",
   "image_bytes": 110161920,
-  "image_sha256": "7b652ea63a179a28780aed9d0537df4aecac4355c1976d5f9f2caaf70f2fdc42",
-  "raw_kernel_sha256": "9c9be858a03f66dd074d796bde90dc88494ebdaf786246fd20d00d03adf15aad",
-  "patched_kernel_sha256": "ad9d70beec4a0c3e0aa4c672c33c254b0ea28b5c30c10b96a423c6fd500ae952",
-  "raw_kernel_bytes": 19874488,
+  "image_sha256": "4b7b72552edb61dbc001268a40fd4530717bc7e5959f7bda2873d42978760ebe",
+  "raw_kernel_sha256": "73b9a01e43f7cb32f648a3dade8ad2c25b65a796ec686b5b2e65aa98e897bfaa",
+  "patched_kernel_sha256": "abeadc7823173099898b3710cad046bc4d56356909c058e13850039acbe86ac6",
+  "raw_kernel_bytes": 19874544,
   "cntp_ctl_raw_occurrences": 1,
   "cntp_nop_offset": "0x588388",
-  "payload_bytes": 98514624,
-  "payload_sha256": "2b12f28ad87682fb3de280e9613280f4bf8bed6e38104637f68ae7446639215c",
+  "payload_bytes": 98514672,
+  "payload_sha256": "2b0ae9625830472f6fe441200d84b5dba6a884744be073574eee62517fa3a29a",
   "payload_kernel_segments_verified": 10,
   "payload_segment_count": 11,
   "phys_base": "0x840000000",
@@ -52,14 +52,17 @@
     "prelink.rel"
   ],
   "ramdisk_unrelated_assets": [],
-  "ramdisk_sha256": "da7b42b36efda64bc815fd3d30e3823ec894e48e2cc63bb08e1b040fba7d51d2",
+  "ramdisk_sha256": "60ce2dc063cf9d60f26407e3a0f8794f8b508a28866092cc28b6c3fddbd6883a",
   "ramdisk_pa": "0x8427f8000",
   "ramdisk_size_padded": "0x4b94000",
-  "boot_line": "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=0 gicrstride=0x40000 marblecfg=m1 marblepasq=1 marbleprelink=1 marblefb_hz=30 marbletime=1797786040",
-  "boot_line_bytes": 351,
+  "boot_line": "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=0 gicrstride=0x40000 marblereboot=1 marblecfg=m1 marblepasq=1 marbleprelink=1 marblefb_hz=30 marbletime=1797789826",
+  "boot_line_bytes": 366,
   "pas_result_marker": "MARBLE PASQ1: done calls=%u supported=%#x unknown=%#x firmware=0",
   "pas_marker_kernel_count": 1,
   "pas_marker_image_count": 1,
+  "pas_reset_marker": "MARBLE PASQ1: PSCI SYSTEM_RESET after query",
+  "pas_reset_marker_kernel_count": 1,
+  "pas_reset_marker_image_count": 1,
   "prelink": {
     "prelink.bin": {
       "bytes": 48185344,
@@ -67,7 +70,7 @@
     },
     "prelink.rel": {
       "bytes": 6257744,
-      "sha256": "5b4cb87fbe3279e39d522d3825294c1a8480d7d31559cf69b2a550e1ad7dc5de"
+      "sha256": "7ebb91049771a7badd3c0431dcad8d9f7235baad2e351adb0bd6b62f8bae900c"
     },
     "prelink.plist": {
       "bytes": 2106587,
