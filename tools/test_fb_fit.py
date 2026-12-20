@@ -45,20 +45,22 @@ int main() {
     for (unsigned i = 1; i < 4; i++) {
         auto &s = surfaces[i];
         s.id = i;
-        s.pixels.resize(i == 1 ? 1080 * 2400 : 1125 * 2436, 0);
+        s.pixels.resize(i == 1 ? 1080 * 2400 : (4608 / 4) * 2436, 0);
         s.backing.size = s.pixels.size() * 4;
         if (i != 1) {
             s.width = 1125;
             s.height = 2436;
-            s.bytesPerRow = 1125 * 4;
+            /* Match backboardd's padded full-screen IOSurface row stride. */
+            s.bytesPerRow = 4608;
         }
     }
     auto &panel = surfaces[1].pixels;
     auto &src = surfaces[2];
+    const uint32_t sourceStride = 4608 / 4;
     src.pixels[0] = 0x11;
     src.pixels[1124] = 0x22;
-    src.pixels[(2436 - 1) * 1125] = 0x33;
-    src.pixels[(2436 - 1) * 1125 + 1124] = 0x44;
+    src.pixels[(2436 - 1) * sourceStride] = 0x33;
+    src.pixels[(2436 - 1) * sourceStride + 1124] = 0x44;
 
     requestedHz = 60;
     metal = false;

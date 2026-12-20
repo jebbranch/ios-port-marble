@@ -27,11 +27,32 @@ def methods(src):
         start = src.index(first)
         return src[start:src.index(last, start)]
 
-    # Open only the class's private section to drive the two timer callbacks.
-    decl = between('enum {', 'class IOMobileFramebufferUserClient :')
+    # Copy the declarations only; the DPU MMIO helpers are exercised by their
+    # separate register-model test and should not be inertly compiled here.
+    if 'namespace {\n\nstatic uint32_t\nmarble_dpu_read32' in src:
+        class_end = src.index('namespace {\n\nstatic uint32_t\nmarble_dpu_read32')
+    else:
+        class_end = src.index('class IOMobileFramebufferUserClient :')
+    decl = src[src.index('enum {'):class_end]
     decl = decl.replace('OSDeclareDefaultStructors(AppleCLCD);', 'public:')
-    return (decl + '\n' + CLIENT + between('bool\nAppleCLCD::start(', 'void\nAppleCLCD::addClient(')
-            + between('static uint32_t\nget32(', 'bool\nIOMobileFramebufferUserClient::initWithTask('))
+    dpu_stubs = ''
+    if 'bool\nAppleCLCD::setDpuContext(' in src:
+        dpu_stubs = r'''
+bool AppleCLCD::setupDpuScanout() { return false; }
+bool AppleCLCD::setupDpuSmmu() { return false; }
+bool AppleCLCD::setDpuContext(MarbleDpuContext *, uintptr_t) { return false; }
+bool AppleCLCD::restoreDpuContexts() { return true; }
+bool AppleCLCD::dpuFlip(uint32_t) { return false; }
+uint32_t AppleCLCD::dpuPresent() { return 0; }
+'''
+    start_end = ('bool\nAppleCLCD::setDpuContext('
+                 if 'bool\nAppleCLCD::setDpuContext(' in src
+                 else 'void\nAppleCLCD::rearm(')
+    return (decl + '\n' + CLIENT
+            + between('bool\nAppleCLCD::start(', start_end)
+            + between('void\nAppleCLCD::rearm(', 'void\nAppleCLCD::addClient(')
+            + between('static uint32_t\nget32(', 'bool\nIOMobileFramebufferUserClient::initWithTask(')
+            + dpu_stubs)
 
 
 STUBS = r'''
@@ -42,6 +63,9 @@ STUBS = r'''
 #include <cstdlib>
 #include <string>
 #include <vector>
+namespace marble_dpu_scanout {
+[[maybe_unused]] static constexpr unsigned kPipeCount = 8;
+}
 #define OSDeclareDefaultStructors(name)
 #define OSDefineMetaClassAndStructors(name,base)
 #define APPLE_KEXT_OVERRIDE override
@@ -62,6 +86,7 @@ struct IOService : OSObject {
 static const char *kIOUserClientClassKey = "client";
 static constexpr int kIOReturnSuccess = 0;
 struct IOMemoryMap {};
+struct IOBufferMemoryDescriptor {};
 struct IOLock {} lock;
 static IOLock *IOLockAlloc() { return &lock; }
 static void IOLockLock(IOLock *) { assert(!locked); locked=true; }

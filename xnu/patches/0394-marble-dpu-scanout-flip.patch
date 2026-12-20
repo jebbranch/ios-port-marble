@@ -1,0 +1,793 @@
+diff --git a/iokit/Kernel/arm/MarbleDpuScanout.h b/iokit/Kernel/arm/MarbleDpuScanout.h
+new file mode 100644
+index 0000000..930a999
+--- /dev/null
++++ b/iokit/Kernel/arm/MarbleDpuScanout.h
+@@ -0,0 +1,168 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef MARBLE_DPU_SCANOUT_H
++#define MARBLE_DPU_SCANOUT_H
++
++#include <stdint.h>
++
++namespace marble_dpu_scanout {
++
++static constexpr uint64_t kSplashBase = 0xb8000000ULL;
++static constexpr uint64_t kSplashBytes = 0x02b00000ULL;
++static constexpr uint32_t kExtraSlots = 3;
++static constexpr uint32_t kPageBytes = 4096;
++static constexpr unsigned kPipeCount = 8;
++static constexpr uint32_t kCtlBase = 0x16000;
++static constexpr uint32_t kCtlFlush = 0x16018;
++static constexpr uint32_t kMdpBase = 0x00ae00000;
++static constexpr uint32_t kPipeBases[kPipeCount] = {
++	0x5000, 0x7000, 0x9000, 0xb000,
++	0x25000, 0x27000, 0x29000, 0x2b000
++};
++static constexpr uint32_t kPipeRegisters[8] = {
++	0, 8, 0x14, 0x24, 0x30, 0x38, 0x70, 0x170
++};
++static constexpr uint8_t kPipeFlushBits[kPipeCount] = {
++	0, 1, 2, 18, 11, 12, 24, 25
++};
++
++struct Layout {
++	uint64_t frameBytes;
++	uint64_t slotBytes;
++	uint64_t reservedBytes;
++};
++
++/*
++ * Slot zero is the bootloader's current framebuffer; the three page-aligned
++ * scanout slots follow it inside cont_splash_region.
++ */
++inline bool
++makeLayout(uint64_t base, uint64_t width, uint64_t height, uint64_t stride,
++    uint64_t reserved, Layout *out)
++{
++	if (out == nullptr || base != kSplashBase || width != 1080 ||
++	    height != 2400 || stride != 4320 || (stride & 3) != 0 ||
++	    height > reserved / stride) {
++		return false;
++	}
++	const uint64_t frameBytes = stride * height;
++	if (frameBytes > UINT64_MAX - (kPageBytes - 1)) {
++		return false;
++	}
++	const uint64_t slotBytes =
++	    (frameBytes + kPageBytes - 1) & ~(uint64_t)(kPageBytes - 1);
++	const uint64_t slots = (uint64_t)(kExtraSlots + 1) * slotBytes;
++	if (slotBytes < frameBytes || slots > reserved || reserved > kSplashBytes) {
++		return false;
++	}
++	*out = {frameBytes, slotBytes, slots};
++	return true;
++}
++
++inline uint32_t
++activePipeMask(uint32_t layers, uint32_t layerHigh, uint32_t extras)
++{
++	static constexpr uint8_t shifts[6] = {0, 3, 6, 26, 18, 21};
++	static constexpr uint8_t highBits[6] = {0, 2, 4, 6, 16, 18};
++	uint32_t mask = 0;
++	for (unsigned pipe = 0; pipe < 6; ++pipe) {
++		if (((layers >> shifts[pipe]) & 7) ||
++		    (layerHigh & (1U << highBits[pipe]))) {
++			mask |= 1U << pipe;
++		}
++	}
++	for (unsigned pipe = 6; pipe < kPipeCount; ++pipe) {
++		if ((extras >> (4 * (pipe - 6))) & 15) {
++			mask |= 1U << pipe;
++		}
++	}
++	return mask;
++}
++
++inline uint32_t
++flushMask(uint32_t pipes)
++{
++	uint32_t mask = 0;
++	for (unsigned pipe = 0; pipe < kPipeCount; ++pipe) {
++		if (pipes & (1U << pipe)) {
++			mask |= 1U << kPipeFlushBits[pipe];
++		}
++	}
++	return mask;
++}
++
++/*
++ * These are the DPU 9.x SSPP register-block offsets and the eight values
++ * captured from the active GOP pipe. Keep the addressing checks in one pure
++ * helper so the host test can exercise them without touching MMIO.
++ */
++inline bool
++pipeSnapshotValid(unsigned pipe, const uint32_t registers[8], uint64_t base,
++    const Layout *layout, uint32_t width, uint32_t height, uint32_t stride,
++    uint64_t *sourceOffset)
++{
++	if (pipe >= kPipeCount || registers == nullptr || layout == nullptr ||
++	    sourceOffset == nullptr || (registers[3] & 0xffff) != stride ||
++	    (registers[5] & 1) || registers[7]) {
++		return false;
++	}
++	const uint32_t size = registers[0];
++	const uint32_t xy = registers[1];
++	const uint32_t sourceX = xy & 0xffff;
++	const uint32_t sourceY = xy >> 16;
++	const uint32_t sourceWidth = size & 0xffff;
++	const uint32_t sourceHeight = size >> 16;
++	const uint64_t source = registers[2];
++	if (!sourceWidth || !sourceHeight ||
++	    sourceX + (uint64_t)sourceWidth > width ||
++	    sourceY + (uint64_t)sourceHeight > height ||
++	    source < base || source - base >= layout->frameBytes) {
++		return false;
++	}
++	const uint64_t offset = source - base;
++	const uint64_t lastRow = (uint64_t)(sourceHeight - 1) * stride;
++	const uint64_t rowBytes = (uint64_t)sourceWidth * 4;
++	if (lastRow > layout->frameBytes - offset ||
++	    rowBytes > layout->frameBytes - offset - lastRow) {
++		return false;
++	}
++	*sourceOffset = offset;
++	return true;
++}
++
++inline uint32_t
++nextSlot(uint32_t shown)
++{
++	return shown < kExtraSlots ? shown + 1 : 1;
++}
++
++inline bool
++flipAddresses(const Layout *layout, uint64_t base, uint32_t slot,
++    const uint64_t sourceOffsets[kPipeCount], uint32_t pipes,
++    uint32_t addresses[kPipeCount])
++{
++	if (layout == nullptr || sourceOffsets == nullptr || addresses == nullptr ||
++	    slot > kExtraSlots || pipes == 0 ||
++	    base > UINT64_MAX - (uint64_t)slot * layout->slotBytes) {
++		return false;
++	}
++	const uint64_t target = base + (uint64_t)slot * layout->slotBytes;
++	if (target > UINT32_MAX) {
++		return false;
++	}
++	for (unsigned pipe = 0; pipe < kPipeCount; ++pipe) {
++		if (!(pipes & (1U << pipe))) {
++			addresses[pipe] = 0;
++			continue;
++		}
++		if (sourceOffsets[pipe] >= layout->frameBytes ||
++		    sourceOffsets[pipe] > UINT32_MAX - target) {
++			return false;
++		}
++		addresses[pipe] = static_cast<uint32_t>(target + sourceOffsets[pipe]);
++	}
++	return true;
++}
++
++} /* namespace marble_dpu_scanout */
++
++#endif /* MARBLE_DPU_SCANOUT_H */
+diff --git a/iokit/Kernel/arm/MarbleFramebuffer.cpp b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+index 3d5b899..855cc82 100644
+--- a/iokit/Kernel/arm/MarbleFramebuffer.cpp
++++ b/iokit/Kernel/arm/MarbleFramebuffer.cpp
+@@ -46,14 +46,17 @@ extern "C" int marble_console_muted;     /* osfmk/console/serial_console.c */
+ #include <IOKit/IOKitKeys.h>
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IOLocks.h>
++#include <IOKit/IOBufferMemoryDescriptor.h>
+ #include <IOKit/IOWorkLoop.h>
+ #include <IOKit/IOTimerEventSource.h>
+ #include <IOKit/system.h>
++#include <kern/task.h>
+ #include <pexpert/pexpert.h>
+ #include <kern/clock.h>
+ #include <sys/proc.h>
+ 
+ #include <libkern/libkern.h>
++#include "MarbleDpuScanout.h"
+ extern "C" void marble_log_append(const char *, int);
+ extern "C" void marble_gpu_heartbeat(uint32_t, uint64_t);
+ extern "C" bool native_adreno_owner_fences(int32_t owner, uint32_t *submitted,
+@@ -199,10 +202,37 @@ public:
+ 	uint64_t      fCopySum;
+ 	uint64_t      fWindowStart;
+ 	uint32_t      fWindowOK, fWindowBad, fWindowDrop, fWindowGap, fWindowBusy, fWindowMax;
++	/* Optional DPU page-flip scanout. Slot 0 is the ABL framebuffer; the
++	 * other three slots remain inside its reserved cont_splash_region. */
++	struct MarbleDpuContext {
++		uintptr_t cb;
++		uint32_t bank;
++		uint32_t sctlr;
++		uint32_t ttbr0, ttbr1, tcr2, tcr, mair;
++		bool changed;
++	};
++	IOMemoryMap *fDpuMap;
++	IOMemoryMap *fDpuSmmuMap;
++	IOMemoryMap *fDpuFbMap;
++	IOBufferMemoryDescriptor *fDpuTablesMemory;
++	volatile uint32_t *fDpuMdp;
++	uint8_t *fDpuPixels;
++	uint64_t fDpuSlotBytes;
++	uint64_t fDpuSourceOffset[marble_dpu_scanout::kPipeCount];
++	uint32_t fDpuPipeMask, fDpuFlushMask, fDpuShownSlot;
++	uint32_t fDpuContextCount, fDpuTimeouts, fDpuFlips, fDpuReason;
++	MarbleDpuContext fDpuContexts[2];
++	bool fDpuEnabled, fDpuStalled;
+ 	static void retryFired(OSObject *owner, IOTimerEventSource *sender);
+ 	void tryPresent();
+ 	void rearm(IOTimerEventSource *sender);
+ 	void power(bool off);
++	bool setupDpuScanout();
++	bool setupDpuSmmu();
++	bool setDpuContext(MarbleDpuContext *context, uintptr_t tablePA);
++	bool restoreDpuContexts();
++	bool dpuFlip(uint32_t slot);
++	uint32_t dpuPresent();
+ 
+ 	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
+ 	void addClient(IOMobileFramebufferUserClient *client);
+@@ -213,6 +243,61 @@ public:
+ 
+ OSDefineMetaClassAndStructors(AppleCLCD, IOMobileFramebuffer);
+ 
++namespace {
++
++static uint32_t
++marble_dpu_read32(uintptr_t base, uint32_t offset)
++{
++	return *reinterpret_cast<volatile uint32_t *>(base + offset);
++}
++
++static void
++marble_dpu_write32(uintptr_t base, uint32_t offset, uint32_t value)
++{
++	*reinterpret_cast<volatile uint32_t *>(base + offset) = value;
++}
++
++static void
++marble_dpu_clean(const void *start, size_t length)
++{
++	const uint8_t *bytes = static_cast<const uint8_t *>(start);
++	for (size_t offset = 0; offset < length; offset += 64) {
++		__asm__ volatile("dc civac, %0" :: "r"(bytes + offset) : "memory");
++	}
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static bool
++marble_dpu_tlb_flush(uintptr_t cb)
++{
++	marble_dpu_write32(cb, 0x618, 0); /* TLBIALL */
++	marble_dpu_write32(cb, 0x7f0, 0); /* TLBSYNC */
++	__asm__ volatile("dsb sy" ::: "memory");
++	for (unsigned spin = 0; spin < 100000; ++spin) {
++		if (!(marble_dpu_read32(cb, 0x7f4) & 1)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool
++marble_dpu_stream_matches(uint32_t smr, uint32_t sid)
++{
++	const uint32_t mask = (smr >> 16) & 0x7fff;
++	return (smr & 0x80000000U) &&
++	    !((smr ^ sid) & 0x7fff & ~mask);
++}
++
++static bool
++marble_dpu_has_fault(uint32_t fsr)
++{
++	/* Exclude the observed sticky 0x400 status; it is not a live DMA fault. */
++	return (fsr & 0xc00001feU) != 0;
++}
++
++} /* namespace */
++
+ class IOMobileFramebufferUserClient : public IOUserClient {
+ 	OSDeclareDefaultStructors(IOMobileFramebufferUserClient);
+ 
+@@ -265,6 +350,18 @@ AppleCLCD::start(IOService *provider)
+ 	fOffX = fScaleToPanel ? 0 : (int32_t)(fLogicalW - fWidth) / 2;
+ 	fOffY = fScaleToPanel ? 0 : (int32_t)(fLogicalH - fHeight) / 2;
+ 	fStagePixels = NULL;
++	fDpuMap = NULL;
++	fDpuSmmuMap = NULL;
++	fDpuFbMap = NULL;
++	fDpuTablesMemory = NULL;
++	fDpuMdp = NULL;
++	fDpuPixels = NULL;
++	fDpuSlotBytes = 0;
++	fDpuPipeMask = fDpuFlushMask = fDpuShownSlot = 0;
++	fDpuContextCount = fDpuTimeouts = fDpuFlips = fDpuReason = 0;
++	fDpuEnabled = fDpuStalled = false;
++	bzero(fDpuSourceOffset, sizeof(fDpuSourceOffset));
++	bzero(fDpuContexts, sizeof(fDpuContexts));
+ 	fLock = IOLockAlloc();
+ 	fClients = OSArray::withCapacity(4);
+ 	fSurface = marble_surface_create_physical(fPhys, fWidth, fHeight, fRowBytes, MARBLE_FB_FORMAT_BGRA);
+@@ -325,6 +422,22 @@ AppleCLCD::start(IOService *provider)
+ 			marble_log_append(stageLine, stageLen);
+ 		}
+ 	}
++	if (fMetal) {
++		if (fStagePixels == NULL || !setupDpuScanout()) {
++			if (fDpuReason == 0) {
++				fDpuReason = 1; /* no fully validated off-scanout buffer */
++			}
++		}
++		char dpuLine[160];
++		int dpuLen = snprintf(dpuLine, sizeof(dpuLine),
++		    "MARBLE FB DPU1: mode=%u ready=%u reason=%u pipes=%#x flush=%#x slot=%u ctx=%u\n",
++		    (unsigned)fMetal, (unsigned)fDpuEnabled, fDpuReason,
++		    fDpuPipeMask, fDpuFlushMask, (unsigned)fDpuSlotBytes,
++		    fDpuContextCount);
++		if (dpuLen > 0 && dpuLen < (int)sizeof(dpuLine)) {
++			marble_log_append(dpuLine, dpuLen);
++		}
++	}
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	setProperty("external", false);
+@@ -335,6 +448,414 @@ AppleCLCD::start(IOService *provider)
+ 	return true;
+ }
+ 
++bool
++AppleCLCD::setDpuContext(MarbleDpuContext *context, uintptr_t tablePA)
++{
++	if (context == NULL || context->cb == 0 || tablePA == 0) {
++		return false;
++	}
++	const uintptr_t cb = context->cb;
++	context->sctlr = marble_dpu_read32(cb, 0x0);
++	context->ttbr0 = marble_dpu_read32(cb, 0x20);
++	context->ttbr1 = marble_dpu_read32(cb, 0x24);
++	context->tcr2 = marble_dpu_read32(cb, 0x10);
++	context->tcr = marble_dpu_read32(cb, 0x30);
++	context->mair = marble_dpu_read32(cb, 0x38);
++	if (context->sctlr & 1) {
++		return false; /* only take a disabled stage-1 context */
++	}
++	if (marble_dpu_has_fault(marble_dpu_read32(cb, 0x58))) {
++		return false; /* preserve a pre-existing live fault for diagnosis */
++	}
++	context->changed = true;
++	marble_dpu_write32(cb, 0x20, static_cast<uint32_t>(tablePA));
++	marble_dpu_write32(cb, 0x24, static_cast<uint32_t>(tablePA >> 32));
++	marble_dpu_write32(cb, 0x10, 5U | (7U << 15));       /* 48-bit PA, SEP 7 */
++	marble_dpu_write32(cb, 0x30, 32U | (1U << 23));      /* 4 KiB, T0SZ 32 */
++	marble_dpu_write32(cb, 0x38, 0x44);                  /* normal non-cacheable */
++	__asm__ volatile("dsb sy" ::: "memory");
++	if (marble_dpu_read32(cb, 0x20) != static_cast<uint32_t>(tablePA) ||
++	    marble_dpu_read32(cb, 0x24) != static_cast<uint32_t>(tablePA >> 32) ||
++	    marble_dpu_read32(cb, 0x30) != (32U | (1U << 23))) {
++		return false;
++	}
++	if (!marble_dpu_tlb_flush(cb)) {
++		return false;
++	}
++	marble_dpu_write32(cb, 0x0, 1U | (1U << 5) | (1U << 6)); /* M, CFRE, CFIE */
++	__asm__ volatile("dsb sy; isb" ::: "memory");
++	return true;
++}
++
++bool
++AppleCLCD::restoreDpuContexts()
++{
++	bool restored = true;
++	for (uint32_t index = fDpuContextCount; index > 0; --index) {
++		MarbleDpuContext &context = fDpuContexts[index - 1];
++		if (!context.changed || context.cb == 0) {
++			continue;
++		}
++		const uintptr_t cb = context.cb;
++		marble_dpu_write32(cb, 0x0, 0);
++		__asm__ volatile("dsb sy; isb" ::: "memory");
++		marble_dpu_write32(cb, 0x20, context.ttbr0);
++		marble_dpu_write32(cb, 0x24, context.ttbr1);
++		marble_dpu_write32(cb, 0x10, context.tcr2);
++		marble_dpu_write32(cb, 0x30, context.tcr);
++		marble_dpu_write32(cb, 0x38, context.mair);
++		const uint32_t fsr = marble_dpu_read32(cb, 0x58);
++		if (fsr & (1U << 30)) {
++			marble_dpu_write32(cb, 0x8, 1); /* terminate a stalled fetch */
++		}
++		if (marble_dpu_has_fault(fsr)) {
++			marble_dpu_write32(cb, 0x58, fsr); /* SMMU fault bits are W1C */
++		}
++		const bool synced = marble_dpu_tlb_flush(cb);
++		marble_dpu_write32(cb, 0x0, context.sctlr);
++		__asm__ volatile("dsb sy; isb" ::: "memory");
++		restored = restored && synced;
++		context.changed = false;
++	}
++	return restored;
++}
++
++bool
++AppleCLCD::setupDpuSmmu()
++{
++	if (fDpuSmmuMap == NULL) {
++		IODeviceMemory *memory = IODeviceMemory::withRange(0x15000000ULL, 0xd0000);
++		fDpuSmmuMap = memory != NULL ?
++		    memory->map(kIOMapAnywhere | kIOMapInhibitCache) : NULL;
++		OSSafeReleaseNULL(memory);
++	}
++	if (fDpuSmmuMap == NULL) {
++		fDpuReason = 8;
++		return false;
++	}
++	const uintptr_t smmu = fDpuSmmuMap->getVirtualAddress();
++	const uint32_t idr0 = marble_dpu_read32(smmu, 0x20);
++	const uint32_t idr1 = marble_dpu_read32(smmu, 0x24);
++	uint32_t groups = idr0 & 255;
++	const uint32_t banks = idr1 & 255;
++	if (groups > 128) {
++		groups = 128;
++	}
++	const uint32_t pages = 1U << (((idr1 >> 28) & 7) + 1);
++	if (groups == 0 || banks == 0 || (pages + banks) * 4096U > 0xd0000U) {
++		fDpuReason = 9;
++		return false;
++	}
++
++	bool matched = false;
++	bool hasBypass = false;
++	fDpuContextCount = 0;
++	for (uint32_t group = 0; group < groups; ++group) {
++		const uint32_t smr = marble_dpu_read32(smmu, 0x800 + 4 * group);
++		if (!marble_dpu_stream_matches(smr, 0x2800) &&
++		    !marble_dpu_stream_matches(smr, 0x2c00)) {
++			continue;
++		}
++		matched = true;
++		const uint32_t s2cr = marble_dpu_read32(smmu, 0xc00 + 4 * group);
++		const uint32_t type = (s2cr >> 16) & 3;
++		const uint32_t bank = s2cr & 255;
++		if (type == 1) {
++			hasBypass = true;
++			continue;
++		}
++		if (type != 0 || bank >= banks) {
++			fDpuReason = 10;
++			return false;
++		}
++		const uint32_t cbar = marble_dpu_read32(smmu, 0x1000 + 4 * bank);
++		const uintptr_t cb = smmu + (pages + bank) * 4096U;
++		const uint32_t sctlr = marble_dpu_read32(cb, 0x0);
++		if (((cbar >> 16) & 3) != 1 || (sctlr & 1)) {
++			fDpuReason = 11; /* no takeover of a live or non-stage-1 owner */
++			return false;
++		}
++		bool duplicate = false;
++		for (uint32_t index = 0; index < fDpuContextCount; ++index) {
++			duplicate |= fDpuContexts[index].bank == bank;
++		}
++		if (!duplicate) {
++			if (fDpuContextCount >= 2) {
++				fDpuReason = 12;
++				return false;
++			}
++			MarbleDpuContext &context = fDpuContexts[fDpuContextCount++];
++			context.cb = cb;
++			context.bank = bank;
++			context.changed = false;
++		}
++	}
++	if (!matched) {
++		fDpuReason = 13;
++		return false;
++	}
++	if (fDpuContextCount == 0) {
++		/* Explicit S2CR bypass routes already use the physical carveout. */
++		return hasBypass;
++	}
++
++	/* A context bank shared by a non-display stream is not ours to replace. */
++	for (uint32_t group = 0; group < groups; ++group) {
++		const uint32_t smr = marble_dpu_read32(smmu, 0x800 + 4 * group);
++		if (!(smr & 0x80000000U) ||
++		    marble_dpu_stream_matches(smr, 0x2800) ||
++		    marble_dpu_stream_matches(smr, 0x2c00)) {
++			continue;
++		}
++		const uint32_t s2cr = marble_dpu_read32(smmu, 0xc00 + 4 * group);
++		if (((s2cr >> 16) & 3) != 0) {
++			continue;
++		}
++		const uint32_t bank = s2cr & 255;
++		for (uint32_t index = 0; index < fDpuContextCount; ++index) {
++			if (fDpuContexts[index].bank == bank) {
++				fDpuReason = 14;
++				return false;
++			}
++		}
++	}
++
++	const size_t tableBytes = (2 + 4 * 16) * 4096;
++	fDpuTablesMemory = IOBufferMemoryDescriptor::inTaskWithOptions(
++	    kernel_task, static_cast<IOOptionBits>(kIODirectionInOut) |
++	    static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous) |
++	    static_cast<IOOptionBits>(kIOMemoryMapperNone), tableBytes, 4096);
++	if (fDpuTablesMemory == NULL) {
++		fDpuReason = 15;
++		return false;
++	}
++	uint64_t *l1 = static_cast<uint64_t *>(fDpuTablesMemory->getBytesNoCopy());
++	const uint64_t tablePA =
++	    fDpuTablesMemory->getPhysicalSegment(0, NULL, kIOMemoryMapperNone);
++	if (l1 == NULL || tablePA == 0 || (tablePA & 4095)) {
++		fDpuReason = 16;
++		OSSafeReleaseNULL(fDpuTablesMemory);
++		return false;
++	}
++	bzero(l1, tableBytes);
++	const uint64_t attrs = (1ULL << 10) | (1ULL << 6); /* AF, inner-shareable */
++	l1[0] = tablePA | 3;
++	l1[2] = 0x80000000ULL | attrs | 1;
++	l1[3] = 0xc0000000ULL | attrs | 1;
++	for (uint32_t table = 0; table < 64; ++table) {
++		l1[128 + table] = (tablePA + (2 + table) * 4096ULL) | 3;
++	}
++	marble_dpu_clean(l1, tableBytes);
++
++	for (uint32_t index = 0; index < fDpuContextCount; ++index) {
++		if (!setDpuContext(&fDpuContexts[index], tablePA)) {
++			const bool restored = restoreDpuContexts();
++			if (!restored) {
++				fDpuStalled = true;
++			}
++			fDpuReason = 17;
++			if (restored) {
++				OSSafeReleaseNULL(fDpuTablesMemory);
++				fDpuContextCount = 0;
++			}
++			return false;
++		}
++	}
++	for (uint32_t waited = 0; waited < 50000; waited += 500) {
++		bool fault = false;
++		for (uint32_t index = 0; index < fDpuContextCount; ++index) {
++			fault |= marble_dpu_has_fault(
++			    marble_dpu_read32(fDpuContexts[index].cb, 0x58));
++		}
++		if (fault) {
++			const bool restored = restoreDpuContexts();
++			if (!restored) {
++				fDpuStalled = true;
++			}
++			fDpuReason = 18;
++			if (restored) {
++				OSSafeReleaseNULL(fDpuTablesMemory);
++				fDpuContextCount = 0;
++			}
++			return false;
++		}
++		IODelay(500);
++	}
++	return true;
++}
++
++bool
++AppleCLCD::setupDpuScanout()
++{
++	marble_dpu_scanout::Layout layout = {};
++	if (!marble_dpu_scanout::makeLayout(fPhys, fWidth, fHeight, fRowBytes,
++	    marble_dpu_scanout::kSplashBytes, &layout)) {
++		fDpuReason = 2;
++		return false;
++	}
++	IODeviceMemory *fbMemory = IODeviceMemory::withRange(
++	    fPhys, marble_dpu_scanout::kSplashBytes);
++	fDpuFbMap = fbMemory != NULL ?
++	    fbMemory->map(kIOMapAnywhere | kIOMapInhibitCache) : NULL;
++	OSSafeReleaseNULL(fbMemory);
++	if (fDpuFbMap == NULL ||
++	    fDpuFbMap->getLength() < layout.reservedBytes) {
++		fDpuReason = 3;
++		return false;
++	}
++	fDpuPixels = reinterpret_cast<uint8_t *>(fDpuFbMap->getVirtualAddress());
++	IODeviceMemory *mdpMemory = IODeviceMemory::withRange(
++	    marble_dpu_scanout::kMdpBase, 0x30000);
++	fDpuMap = mdpMemory != NULL ?
++	    mdpMemory->map(kIOMapAnywhere | kIOMapInhibitCache) : NULL;
++	OSSafeReleaseNULL(mdpMemory);
++	if (fDpuMap == NULL || fDpuPixels == NULL) {
++		fDpuReason = 4;
++		return false;
++	}
++	fDpuMdp = reinterpret_cast<volatile uint32_t *>(fDpuMap->getVirtualAddress());
++	const uintptr_t mdp = reinterpret_cast<uintptr_t>(fDpuMdp);
++	const uint32_t layers = marble_dpu_read32(mdp, 0x16000) |
++	    marble_dpu_read32(mdp, 0x16004);
++	const uint32_t layerHigh = marble_dpu_read32(mdp, 0x16040) |
++	    marble_dpu_read32(mdp, 0x16044);
++	const uint32_t extras = marble_dpu_read32(mdp, 0x16070) |
++	    marble_dpu_read32(mdp, 0x16074);
++	const uint32_t top = marble_dpu_read32(mdp, 0x16014);
++	const uint32_t active = marble_dpu_read32(mdp, 0x160f4);
++	if ((top & (1U << 17)) || !(active & 6)) {
++		fDpuReason = 5;
++		return false;
++	}
++	const uint32_t reportedPipes =
++	    marble_dpu_scanout::activePipeMask(layers, layerHigh, extras);
++	for (unsigned pipe = 0; pipe < marble_dpu_scanout::kPipeCount; ++pipe) {
++		if (!(reportedPipes & (1U << pipe))) {
++			continue;
++		}
++		uint32_t snapshot[8] = {};
++		const uint32_t pipeBase = marble_dpu_scanout::kPipeBases[pipe];
++		for (unsigned word = 0; word < 8; ++word) {
++			snapshot[word] = marble_dpu_read32(mdp,
++			    pipeBase + marble_dpu_scanout::kPipeRegisters[word]);
++		}
++		const uint64_t source = snapshot[2];
++		if (source < fPhys || source - fPhys >= layout.frameBytes) {
++			continue; /* non-splash overlays keep their current source */
++		}
++		uint64_t sourceOffset = 0;
++		if (!marble_dpu_scanout::pipeSnapshotValid(pipe, snapshot, fPhys,
++		    &layout, fWidth, fHeight, fRowBytes, &sourceOffset)) {
++			fDpuReason = 6;
++			return false;
++		}
++		fDpuSourceOffset[pipe] = sourceOffset;
++		fDpuPipeMask |= 1U << pipe;
++	}
++	fDpuFlushMask = marble_dpu_scanout::flushMask(fDpuPipeMask);
++	if (fDpuPipeMask == 0 || fDpuFlushMask == 0 ||
++	    (fDpuMdp[marble_dpu_scanout::kCtlFlush / 4] & fDpuFlushMask)) {
++		fDpuReason = 7;
++		return false;
++	}
++	fDpuSlotBytes = layout.slotBytes;
++	fDpuShownSlot = 0;
++	if (!setupDpuSmmu()) {
++		if (fDpuReason == 0) {
++			fDpuReason = 8;
++		}
++		return false;
++	}
++	fDpuEnabled = true;
++	return true;
++}
++
++bool
++AppleCLCD::dpuFlip(uint32_t slot)
++{
++	if (!fDpuEnabled || fDpuMdp == NULL || slot > marble_dpu_scanout::kExtraSlots ||
++	    fDpuPipeMask == 0 || fDpuFlushMask == 0 || fDpuSlotBytes == 0) {
++		return false;
++	}
++	const uint64_t frameBytes = (uint64_t)fRowBytes * fHeight;
++	const marble_dpu_scanout::Layout layout = {
++		frameBytes, fDpuSlotBytes,
++		(uint64_t)(marble_dpu_scanout::kExtraSlots + 1) * fDpuSlotBytes
++	};
++	uint32_t addresses[marble_dpu_scanout::kPipeCount] = {};
++	if (!marble_dpu_scanout::flipAddresses(&layout, fPhys, slot,
++	    fDpuSourceOffset, fDpuPipeMask, addresses) ||
++	    (fDpuMdp[marble_dpu_scanout::kCtlFlush / 4] & fDpuFlushMask)) {
++		return false;
++	}
++	for (unsigned pipe = 0; pipe < marble_dpu_scanout::kPipeCount; ++pipe) {
++		if (fDpuPipeMask & (1U << pipe)) {
++			const uint32_t reg =
++			    marble_dpu_scanout::kPipeBases[pipe] + 0x14;
++			fDpuMdp[reg / 4] = addresses[pipe];
++		}
++	}
++	__asm__ volatile("dsb sy" ::: "memory");
++	fDpuMdp[marble_dpu_scanout::kCtlFlush / 4] = fDpuFlushMask;
++	__asm__ volatile("dsb sy" ::: "memory");
++
++	const uint64_t began = mach_absolute_time();
++	uint64_t ns = 0;
++	while (fDpuMdp[marble_dpu_scanout::kCtlFlush / 4] & fDpuFlushMask) {
++		absolutetime_to_nanoseconds(mach_absolute_time() - began, &ns);
++		if (ns >= 50000000ULL) {
++			return false;
++		}
++		IODelay(50);
++	}
++	return true;
++}
++
++uint32_t
++AppleCLCD::dpuPresent()
++{
++	if (!fDpuEnabled || fDpuStalled || fStagePixels == NULL ||
++	    fDpuPixels == NULL) {
++		return 0;
++	}
++	const uint32_t slot = marble_dpu_scanout::nextSlot(fDpuShownSlot);
++	const uint64_t destination = (uint64_t)slot * fDpuSlotBytes;
++	const uint64_t frameBytes = (uint64_t)fRowBytes * fHeight;
++	if (destination > marble_dpu_scanout::kSplashBytes ||
++	    frameBytes > marble_dpu_scanout::kSplashBytes - destination) {
++		fDpuStalled = true;
++		fDpuReason = 19;
++		return 0;
++	}
++	memcpy(fDpuPixels + destination, fStagePixels, static_cast<size_t>(frameBytes));
++	__asm__ volatile("dsb sy" ::: "memory");
++	if (!dpuFlip(slot)) {
++		/* A timed-out latch may still be using this slot. Freeze all slots. */
++		fDpuStalled = true;
++		fDpuTimeouts++;
++		char line[128];
++		const int n = snprintf(line, sizeof(line),
++		    "MARBLE FB DPU1: latch timeout slot=%u count=%u\n",
++		    slot, fDpuTimeouts);
++		if (n > 0 && n < (int)sizeof(line)) {
++			marble_log_append(line, n);
++		}
++		return 0;
++	}
++	fDpuShownSlot = slot;
++	fDpuFlips++;
++	if (fDpuFlips <= 4 || (fDpuFlips % 300) == 0) {
++		char line[128];
++		const int n = snprintf(line, sizeof(line),
++		    "MARBLE FB DPU1: flip=%u slot=%u timeout=%u\n",
++		    fDpuFlips, slot, fDpuTimeouts);
++		if (n > 0 && n < (int)sizeof(line)) {
++			marble_log_append(line, n);
++		}
++	}
++	return static_cast<uint32_t>(frameBytes);
++}
++
+ /* Budget the panel copy inside a tick. A slow copy must not add another
+  * full tick of delay or cause a burst of catch-up notifications. */
+ void
+@@ -387,10 +908,22 @@ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ 			fb->fCopying = false;
+ 		}
+ 		if (step <= 6) {
+-			for (uint32_t y = 0; y < fb->fHeight; y++) {
+-				volatile uint32_t *row = (volatile uint32_t *)(fb->fPixels + (uint64_t)y * fb->fRowBytes);
+-				for (uint32_t x = 0; x < fb->fWidth; x++) {
+-					row[x] = step < 6 ? (row[x] >> 1) & 0x7f7f7f7f : 0;
++			if (fb->fDpuEnabled && fb->fStagePixels != NULL) {
++				for (uint32_t y = 0; y < fb->fHeight; y++) {
++					uint32_t *row = reinterpret_cast<uint32_t *>(
++					    fb->fStagePixels + (uint64_t)y * fb->fRowBytes);
++					for (uint32_t x = 0; x < fb->fWidth; x++) {
++						row[x] = step < 6 ? (row[x] >> 1) & 0x7f7f7f7f : 0;
++					}
++				}
++				(void)fb->dpuPresent();
++			} else {
++				for (uint32_t y = 0; y < fb->fHeight; y++) {
++					volatile uint32_t *row = reinterpret_cast<volatile uint32_t *>(
++					    fb->fPixels + (uint64_t)y * fb->fRowBytes);
++					for (uint32_t x = 0; x < fb->fWidth; x++) {
++						row[x] = step < 6 ? (row[x] >> 1) & 0x7f7f7f7f : 0;
++					}
+ 				}
+ 			}
+ 		}
+@@ -917,7 +1450,11 @@ AppleCLCD::present(const uint8_t *rec, MarbleSurface **source)
+ 		}
+ 	}
+ 	if (fStagePixels != NULL && bytes) {
+-		memcpy((void *)fPixels, fStagePixels, (size_t)fRowBytes * fHeight);
++		if (fDpuEnabled) {
++			bytes = dpuPresent();
++		} else {
++			memcpy((void *)fPixels, fStagePixels, (size_t)fRowBytes * fHeight);
++		}
+ 	}
+ 	if (bytes) {
+ 		__asm__ volatile("dsb st" ::: "memory");
