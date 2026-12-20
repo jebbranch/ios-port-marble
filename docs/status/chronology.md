@@ -6,7 +6,7 @@
 
 ---
 
-## 2026-12-20 · 0393 battery update timing witness launched
+## 2026-12-20 · 0393 充电响应计时结果：电池更新路径未见多秒阻塞
 
 0392's matching ring showed battmgr `usb-online` change across cable
 disconnect/reconnect, but the operator clarified that the phone responds slowly
@@ -25,15 +25,32 @@ Immediate Recovery preflight passed on `<your-device>`: userdata geometry
 `24858624 / 470183896` sectors, HFSX `HX`, 4096-byte allocation blocks,
 4,194,304 total blocks, free blocks `367268`, pre-ring `382994/611`, no writes.
 At 16:11 CST the user-authorized single RAM-only `fastboot boot` completed:
-Sending/Booting both `OKAY`, 2.955 seconds total. The phone is left in iOS for
-the operator to repeat the connect/disconnect responsiveness test, then return
-to Recovery for the identity-matched ring. No runtime result is claimed yet.
-0393 is consumed; next combined budget is Wi-Fi **95/120**, GPU **253/300**.
+Sending/Booting both `OKAY`, 2.955 seconds total. The operator later reported
+about five seconds of sluggish response and that the device had rebooted.
+
+The returned ring matches `marbletime=1797753997` and contains 49 timing
+samples. Poll gaps range from 3,000,331 to 3,466,418 us; poll-plus-publish takes
+at most 1,037 us, and `updateStatus()` at most 638 us. The sampled battery state
+changes from connected/charging at `t_us=182606995` to disconnected at
+`185608139`, then reconnects at `194611910`. UI swap IDs continue advancing
+with fresh frame ages around those transitions, so the ring shows no
+multi-second poll or synchronous power-source update delay there.
+
+Near the end, UI swap ID 1425 stops advancing and frame age rises to 2,084 ms,
+but adjacent battery samples remain connected/charging. The ring ends before
+rendering resumes, so it cannot confirm that this is the operator-reported
+~5-second pause or tie it to charger insertion/removal. Nearby userland crashes
+remain competing context, not a proven cause. Do not change the battery state
+mapping from this result; if the visible charging indicator is still delayed,
+the downstream UI/client handling remains unmeasured. Black scanout tearing is
+separate and unresolved. 0393 is consumed; next combined budget is Wi-Fi
+**95/120**, GPU **253/300**.
 See [`0393 criteria`](../../verify/wifi-ui-0393-20261220/criteria.md),
 [`build`](../../verify/wifi-ui-0393-20261220/build.md),
 [`preflight`](../../verify/wifi-ui-0393-20261220/preflight-launch.json),
 [`static report`](../../verify/wifi-ui-0393-20261220/static-preflight.json),
-and [`launch handoff`](../../verify/wifi-ui-0393-20261220/result.md).
+[`result`](../../verify/wifi-ui-0393-20261220/result.md), and
+[`ring`](../../logs/ring-wifi-ui-0393-20261220.txt).
 
 ## 2026-12-20 · 0392 电池映射上机；插拔附近捕获长 UI 帧间隔
 

@@ -46,4 +46,7 @@ image is 122,912,768 bytes, SHA-256
 `marbletime=1797753997`, boot line 588 bytes. Exact artifact verification is
 in [`static-preflight.json`](static-preflight.json).
 
-No CI run, push, device write, or device boot has occurred for 0393 yet.
+At the time this build record was written, no CI run, push, device write, or
+device boot had occurred. The later single authorized RAM-only boot and its
+matching-ring result are documented in [`result.md`](result.md); no flash or
+partition write occurred.
