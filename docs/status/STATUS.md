@@ -5,12 +5,20 @@
 
 ## 一句话
 
-0387 已按冻结判据完成一次 RAM-only handoff：Sending/Booting 均 `OKAY`，
-设备现在等待操作者测试。0386 的身份匹配 ring 已确认 framebuffer fit marker；
-触控失效根因是归一化漏除逻辑宽高。0387 改为物理面板坐标直接归一化，
-静态门与边界测试通过。用户正在测试触控边缘、键盘按键和多任务手势；
-完成后需回 Recovery 再收匹配 `marbletime=1797741356` 的 ring。
-预算更新为 Wi-Fi **92/120**、GPU **250/300**。
+0392 电量映射见证候选已按冻结判据启动一次并回收身份匹配 ring。
+用户澄清“反应慢”发生在充电器插拔前后；ring 在 USB 离线区间附近捕获到
+一次 5.35 秒 framebuffer copy gap，但不能证明由电池通知导致。`usb-online`
+本轮确实随拔线变 0、重连变 1；原始电流在 `status=1` 时正负交替，电流方向
+与可见充电状态还需核实。黑色撕裂仍在，0392 没有 DPU page-flip 路径。
+设备现在已回 Recovery；本轮不重启。预算更新为 Wi-Fi **94/120**、GPU **252/300**。
+
+详细证据见
+[`0392 criteria`](../../verify/wifi-ui-0392-20261220/criteria.md)、
+[`build`](../../verify/wifi-ui-0392-20261220/build.md)、
+[`static preflight`](../../verify/wifi-ui-0392-20261220/static-preflight.json)、
+[`device preflight`](../../verify/wifi-ui-0392-20261220/preflight-launch.json)、
+[`result`](../../verify/wifi-ui-0392-20261220/result.md) 和
+[`ring`](../../logs/ring-wifi-ui-0392-20261220.txt)。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录

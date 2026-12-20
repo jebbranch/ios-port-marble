@@ -6,6 +6,36 @@
 
 ---
 
+## 2026-12-20 · 0392 电池映射上机；插拔附近捕获长 UI 帧间隔
+
+0392 在 0391 battmgr USB/status/current 映射上只增加
+`MARBLE BATT MAP1` 见证；静态核验与 Recovery 只读预检通过后，按用户授权于
+15:21 CST 仅执行一次 RAM-only `fastboot boot`。Sending/Booting 均 `OKAY`，
+总计 2.990 秒，无 flash 或分区写入。设备后来重启回 Recovery。
+
+post ring 的 `marbletime=1797750729` 与候选相符，SWEETLOG 为
+`382994/611`；计数按每次 kernel boot 重置，低于 pre-ring 不表示旧 ring。
+39 条 `MARBLE BATT MAP1` 记录证明 battmgr `usb-online` 从 1/`status=1`
+变成 0/`status=2`，随后又回到 1/`status=1`，所以本轮没有复现 USB-online
+一直锁存的情况。操作者没有报告状态栏电池图标是否正确，故只判定数据源
+状态变化通过，不判定 UI 通过。`status=1` 时原始电流会跨正负，0391 的
+无条件符号反转输出也随之跨符号；不能用电流符号替代 USB/status 判定。
+
+操作者澄清“反映很慢”是充电器插拔前后设备响应慢。ring 在最后一条
+`usb=0` 样本之后、下一条 `usb=1` 样本之前，记录一次
+`FB RATE1 us=6002976 copies=15 maxgap_us=5345394`；同时 `UI LIVE1` 的
+最后 swap id 连续保持 2292，age 增至 4858 ms，随后新帧恢复。它与插拔附近
+变慢的反馈相符，但 ring 没有物理插拔时间戳，且附近也有反复用户态进程崩溃，
+不能归因于电池通知。`IOPMPowerSource::updateStatus()` 只在属性变更时通知
+客户端，电池 poll 周期为 3 秒；下轮应加 monotonic timing 来区分 poll/
+notification 与 backboard 帧调度的延迟。
+
+黑色撕裂仍被用户报告。stage buffer 仍把帧复制回单个活动 scanout buffer，
+不是硬件双缓冲/页翻转；该问题未修复。0392 已消耗，不重跑。新一轮设备预算
+若继续启动将是 Wi-Fi **95/120**、GPU **253/300**。完整判决见
+[`0392 result`](../../verify/wifi-ui-0392-20261220/result.md) 与
+[`0392 criteria`](../../verify/wifi-ui-0392-20261220/criteria.md)。
+
 ## 2026-12-20 · 0387 panel-normalized touch candidate built; Recovery preflight passed
 
 0386's ring matched `marbletime=1797740429` and proved the display fit path was
