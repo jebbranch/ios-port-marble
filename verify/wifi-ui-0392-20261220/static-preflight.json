@@ -1,0 +1,65 @@
+{
+  "passed": true,
+  "device_booted": false,
+  "device_writes": false,
+  "image": "/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-repair-0392-20261220/shim-xnu.img",
+  "image_bytes": 122912768,
+  "image_sha256": "24ef4e4a89a6caecd6bab9134de1e7d2af15be40635a79ab263e0c21a0de5ffc",
+  "raw_kernel_sha256": "6a19edea4fce8d816913a772fd79efe7907617cddaf4ee9482df2ec2822a4088",
+  "patched_kernel_sha256": "8a7b4293054da979c2e28bd76dcfb43dd0cb3fce3d7f661de0c2d61815ea65a1",
+  "kernel_bytes": 19874080,
+  "cntp_ctl_raw_occurrences": 1,
+  "cntp_nop_offset": "0x588388",
+  "marker": "MARBLE WIFI UC0385: open type=%u client=%p",
+  "marker_count_kernel": 1,
+  "marker_count_image": 1,
+  "user_client_class_symbols": true,
+  "extra_markers": [
+    {
+      "marker": "MARBLE FB FIT: logical=%ux%u panel=%ux%u mode=scale",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE FB STAGE: enabled=%u bytes=%u",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE BATT MAP1: cap=%u mv=%u raw_ma=%d ma=%d usb=%u status=%u ext=%d capable=%d charging=%d full=%d",
+      "count_kernel": 1,
+      "count_image": 1
+    }
+  ],
+  "command_line": "debug=0xc serial=3 cpus=8 keepsyms=1 -noprogress rd=ufsroot0 ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1 wdt=-1 marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=1 gicrstride=0x40000 marblecfg=m1 marbleglink=1 marblei2c=1 marblebufs=30 marbleprelink=1 marblegpu=2 marblegpudelay=20000 marblemetal=1 marblefb_hz=30 marble-audio=1 marbleaudioinstall=1 marblewifi=3 marblewififw=3 marblewifimhi=30 marblewifidrv=4 marblewifinet=1 marblewifitouch=1 sweetwpa=1 marbleadspdelay=3000 marbletime=1797750729",
+  "boot_line_bytes": 588,
+  "payload_bytes": 111264272,
+  "payload_kernel_segments_verified": 10,
+  "payload_segment_count": 11,
+  "ramdisk_bytes": 91997932,
+  "ramdisk_entries": 39,
+  "ramdisk_changed_entries_vs_0388": [
+    "prelink.rel"
+  ],
+  "ramdisk_phys": "0x8427f8000",
+  "ramdisk_size_padded": "0x57c0000",
+  "prelink": {
+    "prelink.bin": {
+      "bytes": 48185344,
+      "sha256": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f"
+    },
+    "prelink.rel": {
+      "bytes": 6257744,
+      "sha256": "4c52ab927a59982b179884df1c453a4bb5eca49f04810ecf97e885ab47678102"
+    },
+    "prelink.plist": {
+      "bytes": 2106587,
+      "sha256": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+    }
+  }
+}
