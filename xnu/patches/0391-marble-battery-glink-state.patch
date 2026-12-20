@@ -1,0 +1,33 @@
+diff --git a/iokit/Kernel/arm/MarbleBattery.cpp b/iokit/Kernel/arm/MarbleBattery.cpp
+index 22aa194..7c40a00 100644
+--- a/iokit/Kernel/arm/MarbleBattery.cpp
++++ b/iokit/Kernel/arm/MarbleBattery.cpp
+@@ -216,12 +216,13 @@ MarbleBattery::poll(void)
+ 
+ 	/* Prefer the value read from the ADSP's battmgr service. */
+ 	if (marble_batt_get(&bPercent, &bMv, &bMa, &bStatus, &bUsb)) {
+-		/* The battmgr USB flag latches at boot and stays 1 after the
+-		 * cable is pulled, while the current follows reality
+-		 * (negative = charging).  Use the current alone. */
+-		bool ext = bMa < 0;
++		/* battmgr reports the physical USB-online state separately from
++		 * signed current. Keep the connection state stable, and convert
++		 * its negative=charging current to IOPMPowerSource's
++		 * positive=charging convention. */
++		bool ext = bUsb != 0;
+ 		bool charging = ext && bStatus == 1;
+-		bool full = bStatus == 4;
++		bool full = ext && bStatus == 4;
+ 
+ 		if (bPercent > 100) {
+ 			bPercent = 100;
+@@ -229,7 +230,8 @@ MarbleBattery::poll(void)
+ 		if (bMv == 0) {
+ 			bMv = 4200;
+ 		}
+-		publish(full ? 100 : bPercent, bMv, bMa, ext,
++		int ma = -bMa;
++		publish(full ? 100 : bPercent, bMv, ma, ext,
+ 		    ext && (charging || full), charging, full, true, true);
+ 		return;
+ 	}
