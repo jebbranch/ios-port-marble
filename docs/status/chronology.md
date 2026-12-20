@@ -6,6 +6,25 @@
 
 ---
 
+## 2026-12-20 · 0395 传感器 / 基带移植边界与零开机内存门
+
+按当前 XNU 8796 / iOS 16 目标检查 iOS 27 传感器/蜂窝分支后，没有直接
+移植其 16 KiB 内核或 sensor-only 启动配置。当前补丁链只有触摸 `IOHIDEventService`，
+没有 SLPI/SSC 传感器栈。传感器的最小边界定为独立 SSC codec、独立 SLPI
+PAS/SMEM/GLINK/QRTR 生命周期、最后再做 IOHID/CoreMotion 用户态验收。
+
+基带零开机检查把 live FDT 与当前启动 ADT 对照：MPSS 为
+`0x8bc00000..0x9ee00000`（306 MiB、no-map）；MSS 的第二 memory-region
+是可复用、最大范围低于 4 GiB 的 32 MiB CMA。当前启动 ADT 却只暴露
+`0x840000000..0x940000000` 的高内存，`chosen/memory-map` 为空。
+因此常规 XNU allocation 不能作为 32-bit PAS metadata 地址的证据；
+CMA reusable 标记也不证明 XNU 拥有该池。0395 没有设备访问或 PAS 调用，
+当前 baseband gate 是先证明一个不与 MPSS 冲突、由 XNU 明确持有的低 PA
+metadata 来源。3 项合成测试通过。证据见
+[`0395 plan`](../../verify/sensor-modem-0395/plan.md)、
+[`static audit`](../../verify/sensor-modem-0395/static-audit.json) 和
+[`host checker`](../../tools/check_modem_memory_gate.py)。
+
 ## 2026-12-20 · 0394 DPU scanout 候选构建完成，等待单次启动
 
 0394 在隔离的完整源码树中加入失败关闭的 DPU page-flip scanout 路径。

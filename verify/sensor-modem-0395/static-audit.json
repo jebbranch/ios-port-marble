@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "device_access": false,
+  "live_fdt": {
+    "mpss_base": "0x8bc00000",
+    "mpss_size_bytes": 320864256,
+    "mpss_end": "0x9ee00000",
+    "mpss_no_map": true,
+    "mss_memory_region_phandles": [
+      "0x9d",
+      "0x9e"
+    ],
+    "low_metadata_pool_base_limit": "0x0",
+    "low_metadata_pool_range_size": 4294967295,
+    "metadata_pool_size_bytes": 33554432,
+    "metadata_pool_reusable": true
+  },
+  "boot_adt": {
+    "dram_base": "0x840000000",
+    "dram_size_bytes": 4294967296,
+    "dram_end": "0x940000000",
+    "memory_map_entries": 0,
+    "has_general_dram_below_4g": false
+  },
+  "gate": {
+    "mpss_carveout_fits_below_4g": true,
+    "boot_adt_exposes_low_dram": false,
+    "low_pool_is_reusable_cma": true,
+    "ordinary_kmem_metadata_address_proven_low": false,
+    "status": "blocked-needs-explicit-low-PA-metadata-source"
+  }
+}
