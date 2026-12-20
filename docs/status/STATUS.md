@@ -13,6 +13,13 @@
 一次约 4.07 秒 copy gap 与 framebuffer off/on/wake 同期；这是后续只读分析线索，
 不是已证实根因。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
 
+0396 的只读 PAS 查询镜像已完成主机侧构建与最终静态预检，现等用户决定唯一一次
+RAM-only 启动。仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；尚无设备侧
+支持结果。中间版本因 SCM INFO 调用 convention 与旧 prelink 被否决，最终版已改用
+标准 SMC64 并按该内核重算 `prelink.rel`。详见
+[`0396 build`](../../verify/sensor-modem-0396/build.md) 与
+[`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json)。
+
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
@@ -488,7 +495,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | ⬜ 未开实验 | 0395/v2 确认 MPSS carveout 为 306 MiB；0394 最终 payload → boot_args 合约为 `0x840000000+4 GiB`，不凭 chosen 推断 allocator。低 PA metadata 的交接所有权尚未证明，禁止 PAS init/memory setup；独立只读能力查询不需要 metadata |
+| 基带 / modem | 🟡 只读 PASQ 镜像待授权启动 | 0396 只查询标准 SMC64 `INFO_IS_CALL_AVAILABLE` 与 PAS 4/12 支持位，唯一 result marker 通过静态镜像核验；未启动、结果仍未知。低 PA metadata 归属仍未证，因此固件 PAS init/memory setup 继续禁止 |
 | 传感器 / SLPI | 🟡 协议层仅主机可用 | 已固定外部分支 commit 并原样导入 SSC/QMI codec；strict + ASan/UBSan 主机测试覆盖 framing、SUID、report/sample/proximity 与畸形边界。未接入内核、SLPI transport/firmware、IOHID 或 CoreMotion；运行态仍未开始 |
 
 0395 是纯主机审计，不接触设备。检查器、合成测试、FDT/ADT 结果和移植边界见

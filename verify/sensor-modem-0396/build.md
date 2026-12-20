@@ -1,0 +1,83 @@
+# 0396 read-only PAS query image · local build and preflight
+
+Date: 2026-12-21 (Asia/Taipei). Target remains XNU 8796.141.3 / iOS 16.7.16.
+This record ends at the user-startup gate: no device access, fastboot, CI push,
+or firmware start was performed.
+
+## Source and host gates
+
+- Isolated DXB/source copy:
+  `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/sensor-modem-0396-20261221/`.
+- Its source baseline commit is `4e1a6c0` (a committed snapshot of the preserved
+  0394 integrated XNU source). The final 0396 source is
+  `dxb/xnu/bsd/dev/marble_adsp.c`; it is reconstructed byte-for-byte from the
+  project patch `xnu/patches/0396-marble-pas-readonly-query.patch`.
+- Patch generation used `git diff 4e1a6c0 -- bsd/dev/marble_adsp.c`.
+  `git apply --check -p1` and apply passed in a fresh detached baseline
+  worktree; `cmp` against the integrated candidate passed. The original patch
+  commit is `e23827a`; the standard-SMC64 correction is `ae2b740`. Final patch
+  SHA-256: `99eab09e5e49bc30d7ef0c6a6e2051d24dbf5eb574e903893fb29c28b8a9a637`.
+- `tools/test_pas_query_block.py` compiles the exact PASQ C block with strict
+  Clang and ASan/UBSan. It covers INFO unavailable/error, PAS supported and
+  unsupported, generic transport errors, EBUSY and WAITQ unknown-without-
+  retry, standard function IDs, interrupted A6 continuation, the 16-call cap,
+  and opt-in-off.
+- The scanner, memory, framebuffer, and SSC host suites passed. No output
+  from these tests is runtime evidence.
+
+## XNU build
+
+The first isolated full build compiled and linked `marble_adsp.c` but failed in
+the kext symbol-set stage because the local invocation omitted the existing
+`MARBLE_XNU_IOS_TARGET=1` build variable. The repeated run used the recorded
+0394 environment plus that required variable and pinned kernel banner; it
+finished with `XNU Build Done!`. The final source compiled to a 52,528-byte
+`marble_adsp.o`. The 20+ MiB combined log, including the failed first attempt
+and successful corrected run, is preserved outside the project at
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/sensor-modem-0396-20261221/build-0396.log`.
+
+Toolchain: DXB `663906528d1cd5ea8fde7de6f16de73db9511549`, Xcode Apple Clang,
+macOS SDK 14.0, KDK 13.5 (22G74), `DEVELOPMENT ARM64 MARBLE`,
+`MARBLE_XNU_IOS_TARGET=1`, `MARBLE_WIFI_EMBEDDED=1`. The local 0394 Wi-Fi
+bundle was reused unchanged to reproduce the integrated source; no Wi-Fi
+boot-argument or runtime is enabled in this diagnostic image.
+
+The first packaged draft used an older workspace `prelink.rel`. Review of
+`docs/status/BUILD-TREES.md` correctly requires rebuilding this table for every
+kernel. The final table was regenerated with `tools/prelink_build.py` from the
+20H392 kernelcache and the final patched 0396 kernel: 391,107 relocations,
+0 uncatchable, 0 missing kernel symbols, 0 targets outside the blob, and
+0 extra kmod entries. `prelink.bin` and `prelink.plist` match the retained 0394
+files byte-for-byte; only `prelink.rel` is kernel-specific. The final rel SHA
+is in the preflight JSON below.
+
+## Final image
+
+Image:
+`/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/sensor-modem-0396-20261221/image/shim/shim-xnu.img`
+
+Final args are the M1 safe profile, eight CPUs, KEEPALIVE, prelink enabled,
+`marbleadsp=0 marblepasq=1`, and no Wi-Fi/GPU/Metal/audio/Torch flags. The
+351-byte boot line is stored in `static-preflight.json`. Its RAMDisk has 30
+entries: stock ADSP split files and the three prelink objects only. It contains
+no MPSS/modem firmware, Wi-Fi firmware, GPU firmware, or audio plugin. The
+PASQ worker exits before ADSP firmware parsing, amp probing, PAS init,
+memory setup, authentication, reset, and metadata access.
+
+The preserved `out/marble.adt` was used as the prepack ADT input because the
+default private `research/ipsw-x/d22ap.adt` path is absent on this host. The
+payload records `physBase=0x840000000`, `memSize=4 GiB`; the RAMDisk map is
+verified against the actual payload segment. This is a package contract, not
+runtime low-PA ownership evidence.
+
+Final static preflight passed:
+[`static-preflight.json`](static-preflight.json).
+It verifies the unique CNTP_CTL → NOP change at `0x588388`, all ten kernel
+segment bytes, the single RAMDisk, its ADT mapping, the Android boot-image-v4
+wrapping, a 351-byte boot line, exact asset hashes, and one PAS result marker in
+both kernel and image. Image size is 110,161,920 bytes; SHA-256 is
+`7b652ea63a179a28780aed9d0537df4aecac4355c1976d5f9f2caaf70f2fdc42`.
+
+The image is ready for one user-authorized startup. A runtime PAS result is
+unknown until that startup returns an identity-matched ring. No result here
+claims modem support or sensor/CoreMotion support.

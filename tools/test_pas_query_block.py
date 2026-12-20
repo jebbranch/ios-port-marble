@@ -22,6 +22,7 @@ HARNESS = r'''
 #include <string.h>
 
 #define QCOM_SCM_INTERRUPTED 1ull
+#define QCOM_SCM_V2_EBUSY ((uint64_t)-12)
 static unsigned calls;
 static int mode;
 static uint64_t pending_fnid, pending_arg;
@@ -58,6 +59,8 @@ static uint64_t test_do(uint64_t fnid, uint32_t arginfo,
   }
   if (fnid == 0x42000601ull) {
     if (mode == 2) return 0xffffffecull; /* transport errno */
+    if (mode == 6) return QCOM_SCM_V2_EBUSY;
+    if (mode == 7) return 2;              /* WAITQ_SLEEP -> bounded unknown */
     *r1 = mode == 3 ? 0 : 1;              /* INFO available result */
     return 0;
   }
@@ -83,6 +86,14 @@ int main(void) {
 
   memset(logbuf, 0, sizeof logbuf); loglen = calls = 0;
   mode = 2; sa_pas_query(1);
+  assert(calls == 1 && strstr(logbuf, "unknown=0x3"));
+
+  memset(logbuf, 0, sizeof logbuf); loglen = calls = 0;
+  mode = 6; sa_pas_query(1);
+  assert(calls == 1 && strstr(logbuf, "unknown=0x3"));
+
+  memset(logbuf, 0, sizeof logbuf); loglen = calls = 0;
+  mode = 7; sa_pas_query(1);
   assert(calls == 1 && strstr(logbuf, "unknown=0x3"));
 
   memset(logbuf, 0, sizeof logbuf); loglen = calls = 0;
