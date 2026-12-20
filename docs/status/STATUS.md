@@ -5,10 +5,13 @@
 
 ## 一句话
 
-0389 已完成一次授权启动并回收身份匹配 ring：将 `marble-audio=3` 改为 `1` 后，
-音频不再占 CB74，Wi-Fi SMMU/BME/MHI/固件栈、`en0`、扫描、WPA2 join、DHCP 和 ARP
-均通过。操作者看到的空心图标对应剩余 UI 契约缺口：`IO80211Interface uc type 0 refused`
-四次，`en0 caps=0`；底层没有 `net-if-down` 或 link-loss。Wi-Fi/GPU 预算为 **89/120**、**247/300**。
+0385 已完成一次授权启动并回收身份匹配 ring：type-0 `IO80211APIUserClient`
+已成功创建十次，Wi-Fi 的 SMMU/BME/MHI/固件栈、扫描、WPA2 join、DHCP 和 ARP
+仍然通过；ring 没有 `net-if-down` 或 `link lost`。空心图标仍在，因为 selector
+仍是有界拒绝且 `en0 caps=0`。本轮同时钉住了新的显示根因：用户态看到的
+`375x812` 是 1125x2436 的 iPhone X 逻辑画布，当前代码不缩放而是拷贝到
+1080x2400 面板并裁掉边缘。下一步是离线准备“保留 375x812、完整缩放到面板”的候选。
+Wi-Fi/GPU 预算为 **90/120**、**248/300**。
 
 0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
 `slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
@@ -18,7 +21,7 @@ MarbleAudio 已用 SID `0x1801`、CB74 建立 DMA context；slot 6 冲突来自�
 这是预期的 boot-local 计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效，
 不重跑 0388。
 
-## 2026-12-20 · 0385 UI user-client 候选已静态就绪，等待 Recovery 设备
+## 2026-12-20 · 0385 UI user-client 实机结果与显示裁切根因
 
 0385 针对 0389 的 `IO80211Interface uc type 0 refused`，只补 type-0
 `IO80211APIUserClient` 的创建/生命周期与有界 selector 日志；所有 selector 仍返回
@@ -35,9 +38,13 @@ SHA-256 `66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`，
 [`build`](../../verify/wifi-ui-0385-20261220/build.md) 和
 [`static preflight`](../../verify/wifi-ui-0385-20261220/static-preflight.json)。
 
-尚未启动：最后检查时 `fastboot devices` 为空。用户已授权下一次单次启动；
-须先让 `2aa26095` 进入 Recovery，再即时核对分区/HFSX/free-space 与 ring 身份。
-0385 一旦启动即消费；预算当前仍为 Wi-Fi **89/120**、GPU **247/300**。
+0385 已按冻结判据启动一次并回收 ring。十次 type-0 open 均成功，
+但 selector=0 仍未实现、`caps=0` 未改，因此空心图标仍是预期结果。
+Wi-Fi 的显式 `leave`/rejoin 后仍完成关联、DHCP 与 ARP，没有意外链路丢失。
+同一 ring 还证明了显示路径的裁切：1125x2436 逻辑画布被无缩放地中心裁到
+1080x2400 面板，正好解释浏览器 UA 的 375x812 与键盘两侧按钮缺失。
+完整判决见 [`result`](../../verify/wifi-ui-0385-20261220/result.md)。
+0385 不重跑；预算已更新为 Wi-Fi **90/120**、GPU **248/300**。
 
 ## 2026-12-19 · 0389 Wi-Fi 底层连通通过，UI 图标契约待修
 

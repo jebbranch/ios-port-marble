@@ -6,7 +6,7 @@
 
 ---
 
-## 2026-12-20 · 0385 Wi-Fi type-0 user-client candidate built; awaiting device Recovery
+## 2026-12-20 · 0385 Wi-Fi type-0 user-client result; display crop root cause
 
 0389's ring established that the radio, SMMU/BME/MHI, association, DHCP and ARP
 path passed, while the status icon remained hollow and type-0
@@ -25,17 +25,30 @@ the RAMDisk segment, the ADT mapping, the CNTP NOP, the 588-byte command line,
 and the Android boot-v4 wrapper. Of the 39 MARBLEFW entries, only
 `prelink.rel` differs from 0388.
 
-The one-shot image is
+The one-shot image was
 [`shim-xnu.img`](../../out/wifi-ui-0385-20261220/shim-xnu.img),
 122,896,384 bytes, SHA-256
 `66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`,
-`marbletime=1797698666`. No device operation has yet occurred for 0385; the
-last `fastboot devices` check was empty. The user authorized one RAM-only boot,
-but the phone must first be in Recovery on serial `2aa26095` and pass the
-immediate frozen preflight. Budgets remain Wi-Fi **89/120**, GPU **247/300**.
+`marbletime=1797698666`. The image was launched once from Recovery on serial
+`2aa26095`, and returned to Recovery
+after the operator test. The ring identity matches and records ten successful
+type-0 user-client opens, selector `0` calls, and bounded closes. Because the
+selector remains unsupported and `en0 caps=0` remains unchanged, the status
+icon stayed hollow. The network path still completed association, DHCP and ARP;
+the two `leave`/`explicit link down` pairs are the existing `wifid` cleanup
+sequence, not an involuntary link loss.
+
+The same ring records a physical framebuffer of 1080x2400 but a presented
+1125x2436 canvas. With display scale 3 this correctly produces the observed
+375x812 logical viewport. The current no-scaling center copy removes 22/23
+physical pixels from the left/right and 18 from the top/bottom, explaining
+the keyboard edge clipping. 0385 is consumed and must not be relaunched.
+Budgets are now Wi-Fi **90/120**, GPU **248/300**.
+
 See [0385 criteria](../../verify/wifi-ui-0385-20261220/criteria.md),
-[build record](../../verify/wifi-ui-0385-20261220/build.md), and
-[static preflight](../../verify/wifi-ui-0385-20261220/static-preflight.json).
+[build record](../../verify/wifi-ui-0385-20261220/build.md),
+[static preflight](../../verify/wifi-ui-0385-20261220/static-preflight.json),
+and [launch result](../../verify/wifi-ui-0385-20261220/result.md).
 
 ## 2026-12-19 · 0387 Wi-Fi 修复候选已交接，等待操作者测试
 
