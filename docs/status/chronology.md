@@ -21,12 +21,17 @@ RAMDisk、ADT 映射、唯一 CNTP NOP 和 DPU/Wi-Fi/framebuffer/battery markers
 均匹配。镜像 `marbletime=1797768770`，image size 122,912,768 B，SHA-256
 `1301e7a00cd1fbcfdcf3c5f126f0cbbfcc9a3b07eeb9a4691a7804ae2691f947`。
 
-尚未操作设备。用户已授权候选准备好后直接做一次 RAM-only 启动；立即
-Recovery 预检通过后启动并等待操作者目测黑色撕裂，再回 Recovery 收匹配 ring。
-0394 消耗后预算为 Wi-Fi **96/120**、GPU **254/300**。判据、构建和静态证据见
+立即 Recovery 只读预检通过：serial `2aa26095`、product `marble`、userdata
+geometry `24858624 / 470183896` sectors、HFSX `HX` / 4096 B blocks /
+4,194,304 total blocks；无设备写入。核对镜像 SHA-256 后按授权仅执行一次
+RAM-only `fastboot boot`；Sending 和 Booting 均 `OKAY`，总计 2.945 秒。
+设备现处 KEEPALIVE iOS。DPU runtime 与黑色撕裂尚无结论；等待操作者进行普通
+滚动/拖动目测、返回 Recovery 后再收集身份匹配的 ring。0394 已消耗，预算为
+Wi-Fi **96/120**、GPU **254/300**。判据、构建、静态和启动证据见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
-[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)。
+[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、
+[`launch result`](../../verify/wifi-ui-0394-20261220/result.md)。
 
 ## 2026-12-20 · 0393 充电响应计时结果：电池更新路径未见多秒阻塞
 

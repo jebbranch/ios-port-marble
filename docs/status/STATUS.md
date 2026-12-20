@@ -5,15 +5,17 @@
 
 ## 一句话
 
-0394 DPU page-flip 候选已完整构建并通过静态核验，尚未启动。候选只在
-framebuffer / pipe / SMMU 判据全部通过后启用；下一步是 Recovery 只读预检，
-再按授权做一次 RAM-only `fastboot boot`。预算当前为 Wi-Fi **95/120**、
-GPU **253/300**，启动后分别变为 **96/120**、**254/300**。黑色撕裂仍待实机目测。
+0394 DPU page-flip 候选已完整构建、静态核验，并按授权完成唯一一次 RAM-only
+`fastboot boot` handoff（Sending/Booting 均 `OKAY`）。设备目前处于 KEEPALIVE
+iOS；DPU runtime 和黑色撕裂结果尚未判定。下一步由操作者做普通滚动/拖动目测，
+然后返回 Recovery，由我们收集并核对 `marbletime=1797768770` 的 ring。预算为
+Wi-Fi **96/120**、GPU **254/300**。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
-[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)。
+[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、
+[`launch result`](../../verify/wifi-ui-0394-20261220/result.md)。
 
 0393 纯计时诊断已完成：匹配 ring 证明充电状态在约 3 秒轮询中正确切换，
 `IOPMPowerSource::updateStatus()` 最长 638 微秒；插拔状态切换附近 UI 帧持续推进。
