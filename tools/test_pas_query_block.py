@@ -56,7 +56,7 @@ static uint64_t test_do(uint64_t fnid, uint32_t arginfo,
     if (mode != 4 || *a6 != 0x1234) return 0xffffffffffffffffull;
     fnid = pending_fnid; a0 = pending_arg;
   }
-  if (fnid == 0xc2000601ull) {
+  if (fnid == 0x42000601ull) {
     if (mode == 2) return 0xffffffecull; /* transport errno */
     *r1 = mode == 3 ? 0 : 1;              /* INFO available result */
     return 0;
