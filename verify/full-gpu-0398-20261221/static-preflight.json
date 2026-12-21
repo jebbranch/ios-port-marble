@@ -1,0 +1,66 @@
+{
+  "passed": true,
+  "device_booted": false,
+  "device_writes": false,
+  "image": "/Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/images/shim-full-gpu-0398-20261221.img",
+  "image_bytes": 136794112,
+  "image_sha256": "eb3d16e1610adb1c2c8e28484c2f7cb032512f3fbd59ba4437292d26288199f0",
+  "raw_kernel_sha256": "128653ea2ac569f31f0e1f40365ef99d7920a390a28ce3959d066bca8bde84e4",
+  "patched_kernel_sha256": "bebc3aa173f2a80b63e0b18cc15e2b54260fd01950e17ac478212825e9f89c37",
+  "kernel_bytes": 17609432,
+  "cntp_ctl_raw_occurrences": 1,
+  "cntp_nop_offset": "0x490388",
+  "marker": "MARBLE WIFI UC0385: open type=%u client=%p",
+  "marker_count_kernel": 1,
+  "marker_count_image": 1,
+  "user_client_class_symbols": true,
+  "extra_markers": [
+    {
+      "marker": "MARBLE METAL: plugin staged binary=%d plist=%d probe=%d shim=%d bytes=%u/%u/%u/%u",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE FB DPU1: mode=%u ready=%u reason=%u pipes=%#x flush=%#x slot=%u ctx=%u",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE FB DPU1: flip=%u slot=%u timeout=%u",
+      "count_kernel": 1,
+      "count_image": 1
+    },
+    {
+      "marker": "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4",
+      "count_kernel": 1,
+      "count_image": 1
+    }
+  ],
+  "command_line": "debug=0xc keepsyms=1 -noprogress marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=1 marblecfg=m1 marbleglink=1 marblei2c=1 sweetwpa=1 marblebufs=30 marbleprelink=1 marblegpu=2 marblegpudelay=20000 marblemetal=1 marblefb_hz=30 marble-audio=1 marblewifi=3 marblewifinet=1 marblewifitouch=1 marbleadspdelay=3000 marbletime=1797852274",
+  "boot_line_bytes": 386,
+  "payload_bytes": 125149072,
+  "payload_kernel_segments_verified": 10,
+  "payload_segment_count": 11,
+  "ramdisk_bytes": 108147372,
+  "ramdisk_entries": 43,
+  "ramdisk_reference": "0394",
+  "ramdisk_changed_entries_vs_0394": [
+    "prelink.rel"
+  ],
+  "ramdisk_phys": "0x84257c000",
+  "ramdisk_size_padded": "0x6724000",
+  "prelink": {
+    "prelink.bin": {
+      "bytes": 48185344,
+      "sha256": "0f0134394420f5a8a935256bba976c98ff51c9b1d9cb4dc793bb36f41370378f"
+    },
+    "prelink.rel": {
+      "bytes": 6257728,
+      "sha256": "902cb0cce41bcf3d9bb36365d7d022aa8a990801163856a066a788269dd087ec"
+    },
+    "prelink.plist": {
+      "bytes": 2106587,
+      "sha256": "aa1bba8eb42994df21b5a7bbc128ac75af07f862e0310acc3fe870c467b7d112"
+    }
+  }
+}
