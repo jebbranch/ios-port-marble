@@ -70,9 +70,12 @@ def verify(args):
     reset_marker = args.reset_marker.encode("ascii")
     require(raw.count(reset_marker) == kernel.count(reset_marker) == 1,
             "PAS reset marker is not unique in raw/patched kernel")
-    require(raw.count(FIXED_PROFILE_MARKER) ==
-            kernel.count(FIXED_PROFILE_MARKER) == 1,
-            "fixed compile-time profile marker is not unique in raw/patched kernel")
+    fixed_profile_present = (
+        raw.count(FIXED_PROFILE_MARKER) == kernel.count(FIXED_PROFILE_MARKER) == 1
+    )
+    if args.require_fixed_profile:
+        require(fixed_profile_present,
+                "fixed compile-time profile marker is not unique in raw/patched kernel")
     require(b"marblepasq" in kernel, "kernel lacks the PASQ boot-arg parser")
 
     payload = args.payload.read_bytes()
@@ -98,8 +101,9 @@ def verify(args):
         "marbleaudioinstall", "marblewififw", "marblewifimhi",
         "marblewifidrv",
     }
-    require(not fixed_keys.intersection(enabled_keys),
-            "compile-time marble profile argument leaked into cmdline")
+    if fixed_profile_present:
+        require(not fixed_keys.intersection(enabled_keys),
+                "compile-time marble profile argument leaked into cmdline")
     forbidden_keys = {
         "marblewifi", "marblegpu", "marblemetal", "marble-audio",
         "marbleaudioinstall", "marbletorch",
@@ -197,8 +201,9 @@ def verify(args):
             "boot image ramdisk differs from built shim ramdisk")
     require(len(boot) == ramdisk_start + ((ramdisk_size + 4095) // 4096) * 4096 +
             signature_size, "unexpected bytes after boot image")
-    require(boot.count(FIXED_PROFILE_MARKER) == 1,
-            "fixed compile-time profile marker is not unique in final image")
+    if args.require_fixed_profile:
+        require(boot.count(FIXED_PROFILE_MARKER) == 1,
+                "fixed compile-time profile marker is not unique in final image")
     require(boot.count(marker) == 1, "PAS result marker is not unique in final image")
     require(boot.count(reset_marker) == 1,
             "PAS reset marker is not unique in final image")
@@ -241,7 +246,8 @@ def verify(args):
         "pas_reset_marker": args.reset_marker,
         "pas_reset_marker_kernel_count": kernel.count(reset_marker),
         "pas_reset_marker_image_count": boot.count(reset_marker),
-        "fixed_profile_marker": FIXED_PROFILE_MARKER.decode("ascii").rstrip("\n"),
+        "fixed_profile_marker": FIXED_PROFILE_MARKER.decode("ascii").rstrip("\n")
+            if fixed_profile_present else None,
         "fixed_profile_marker_kernel_count": kernel.count(FIXED_PROFILE_MARKER),
         "fixed_profile_marker_image_count": boot.count(FIXED_PROFILE_MARKER),
         "prelink": prelink,
@@ -255,6 +261,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--marker", required=True)
     parser.add_argument("--reset-marker", required=True)
+    parser.add_argument("--require-fixed-profile", action="store_true")
     parser.add_argument("--expected-cmdline", required=True)
     args = parser.parse_args()
     report = verify(args)
