@@ -57,8 +57,9 @@ access occurred during this CI investigation.
 - Legacy kernels' `CPUS` environment override is restored and tested from a
   base `cpus=8` line to `CPUS=4`. Fixed-profile kernels still accept only 8.
 
-The fixed-profile iOS-target build has not yet been rerun. The run-522 kernel
-remains on `kernel-latest`; do not fetch it for this profile.
+The fixed-profile iOS-target build has run once under #523; its kernel was not
+collected/published. The run-522 kernel remains on `kernel-latest`; do not fetch
+it for this profile.
 
 ## Run 523: build/admission passed, collection failed closed
 
@@ -74,3 +75,34 @@ remains on `kernel-latest`; do not fetch it for this profile.
   its containing directory, and retains a dedicated collection log. If that
   still fails, the exact failing command will be available as a run artifact.
   Do not use the unrelated `kernel-latest` asset.
+
+## Run 524: iOS build, admission and publication passed
+
+- Commit `c8f98cb440cf8aa691c757b9c7b7ee38999b2980`, run
+  `50734810781` / #524, attempt 1, completed successfully at 2026-12-21
+  05:31:38 UTC (13:31:38 +08:00).
+- Build and patch gate passed. The gate's numbered-patch replay tests, strict
+  PE/profile and PASQ host tests, 0398 marker check, and literal M1 marker check
+  passed. The Wi-Fi job was skipped as this is the iOS-target profile branch.
+- Collect, diagnostics/buildtree artifact upload and kernel publication passed.
+  `BUILD-IDENTITY.txt` says `target: ios release: kernel-profile` and
+  `patch_gate: passed`.
+- Raw release kernel is 17,609,432 bytes, SHA-256
+  `128653ea2ac569f31f0e1f40365ef99d7920a390a28ce3959d066bca8bde84e4`.
+  This matches the GitHub release asset digest and `SHA256SUMS`. After the
+  unique CNTP site at raw offset `0x490388` was replaced with NOP, patched
+  kernel SHA-256 is
+  `bebc3aa173f2a80b63e0b18cc15e2b54260fd01950e17ac478212825e9f89c37`.
+- Rebuilt the iOS 16.7.16/20H392 Route-A prelink from this exact patched kernel:
+  13 kexts, 391,106 relocations, 0 uncatchable, 0 missing kernel symbols,
+  0 targets outside the blob, and 0 extra `kmod_info` entries. Outputs are
+  48,185,344 B `prelink.bin`, 6,257,728 B `prelink.rel`, and 2,106,587 B
+  `prelink.plist`. The one-count difference from 0396's old relocation table is
+  why it was regenerated.
+- Release and build outputs are in `out/fixed-profile-0398-ci524/`. The
+  `mkimage.sh` package and new fixed-profile static preflight are still in
+  progress; no device access or boot occurred.
+- The profile-only path was added to the existing static checker, and the
+  legacy 0396 PASQ invocation was rerun successfully
+  (`0396-checker-regression.json`). Frozen next-image criteria are in
+  [`criteria.md`](criteria.md); do not repeat `marblepasq=1`.

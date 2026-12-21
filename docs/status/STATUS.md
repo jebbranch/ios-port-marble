@@ -49,11 +49,18 @@ kernel-latest 中这份产物**。已修复 0365 hunk 计数与 0396 ADSP 上下
 一致。已补回 legacy 内核的 `CPUS` 环境覆盖并增加回归；固定 profile 仍只接受
 `CPUS=8`。workflow 已改为发布失败关闭、`interrupt` 默认 iOS target / 隔离
 release，并在 marker 门前运行严格 profile/PASQ 与补丁回放测试，不扩大 skip
-allowlist。主机与 workflow 静态验证通过，等待修复后的 CI；目前没有新的合格
-kernel/image，也没有设备访问/启动。修复后 CI #523 的 Build、补丁/marker
-门已通过；Collect 失败，kernel artifact/upload release 均被正确阻止。
-由于 anonymous ZIP 受 GitHub 限制，具体 collect 命令错误尚未取回。下一轮
-已改成单文件复制并持久上传 collect log。证据见
+allowlist。#523 的 Build、补丁/marker 门通过但 Collect 失败，发布被正确阻止。
+#524（run `50734810781`、commit `c8f98cb`）在 iOS target 下完整通过，包括
+Build、patch/marker gate、Collect 和 `kernel-profile` 发布。raw kernel SHA
+`128653ea…b8de84e4` 与 release manifest 相符；唯一 CNTP 位于 `0x490388`，
+仅此处改 NOP。已按新 kernel 重建 prelink：13 kexts / 391106 relocations，
+uncatchable/missing/outside/extra 全 0。
+
+kernel/prelink 位于持久工作区 `out/fixed-profile-0398-ci524/`；独立 0398
+boot.img 与 profile-only 静态 preflight 正在生成。下一镜像不重复
+`marblepasq=1`，使用 KEEPALIVE，只验证编译期 profile marker、固定参数从
+cmdline 删除与包装/段完整性。没有设备访问或启动；完成镜像与预检后停在需要
+用户确认 `fastboot boot` 的边界。证据/冻结标准见
 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
 语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 

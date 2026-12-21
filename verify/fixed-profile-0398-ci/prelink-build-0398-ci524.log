@@ -1,0 +1,8 @@
+13 kexts, whole prelink area 0xfffffff004dc8000..0xfffffff007bbc000 (48185344 bytes)
+delta -0x1f000dc4000 -> blob 0xfffffe0004004000..0xfffffe0006df8000
+placed 37683200 bytes of prelink segments, 31411579 non-zero bytes total
+patches 391106 (uncatchable 0, no symbol in our kernel 0, in-region shifted 143257, target outside blob 0)
+kmod_info fields relocated: 0 extra entries
+plist: 239 entries -> kept 17 (7 codeless kpi), dropped 222 (first dropped: com.apple.iokit.IONetworkingFamily)
+wrote out/fixed-profile-0398-ci524/prelink/prelink.plist (2106587 B, 0 addresses left alone)
+wrote out/fixed-profile-0398-ci524/prelink/prelink.bin (48185344 B) and out/fixed-profile-0398-ci524/prelink/prelink.rel (6257728 B, 391106 entries)

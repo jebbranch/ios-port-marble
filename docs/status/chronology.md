@@ -102,6 +102,17 @@ artifact 与 release publish 被新 gate 阻止；buildtree/diagnostics artifact
 日志 artifact，并改为直接复制唯一 kernel 文件；未有新 kernel/image、设备访问
 或启动。
 
+run #524（`50734810781`，commit `c8f98cb440cf8aa691c757b9c7b7ee38999b2980`）
+完整通过 Build、patch/marker gate、Collect、artifact 和独立 `kernel-profile`
+release，完成时间 13:31:38 +08:00。release raw kernel 17,609,432 B、
+SHA-256 `128653ea...b8de84e4`；单一 CNTP 位于 `0x490388`，patched kernel
+SHA-256 `bebc3aa1...9f89c37`。基于本 kernel 重算 13-kext prelink：
+391,106 relocations，uncatchable/missing/outside/extra 均 0。
+
+0396 checker 旧路径回归通过；新增 profile-only 静态路径与冻结 criteria。
+`mkimage.sh` 的新 KEEPALIVE 候选仍在构建/核验，没有设备访问或启动；完成后
+只请求用户确认 RAM-only handoff。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit
