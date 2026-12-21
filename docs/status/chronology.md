@@ -175,6 +175,13 @@ GLINK/QRTR 线程、QMI DMS/NAS/WDS、RMTFS、IPA/GSI 或 CommCenter bridge。
 唯一 marker 检查均通过。它使后续生命周期层可以复用已验证的 wire helpers，
 但不改变本机 PAS 4 unsupported 与低 PA ownership 结论。
 
+## 2026-12-21 · 用户授权 modem 专项 500 次 RAM-only 启动上限
+
+用户授权在 modem 专项测试期间重复启动镜像，硬上限为 500 次；计数从
+`0/500` 开始。该授权只扩大测试次数，不改变 `fastboot boot`、不刷写、
+不碰 GPT/modemst/persist、不绕过 PAS/TZ 和内存 owner 的设备红线。设备在
+记录授权时不在 fastboot，0399–0401 的 modem-enabled image 尚未构建。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

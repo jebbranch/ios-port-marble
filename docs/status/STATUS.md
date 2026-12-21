@@ -96,6 +96,12 @@ gate 均通过，唯一 linked witnesses 是
 端到端缺口矩阵见
 [`0401 port-gap matrix`](../../verify/sensor-modem-0395/port-gap-matrix-0401.md)。
 
+用户已授权 modem 专项在硬上限 500 次内重复 RAM-only 启动；当前计数为
+**0/500**。这只扩大测试次数，不改变 `fastboot boot`、不写分区、不绕过
+PAS/TZ 和内存 ownership 的红线。设备当前未处于 fastboot，0399–0401
+modem-enabled image 也尚未生成；预算和逐轮记录见
+[`modem boot budget 0402`](../../verify/sensor-modem-0395/modem-boot-budget-0402.md)。
+
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
