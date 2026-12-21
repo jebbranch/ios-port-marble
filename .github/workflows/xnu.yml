@@ -26,7 +26,7 @@ on:
         description: make -k (collect all compile errors in one run)
         default: "true"
   push:
-    branches: [main]
+    branches: [main, interrupt]
     paths:
       - "xnu/patches/**"
       - "vendor/foxlinne-wifi/**"
