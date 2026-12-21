@@ -1,4 +1,4 @@
-# Modem codec gates 0399–0400
+# Modem codec gates 0399–0401
 
 This directory records the offline quality gates for the first two baseband
 implementation slices after the UniXNU reference review.
@@ -7,6 +7,7 @@ They are deliberately hardware-independent:
 
 - 0399 is a Qualcomm MDT/MBN parser and split-image reader.
 - 0400 is an SMEM partition/allocator and SMP2P layout codec.
+- 0401 is a GLINK FIFO/channel and QRTR/QMI/service-locator transport codec.
 
 Neither slice calls PAS, maps MMIO, rings IPCC, waits for a remote processor,
 loads MPSS/SLPI firmware, reads or writes modem NV partitions, or accesses the
@@ -23,6 +24,9 @@ python3 -I tools/test_marble_mdt.py \
 
 python3 -I tools/test_marble_qcom_ipc.py \
   --source verify/modem-codecs-0399-0400/trees/replay-0400c
+
+python3 -I tools/test_marble_qcom_transport.py \
+  --source verify/modem-codecs-0399-0400/trees/replay-0401
 
 clang -std=c11 -Wall -Wextra -Wformat=2 -Werror -fsyntax-only \
   verify/modem-codecs-0399-0400/trees/replay-0399b/bsd/dev/marble_mdt.c

@@ -1,0 +1,4 @@
+PASS: GLINK version/open/intents/data, wrap-safe bounds and argument checks
+PASS: strict GLINK host tests kicks=5/4
+PASS qrtr and service locator: 49 checks
+PASS: strict GLINK/QRTR/QMI transport host tests (ASan/UBSan)

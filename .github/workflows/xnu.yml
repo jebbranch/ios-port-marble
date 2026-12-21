@@ -38,8 +38,11 @@ on:
       - "tools/test_pas_query_block.py"
       - "tools/test_marble_mdt.py"
       - "tools/test_marble_qcom_ipc.py"
+      - "tools/test_marble_qcom_transport.py"
       - "tools/tests/marble_qcom_ipc_host.c"
       - "tools/tests/marble_mdt_host.c"
+      - "tools/tests/marble_glink_host.c"
+      - "tools/tests/marble_qrtr_host.c"
       - "scripts/marble_profile.py"
       - "scripts/mkimage.sh"
       - "scripts/mkpayload.py"
@@ -233,6 +236,7 @@ jobs:
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -I tools/test_marble_mdt.py --source dxb/xnu
           python3 -I tools/test_marble_qcom_ipc.py --source dxb/xnu
+          python3 -I tools/test_marble_qcom_transport.py --source dxb/xnu
 
           # A patch can also "apply" while a later edit reverts it.  Check
           # the built kernel for one marker per recent patch that must be
@@ -308,6 +312,8 @@ jobs:
                    "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4" \
                    "MARBLE MDT0399: codec=2 hardware=0" \
                    "MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0" \
+                   "MARBLE GLINK0401: codec=1 hardware=0" \
+                   "MARBLE QRTR0401: qmi=1 servloc=1 hardware=0" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \

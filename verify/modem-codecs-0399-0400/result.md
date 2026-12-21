@@ -34,10 +34,24 @@ The SMEM/SMP2P host gate passed with ASan/UBSan. The tests use only synthetic
 caller-owned arrays; no MMIO, IPCC, remote processor, firmware or device is
 involved.
 
+`0401-marble-modem-glink-qrtr-codec.patch` replays from the 0400 committed
+baseline and includes:
+
+- GLINK version/open, intent advertisement, data and bounded FIFO polling;
+- QRTR hello, service announcements, remote service list, data routing and
+  resume flow-control;
+- QMI framing/TLV parsing and service-locator response construction;
+- null, callback, FIFO/packet length, name-length and arithmetic-overflow
+  fail-closed checks.
+
+The GLINK/QRTR host gate passed with ASan/UBSan, including two synthetic
+endpoints exchanging data over caller-owned FIFOs and 49 QRTR/QMI/service
+locator checks.
+
 Additional gates passed:
 
 - strict Clang syntax checks with `-Wall -Wextra -Wformat=2 -Werror`;
-- 0399/0400 clean replay and byte-for-byte source comparison;
+- 0399/0401 clean replay and byte-for-byte source comparison;
 - fixed-profile host test and 0398 forward replay;
 - CI workflow marker/test wiring syntax checks.
 
@@ -46,6 +60,8 @@ Linked witnesses:
 ```text
 MARBLE MDT0399: codec=2 hardware=0
 MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0
+MARBLE GLINK0401: codec=1 hardware=0
+MARBLE QRTR0401: qmi=1 servloc=1 hardware=0
 ```
 
 ## Not passed / not attempted
@@ -54,10 +70,10 @@ This is not a baseband bring-up result. There is still:
 
 - no validated `modem.mbn`/MDT input set in the project work scope;
 - no PAS init, mem-setup, auth, reset or MPSS/SLPI firmware start;
-- no SMEM physical mapping, IPCC doorbell, GLINK, QRTR, QMI, RMTFS, IPA/GSI,
+- no SMEM physical mapping, IPCC doorbell, GLINK/QRTR/QMI runtime, RMTFS, IPA/GSI,
   DMS/NAS/UIM/WDS or CommCenter runtime;
 - no proof of a disjoint XNU-owned below-4-GiB metadata/RMTFS pool;
-- no new CI run or device boot for 0399/0400.
+- no new CI run or device boot for 0399/0400/0401.
 
 The independent 0396 PAS query remains the controlling hardware result:
 PAS 4 and PAS 12 returned `x0=0, x1=0` (unsupported) on the matched unit.

@@ -3,4 +3,8 @@ PASS bsd/dev/marble_mdt.h: 0399-marble-modem-mdt-codec.patch
 PASS bsd/dev/LICENSE.marble-qcom: 0399-marble-modem-mdt-codec.patch
 PASS bsd/dev/marble_qcom_ipc.c: 0400-marble-modem-smem-smp2p-codec.patch
 PASS bsd/dev/marble_qcom_ipc.h: 0400-marble-modem-smem-smp2p-codec.patch
+PASS bsd/dev/QcomGlink.c: 0401-marble-modem-glink-qrtr-codec.patch
+PASS bsd/dev/QcomGlink.h: 0401-marble-modem-glink-qrtr-codec.patch
+PASS bsd/dev/QcomQrtr.c: 0401-marble-modem-glink-qrtr-codec.patch
+PASS bsd/dev/QcomQrtr.h: 0401-marble-modem-glink-qrtr-codec.patch
 PASS 0398 forward replay equals supplied integrated source

@@ -173,8 +173,12 @@ def main():
     profile = (args.source / 'pexpert/pexpert/arm64/marble_fixed_profile.h').read_text()
     pe = (args.source / 'pexpert/gen/bootargs.c').read_text()
     ufs = (args.source / 'bsd/dev/marble_ufs.c').read_text()
-    codecs = [name for name in ('marble_mdt', 'marble_qcom_ipc')
-              if f'{name}_witness(' in ufs]
+    codecs = [name for name in (
+        'marble_mdt', 'marble_qcom_ipc', 'QcomGlink', 'QcomQrtr'
+    ) if (
+        f'{name}_witness(' in ufs or
+        f'qcom_{name[4:].lower()}_witness(' in ufs
+    )]
     declarations = ''.join(
         f'#include "{name}.h"\n' for name in codecs
     )

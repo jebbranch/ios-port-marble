@@ -158,6 +158,23 @@ PAS init/mem-setup/auth、MMIO/IPCC/GLINK/QRTR runtime 或设备启动。
 RMTFS 所有权仍未证明。下一步是做 4 KiB/XNU 8796 port-gap matrix，只有在
 正常支持状态、明确内存交接和合法 MPSS 输入齐备后，才评估生命周期层。
 
+## 2026-12-21 · 0401 GLINK/QRTR/QMI 纯传输 codec 导入
+
+在 0400 的 SMEM/SMP2P gate 之后，导入参考仓固定 commit
+`7a0d68fff2557f12be9f8c47f618fd332b7a3e67` 的 `QcomGlink.c/.h` 与
+`QcomQrtr.c/.h`，保留 BSD-2-Clause-Patent provenance，并补上 null、FIFO/
+packet 长度、整数溢出、name 长度和 callback 边界检查。GLINK host gate 用两
+个 caller-owned FIFO endpoint 完成 version/open/intents/data 基本握手、数据
+往返和 FIFO wrap；QRTR/QMI gate 覆盖 hello、service announcement、remote
+service list、data routing、resume flow-control、QMI TLV 和 service-locator
+response bytes。
+
+0401 仍是纯 codec：没有 SMEM physical map、IPCC doorbell、PAS 生命周期、
+GLINK/QRTR 线程、QMI DMS/NAS/WDS、RMTFS、IPA/GSI 或 CommCenter bridge。
+严格 host tests、ASan/UBSan、0401 clean replay、fixed-profile host gate 和
+唯一 marker 检查均通过。它使后续生命周期层可以复用已验证的 wire helpers，
+但不改变本机 PAS 4 unsupported 与低 PA ownership 结论。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

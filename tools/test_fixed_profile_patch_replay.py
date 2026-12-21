@@ -17,6 +17,10 @@ REPLAY_PATHS = (
     "bsd/dev/LICENSE.marble-qcom",
     "bsd/dev/marble_qcom_ipc.c",
     "bsd/dev/marble_qcom_ipc.h",
+    "bsd/dev/QcomGlink.c",
+    "bsd/dev/QcomGlink.h",
+    "bsd/dev/QcomQrtr.c",
+    "bsd/dev/QcomQrtr.h",
 )
 PROFILE_PATHS = (
     "bsd/dev/marble_ufs.c",
@@ -68,6 +72,16 @@ def replay_new_files(work, output):
             assert b"MARBLE QCOMIPC0400" in data
         elif relpath.endswith("marble_qcom_ipc.h"):
             assert b"marble_smp2p_service" in target.read_bytes()
+        elif relpath.endswith("QcomGlink.c"):
+            assert b"qcom_glink_poll" in target.read_bytes()
+            assert b"MARBLE GLINK0401" in target.read_bytes()
+        elif relpath.endswith("QcomGlink.h"):
+            assert b"QcomGlinkChannel" in target.read_bytes()
+        elif relpath.endswith("QcomQrtr.c"):
+            assert b"qcom_qrtr_receive" in target.read_bytes()
+            assert b"MARBLE QRTR0401" in target.read_bytes()
+        elif relpath.endswith("QcomQrtr.h"):
+            assert b"QcomQmiMessage" in target.read_bytes()
         else:
             assert b"BSD-2-Clause-Patent" in target.read_bytes()
         output.append(f"PASS {relpath}: " + ", ".join(applied))

@@ -75,16 +75,21 @@ scratch 与本地 owner gate 冲突，且依赖缺失的 MPSS/RMTFS 输入并耦
 没有复制代码、构建或启动。详情及下一步离线门见
 [`UniXNU cellular review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
 
-基带安全实现切片已推进到 0400。0399 现在是严格的纯 MDT/MBN codec：
+基带安全实现切片已推进到 0401。0399 现在是严格的纯 MDT/MBN codec：
 ELF32/ELF64 header/hash metadata、relocatable span/place、split `.bNN` 读取；
 测试按 piece 编号取数据，逐字节验证 load/hash/gap 结果，并覆盖 null、截断、
 hash/index、重叠、溢出和 8,192 个确定性 header mutation。0400 新增纯
 SMEM partition/uncached allocation 与 SMP2P named-entry/SSR-ack codec，所有
 读写都限于 caller-owned、已验证范围的 buffer；两者都不调用 PAS、不映射
-MMIO、不 ring IPCC、不等待、不启动 MPSS/SLPI。strict Clang、ASan/UBSan、
-0399/0400 clean replay 和 profile host gate 均通过，唯一 linked witnesses 是
+MMIO、不 ring IPCC、不等待、不启动 MPSS/SLPI。0401 又加入来自参考仓、
+经边界收紧的 GLINK FIFO/channel 与 QRTR/QMI/service-locator codec；它们只
+处理 caller-owned FIFO/packet buffer，不接 IPCC doorbell 或 QMI service
+runtime。strict Clang、ASan/UBSan、0399/0401 clean replay 和 profile host
+gate 均通过，唯一 linked witnesses 是
 `MARBLE MDT0399: codec=2 hardware=0` 与
-`MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0`。这些是代码可用性证人，
+`MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0`、
+`MARBLE GLINK0401: codec=1 hardware=0` 与
+`MARBLE QRTR0401: qmi=1 servloc=1 hardware=0`。这些是代码可用性证人，
 不是基带 ready 证据；低 PA ownership、MPSS 输入和本机 PAS4 unsupported 门
 仍然关闭。证据见
 [`modem codec result`](../../verify/modem-codecs-0399-0400/result.md)。
