@@ -118,6 +118,17 @@ prelink relocation 界限全部通过。无 PASQ=1、无 Wi-Fi/GPU/Metal/audio/
 Torch 启动 flag/资产。没有设备访问或启动；下一步是新的 Recovery/HFSX/ring
 前检以及用户授权 RAM-only handoff。
 
+按用户要求离线复核 `UniXNU_marble` 的
+`codex/ios27-sensor-cellular-20261220`（观察到 HEAD
+`959bc881bccea6ffb83698569e70a55f459f70d6`）。参考树确有实际 MPSS PAS4 /
+SMEM / SMP2P / GLINK / QRTR / RMTFS / QcomBaseband-Xigua 路径；其 24B119 /
+16 KiB marble 运行记录达到 modem stage 12，后续记录 SIM/WDS、5G/IMS/DNS/
+HTTP。结论是可作协议/硬件参考，但不能直接套到 8796/20H392：本机 0396 的
+PAS4 support 为 false；参考 metadata/RMTFS scratch 落入本机 FDT
+`cvp_region@9ee00000` no-map carveout；输入与 ADSP 耦合也不同。没有导入、
+构建、设备访问或 boot。详见
+[`reference review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

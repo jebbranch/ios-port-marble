@@ -67,6 +67,14 @@ Recovery/HFSX/ring 前检和用户确认一次 RAM-only `fastboot boot`。证据
 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
 语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 
+基带可行性复核了用户提供的 UniXNU_marble sensor/cellular branch：参考树已有
+完整 MPSS/PAS4/QcomBaseband/Xigua 实机路径，并记录 marble 设备达到 modem
+stage 12、SIM/WDS、5G/IMS/DNS/HTTP。它不是当前 XNU8796/20H392 目标的直接
+修复：本机 PAS4 query 仍是 unsupported，参考代码使用的 `0x9ee00000` CVP
+scratch 与本地 owner gate 冲突，且依赖缺失的 MPSS/RMTFS 输入并耦合 ADSP。
+没有复制代码、构建或启动。详情及下一步离线门见
+[`UniXNU cellular review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
+
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
