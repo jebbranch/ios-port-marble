@@ -93,6 +93,8 @@ gate 均通过，唯一 linked witnesses 是
 不是基带 ready 证据；低 PA ownership、MPSS 输入和本机 PAS4 unsupported 门
 仍然关闭。证据见
 [`modem codec result`](../../verify/modem-codecs-0399-0400/result.md)。
+端到端缺口矩阵见
+[`0401 port-gap matrix`](../../verify/sensor-modem-0395/port-gap-matrix-0401.md)。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
