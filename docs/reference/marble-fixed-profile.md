@@ -29,5 +29,11 @@ GLINK/I2C、battery、WPA）仍由 `marblecfg=m1` 处理；这次固定 profile 
 HFSX 与 Android f2fs 的覆盖风险。每次启动仍须先检查 userdata 几何、HFSX
 卷头/free blocks 与 ring；不要为了省 boot-args 跳过 Recovery 前检。
 
-0394 原 boot line 为 588 字节。本轮按它的其余同值参数重组后为 401 字节，
-净缩短 187 字节；逐次构建的 `marbletime` 仍单独生成，不固定进 profile。
+当前只实现 `MARBLE_FIXED_PROFILE=1`（`m1-fixed`）；其它编号明确编译失败，
+不是已经存在的多档配置。新增档位须实现相应定义并同步 witness/打包器。
+
+0394 原 boot line 为 588 字节。读取其保存的 `static-preflight.json`，仅剥离
+这 14 个固定 key、保持其余 token 完全不变，结果为 386 字节，净缩短
+202 字节。此前 401 字节的预览额外加入了 15 字节的 `marblereboot=1`，
+不能作为纯压缩的对比。这里是主机侧等价转换，不是已生成的 0398 镜像；
+逐次构建的 `marbletime` 仍单独生成，不固定进 profile。

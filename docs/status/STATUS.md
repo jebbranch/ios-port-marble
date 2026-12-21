@@ -37,8 +37,18 @@ UFS root 选择/范围/写权限及 audio-install/Wi-Fi 诊断等级进入编译
 和 bootstrap 阶段，但本机没有完成新的 kernel/image：首次手动 make 漏了 DXB
 的 `BUILD_WERROR=0`，第二次按正确 flags 又被旧 DXB 的 bootstrap 依赖/环境
 流程阻塞。profile 源文件本身没有编译错误，0396+0398 clean replay、strict
-PE/profile ASan/UBSan 和打包器测试均通过；因此当前仍不能把 0398 称为可启动
-产物，也没有启动设备。详见 [`固定 profile`](../reference/marble-fixed-profile.md)。
+PE/profile ASan/UBSan 和打包器测试均通过。
+
+按用户选择 A 已推送 `interrupt` 并完成 macOS 15 CI #522
+（run `50727280010`，commit `90e4e07`）：Build 成功，但补丁准入失败。
+已取回且核对 commit/digest 的公开诊断明确指出：0365 格式损坏、0396 的
+`marble_adsp.c:43` 上下文不匹配；0398 显示已应用，但尚未执行 marker 门。
+该失败 run 仍因旧 workflow 的 `always()` 发布了 kernel，**不能使用
+kernel-latest 中这份产物**。当前修复发布失败关闭、`interrupt` 的 iOS target /
+隔离 release 与补丁重放，不扩大 skip allowlist。没有新的合格 kernel/image，
+没有设备访问/启动。证据见
+[`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
+语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、

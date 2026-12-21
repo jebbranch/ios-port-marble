@@ -1,0 +1,900 @@
+[34;01m[info] [39;49;00mXcode is already installed: /Applications/Xcode_16.app/Contents/Developer
+[34;01m[info] [39;49;00mUsing Xcode at: /Applications/Xcode_16.app/Contents/Developer
+[34;01m[info] [39;49;00mUsing Xcode clang: /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang
+[34;01m[info] [39;49;00mBuilding XNU for macOS 13.5
+[35;01m ⇒ [39;49;00mDownloading 'Kernel Debug Kit 13.5 build 22G74' to /tmp
+#=#=#                                                                                                                                                     0.8%#                                                                          2.3%##                                                                         3.5%###                                                                        5.1%#####                                                                      7.0%######                                                                     9.1%#######                                                                   10.9%#########                                                                 12.7%##########                                                                14.2%##########                                                                15.1%############                                                              17.0%#############                                                             18.8%##############                                                            20.6%################                                                          22.8%#################                                                         24.8%###################                                                       26.7%####################                                                      29.1%######################                                                    31.2%#######################                                                   33.0%#########################                                                 34.9%##########################                                                36.6%############################                                              39.1%#############################                                             41.3%###############################                                           43.9%################################                                          45.8%##################################                                        47.5%###################################                                       49.7%####################################                                      51.2%######################################                                    53.1%#######################################                                   55.2%#########################################                                 57.0%##########################################                                59.0%###########################################                               60.4%#############################################                             62.8%##############################################                            65.1%################################################                          66.9%################################################                          67.0%#################################################                         68.6%##################################################                        70.6%####################################################                      72.6%#####################################################                     74.2%######################################################                    75.2%#######################################################                   77.0%########################################################                  78.3%#########################################################                 79.7%###########################################################               82.2%############################################################              84.0%##############################################################            86.3%###############################################################           88.3%#################################################################         90.4%##################################################################        92.1%###################################################################       94.3%####################################################################      95.7%######################################################################    97.7%######################################################################    98.5%######################################################################## 100.0%
+[35;01m ⇒ [39;49;00mInstalling KDK
+Checksumming Protective Master Boot Record (MBR : 0)…
+Protective Master Boot Record (MBR :: verified   CRC32 $97946709
+Checksumming GPT Header (Primary GPT Header : 1)…
+ GPT Header (Primary GPT Header : 1): verified   CRC32 $FEC37C9B
+Checksumming GPT Partition Data (Primary GPT Table : 2)…
+GPT Partition Data (Primary GPT Tabl: verified   CRC32 $D597FDEC
+Checksumming  (Apple_Free : 3)…
+                    (Apple_Free : 3): verified   CRC32 $00000000
+Checksumming disk image (Apple_HFS : 4)…
+          disk image (Apple_HFS : 4): verified   CRC32 $0E08FC0B
+Checksumming  (Apple_Free : 5)…
+                    (Apple_Free : 5): verified   CRC32 $00000000
+Checksumming GPT Partition Data (Backup GPT Table : 6)…
+GPT Partition Data (Backup GPT Table: verified   CRC32 $D597FDEC
+Checksumming GPT Header (Backup GPT Header : 7)…
+  GPT Header (Backup GPT Header : 7): verified   CRC32 $0BB533EA
+verified   CRC32 $08270CCF
+/dev/disk5          	GUID_partition_scheme          	
+/dev/disk5s1        	Apple_HFS                      	/Volumes/Kernel Debug Kit
+installer: Package name is Kernel Debug Kit
+installer: Installing at base path /
+installer: The install was successful.
+"disk5" ejected.
+total 0
+drwxr-xr-x  3 root  wheel    96B Dec 21 04:21 .
+drwxr-xr-x  9 root  wheel   288B Dec 21 04:21 ..
+drwxr-xr-x  4 root  wheel   128B Dec 21 04:21 KDK_13.5_22G74.kdk
+[35;01m ⇒ [39;49;00m⬇️ Cloning xnu
+Cloning into '/Users/runner/work/ios-port-marble/ios-port-marble/dxb/xnu'...
+[35;01m ⇒ [39;49;00m🩹 Patching xnu files
+[35;01m ⇒ [39;49;00mRunning script: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0019-stage-libpthread.sh
+Staged libpthread-514.100.2 (a6c70ca0e544347a0377babf748f831577ec24f9) for MARBLE
+[35;01m ⇒ [39;49;00mRunning script: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0020-stage-bearssl.sh
+fetched BearSSL from https://bearssl.org/git/BearSSL
+Staged BearSSL portable AES, MD5, SHA-1 and SHA-384/512 (7bea48e5e850ab4cafbe68d3765cdaba13a86d6f) for MARBLE
+[35;01m ⇒ [39;49;00mRunning script: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0026-stage-hfs.sh
+Staged hfs-627.100.6 (31d5ec238dfab485e78a9a30b8b92d13e8914f03) for MARBLE
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0001-new-clang-drop-removed-auto-var-init-flag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0002-new-clang-backport-UIO_STACKBUF.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0003-marble-framebuffer-serial-console.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0004-marble-machine-config.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0005-non-pac-build-fixes.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0006-marble-master-config-open-source-asm-pmap.patch
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0006-marble-master-config-open-source-asm-pmap.patch:20: trailing whitespace.
+#  
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0006-marble-master-config-open-source-asm-pmap.patch:27: trailing whitespace.
+#  
+warning: 2 lines add whitespace errors.
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0007-marble-stub-apple-internal-headers.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0008-marble-fill-closed-lib-gaps-kpc-stub.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0009-marble-drop-apple-soc-only-exports.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0010-marble-early-framebuffer-debug.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0011-marble-physmap-alignment-padding.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0012-marble-keep-debug-console-after-ttbr0.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0013-marble-kmem-rng-without-corecrypto.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0014-marble-kernel-hmac-prng.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0015-marble-unavailable-trust-cache-runtime.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0016-marble-device-tree-platform-expert.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0017-marble-device-tree-virtual-timer-irq.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0018-marble-boot-cpu-driver.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0019-marble-builtin-pthread.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0020-marble-portable-aes-cbc.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0021-marble-mockfs-ramdisk-root.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0022-marble-ramdisk-root-without-iomedia.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0023-marble-builtin-sha256-for-libkern.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0024-marble-mockfs-virtual-ramdisk-io.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0025-marble-builtin-amfi-no-entitlements.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0026-marble-builtin-hfs.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0027-marble-bearssl-md5.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0028-marble-ufs-root-device.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0029-marble-unsealed-root-volume.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0030-marble-ufs-writes.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0031-marble-read-write-root.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0032-marble-bearssl-sha1.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0033-marble-bearssl-sha384-sha512.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0034-marble-ufs-dma-above-4g.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0035-marble-amfi-entitlements-platform-binaries.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0036-marble-amfi-cs-signed.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0037-marble-config-bindfs.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0038-marble-applekeystore.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0039-marble-coredump-default-off.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0040-marble-iowatchdog.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0041-marble-hfs-link-notes.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0042-marble-short-exec-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0043-marble-console-crash-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0044-marble-crash-log-reason.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0045-marble-iowatchdog-pmu-primary.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0046-marble-iosurface-iomfb.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0047-marble-persistent-console-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0048-marble-devnull-tee.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0049-marble-iokit-trace.patch
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0049-marble-iokit-trace.patch:8: trailing whitespace.
+static 
+warning: 1 line adds whitespace errors.
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0050-marble-sandbox-policy.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0051-marble-crash-heap-strings.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0052-marble-hfs-rename-swap.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0053-marble-crash-scan-springboard.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0054-marble-process-sampler.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0055-marble-aks-ext-state-sampler-depth.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0056-marble-fb-throttled-present.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0057-marble-no-ext-resolver.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch:35: trailing whitespace.
+ * 
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch:37: trailing whitespace.
+ * 
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch:44: trailing whitespace.
+ * 
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch:52: trailing whitespace.
+ * 
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0058-marble-hid-event-services.patch:719: trailing whitespace.
+    
+warning: squelched 430 whitespace errors
+warning: 435 lines add whitespace errors.
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0059-marble-iphone-identity.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0060-marble-keys-touch-drivers.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0061-marble-iphone-x-display-size.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0062-marble-touch-power-battery.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0063-marble-goodix-geni-packing.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0064-marble-priv-work-interval.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0065-marble-smp-psci.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0066-marble-crash-fault-region.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0067-marble-console-mute.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0068-marble-surface-lookup-cached.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0069-marble-ufs-faster.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0070-marble-pid-hibernate.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0071-marble-touch-edge.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0072-marble-usb-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0073-marble-usb-device-ep0.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0074-marble-usb-vbus-override.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0075-marble-usb-ecm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0076-marble-usb-rx-mbuf.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0077-marble-usb-live-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0078-marble-smp-8-cores.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0079-marble-display-power.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0080-marble-net-trace.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0081-marble-ufs-device-wake.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0081-marble-usb-link-state.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0082-marble-ufs-root-range.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0083-marble-amfi-iokit-service.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0084-marble-touch-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0085-marble-touch-clocks.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0086-marble-touch-tlmm-spi.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0087-marble-rpmh-marble.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0088-marble-touch-rails.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0089-marble-touch-bitbang.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0090-marble-touch-goodix-info.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0091-marble-touch-events.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0092-marble-touch-scale.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0093-marble-keys-spmi-base.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0094-marble-keys-v7.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0095-keys-pon-ps.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0096-marble-usb.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0097-marble-usb-skip-gcc.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0098-marble-usb-gdsc.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0099-marble-touch-forever.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0100-marble-touch-latency.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0104-marble-aks-quiet.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0105-marble-touch-quiet.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0106-marble-audio-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0107-marble-audio-small-maps.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0108-marble-cmddb-pas-dump.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0109-marble-scm-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0110-marble-adsp-pas.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0111-marble-log-sync.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0112-marble-glink-log-sync.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0113-marble-apm-graph.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0114-marble-i2c-amps.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0115-marble-apm-shm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0116-marble-audio-cfg.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0117-marble-audio-pcm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0118-marble-audio-fix.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0119-marble-i2c-decl.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0120-marble-intf-v2.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0121-marble-intf-matrix.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0122-marble-tdm-endpoint.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0123-marble-wr-tdm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0124-marble-early-amp-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0125-marble-tdm-mf-clk.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0126-marble-vendor-playback-graph.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0127-marble-vendor-inline-open.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0128-marble-pcm-map-before-tone.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0129-marble-amp-reset-delay.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0130-marble-buffer-endpoint-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0131-marble-stream-port-buffers.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0132-marble-shm-handle-offset.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0133-marble-low-shm-allocation.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0134-marble-shm-src-port-valid.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0135-marble-single-page-shm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0136-marble-map-probe-sweep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0137-marble-map-window-probes.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0138-marble-clean-map-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0139-marble-low-shared-probes.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0140-marble-rtc-haptics-dump.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0141-marble-rtc-set-haptics-play.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0142-marble-haptics-safe-rw.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0143-marble-spmi-soft-errors.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0144-marble-spmi-slot-map.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0145-marble-chnls-window-guard.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0146-marble-haptics-ptn-write.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0147-marble-audio-vendor-low-pa.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0148-marble-spmi-apid-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0149-marble-spmi-v7-layout.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0150-marble-spmi-core-map.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0151-marble-haptics-rev2.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0152-marble-rtc-block-read.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0153-marble-spmi-block-decl.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0154-marble-haptics-first-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0155-marble-spmi-owner-guard.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0156-marble-clock-bootarg-retry.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0157-marble-haptics-fault-hboost.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0158-marble-audio-shm-fixed-region.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0159-marble-hboost-sdam-sid0.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0160-marble-audio-shm-token-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0162-marble-amp-no-reset-pulse.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0163-marble-geni15-state.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0164-marble-haptics-sysctl.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0165-marble-geni15-i2c.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0166-marble-geni15-stepwise.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0167-marble-geni15-wrap2-clocks.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0168-marble-geni15-qup-pins.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0169-marble-geni15-reset-and-errors.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0170-marble-i2c-map-cache-memdiag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0171-marble-amp-geni-init-tdm.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0172-marble-shm-plain-physical.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/dev/marble_glink.c:1355
+error: bsd/dev/marble_glink.c: patch does not apply
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0175-marble-shm-gpr-map.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0176-marble-shm-address-sweep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0177-marble-shm-vendor-address.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0178-marble-smmu-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0179-marble-shm-pool-sweep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0180-marble-phys-selftest.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0181-marble-shm-system-ram.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0182-marble-battery-no-fake-ac.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0183-marble-haptics-on-power-key.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0184-marble-battery-from-pmic-glink.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0185-io-map-64m.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0186-marble-touch-geni-spi.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0187-marble-gicr-stride.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0188-marble-cpu-busy-helper.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0190-marble-psci-usb-clear-stall.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0192-marble-spmi-pon-allow.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0193-marble-battery-poll-timer.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0194-marble-halt-skip-pm-notify.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0195-marble-cache-prewarm-disable.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0196-marble-haptics-service-stubs.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0197-marble-haptics-map-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0198-marble-haptics-capability.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0199-marble-mg-haptics-answers.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0200-marble-haptics-callan.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0201-marble-hap-amplitude.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0202-marble-hfs-invalid-mangled-name.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0203-marble-aop-button-haptics.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0205-marble-aop-haptics-assets.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0206-marble-callan-armio-provider.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0207-marble-callan-platform-provider.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0208-marble-callan-parent-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0209-marble-haptics-ringlog.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0210-marble-aop-asset-count.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0211-marble-uc-buffer-watch.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0212-marble-haptics-prop-dump.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0213-marble-haptics-prop-keystring.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0214-marble-haptics-key-label.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0215-marble-gpu-probe-v9.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0216-marble-gmu-kernel-boot.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0217-marble-spmi-raw-read.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0218-marble-gmu-norel-hub-ahb-div.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0219-marble-gmu-fabric-canary.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0220-marble-gpu-witness-after-ahbdiv.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0221-marble-canary-cpu-proto-order.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0222-marble-canary-v2-busy-tick.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0223-marble-gpu-burst-readback-ahb.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0224-marble-rail-read-vrm-sid4.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0225-marble-gpu-gap-separated-reads.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0226-marble-rail-sweep-all-sids.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0227-marble-gpu-calibrated-ahb-samples.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0228-marble-gpu-sandwiched-calibration.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0229-marble-gmu-split-release-thread.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0230-marble-s1-ap11-and-dbraw.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0232-marble-s1-ap-as-a-field.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0233-marble-amp-before-bringup.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0234-marble-amp-readback.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0235-marble-vcfg2-vendor-param-replay.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0236-marble-amp-readback-presnapshot.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0237-marble-rx-macro-paired-snapshot.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0238-marble-amp-readback-pins-fixup.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0239-marble-rx-anchor-known-answer.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0240-marble-amp-readback-before-bitbang.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0241-marble-skip-bitbang-and-distinct-sentinel.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0242-marble-clk-witness-muxsel.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0243-marble-ibat-three-phase-burst.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0244-marble-audio-service-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0245-marble-iokit-dict-wider.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0246-marble-vgraph-current-container.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0247-marble-tone-volume-knob.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0248-marble-aw-payload-as-vendor.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0249-marble-haptics-instance-identity.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0250-marble-aop-control-value-knob.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0252-marble-batched-set-cfg-to-apm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0253-marble-oob-batch-set-cfg-error-readback.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0254-marble-oob-batch-offset-sweep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0255-marble-oob-single-out-of-range-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0256-marble-oob-in-range-control-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0257-marble-oob-vendor-acdb-record-content.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0258-marble-oob-param-id-only-against-g-container.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0259-marble-oob-vendor-record-zero-payload.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0260-marble-oob-iid-only-change.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0261-marble-oob-same-container-in-band.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0262-marble-in-band-three-records.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0263-marble-cccfg-param-header-key.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0264-marble-oob-error-code-sentinel.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0265-marble-cccfg-selector-and-tdm-clock.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0266-marble-tdmclk-late-vote.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0267-marble-tdmvendor-parameter-mask.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0268-marble-mfc-output-media-format-selector.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0269-marble-apm-get-cfg-mfc-readback.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0270-marble-get-cfg-response-branching.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0271-marble-mfc-format-timeline-prepare-point.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0272-marble-three-module-format-readset-and-post-tone-phase.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0273-marble-vendor-exact-container-widths.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0274-marble-inband-vendor-graph-and-tone-buffer-size.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0275-marble-inband-sender-for-real-containers.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0276-marble-databuffer-reply-latency-census.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0277-marble-dblat-sampling-step.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0278-marble-amp-readback-mid-tone.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0279-marble-register-module-events.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0280-marble-liveness-poke-after-graph-open.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0281-marble-aform-current-graph.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0282-marble-aform-plus-dec-cnv.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0283-marble-dcnv-start-own-key.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0284-marble-wr-eos-rendered.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0285-marble-eos-in-live-branch.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0286-marble-dyn-channel-rx-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0287-marble-rx-all-packets.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0288-marble-aform-without-aw-module.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0289-marble-separate-graph-descriptor.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0290-marble-preserve-amp-state.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0291-marble-aw-write-single-message.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0292-marble-hal-pcm-capture.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0293-marble-hal-bounded-stream.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0294-marble-halstream-s1ap3-guard.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0295-marble-hal-aw88266-listen.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0296-marble-hallisten-wait300s.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0297-marble-hallisten-tdm-clock.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0298-marble-hallisten-prm-reply.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0299-marble-wifi-readonly-handoff.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0300-marble-wifi-pcie-identify.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0301-marble-wifi-tcs-irq-guards.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0302-marble-wifi-embedded-archive.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0303-marble-wifi-runtime-boot-hook.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0304-marble-wifi-net-interface.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0305-marble-wifi-touch-coexist.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0306-marble-cs-keep-valid-when-unenforced.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0307-marble-wifi-current-network-status.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0308-marble-wpa-service-install.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0309-marble-sandbox-network-privileges.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0310-marble-boot-persistence-canary.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0311-marble-wifi-request-caller.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0312-marble-gpu-gmu-start.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0313-marble-adsp-delay.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0314-marble-compressor-without-jetsam.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0315-marble-symbolset-ios-target.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0316-marble-mac-policy-before-lockdown.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0317-marble-ios-va-limit.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0318-marble-shared-cache-owner.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0319-marble-kernel-firmware-provider.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0320-marble-prelink-map-and-rebind.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0321-marble-prelink-serve-plist.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0322-marble-mfree-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0323-marble-keep-prelink-blob.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0324-marble-allow-blob-exec.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0325-marble-prelink-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0326-marble-kext-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0327-marble-kext-null-kmodinfo.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0340-marble-metal-plugin-install.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0341-marble-boot200-hooks.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0342-marble-trace-soft-offset.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0343-marble-copy-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0344-marble-prng-idempotent.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0345-marble-accel-discovery-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0346-marble-accel-class-select.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0347-marble-metal-probe-install.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0350-marble-accel-match-property-table.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0351-marble-ioclass-property-fallback.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0352-marble-match-request-log.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0353-marble-accel-multi-name.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0354-marble-accel-abi-probe.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0355-marble-accel-sel2-zero-fill.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0356-marble-accel-sel0-zero-fill.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0357-marble-accel-sel4-33-34.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0358-marble-accel-accept-all.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0359-marble-accel-dump-struct-input.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0360-marble-metal-a11-bundle.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0361-marble-ioclass-fallback-scope.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 96
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0362-marble-accel-single-name.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 65
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0363-marble-accel-scalar-and-type.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 28
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0364-marble-metal-vulkan-install.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0365-marble-firmware-vulkan-slot.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 14
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0366-marble-wifi-no-isolation-gate.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0366b-marble-audio2-stream-contract.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0367-marble-audio2-mapped-pcm.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0368-marble-audio2-isolated-reset.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0369-marble-audio2-notify-map.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0370-marble-audio2-s16-live.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0371-marble-fb-owner-fence.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0372-marble-gpu-ib-diagnostics.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0373-marble-fb-120hz.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0374-marble-retained-sleep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0375-marble-ui-heartbeat.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0376-marble-wake-source.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0377-marble-usbmux.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0378-marble-usb-preference.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0379-marble-usb-link.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0380-marble-boot-profile.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0381-marble-sampler-ring.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0382-marble-lockdown-ipc-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0384-marble-touch-gic-interrupt.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0385-marble-wifi-api-userclient.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0386-marble-fb-fit-to-panel.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0387-marble-touch-panel-normalized.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0388-marble-fb-staged-scale.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0389-marble-battery-enable-pmic-glink.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0391-marble-battery-glink-state.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0392-marble-batt-glink-witness.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0393-marble-batt-update-timing.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0394-marble-dpu-scanout-flip.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0396-marble-pas-readonly-query.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/dev/marble_adsp.c:43
+error: bsd/dev/marble_adsp.c: patch does not apply
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0398-marble-compile-time-fixed-profile.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/iobuffermemd_monterey.patch (already upstream, previously applied, or malformed): error: patch failed: iokit/Kernel/IOBufferMemoryDescriptor.cpp:332
+error: iokit/Kernel/IOBufferMemoryDescriptor.cpp: patch does not apply
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/kas_info.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/machine_routines.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/skywalk/packet/os_packet.h:883
+error: bsd/skywalk/packet/os_packet.h: patch does not apply
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_ventura.patch
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_ventura.patch:85: trailing whitespace.
+	
+warning: 1 line adds whitespace errors.
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/syntax_checker_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: tools/lldbmacros/core/syntax_checker.py:1
+error: tools/lldbmacros/core/syntax_checker.py: patch does not apply
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/syntax_checker_ventura.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/TrustCache.patch (already upstream, previously applied, or malformed): error: EXTERNAL_HEADERS/TrustCache/API.h: already exists in working directory
+error: EXTERNAL_HEADERS/TrustCache/RawTypes.h: already exists in working directory
+error: EXTERNAL_HEADERS/TrustCache/Return.h: already exists in working directory
+error: EXTERNAL_HEADERS/TrustCache/Types.h: already exists in working directory
+error: EXTERNAL_HEADERS/TrustCache/TypesConfig.h: already exists in working directory
+[35;01m ⇒ [39;49;00mCreating virtual environment
+[34;01m[info] [39;49;00mActivating virtual environment
+find: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot: No such file or directory
+[35;01m ⇒ [39;49;00m📦 Building bootstrap_cmds
+Cloning into '/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds'...
+Command line invocation:
+    /Applications/Xcode_16.app/Contents/Developer/usr/bin/xcodebuild install -sdk macosx -project mig.xcodeproj "ARCHS=arm64 x86_64" CODE_SIGN_IDENTITY=- OBJROOT=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj SYMROOT=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym DSTROOT=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot RC_ProjectNameAndSourceVersion=bootstrap_cmds-129
+
+User defaults from command line:
+    IDEPackageSupportUseBuiltinSCM = YES
+
+Build settings from command line:
+    ARCHS = arm64 x86_64
+    CODE_SIGN_IDENTITY = -
+    DSTROOT = /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot
+    OBJROOT = /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj
+    RC_ProjectNameAndSourceVersion = bootstrap_cmds-129
+    SDKROOT = macosx15.0
+    SYMROOT = /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym
+
+note: Using codesigning identity override: -
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'migcom' in project 'mig' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -v -E -dM -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -v -E -dM -arch x86_64 -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -x c -c /dev/null
+
+Build description signature: 0151633a83ced1bab7307fc7f53f8619
+Build description path: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/XCBuildData/0151633a83ced1bab7307fc7f53f8619.xcbuilddata
+CreateBuildDirectory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot
+
+CreateBuildDirectory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym
+
+CreateBuildDirectory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/mig-273e9760bb6763ca2cc2bf0fef838904-VFS/all-product-headers.yaml
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/mig-273e9760bb6763ca2cc2bf0fef838904-VFS/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release
+
+CreateBuildDirectory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/EagerLinkingTBDs/Release
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/mig.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/EagerLinkingTBDs/Release
+
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'migcom' from project 'mig')
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.DependencyMetadataFileList (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-project-headers.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-own-target-headers.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-generated-files.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-target-headers.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-non-framework-target-headers.hmap (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Script-FC2E1884149BFF0900349D18.sh (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Script-FC2E1884149BFF0900349D18.sh
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+-target x86_64-apple-macos15.0 '-std=gnu11' -fpascal-strings -Os -fno-common '-DMIG_VERSION="bootstrap_cmds-129"' -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -fasm-blocks -g '-fvisibility=hidden' -iquote /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-generated-files.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-own-target-headers.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-target-headers.hmap -iquote /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-project-headers.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release/include -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources-normal/x86_64 -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/x86_64 -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources -F/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom.LinkFileList (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom.LinkFileList (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+-target arm64-apple-macos15.0 '-std=gnu11' -fpascal-strings -Os -fno-common '-DMIG_VERSION="bootstrap_cmds-129"' -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -g '-fvisibility=hidden' -iquote /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-generated-files.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-own-target-headers.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-all-target-headers.hmap -iquote /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom-project-headers.hmap -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release/include -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources-normal/arm64 -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/arm64 -I/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources -F/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c
+
+WriteAuxiliaryFile /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/Entitlements.plist (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    write-file /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/Entitlements.plist
+
+SymLink /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release/migcom ../../../fakeroot/Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/migcom (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    /bin/ln -sfh ../../../fakeroot/Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/migcom /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release/migcom
+
+ProcessProductPackaging "" /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Entitlements:
+    
+    {
+    "com.apple.application-identifier" = "";
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent
+
+ProcessProductPackagingDER /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent.der (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    /usr/bin/derq query -f xml -i /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/migcom.xcent.der --raw
+
+Yacc /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/parser.y (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/yacc -d -b /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/parser.y
+
+Lex /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lex -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/y.tab.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/y.tab.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/y.tab.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/y.tab.o
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c:2682:6: warning: code will never be executed [-Wunreachable-code]
+ 2682 |      goto yyerrorlab;
+      |      ^~~~~~~~~~~~~~~
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c:2681:21: note: silence by adding parentheses to mark code as explicitly dead
+ 2681 |   if (/*CONSTCOND*/ 0)
+      |                     ^
+      |                     /* DISABLES CODE */ ( )
+1 warning generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/utils.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/utils.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/utils.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/utils.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/utils.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/utils.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/user.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/user.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/user.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/user.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/user.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/user.o
+migcom.tproj/user.c:781:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+  781 |   ipc_type_t *real_it;
+      |               ^
+migcom.tproj/user.c:1618:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+ 1618 |   ipc_type_t *real_it;
+      |               ^
+migcom.tproj/user.c:2261:7: warning: variable 'i' set but not used [-Wunused-but-set-variable]
+ 2261 |   int i;
+      |       ^
+3 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/type.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/type.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/type.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/type.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/type.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/type.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/string.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/string.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/string.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/string.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/string.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/string.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/statement.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/statement.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/statement.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/statement.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/statement.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/statement.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/server.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/server.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/server.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/server.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/server.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/server.o
+migcom.tproj/server.c:1467:9: warning: variable 'subindex' set but not used [-Wunused-but-set-variable]
+ 1467 |   char *subindex = "";
+      |         ^
+migcom.tproj/server.c:1664:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+ 1664 |   ipc_type_t *real_it;
+      |               ^
+2 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/routine.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/routine.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/routine.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/routine.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/routine.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/routine.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_vers.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_vers.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_vers.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_vers.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/mig.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/mig.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/mig.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/mig.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/mig.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/mig.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/lexxer.yy.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/lexxer.yy.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/lexxer.yy.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/lexxer.yy.o
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:272:11: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  272 | LookNormal()
+      |           ^
+      |            void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:278:11: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  278 | LookString()
+      |           ^
+      |            void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:284:12: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  284 | LookQString()
+      |            ^
+      |             void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:290:13: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  290 | LookFileName()
+      |             ^
+      |              void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:311:7: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  311 | yywrap()
+      |       ^
+      |        void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c:2329:16: warning: function 'input' is not needed and will not be emitted [-Wunneeded-internal-declaration]
+ 2329 |     static int input  (void)
+      |                ^~~~~
+6 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/header.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/header.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/header.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/header.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/header.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/header.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/global.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/global.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/global.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/global.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/global.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/global.o
+migcom.tproj/global.c:101:12: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  101 | init_global()
+      |            ^
+      |             void
+migcom.tproj/global.c:116:12: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  116 | more_global()
+      |            ^
+      |             void
+2 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/error.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/error.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/error.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/error.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/error.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/error.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/y.tab.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/y.tab.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/y.tab.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/y.tab.o
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c:2682:6: warning: code will never be executed [-Wunreachable-code]
+ 2682 |      goto yyerrorlab;
+      |      ^~~~~~~~~~~~~~~
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/y.tab.c:2681:21: note: silence by adding parentheses to mark code as explicitly dead
+ 2681 |   if (/*CONSTCOND*/ 0)
+      |                     ^
+      |                     /* DISABLES CODE */ ( )
+1 warning generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/utils.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/utils.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/utils.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/utils.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/utils.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/utils.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/user.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/user.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/user.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/user.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/user.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/user.o
+migcom.tproj/user.c:781:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+  781 |   ipc_type_t *real_it;
+      |               ^
+migcom.tproj/user.c:1618:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+ 1618 |   ipc_type_t *real_it;
+      |               ^
+migcom.tproj/user.c:2261:7: warning: variable 'i' set but not used [-Wunused-but-set-variable]
+ 2261 |   int i;
+      |       ^
+3 warnings generated.
+
+Ld /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/Binary/migcom normal x86_64 (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-macos15.0 -isysroot /Applications/Xcode_16.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk -Os -L/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/EagerLinkingTBDs/Release -L/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release -F/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/EagerLinkingTBDs/Release -F/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.sym/Release -filelist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom.LinkFileList -Xlinker -object_path_lto -Xlinker /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_lto.o -Xlinker -final_output -Xlinker /Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/migcom -Xlinker -no_adhoc_codesign -Xlinker -dependency_info -Xlinker /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/migcom_dependency_info.dat -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/x86_64/Binary/migcom
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/type.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/type.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/type.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/type.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/type.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/type.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/string.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/string.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/string.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/string.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/string.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/string.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/statement.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/statement.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/statement.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/statement.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/statement.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/statement.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/server.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/server.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/server.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/server.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/server.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/server.o
+migcom.tproj/server.c:1467:9: warning: variable 'subindex' set but not used [-Wunused-but-set-variable]
+ 1467 |   char *subindex = "";
+      |         ^
+migcom.tproj/server.c:1664:15: warning: variable 'real_it' set but not used [-Wunused-but-set-variable]
+ 1664 |   ipc_type_t *real_it;
+      |               ^
+2 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/routine.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/routine.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/routine.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/routine.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/routine.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/routine.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom_vers.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom_vers.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom_vers.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/migcom_vers.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/migcom_vers.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/mig.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/mig.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/mig.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/mig.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/mig.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/mig.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/lexxer.yy.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/lexxer.yy.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/lexxer.yy.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/lexxer.yy.o
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:272:11: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  272 | LookNormal()
+      |           ^
+      |            void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:278:11: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  278 | LookString()
+      |           ^
+      |            void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:284:12: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  284 | LookQString()
+      |            ^
+      |             void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:290:13: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  290 | LookFileName()
+      |             ^
+      |              void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/lexxer.l:311:7: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  311 | yywrap()
+      |       ^
+      |        void
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/DerivedSources/lexxer.yy.c:2329:16: warning: function 'input' is not needed and will not be emitted [-Wunneeded-internal-declaration]
+ 2329 |     static int input  (void)
+      |                ^~~~~
+6 warnings generated.
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/header.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/header.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    /Users/runner/work/ios-port-marble/ios-port-marble/ccache-bin/clang -x c -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wunreachable-code -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wnon-literal-null-conversion -Wobjc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Winfinite-recursion -Wcomma -Wblock-capture-autoreleasing -Wstrict-prototypes -Wno-semicolon-before-method-body -Wall @/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/header.d --serialize-diagnostics /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/header.dia -c /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/header.c -o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/header.o
+
+CompileC /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/global.o /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds/migcom.tproj/global.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'migcom' from project 'mig')
+    cd /Users/runner/work/ios-port-marble/ios-port-marble/dxb/bootstrap_cmds
+    
+    Using response file: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/bootstrap_cmds.obj/mig.build/Release/migcom.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp

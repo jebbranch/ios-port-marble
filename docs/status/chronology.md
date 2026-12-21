@@ -63,7 +63,9 @@ PAS query 不需要 metadata，但后续固件启动仍 blocked。判据、实�
 因此不能被 stale token 覆盖；`cpumask` 也忽略，以免和固定 cpus 冲突。
 `mkimage.sh` 同值旧参数会剥离，错值立即拒绝，改变配置必须重新编译。
 profile 进入持久 ring 的 `MARBLE FIXED1` 唯一 marker，并加入 CI/static marker
-门。以 0394 588-byte line 的其余参数重组后为 401 bytes，短 187 bytes。
+门。严格保持 0394 其余 token 不变，588-byte line 剥离这 14 个固定 key 后
+为 386 bytes，短 202 bytes；早先 401-byte 预览另加了 `marblereboot=1`，
+不是纯压缩效果，也不是已经打包的 0398 镜像。
 目前 strict host PE/profile/ASan/UBSan、0396+0398 clean replay 与 Python
 cmdline tests 通过。两次本地全量构建尝试均未产生新镜像：第一次手动 make
 漏了 DXB 的 `BUILD_WERROR=0`，被旧 XNU 既有 warning 拦截；第二次补齐 flags
@@ -71,6 +73,24 @@ cmdline tests 通过。两次本地全量构建尝试均未产生新镜像：第
 错误，因此这是构建环境/入口阻塞，不是 profile 语义冲突。新 kernel/image
 完整静态核验尚待完成，**不等于已启动或验证 profile 实机行为**。
 细节见 [`marble-fixed-profile.md`](../reference/marble-fixed-profile.md)。
+
+## 2026-12-21 · 0398 上 CI：Build 成功，补丁准入拒绝；禁止失败产物发布
+
+用户选择 A（macOS 15 CI）后，在 `interrupt` 推送 `90e4e07`，触发
+run `50727280010` / #522。12:19:45–12:29:16 +08:00 完成，Build 成功，
+Verify 失败。公开 release 诊断的首行 commit 与两个资产 digest 均核对；
+具体失败为 0365 `corrupt patch at line 14` 与 0396
+`bsd/dev/marble_adsp.c:43` context mismatch。0398 在日志中显示应用成功，
+但跳过检查已退出，不能宣称 marker 门通过。
+
+旧 push 默认还走了 osx target，且 `Collect/Publish` 的 `always()` 在准入
+失败后仍发布到 kernel-latest；该 kernel 不合格，不用于打包或启动。
+workflow 改为 build+patch/marker gate 全成功才发布，保留失败诊断；interrupt
+push 明确走 iOS ABI，并把 kernel/diagnostics 隔离到 kernel-profile，
+附 commit/run/target/gate 与 SHA256SUMS。旧 M1 marker 的 batt0 更正为源码
+已有的 batt1。YAML 与嵌入 Bash 语法检查通过，skip allowlist 不扩大。
+修复补丁重放与下一轮 CI 仍在进行，没有新设备访问或启动。
+完整证据见 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)。
 
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 

@@ -48,10 +48,11 @@ env:
   MACOS_VERSION: ${{ inputs.macos_version || '13.5' }}
   KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
   MACHINE_CONFIG: ${{ inputs.machine_config || 'MARBLE' }}
-  # osx keeps the historical kernels; ios is the GPU-line experiment and must
-  # never overwrite the kernel the Wi-Fi boots consume.
-  XNU_TARGET: ${{ inputs.xnu_target || 'osx' }}
-  KERNEL_RELEASE: ${{ (inputs.xnu_target || 'osx') == 'ios' && 'kernel-ios' || 'kernel-latest' }}
+  # The fixed-profile branch follows the iOS ABI used by the local 0396
+  # baseline. Keep its kernels AND diagnostics away from the rolling main
+  # and GPU-line releases. An explicit dispatch target still takes priority.
+  XNU_TARGET: ${{ inputs.xnu_target || (github.ref_name == 'interrupt' && 'ios' || 'osx') }}
+  KERNEL_RELEASE: ${{ github.ref_name == 'interrupt' && 'kernel-profile' || ((inputs.xnu_target || 'osx') == 'ios' && 'kernel-ios' || 'kernel-latest') }}
   # ccache: xnu is ~2000 compiles; a patch usually changes a few of them
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
@@ -146,6 +147,7 @@ jobs:
             ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ env.XNU_TARGET }}-
 
       - name: Build
+        id: build_kernel
         working-directory: dxb
         env:
           # keep going after errors so one run reports every compile failure
@@ -163,7 +165,9 @@ jobs:
       # silently missing.  Failing here costs one CI run; not failing it
       # ships a kernel that silently lacks the change being tested.
       - name: Verify our patches applied
+        id: patch_gate
         run: |
+          exec > >(tee /tmp/verify-patches.log) 2>&1
           # With xnu_target=ios the only intended difference is the platform
           # macro; if the swap silently did not happen the run would produce a
           # normal macOS-target kernel and the boot test would prove nothing.
@@ -388,10 +392,10 @@ jobs:
                    "MARBLE LD1 limit records" \
                    "MARBLE LD1 limit actors" \
                    "MARBLE LD1 drop format" \
-                   "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=0 marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0" \
+                   "marbletouch=0 marble_touch=1 marblefb_noconsole=1 marblebatt=1 marbleglink=0 marblei2c=0 ufslogsecs=1 sweetwpa=0" \
                    "recs not read back (past the mapping)" \
                    "is past the declared region" ; do
-            if ! LC_ALL=C grep -aq "$s" "$K"; then
+            if ! LC_ALL=C grep -aFq "$s" "$K"; then
               echo "::error::missing kernel marker: $s (patch skipped?)"
               exit 1
             fi
@@ -427,6 +431,11 @@ jobs:
         run: |
           {
             echo "commit: ${{ github.sha }}"
+            echo "run: ${{ github.run_id }} attempt: ${{ github.run_attempt }}"
+            echo "target: ${XNU_TARGET} release: ${KERNEL_RELEASE}"
+            echo
+            echo "=== admission gate ==="
+            cat /tmp/verify-patches.log 2>/dev/null || true
             echo
             echo "=== errors ==="
             # Patch-application noise lands early in the log and used to fill
@@ -450,6 +459,7 @@ jobs:
             grep -n -B40 'not remade because of errors' /tmp/build.log | tail -60 || true
             echo
             echo "=== skip detail ==="
+            grep -a 'Skipping patch' /tmp/build.log || true
             # dxb prints git apply's own complaint inside the same line that our
             # errors grep excludes ("Skipping patch"), so a skipped patch was
             # invisible in this file - run 387 lost its whole hunk-failure text
@@ -474,11 +484,24 @@ jobs:
           # messages scroll away long before the tail.  Keep that window too:
           # it names the patch that failed and why.
           sed -n '1,900p' /tmp/build.log > build-patch.txt 2>/dev/null || true
-          gh release upload kernel-latest build-error.txt build-tail.txt build-patch.txt --clobber \
+          gh release upload "$KERNEL_RELEASE" build-error.txt build-tail.txt build-patch.txt --clobber \
             --repo "${{ github.repository }}" \
-            || gh release create kernel-latest build-error.txt build-tail.txt build-patch.txt \
+            || gh release create "$KERNEL_RELEASE" build-error.txt build-tail.txt build-patch.txt --prerelease \
                  --title "kernel" --notes "build diagnostics" \
                  --repo "${{ github.repository }}" || true
+
+      - name: Preserve build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-diagnostics
+          path: |
+            /tmp/build.log
+            /tmp/verify-patches.log
+            build-error.txt
+            build-tail.txt
+            build-patch.txt
+          if-no-files-found: warn
 
       - name: Package build tree for local compiles
         if: always()
@@ -515,15 +538,22 @@ jobs:
           ls -la out/kdk-libs
 
       - name: Collect
-        if: always()
+        if: ${{ success() && steps.build_kernel.outcome == 'success' && steps.patch_gate.outcome == 'success' }}
         run: |
           mkdir -p out
-          cp -R dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
+          cp -R dxb/fakeroot/System/Library/Kernels/. out/
+          test -s out/kernel.development.marble
+          {
+            echo "commit: ${{ github.sha }}"
+            echo "run: ${{ github.run_id }} attempt: ${{ github.run_attempt }}"
+            echo "target: ${XNU_TARGET} release: ${KERNEL_RELEASE}"
+            echo "patch_gate: passed"
+          } > out/BUILD-IDENTITY.txt
           ls -la out
-          (cd out && shasum -a 256 kernel.* > SHA256SUMS) || true
+          (cd out && shasum -a 256 kernel.* > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ success() && steps.patch_gate.outcome == 'success' }}
         with:
           name: xnu-kernel
           path: out/
@@ -532,7 +562,7 @@ jobs:
       # Public, unauthenticated download path for the RAM-only test workflow.
       # The artifact is only the kernel binary; the repo and patches are public.
       - name: Publish kernel to rolling release
-        if: always()
+        if: ${{ success() && steps.build_kernel.outcome == 'success' && steps.patch_gate.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -544,16 +574,17 @@ jobs:
             gh release create "$KERNEL_RELEASE" --prerelease \
               --title "$KERNEL_RELEASE" \
               --notes "Rolling XNU build for marble (RAM-only fastboot tests)"
-          # iOS-target kernels land in their own release: the Wi-Fi boot flow
-          # still pulls kernel.development.marble from kernel-latest.
-          gh release upload "$KERNEL_RELEASE" out/kernel.development.marble --clobber
+          # Publish identity and digest with the kernel. Consumers must match
+          # all three to the successful run, never trust "latest" alone.
+          gh release upload "$KERNEL_RELEASE" out/kernel.development.marble \
+            out/BUILD-IDENTITY.txt out/SHA256SUMS --clobber
           shasum -a 256 out/kernel.development.marble
 
   wifi:
     needs: build
     # The embedded Wi-Fi kernel is only meaningful for the macOS-target tree;
     # an ios-target run exists to test the GPU kext ABI and nothing else.
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'MARBLE') == 'MARBLE' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' && (inputs.xnu_target || 'osx') != 'ios' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (inputs.machine_config || 'MARBLE') == 'MARBLE' && (inputs.kernel_config || 'DEVELOPMENT') == 'DEVELOPMENT' && (inputs.xnu_target || (github.ref_name == 'interrupt' && 'ios' || 'osx')) != 'ios' }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
