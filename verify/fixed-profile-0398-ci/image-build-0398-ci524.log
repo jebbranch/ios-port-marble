@@ -1,0 +1,10 @@
+/Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/fixed-profile-0398-ci524/marble.adt: 13752 bytes
+packed 30 files, 79247855 bytes -> /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/fixed-profile-0398-ci524/adsp2.fwblob
+  mdt 5964 bytes, blob 79247855 bytes
+  adsp2.mdt    off=0x15a4188 size=5964
+   __LINKINFO 0xfffffe0008178000 0x4c000
+   __LINKEDIT 0xfffffe00081c4000 0x3b8000
+-rw-r--r--  1 huxiaoshi  staff        100 Dec 21 13:42 /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/fixed-profile-0398-ci524/shim-build/ramdisk.bin
+-rw-r--r--  1 huxiaoshi  staff  107896832 Dec 21 13:42 /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/fixed-profile-0398-ci524/shim-build/shim-xnu.img
+cmdline: debug=0xc keepsyms=1 -noprogress marbleusb=2 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbleiolog=- marbleadsp=0 marblecfg=m1 marbleprelink=1 marblefb_hz=30 marblebufs=30 marbletime=1797831720
+-rw-r--r--  1 huxiaoshi  staff   103M Dec 21 13:42 /Users/huxiaoshi/Desktop/marble-ios/work/xnu-gh/out/fixed-profile-0398-ci524/shim-xnu.img

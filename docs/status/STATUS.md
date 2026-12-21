@@ -56,11 +56,14 @@ Build、patch/marker gate、Collect 和 `kernel-profile` 发布。raw kernel SHA
 仅此处改 NOP。已按新 kernel 重建 prelink：13 kexts / 391106 relocations，
 uncatchable/missing/outside/extra 全 0。
 
-kernel/prelink 位于持久工作区 `out/fixed-profile-0398-ci524/`；独立 0398
-boot.img 与 profile-only 静态 preflight 正在生成。下一镜像不重复
-`marblepasq=1`，使用 KEEPALIVE，只验证编译期 profile marker、固定参数从
-cmdline 删除与包装/段完整性。没有设备访问或启动；完成镜像与预检后停在需要
-用户确认 `fastboot boot` 的边界。证据/冻结标准见
+kernel/prelink 位于持久工作区 `out/fixed-profile-0398-ci524/`。0398 Android
+boot-v4 image 已完整生成并由 profile-only checker 通过：107,896,832 B、
+SHA-256 `256c0954…885b726`，boot-args 219/590 B，fixed marker kernel/image
+各唯一一次，14 fixed keys 均不在 cmdline，10 个 kernel payload segments 与
+CNTP-patched kernel 精确一致。image 不带 Wi-Fi/GPU/audio/Torch 资产或运行
+开关，也不重复 `marblepasq=1`。没有访问或启动设备；下一步正好需要当前
+Recovery/HFSX/ring 前检和用户确认一次 RAM-only `fastboot boot`。证据/冻结
+标准见
 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
 语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 

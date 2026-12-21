@@ -100,9 +100,13 @@ it for this profile.
   `prelink.plist`. The one-count difference from 0396's old relocation table is
   why it was regenerated.
 - Release and build outputs are in `out/fixed-profile-0398-ci524/`. The
-  `mkimage.sh` package and new fixed-profile static preflight are still in
-  progress; no device access or boot occurred.
+  `mkimage.sh` package and new fixed-profile static preflight passed; no device
+  access or boot occurred. The image SHA-256 is
+  `256c095482ad70d1e053a1764571d2301f295c77241642fa9ae6066fc885b726`,
+  107,896,832 bytes. The exact preflight report is
+  [`static-preflight-0398-ci524.json`](static-preflight-0398-ci524.json).
 - The profile-only path was added to the existing static checker, and the
   legacy 0396 PASQ invocation was rerun successfully
   (`0396-checker-regression.json`). Frozen next-image criteria are in
   [`criteria.md`](criteria.md); do not repeat `marblepasq=1`.
+- Result and next-action boundary: [`result.md`](result.md).

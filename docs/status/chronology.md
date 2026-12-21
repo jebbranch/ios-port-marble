@@ -110,8 +110,13 @@ SHA-256 `bebc3aa1...9f89c37`。基于本 kernel 重算 13-kext prelink：
 391,106 relocations，uncatchable/missing/outside/extra 均 0。
 
 0396 checker 旧路径回归通过；新增 profile-only 静态路径与冻结 criteria。
-`mkimage.sh` 的新 KEEPALIVE 候选仍在构建/核验，没有设备访问或启动；完成后
-只请求用户确认 RAM-only handoff。
+0398 的 KEEPALIVE `mkimage.sh` image 生成并静态通过：107,896,832 B、
+SHA-256 `256c0954...885b726`，boot-args 219/590 B，fixed marker 在 kernel
+与 image 各唯一一次，固定参数不在 cmdline。10 个 payload kernel segments
+逐字节匹配，79,247,855 B RAMDisk 仅含 ADSP split files 和 rebuilt prelink；
+prelink relocation 界限全部通过。无 PASQ=1、无 Wi-Fi/GPU/Metal/audio/
+Torch 启动 flag/资产。没有设备访问或启动；下一步是新的 Recovery/HFSX/ring
+前检以及用户授权 RAM-only handoff。
 
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
