@@ -103,22 +103,67 @@ def replay_profile(work, source, output):
         )
 
     patch = PATCHES / "0398-marble-compile-time-fixed-profile.patch"
-    reverse = run(
-        ["git", "apply", "--reverse", "--check", "-p1", str(patch)],
-        work, check=False,
-    )
-    if reverse.returncode:
+    patches = sorted(PATCHES.glob("*.patch"))
+    later = []
+    for candidate in patches[patches.index(patch) + 1:]:
+        paths = tuple(path for path in PROFILE_PATHS if touches(candidate, path))
+        if paths:
+            later.append((candidate, paths))
+
+    def apply_paths(candidate, paths, *, reverse=False):
+        for relpath in paths:
+            command = ["git", "apply"]
+            if reverse:
+                command.append("--reverse")
+            command += ["-p1", f"--include={relpath}", str(candidate)]
+            checked = run([*command, "--check"], work, check=False)
+            if checked.returncode:
+                return False, checked.stdout
+            run(command, work)
+        return True, ""
+
+    # CI supplies the final tree after the whole patch series.  Later patches
+    # may edit the same files as 0398 (notably marble_ufs.c), so peel those
+    # hunks off in reverse order before checking 0398 itself.  A local source
+    # snapshot that ends at 0398 remains supported as well.
+    later_applied = True
+    for candidate, paths in reversed(later):
+        ok, _ = apply_paths(candidate, paths, reverse=True)
+        if not ok:
+            later_applied = False
+            break
+    if not later_applied:
+        for relpath in PROFILE_PATHS:
+            shutil.copy2(source / relpath, work / relpath)
+
+    ok, details = apply_paths(patch, PROFILE_PATHS, reverse=True)
+    if not ok:
         raise AssertionError(
             "0398 cannot be cleanly removed from the supplied integrated source:\n"
-            + reverse.stdout
+            + details
         )
-    run(["git", "apply", "--reverse", "-p1", str(patch)], work)
-    run(["git", "apply", "--check", "-p1", str(patch)], work)
-    run(["git", "apply", "-p1", str(patch)], work)
+    ok, details = apply_paths(patch, PROFILE_PATHS)
+    if not ok:
+        raise AssertionError(
+            "0398 cannot be reapplied to the supplied integrated source:\n"
+            + details
+        )
+
+    if later_applied:
+        for candidate, paths in later:
+            ok, details = apply_paths(candidate, paths)
+            if not ok:
+                raise AssertionError(
+                    f"{candidate.name} cannot be replayed after 0398:\n" + details
+                )
+
     for relpath in PROFILE_PATHS:
         if (work / relpath).read_bytes() != (source / relpath).read_bytes():
             raise AssertionError(f"0398 replay differs from supplied source: {relpath}")
-    output.append("PASS 0398 forward replay equals supplied integrated source")
+    suffix = f" plus {len(later)} later profile patches" if later_applied and later else ""
+    output.append(
+        "PASS 0398 forward replay equals supplied integrated source" + suffix
+    )
 
 
 def main():
