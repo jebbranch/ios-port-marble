@@ -554,10 +554,16 @@ jobs:
           ls -la out/kdk-libs
 
       - name: Collect
+        id: collect_kernel
         if: ${{ success() && steps.build_kernel.outcome == 'success' && steps.patch_gate.outcome == 'success' }}
         run: |
+          exec > >(tee /tmp/collect.log) 2>&1
+          set -x
           mkdir -p out
-          cp -R dxb/fakeroot/System/Library/Kernels/. out/
+          source_kernel=dxb/fakeroot/System/Library/Kernels/kernel.development.marble
+          ls -la dxb/fakeroot/System/Library/Kernels
+          test -f "$source_kernel"
+          cp "$source_kernel" out/kernel.development.marble
           test -s out/kernel.development.marble
           {
             echo "commit: ${{ github.sha }}"
@@ -567,6 +573,20 @@ jobs:
           } > out/BUILD-IDENTITY.txt
           ls -la out
           (cd out && shasum -a 256 kernel.* > SHA256SUMS)
+
+      - name: Stage collection diagnostics
+        if: always()
+        run: |
+          mkdir -p ci-collect-diagnostics
+          cp /tmp/collect.log ci-collect-diagnostics/ 2>/dev/null || true
+
+      - name: Preserve collection diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-collect-diagnostics
+          path: ci-collect-diagnostics/
+          if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
         if: ${{ success() && steps.patch_gate.outcome == 'success' }}

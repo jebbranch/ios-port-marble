@@ -95,6 +95,13 @@ ASan/UBSan 测试及 workflow YAML/内嵌 shell 检查通过。修复后的 CI �
 完成，没有新设备访问或启动。
 完整证据见 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)。
 
+随后 run #523（`50733179709`，commit `afc8f93`）使用 iOS target；Build 与
+补丁/marker 准入全过，证明前轮重放修复生效。Collect 退出 1，因而 kernel
+artifact 与 release publish 被新 gate 阻止；buildtree/diagnostics artifact
+成功，但匿名 ZIP 读取受限，尚不能锁定失败命令。下一轮已加入逐命令 collection
+日志 artifact，并改为直接复制唯一 kernel 文件；未有新 kernel/image、设备访问
+或启动。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

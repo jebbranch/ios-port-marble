@@ -59,3 +59,18 @@ access occurred during this CI investigation.
 
 The fixed-profile iOS-target build has not yet been rerun. The run-522 kernel
 remains on `kernel-latest`; do not fetch it for this profile.
+
+## Run 523: build/admission passed, collection failed closed
+
+- Commit: `afc8f93fae366582e0090bc1cc210b2f7b99eebc`, run
+  `50733179709` / #523.
+- Build and `Verify our patches applied` both succeeded. Patch replay, strict
+  host tests and expected kernel markers therefore passed in the iOS-target run.
+- `Collect` then exited 1. Kernel artifact upload and release publication were
+  skipped as required; no `kernel-profile` release was created. Build-tree and
+  diagnostics artifacts uploaded, but GitHub did not permit anonymous ZIP
+  download to inspect them.
+- The next attempt copies the exact kernel file rather than recursively copying
+  its containing directory, and retains a dedicated collection log. If that
+  still fails, the exact failing command will be available as a run artifact.
+  Do not use the unrelated `kernel-latest` asset.

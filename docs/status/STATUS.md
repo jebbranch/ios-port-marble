@@ -50,7 +50,10 @@ kernel-latest 中这份产物**。已修复 0365 hunk 计数与 0396 ADSP 上下
 `CPUS=8`。workflow 已改为发布失败关闭、`interrupt` 默认 iOS target / 隔离
 release，并在 marker 门前运行严格 profile/PASQ 与补丁回放测试，不扩大 skip
 allowlist。主机与 workflow 静态验证通过，等待修复后的 CI；目前没有新的合格
-kernel/image，也没有设备访问/启动。证据见
+kernel/image，也没有设备访问/启动。修复后 CI #523 的 Build、补丁/marker
+门已通过；Collect 失败，kernel artifact/upload release 均被正确阻止。
+由于 anonymous ZIP 受 GitHub 限制，具体 collect 命令错误尚未取回。下一轮
+已改成单文件复制并持久上传 collect log。证据见
 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
 语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 
