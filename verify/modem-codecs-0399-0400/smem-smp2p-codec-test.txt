@@ -1,0 +1,3 @@
+PASS: SMEM TOC/partition, uncached allocation, alignment, overflow and corruption
+PASS: SMP2P names, counts, bit updates, feature/SSR ack, malformed headers and indices
+PASS: strict SMEM/SMP2P codec host tests (bounds, corruption, SSR ack)

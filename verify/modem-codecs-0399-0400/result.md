@@ -1,0 +1,65 @@
+# Result — 0399 MDT and 0400 SMEM/SMP2P
+
+Date: 2026-12-21 (+08:00)
+
+## Passed
+
+`0399-marble-modem-mdt-codec.patch` now replays from the committed 0398
+post-image baseline and includes:
+
+- ELF32/ELF64 little-endian header and program-header validation;
+- Qualcomm hash-segment and relocatable-image checks;
+- metadata extraction from packed and in-file hash layouts;
+- checked relocatable/fixed placement and page-rounded span;
+- split `.bNN` mapping with independent per-piece callbacks;
+- zero-filled gaps and full joined-byte verification.
+
+The strict host gate ran both ELF widths under AddressSanitizer and Undefined
+BehaviorSanitizer. It passed all 577 truncation lengths and 8,192 deterministic
+header mutations in addition to the positive, negative, callback-error and
+placement cases.
+
+`0400-marble-modem-smem-smp2p-codec.patch` replays from the 0399 committed
+baseline and includes:
+
+- SMEM TOC/partition validation, 32-bit aligned bounded access, uncached item
+  walking, allocation and lookup;
+- checks for partition size, canary, padding, free-list bounds, arithmetic
+  overflow and corruption;
+- SMP2P name length, counts, PID/version, entry-index and null-pointer checks;
+- outbound bit updates, feature negotiation, restart-done/restart-ack handling
+  and inbound change reporting.
+
+The SMEM/SMP2P host gate passed with ASan/UBSan. The tests use only synthetic
+caller-owned arrays; no MMIO, IPCC, remote processor, firmware or device is
+involved.
+
+Additional gates passed:
+
+- strict Clang syntax checks with `-Wall -Wextra -Wformat=2 -Werror`;
+- 0399/0400 clean replay and byte-for-byte source comparison;
+- fixed-profile host test and 0398 forward replay;
+- CI workflow marker/test wiring syntax checks.
+
+Linked witnesses:
+
+```text
+MARBLE MDT0399: codec=2 hardware=0
+MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0
+```
+
+## Not passed / not attempted
+
+This is not a baseband bring-up result. There is still:
+
+- no validated `modem.mbn`/MDT input set in the project work scope;
+- no PAS init, mem-setup, auth, reset or MPSS/SLPI firmware start;
+- no SMEM physical mapping, IPCC doorbell, GLINK, QRTR, QMI, RMTFS, IPA/GSI,
+  DMS/NAS/UIM/WDS or CommCenter runtime;
+- no proof of a disjoint XNU-owned below-4-GiB metadata/RMTFS pool;
+- no new CI run or device boot for 0399/0400.
+
+The independent 0396 PAS query remains the controlling hardware result:
+PAS 4 and PAS 12 returned `x0=0, x1=0` (unsupported) on the matched unit.
+These codec passes do not override that result or authorize a PAS policy
+bypass.

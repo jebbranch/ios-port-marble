@@ -83,7 +83,7 @@ The resulting source files are `bsd/dev/marble_mdt.c` and
 
 Evidence:
 
-- [0396 PAS result](result.md) and
+- [0396 PAS result](../sensor-modem-0396/result.md) and
   [0395 memory ownership plan](plan.md) / [static audit](static-audit.json).
 - Saved live FDT:
   `/Users/huxiaoshi/Desktop/marble-ios/logs/fdt/marble-live.dts`,

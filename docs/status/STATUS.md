@@ -75,11 +75,19 @@ scratch 与本地 owner gate 冲突，且依赖缺失的 MPSS/RMTFS 输入并耦
 没有复制代码、构建或启动。详情及下一步离线门见
 [`UniXNU cellular review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
 
-已开始安全实现切片：0399 将纯 MDT/MBN parser（ELF32/ELF64、metadata、
-relocatable span/place、split `.bNN` 读取）加入 XNU patch chain，并以 strict
-Clang/ASan/UBSan 主机测试覆盖；它不调用 PAS、不映射硬件、不启动 MPSS。下一步
-继续导入 SMEM/SMP2P/GLINK/QRTR 等纯协议层，仍不跨越低 PA ownership 和 PAS4
-unsupported 门。
+基带安全实现切片已推进到 0400。0399 现在是严格的纯 MDT/MBN codec：
+ELF32/ELF64 header/hash metadata、relocatable span/place、split `.bNN` 读取；
+测试按 piece 编号取数据，逐字节验证 load/hash/gap 结果，并覆盖 null、截断、
+hash/index、重叠、溢出和 8,192 个确定性 header mutation。0400 新增纯
+SMEM partition/uncached allocation 与 SMP2P named-entry/SSR-ack codec，所有
+读写都限于 caller-owned、已验证范围的 buffer；两者都不调用 PAS、不映射
+MMIO、不 ring IPCC、不等待、不启动 MPSS/SLPI。strict Clang、ASan/UBSan、
+0399/0400 clean replay 和 profile host gate 均通过，唯一 linked witnesses 是
+`MARBLE MDT0399: codec=2 hardware=0` 与
+`MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0`。这些是代码可用性证人，
+不是基带 ready 证据；低 PA ownership、MPSS 输入和本机 PAS4 unsupported 门
+仍然关闭。证据见
+[`modem codec result`](../../verify/modem-codecs-0399-0400/result.md)。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、

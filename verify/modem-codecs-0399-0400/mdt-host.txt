@@ -1,0 +1,7 @@
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: strict MDT host tests (ELF32/64, independent pieces, negatives, 17538 truncations/mutations)

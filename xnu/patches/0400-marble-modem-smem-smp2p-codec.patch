@@ -1,0 +1,642 @@
+diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
+index c7dd986..ac10bd4 100644
+--- a/bsd/conf/files.arm64
++++ b/bsd/conf/files.arm64
+@@ -27,3 +27,4 @@ bsd/dev/marble_kernel_firmware.c	standard
+ bsd/dev/marble_prelink.c	standard
+ bsd/dev/marble_metal_install.c	standard
+ bsd/dev/marble_mdt.c	standard
++bsd/dev/marble_qcom_ipc.c	standard
+diff --git a/bsd/dev/marble_qcom_ipc.c b/bsd/dev/marble_qcom_ipc.c
+new file mode 100644
+index 0000000..38afb55
+--- /dev/null
++++ b/bsd/dev/marble_qcom_ipc.c
+@@ -0,0 +1,525 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause-Patent
++ * Copyright (c) 2026, UniXNU contributors. All rights reserved.
++ * Derived from UniXNU package/QcomSmem.c/.h and QcomSmp2p.c/.h;
++ * see LICENSE.marble-qcom.
++ *
++ * Bounded SMEM/SMP2P layout helpers; hardware ownership is outside this file.
++ */
++#include "marble_qcom_ipc.h"
++
++#include <string.h>
++
++#define TOC_MAGIC 0x434f5424u
++#define PART_MAGIC 0x54525024u
++#define CANARY 0xa5a5u
++#define TOC_HEADER 32u
++#define TOC_ENTRY 48u
++#define PART_HEADER 32u
++#define ENTRY 16u
++
++static int
++fits(uint64_t at, uint64_t length, uint64_t size)
++{
++	return at <= size && length <= size - at;
++}
++
++static int
++smem_valid(const marble_smem_t *s)
++{
++	return s && s->base && s->size >= 0x2000 && !(s->size & 0xfff);
++}
++
++static int
++smem_range(const marble_smem_t *s, uint32_t at, uint32_t length)
++{
++	return smem_valid(s) && !(at & 3) && fits(at, length, s->size);
++}
++
++uint32_t
++marble_smem_read32(const marble_smem_t *s, uint32_t at)
++{
++	if (!smem_range(s, at, sizeof(uint32_t))) {
++		return 0;
++	}
++	return *(volatile uint32_t *)(s->base + at);
++}
++
++void
++marble_smem_write32(const marble_smem_t *s, uint32_t at, uint32_t value)
++{
++	if (!smem_range(s, at, sizeof(uint32_t))) {
++		return;
++	}
++	*(volatile uint32_t *)(s->base + at) = value;
++#if defined(__aarch64__) && defined(KERNEL)
++	__asm__ volatile("dmb oshst" ::: "memory");
++#endif
++}
++
++static uint32_t
++align_up8(uint32_t value, int *ok)
++{
++	if (value > UINT32_MAX - 7u) {
++		*ok = 0;
++		return 0;
++	}
++	*ok = 1;
++	return (value + 7u) & ~7u;
++}
++
++static int
++partition_valid_aligned(const marble_smem_t *s,
++    const marble_smem_partition_t *p)
++{
++	return smem_valid(s) && p && !(p->offset & 7) &&
++	    fits(p->offset, p->size, s->size) && p->size >= PART_HEADER;
++}
++
++int
++marble_smem_partition(const marble_smem_t *s, uint16_t host, uint16_t remote,
++    marble_smem_partition_t *out)
++{
++	if (!smem_valid(s) || !out) {
++		return MARBLE_SMEM_NO_TABLE;
++	}
++	const uint32_t toc = s->size - 0x1000;
++	const uint32_t count = marble_smem_read32(s, toc + 8);
++	if (marble_smem_read32(s, toc) != TOC_MAGIC ||
++	    marble_smem_read32(s, toc + 4) != 1 ||
++	    count > (0x1000u - TOC_HEADER) / TOC_ENTRY) {
++		return MARBLE_SMEM_NO_TABLE;
++	}
++	for (uint32_t i = 0; i < count; i++) {
++		const uint32_t e = toc + TOC_HEADER + i * TOC_ENTRY;
++		const uint32_t offset = marble_smem_read32(s, e);
++		const uint32_t size = marble_smem_read32(s, e + 4);
++		const uint32_t hosts = marble_smem_read32(s, e + 12);
++		const uint32_t cacheline = marble_smem_read32(s, e + 16);
++		const uint16_t h0 = (uint16_t)hosts;
++		const uint16_t h1 = (uint16_t)(hosts >> 16);
++		if (!offset || !size ||
++		    !((h0 == host && h1 == remote) ||
++		    (h0 == remote && h1 == host))) {
++			continue;
++		}
++		if (!partition_valid_aligned(s,
++		    &(marble_smem_partition_t){ offset, size, cacheline, h0, h1 }) ||
++		    size < PART_HEADER + 2 * ENTRY ||
++		    (cacheline && (cacheline & (cacheline - 1))) ||
++		    !fits(offset, size, toc) ||
++		    marble_smem_read32(s, offset) != PART_MAGIC ||
++		    marble_smem_read32(s, offset + 4) != hosts ||
++		    marble_smem_read32(s, offset + 8) != size) {
++			return MARBLE_SMEM_BAD_PARTITION;
++		}
++		const uint32_t uncached = marble_smem_read32(s, offset + 12);
++		const uint32_t cached = marble_smem_read32(s, offset + 16);
++		if (uncached < PART_HEADER || uncached > cached || cached > size) {
++			return MARBLE_SMEM_BAD_PARTITION;
++		}
++		*out = (marble_smem_partition_t){
++			offset, size, cacheline ? cacheline : 8u, h0, h1
++		};
++		return MARBLE_SMEM_OK;
++	}
++	return MARBLE_SMEM_NO_PARTITION;
++}
++
++static int
++walk_uncached(const marble_smem_t *s, const marble_smem_partition_t *p,
++    uint16_t item, uint32_t *at_out, int *found)
++{
++	if (!partition_valid_aligned(s, p) || !at_out || !found) {
++		return MARBLE_SMEM_BAD_PARTITION;
++	}
++	const uint32_t end = marble_smem_read32(s, p->offset + 12);
++	uint32_t at = PART_HEADER;
++	*found = 0;
++	if (end < PART_HEADER || end > p->size) {
++		return MARBLE_SMEM_CORRUPT;
++	}
++	while (at < end) {
++		if (end - at < ENTRY) {
++			return MARBLE_SMEM_CORRUPT;
++		}
++		const uint32_t w0 = marble_smem_read32(s, p->offset + at);
++		const uint32_t size = marble_smem_read32(s, p->offset + at + 4);
++		const uint32_t pads = marble_smem_read32(s, p->offset + at + 8);
++		const uint32_t header_padding = pads >> 16;
++		if ((w0 & 0xffff) != CANARY ||
++		    (pads & 0xffff) > size ||
++		    header_padding > end - at - ENTRY ||
++		    size > end - at - ENTRY - header_padding) {
++			return MARBLE_SMEM_CORRUPT;
++		}
++		if ((w0 >> 16) == item) {
++			*found = 1;
++			*at_out = at;
++			return MARBLE_SMEM_OK;
++		}
++		at += ENTRY + header_padding + size;
++	}
++	*at_out = at;
++	return MARBLE_SMEM_OK;
++}
++
++int
++marble_smem_find(const marble_smem_t *s, const marble_smem_partition_t *p,
++    uint16_t item, uint32_t *offset, uint32_t *size)
++{
++	if (!partition_valid_aligned(s, p) || !offset || !size) {
++		return MARBLE_SMEM_BAD_PARTITION;
++	}
++	uint32_t at;
++	int found;
++	int rc = walk_uncached(s, p, item, &at, &found);
++	if (rc) {
++		return rc;
++	}
++	if (found) {
++		const uint32_t bytes = marble_smem_read32(s, p->offset + at + 4);
++		const uint32_t pads = marble_smem_read32(s, p->offset + at + 8);
++		const uint32_t header_padding = pads >> 16;
++		if ((pads & 0xffff) > bytes ||
++		    header_padding > p->size - at - ENTRY ||
++		    bytes > p->size - at - ENTRY - header_padding) {
++			return MARBLE_SMEM_CORRUPT;
++		}
++		*offset = p->offset + at + ENTRY + header_padding;
++		*size = bytes - (pads & 0xffff);
++		return MARBLE_SMEM_OK;
++	}
++	int ok;
++	const uint32_t header = align_up8(ENTRY, &ok);
++	if (!ok || p->size < header) {
++		return MARBLE_SMEM_CORRUPT;
++	}
++	const uint32_t last = marble_smem_read32(s, p->offset + 16);
++	if (last < PART_HEADER || last > p->size) {
++		return MARBLE_SMEM_CORRUPT;
++	}
++	uint32_t e = p->size - header;
++	while (e >= last && e - last >= header) {
++		const uint32_t w0 = marble_smem_read32(s, p->offset + e);
++		const uint32_t bytes = marble_smem_read32(s, p->offset + e + 4);
++		const uint32_t pads = marble_smem_read32(s, p->offset + e + 8);
++		if ((w0 & 0xffff) != CANARY || !bytes || bytes > e ||
++		    (pads & 0xffff) > bytes) {
++			return MARBLE_SMEM_CORRUPT;
++		}
++		if ((w0 >> 16) == item) {
++			*offset = p->offset + e - bytes;
++			*size = bytes - (pads & 0xffff);
++			return MARBLE_SMEM_OK;
++		}
++		if (e < bytes + header) {
++			return MARBLE_SMEM_CORRUPT;
++		}
++		e -= bytes + header;
++	}
++	return MARBLE_SMEM_MISSING;
++}
++
++int
++marble_smem_alloc(const marble_smem_t *s, const marble_smem_partition_t *p,
++    uint16_t item, uint32_t size)
++{
++	if (!partition_valid_aligned(s, p)) {
++		return MARBLE_SMEM_BAD_PARTITION;
++	}
++	if (!size) {
++		return MARBLE_SMEM_NO_SPACE;
++	}
++	uint32_t at;
++	int found;
++	int rc = walk_uncached(s, p, item, &at, &found);
++	if (rc) {
++		return rc;
++	}
++	if (found) {
++		return MARBLE_SMEM_EXISTS;
++	}
++	uint32_t old_offset, old_size;
++	rc = marble_smem_find(s, p, item, &old_offset, &old_size);
++	if (rc == MARBLE_SMEM_OK) {
++		return MARBLE_SMEM_EXISTS;
++	}
++	if (rc != MARBLE_SMEM_MISSING) {
++		return rc;
++	}
++	int ok;
++	const uint32_t aligned = align_up8(size, &ok);
++	if (!ok || aligned < size || at > p->size ||
++	    p->size - at < ENTRY ||
++	    aligned > p->size - at - ENTRY ||
++	    at + ENTRY + aligned > marble_smem_read32(s, p->offset + 16)) {
++		return MARBLE_SMEM_NO_SPACE;
++	}
++	marble_smem_write32(s, p->offset + at, CANARY | (uint32_t)item << 16);
++	marble_smem_write32(s, p->offset + at + 4, aligned);
++	marble_smem_write32(s, p->offset + at + 8, aligned - size);
++	marble_smem_write32(s, p->offset + at + 12, 0);
++	for (uint32_t i = 0; i < aligned; i += 4) {
++		marble_smem_write32(s, p->offset + at + ENTRY + i, 0);
++	}
++	marble_smem_write32(s, p->offset + 12, at + ENTRY + aligned);
++	return MARBLE_SMEM_OK;
++}
++
++#define W_VERSION 1
++#define W_PIDS 2
++#define W_COUNTS 3
++#define W_FLAGS 4
++#define W_ENTRY(i) (5 + 5 * (i))
++
++static void
++barrier(void)
++{
++#if defined(__aarch64__) && defined(KERNEL)
++	__asm__ volatile("dmb oshst" ::: "memory");
++#endif
++}
++
++static int
++entry_index_valid(int index)
++{
++	return index >= 0 && (unsigned)index < MARBLE_SMP2P_MAX_ENTRIES;
++}
++
++static int
++same_name(const volatile uint32_t *entry, const char *name)
++{
++	if (!entry || !name) {
++		return 0;
++	}
++	for (unsigned i = 0; i < 16; i++) {
++		const char c = (char)(entry[i / 4] >> (8 * (i % 4)));
++		if (c != name[i]) {
++			return 0;
++		}
++		if (!c) {
++			return 1;
++		}
++	}
++	return name[16] == 0;
++}
++
++static int
++name_words(const char *name, uint32_t words[4])
++{
++	if (!name) {
++		return 0;
++	}
++	memset(words, 0, sizeof(uint32_t) * 4);
++	for (unsigned i = 0; i < 16; i++) {
++		if (!name[i]) {
++			return 1;
++		}
++		words[i / 4] |= (uint32_t)(uint8_t)name[i] << (8 * (i % 4));
++	}
++	return name[16] == 0;
++}
++
++void
++marble_smp2p_init_out(marble_smp2p_t *s, volatile uint32_t *out,
++    uint16_t local, uint16_t remote)
++{
++	if (!s) {
++		return;
++	}
++	*s = (marble_smp2p_t){ 0 };
++	s->out = out;
++	s->local_pid = local;
++	s->remote_pid = remote;
++	if (!out) {
++		return;
++	}
++	for (unsigned i = 0; i < MARBLE_SMP2P_ITEM_BYTES / 4; i++) {
++		out[i] = 0;
++	}
++	barrier();
++	out[0] = MARBLE_SMP2P_MAGIC;
++	out[W_PIDS] = local | (uint32_t)remote << 16;
++	out[W_COUNTS] = MARBLE_SMP2P_MAX_ENTRIES;
++	barrier();
++	out[W_VERSION] = MARBLE_SMP2P_VERSION |
++	    MARBLE_SMP2P_FEATURE_SSR_ACK << 8;
++	barrier();
++}
++
++int
++marble_smp2p_add_entry(marble_smp2p_t *s, const char *name)
++{
++	if (!s || !s->out) {
++		return -1;
++	}
++	uint32_t words[4];
++	if (!name_words(name, words)) {
++		return -1;
++	}
++	const uint32_t valid = s->out[W_COUNTS] >> 16;
++	const uint32_t total = s->out[W_COUNTS] & 0xffff;
++	if (total > MARBLE_SMP2P_MAX_ENTRIES ||
++	    valid >= MARBLE_SMP2P_MAX_ENTRIES) {
++		return -1;
++	}
++	for (unsigned i = 0; i < 4; i++) {
++		s->out[W_ENTRY(valid) + i] = words[i];
++	}
++	s->out[W_ENTRY(valid) + 4] = 0;
++	barrier();
++	s->out[W_COUNTS] = MARBLE_SMP2P_MAX_ENTRIES | (valid + 1) << 16;
++	barrier();
++	return (int)valid;
++}
++
++int
++marble_smp2p_update(marble_smp2p_t *s, int index, uint32_t mask,
++    uint32_t value)
++{
++	if (!s || !s->out || !entry_index_valid(index)) {
++		return -1;
++	}
++	const uint32_t counts = s->out[W_COUNTS];
++	const uint32_t total = counts & 0xffff;
++	const uint32_t valid = counts >> 16;
++	if (total > MARBLE_SMP2P_MAX_ENTRIES ||
++	    valid > total || (unsigned)index >= valid) {
++		return -1;
++	}
++	volatile uint32_t *v = &s->out[W_ENTRY(index) + 4];
++	const uint32_t old = *v;
++	const uint32_t next = (old & ~mask) | (value & mask);
++	if (next == old) {
++		return 0;
++	}
++	*v = next;
++	barrier();
++	return 1;
++}
++
++uint32_t
++marble_smp2p_out_value(const marble_smp2p_t *s, int index)
++{
++	if (!s || !s->out || !entry_index_valid(index) ||
++	    (s->out[W_COUNTS] & 0xffff) > MARBLE_SMP2P_MAX_ENTRIES ||
++	    (s->out[W_COUNTS] >> 16) > (s->out[W_COUNTS] & 0xffff) ||
++	    (unsigned)index >= (s->out[W_COUNTS] >> 16)) {
++		return 0;
++	}
++	return s->out[W_ENTRY(index) + 4];
++}
++
++int
++marble_smp2p_check_in(const volatile uint32_t *in, uint16_t local,
++    uint16_t remote)
++{
++	if (!in || in[0] != MARBLE_SMP2P_MAGIC) {
++		return -1;
++	}
++	if ((in[W_VERSION] & 0xff) != MARBLE_SMP2P_VERSION) {
++		return -2;
++	}
++	if (in[W_PIDS] != (remote | (uint32_t)local << 16)) {
++		return -3;
++	}
++	const uint32_t counts = in[W_COUNTS];
++	if ((counts & 0xffff) > MARBLE_SMP2P_MAX_ENTRIES ||
++	    (counts >> 16) > (counts & 0xffff)) {
++		return -4;
++	}
++	return 0;
++}
++
++int
++marble_smp2p_find_in(const marble_smp2p_t *s, const char *name)
++{
++	if (!s || !s->in || !name) {
++		return -1;
++	}
++	const uint32_t valid = s->in[W_COUNTS] >> 16;
++	if (valid > MARBLE_SMP2P_MAX_ENTRIES) {
++		return -1;
++	}
++	for (uint32_t i = 0; i < valid; i++) {
++		if (same_name(&s->in[W_ENTRY(i)], name)) {
++			return (int)i;
++		}
++	}
++	return -1;
++}
++
++uint32_t
++marble_smp2p_in_value(const marble_smp2p_t *s, int index)
++{
++	if (!s || !s->in || !entry_index_valid(index) ||
++	    (s->in[W_COUNTS] & 0xffff) > MARBLE_SMP2P_MAX_ENTRIES ||
++	    (s->in[W_COUNTS] >> 16) > (s->in[W_COUNTS] & 0xffff) ||
++	    (unsigned)index >= (s->in[W_COUNTS] >> 16)) {
++		return 0;
++	}
++	return s->in[W_ENTRY(index) + 4];
++}
++
++int
++marble_smp2p_service(marble_smp2p_t *s, const char *entry, uint32_t *value,
++    uint32_t *changed)
++{
++	if (!s || !value || !changed) {
++		return 0;
++	}
++	int ring = 0;
++	*value = 0;
++	*changed = 0;
++	if (marble_smp2p_check_in(s->in, s->local_pid, s->remote_pid)) {
++		return 0;
++	}
++	if (!s->negotiated) {
++		const uint32_t ours = s->out ? s->out[W_VERSION] : 0;
++		const uint32_t theirs = s->in[W_VERSION];
++		if ((ours & 0xff) != (theirs & 0xff)) {
++			return 0;
++		}
++		const uint32_t features = (ours >> 8) & (theirs >> 8);
++		if (s->out && features != (ours >> 8)) {
++			s->out[W_VERSION] = (ours & 0xff) | features << 8;
++			barrier();
++			ring = 1;
++		}
++		s->ssr_ack_enabled =
++		    (features & MARBLE_SMP2P_FEATURE_SSR_ACK) != 0;
++		s->negotiated = 1;
++	}
++	if (s->ssr_ack_enabled && s->out) {
++		const uint8_t done =
++		    (s->in[W_FLAGS] & MARBLE_SMP2P_FLAG_RESTART_DONE) != 0;
++		if (done != s->ssr_acked) {
++			s->ssr_acked = done;
++			const uint32_t flags = s->out[W_FLAGS];
++			s->out[W_FLAGS] = done ?
++			    flags | MARBLE_SMP2P_FLAG_RESTART_ACK :
++			    flags & ~MARBLE_SMP2P_FLAG_RESTART_ACK;
++			barrier();
++			ring = 1;
++		}
++	}
++	const int index = marble_smp2p_find_in(s, entry);
++	if (index >= 0) {
++		const uint32_t now = marble_smp2p_in_value(s, index);
++		*value = now;
++		*changed = now ^ s->last[index];
++		s->last[index] = now;
++	}
++	return ring;
++}
++
++void
++marble_qcom_ipc_witness(void (*emit)(const char *, int))
++{
++	static const char line[] =
++	    "MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0\n";
++	if (emit) {
++		emit(line, (int)sizeof(line) - 1);
++	}
++}
+diff --git a/bsd/dev/marble_qcom_ipc.h b/bsd/dev/marble_qcom_ipc.h
+new file mode 100644
+index 0000000..1be709e
+--- /dev/null
++++ b/bsd/dev/marble_qcom_ipc.h
+@@ -0,0 +1,76 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause-Patent
++ * Copyright (c) 2026, UniXNU contributors. All rights reserved.
++ * Derived from UniXNU package/QcomSmem.c/.h and QcomSmp2p.c/.h;
++ * see LICENSE.marble-qcom.
++ *
++ * Pure SMEM/SMP2P layout codec. It performs bounded reads/writes through
++ * caller-owned memory and never rings IPCC, maps MMIO, or waits.
++ */
++#ifndef _BSD_DEV_MARBLE_QCOM_IPC_H_
++#define _BSD_DEV_MARBLE_QCOM_IPC_H_
++
++#include <stddef.h>
++#include <stdint.h>
++
++#define MARBLE_SMEM_HOST_APPS 0u
++#define MARBLE_SMEM_HOST_GLOBAL 0xfffeu
++#define MARBLE_SMP2P_MAGIC 0x504d5324u
++#define MARBLE_SMP2P_VERSION 1u
++#define MARBLE_SMP2P_FEATURE_SSR_ACK 1u
++#define MARBLE_SMP2P_FLAG_RESTART_DONE 1u
++#define MARBLE_SMP2P_FLAG_RESTART_ACK 2u
++#define MARBLE_SMP2P_MAX_ENTRIES 16u
++#define MARBLE_SMP2P_ITEM_BYTES (20u + 20u * MARBLE_SMP2P_MAX_ENTRIES)
++
++typedef struct {
++	volatile uint8_t *base;
++	uint32_t size;
++} marble_smem_t;
++
++typedef struct {
++	uint32_t offset, size, cacheline;
++	uint16_t host0, host1;
++} marble_smem_partition_t;
++
++enum {
++	MARBLE_SMEM_OK = 0,
++	MARBLE_SMEM_NO_TABLE = -1,
++	MARBLE_SMEM_NO_PARTITION = -2,
++	MARBLE_SMEM_BAD_PARTITION = -3,
++	MARBLE_SMEM_CORRUPT = -4,
++	MARBLE_SMEM_EXISTS = -5,
++	MARBLE_SMEM_NO_SPACE = -6,
++	MARBLE_SMEM_MISSING = -7,
++};
++
++uint32_t marble_smem_read32(const marble_smem_t *, uint32_t);
++void marble_smem_write32(const marble_smem_t *, uint32_t, uint32_t);
++int marble_smem_partition(const marble_smem_t *, uint16_t, uint16_t,
++    marble_smem_partition_t *);
++int marble_smem_find(const marble_smem_t *, const marble_smem_partition_t *,
++    uint16_t, uint32_t *, uint32_t *);
++int marble_smem_alloc(const marble_smem_t *, const marble_smem_partition_t *,
++    uint16_t, uint32_t);
++
++typedef struct {
++	volatile uint32_t *out, *in;
++	uint16_t local_pid, remote_pid;
++	uint8_t negotiated, ssr_ack_enabled, ssr_acked;
++	uint32_t last[MARBLE_SMP2P_MAX_ENTRIES];
++} marble_smp2p_t;
++
++void marble_smp2p_init_out(marble_smp2p_t *, volatile uint32_t *, uint16_t,
++    uint16_t);
++int marble_smp2p_add_entry(marble_smp2p_t *, const char *);
++int marble_smp2p_update(marble_smp2p_t *, int, uint32_t, uint32_t);
++uint32_t marble_smp2p_out_value(const marble_smp2p_t *, int);
++int marble_smp2p_check_in(const volatile uint32_t *, uint16_t, uint16_t);
++int marble_smp2p_find_in(const marble_smp2p_t *, const char *);
++uint32_t marble_smp2p_in_value(const marble_smp2p_t *, int);
++int marble_smp2p_service(marble_smp2p_t *, const char *, uint32_t *, uint32_t *);
++
++/* Availability witness only, not modem firmware readiness. */
++void marble_qcom_ipc_witness(void (*)(const char *, int));
++
++#endif
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+index b249476..dab48e8 100644
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -46,6 +46,7 @@
+ #include <libkern/libkern.h>
+ #include <machine/atomic.h>
+ #include "marble_mdt.h"
++#include "marble_qcom_ipc.h"
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ /* osfmk/arm/machine_routines.h, not exported to the BSD layer */
+@@ -893,6 +894,7 @@ marble_log_config(void)
+ 
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+ 	marble_mdt_witness(marble_log_append);
++	marble_qcom_ipc_witness(marble_log_append);
+ 	{
+ 		static const char fixed_line[] = MARBLE_FIXED_PROFILE_MARKER;
+ 

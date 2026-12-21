@@ -135,6 +135,29 @@ split `.bNN` 读取；strict host tests 和 XNU source `-Werror` syntax check
 通过。没有 PAS 调用、硬件映射、固件输入或设备访问；低 PA ownership 与
 PAS4 unsupported 仍是后续独立门。
 
+## 2026-12-21 · 0399/0400 基带纯 codec 质量门收紧
+
+0399 从已提交的 0398 后基线生成真实 unified diff，补上 MDT/MBN parser 的
+公共 descriptor 二次校验与唯一 linked witness。主机测试不再忽略 split piece：
+为 ELF32/ELF64 合成镜像分别提供 `.b00/.b01/.b02`，逐字节核对 joined header、
+load、hash 与 gap 清零；还覆盖 metadata capacity/read callback、null、截断、
+bad hash/index、区段重叠、地址/size overflow，并在 ASan/UBSan 下运行 577 个
+截断长度和 8,192 个确定性 header mutation。
+
+0400 从 0399 的已提交基线生成并重放成功，加入纯 SMEM partition/uncached
+allocation 和 SMP2P named-entry/bit update/feature negotiation/SSR-ack codec。
+SMEM 访问现在检查 base、4-byte alignment、region/partition bounds、TOC/header、
+free-list、padding、overflow 和 corruption；SMP2P 检查 null、name 长度、entry
+index、count、PID、version 与 inbound value。新增严格 host gate 在
+`tools/test_marble_qcom_ipc.py`，并把两个 codec 的 marker 加进 CI marker
+list。所有测试都使用合成 caller-owned buffers；没有 MPSS/SLPI firmware、
+PAS init/mem-setup/auth、MMIO/IPCC/GLINK/QRTR runtime 或设备启动。
+
+这一步修复的是“协议基础层可安全复用”的质量问题，不是“基带已修好”：
+0396 已用尽的 PAS query 仍是 PAS 4/12 `x0=0,x1=0`，低于 4 GiB 的 metadata/
+RMTFS 所有权仍未证明。下一步是做 4 KiB/XNU 8796 port-gap matrix，只有在
+正常支持状态、明确内存交接和合法 MPSS 输入齐备后，才评估生命周期层。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

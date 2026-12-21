@@ -1,21 +1,489 @@
 diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
-index 7f6f2f0..d5d82d1 100644
+index 1074bac..c7dd986 100644
 --- a/bsd/conf/files.arm64
 +++ b/bsd/conf/files.arm64
-@@ -25,4 +25,5 @@ bsd/dev/arm64/sdt_arm.c	optional config_dtrace
- bsd/kern/bsd_stubs.c		standard
+@@ -26,3 +26,4 @@ bsd/kern/bsd_stubs.c		standard
  bsd/dev/marble_kernel_firmware.c	standard
  bsd/dev/marble_prelink.c	standard
  bsd/dev/marble_metal_install.c	standard
 +bsd/dev/marble_mdt.c	standard
-diff --git a/bsd/dev/marble_mdt.h b/bsd/dev/marble_mdt.h
+diff --git a/bsd/dev/LICENSE.marble-qcom b/bsd/dev/LICENSE.marble-qcom
 new file mode 100644
-index 0000000..6c57e52
+index 0000000..f63d2a6
 --- /dev/null
-+++ b/bsd/dev/marble_mdt.h
-@@ -0,0 +1,77 @@
++++ b/bsd/dev/LICENSE.marble-qcom
+@@ -0,0 +1,51 @@
++Copyright (c) 2026, UniXNU contributors. All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+diff --git a/bsd/dev/marble_mdt.c b/bsd/dev/marble_mdt.c
+new file mode 100644
+index 0000000..960857f
+--- /dev/null
++++ b/bsd/dev/marble_mdt.c
+@@ -0,0 +1,403 @@
 +/*
 + * SPDX-License-Identifier: BSD-2-Clause-Patent
++ *
++ * Copyright (c) 2026, UniXNU contributors. All rights reserved.
++ * Derived from UniXNU package/QcomMdt.c/.h; see LICENSE.marble-qcom.
++ *
++ * Pure Qualcomm MDT/MBN codec.  No PAS call is made here.  In particular,
++ * metadata placement and MPSS ownership must be decided by the modem bring-up
++ * layer after this parser succeeds.
++ */
++#include "marble_mdt.h"
++
++#define PT_LOAD 1u
++
++static uint16_t
++le16(const uint8_t *p)
++{
++	return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
++}
++
++static uint32_t
++le32(const uint8_t *p)
++{
++	return (uint32_t)le16(p) | ((uint32_t)le16(p + 2) << 16);
++}
++
++static uint64_t
++le64(const uint8_t *p)
++{
++	return (uint64_t)le32(p) | ((uint64_t)le32(p + 4) << 32);
++}
++
++static int
++fits(uint64_t at, uint64_t length, uint64_t size)
++{
++	return at <= size && length <= size - at;
++}
++
++static int
++overlaps(uint64_t a, uint64_t an, uint64_t b, uint64_t bn)
++{
++	return an && bn && a < b + bn && b < a + an;
++}
++
++/* Checks public descriptors again before using a caller-provided index/size. */
++static int
++valid_image(const marble_mdt_image_t *image)
++{
++	if (!image || !image->count || image->count > MARBLE_MDT_MAX_SEGMENTS ||
++	    image->hash <= 0 || (unsigned)image->hash >= image->count ||
++	    !image->header_size || image->header_size > image->file_size ||
++	    image->min_address >= image->max_address ||
++	    image->max_address > UINT64_MAX - 0xfff) {
++		return 0;
++	}
++	const marble_mdt_segment_t *hash = &image->segment[image->hash];
++	return (hash->flags & MARBLE_MDT_TYPE_MASK) == MARBLE_MDT_TYPE_HASH &&
++	       hash->file_size &&
++	       fits(image->header_size, hash->file_size, SIZE_MAX);
++}
++
++int
++marble_mdt_parse(marble_mdt_image_t *out, uint64_t file_size,
++    marble_mdt_read_t read, void *context)
++{
++	uint8_t e[64];
++	marble_mdt_image_t parsed = { .hash = -1, .file_size = file_size };
++	marble_mdt_image_t *image = &parsed;
++
++	if (!out) {
++		return MARBLE_MDT_READ_ERROR;
++	}
++	*out = (marble_mdt_image_t){ .hash = -1 };
++	if (!read) {
++		return MARBLE_MDT_READ_ERROR;
++	}
++	if (file_size < 52 ||
++	    read(context, 0, e, file_size < 64 ? 52 : 64)) {
++		return file_size < 52 ? MARBLE_MDT_TOO_SMALL : MARBLE_MDT_READ_ERROR;
++	}
++	if (e[0] != 0x7f || e[1] != 'E' || e[2] != 'L' || e[3] != 'F' ||
++	    e[5] != 1 || e[6] != 1) {
++		return MARBLE_MDT_NOT_ELF;
++	}
++	const int elf64 = e[4] == 2;
++	if (!elf64 && e[4] != 1) {
++		return MARBLE_MDT_NOT_ELF;
++	}
++	if (elf64 && file_size < 64) {
++		return MARBLE_MDT_TOO_SMALL;
++	}
++	const uint64_t phoff = elf64 ? le64(e + 32) : le32(e + 28);
++	const unsigned phentsize = elf64 ? le16(e + 54) : le16(e + 42);
++	const unsigned phnum = elf64 ? le16(e + 56) : le16(e + 44);
++	const unsigned ehsize = elf64 ? le16(e + 52) : le16(e + 40);
++	if (ehsize != (elf64 ? 64u : 52u) || phoff < ehsize ||
++	    le32(e + 20) != 1 ||
++	    phentsize != (elf64 ? 56u : 32u) || !phnum) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	if (phnum > MARBLE_MDT_MAX_SEGMENTS ||
++	    !fits(phoff, (uint64_t)phentsize * phnum, file_size)) {
++		return phnum > MARBLE_MDT_MAX_SEGMENTS ?
++		    MARBLE_MDT_TOO_MANY : MARBLE_MDT_BAD_HEADERS;
++	}
++	image->elf64 = (uint8_t)elf64;
++	image->count = phnum;
++	uint64_t lo = UINT64_MAX, hi = 0;
++	for (unsigned i = 0; i < phnum; i++) {
++		uint8_t p[56];
++		if (read(context, phoff + (uint64_t)i * phentsize, p, phentsize)) {
++			return MARBLE_MDT_READ_ERROR;
++		}
++		marble_mdt_segment_t *s = &image->segment[i];
++		const uint32_t type = le32(p);
++		if (elf64) {
++			s->flags = le32(p + 4);
++			s->file_offset = le64(p + 8);
++			s->address = le64(p + 24);
++			s->file_size = le64(p + 32);
++			s->memory_size = le64(p + 40);
++		} else {
++			s->file_offset = le32(p + 4);
++			s->address = le32(p + 12);
++			s->file_size = le32(p + 16);
++			s->memory_size = le32(p + 20);
++			s->flags = le32(p + 24);
++		}
++		if (!fits(s->file_offset, s->file_size, UINT64_MAX)) {
++			return MARBLE_MDT_BAD_HEADERS;
++		}
++		if (i == 0 && (type != 0 || s->file_offset != 0)) {
++			return MARBLE_MDT_BAD_HEADERS;
++		}
++		if ((s->flags & MARBLE_MDT_TYPE_MASK) == MARBLE_MDT_TYPE_HASH) {
++			if (!i || image->hash >= 0 || !s->file_size) {
++				return MARBLE_MDT_BAD_HEADERS;
++			}
++			image->hash = (int)i;
++			continue;
++		}
++		if (type != PT_LOAD) {
++			continue;
++		}
++		if (s->file_size > s->memory_size ||
++		    s->address + s->memory_size < s->address) {
++			return MARBLE_MDT_BAD_HEADERS;
++		}
++		if (!s->memory_size) {
++			continue;
++		}
++		for (unsigned j = 0; j < i; j++) {
++			const marble_mdt_segment_t *old = &image->segment[j];
++			if (old->load && overlaps(old->address, old->memory_size,
++			    s->address, s->memory_size)) {
++				return MARBLE_MDT_BAD_HEADERS;
++			}
++		}
++		s->load = 1;
++		if (s->flags & MARBLE_MDT_RELOCATABLE) {
++			image->relocatable = 1;
++		}
++		if (s->address < lo) {
++			lo = s->address;
++		}
++		if (s->address + s->memory_size > hi) {
++			hi = s->address + s->memory_size;
++		}
++	}
++	if (image->hash < 0) {
++		return MARBLE_MDT_NO_HASH;
++	}
++	if (hi == 0) {
++		return MARBLE_MDT_NO_SEGMENTS;
++	}
++	image->header_size = image->segment[0].file_size;
++	if (!image->header_size ||
++	    !fits(0, image->header_size, file_size) ||
++	    image->header_size < phoff + (uint64_t)phentsize * phnum) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	image->min_address = lo;
++	image->max_address = hi;
++	if (!valid_image(image)) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	*out = *image;
++	return MARBLE_MDT_OK;
++}
++
++uint64_t
++marble_mdt_metadata_size(const marble_mdt_image_t *image)
++{
++	return valid_image(image) ?
++	       image->header_size + image->segment[image->hash].file_size : 0;
++}
++
++int
++marble_mdt_metadata(const marble_mdt_image_t *image, marble_mdt_read_t read,
++    void *context, uint8_t *to, uint64_t capacity)
++{
++	if (!valid_image(image) || !read || !to) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	const marble_mdt_segment_t *hash = &image->segment[image->hash];
++	if (capacity < marble_mdt_metadata_size(image)) {
++		return MARBLE_MDT_TOO_SMALL;
++	}
++	uint64_t hash_offset;
++	if (image->header_size + hash->file_size == image->file_size) {
++		hash_offset = image->header_size;
++	} else if (fits(hash->file_offset, hash->file_size, image->file_size)) {
++		hash_offset = hash->file_offset;
++	} else {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	if (read(context, 0, to, (size_t)image->header_size) ||
++	    read(context, hash_offset, to + image->header_size,
++	    (size_t)hash->file_size)) {
++		return MARBLE_MDT_READ_ERROR;
++	}
++	return MARBLE_MDT_OK;
++}
++
++uint64_t
++marble_mdt_span(const marble_mdt_image_t *image)
++{
++	return valid_image(image) ?
++	       ((image->max_address + 0xfff) & ~0xfffull) - image->min_address : 0;
++}
++
++int
++marble_mdt_place(const marble_mdt_image_t *image, unsigned index,
++    uint64_t region_base, uint64_t region_size, uint64_t *offset)
++{
++	if (!valid_image(image) || !offset ||
++	    !fits(region_base, region_size, UINT64_MAX) ||
++	    index >= image->count || !image->segment[index].load) {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	const marble_mdt_segment_t *s = &image->segment[index];
++	if (!s->memory_size || s->file_size > s->memory_size ||
++	    !fits(s->address, s->memory_size, image->max_address)) {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	uint64_t at;
++	if (image->relocatable) {
++		if (s->address < image->min_address) {
++			return MARBLE_MDT_OUTSIDE;
++		}
++		at = s->address - image->min_address;
++	} else if (s->address >= region_base) {
++		at = s->address - region_base;
++	} else {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	if (!fits(at, s->memory_size, region_size) ||
++	    (s->file_size && !fits(s->file_offset, s->file_size,
++	    image->file_size))) {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	*offset = at;
++	return MARBLE_MDT_OK;
++}
++
++int
++marble_mdt_split(marble_mdt_split_t *out, const uint8_t *headers,
++    size_t length)
++{
++	marble_mdt_split_t parsed = { 0 };
++	marble_mdt_split_t *split = &parsed;
++	if (!out) {
++		return MARBLE_MDT_READ_ERROR;
++	}
++	*out = (marble_mdt_split_t){ 0 };
++	if (!headers) {
++		return MARBLE_MDT_READ_ERROR;
++	}
++	*split = (marble_mdt_split_t){ 0 };
++	if (length < 52 || headers[0] != 0x7f || headers[1] != 'E' ||
++	    headers[2] != 'L' || headers[3] != 'F' || headers[5] != 1 ||
++	    headers[6] != 1 ||
++	    (headers[4] != 1 && headers[4] != 2)) {
++		return length < 52 ? MARBLE_MDT_TOO_SMALL : MARBLE_MDT_NOT_ELF;
++	}
++	const int elf64 = headers[4] == 2;
++	if (elf64 && length < 64) {
++		return MARBLE_MDT_TOO_SMALL;
++	}
++	const uint64_t phoff = elf64 ? le64(headers + 32) : le32(headers + 28);
++	const unsigned phentsize = elf64 ? le16(headers + 54) : le16(headers + 42);
++	const unsigned phnum = elf64 ? le16(headers + 56) : le16(headers + 44);
++	const unsigned ehsize = elf64 ? le16(headers + 52) : le16(headers + 40);
++	if (phnum > MARBLE_MDT_MAX_SEGMENTS) {
++		return MARBLE_MDT_TOO_MANY;
++	}
++	if (ehsize != (elf64 ? 64u : 52u) || phoff < ehsize ||
++	    le32(headers + 20) != 1 ||
++	    phentsize != (elf64 ? 56u : 32u) || !phnum ||
++	    !fits(phoff, (uint64_t)phentsize * phnum, length)) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	split->count = phnum;
++	for (unsigned i = 0; i < phnum; i++) {
++		const uint8_t *p = headers + phoff + (uint64_t)i * phentsize;
++		const uint64_t offset = elf64 ? le64(p + 8) : le32(p + 4);
++		const uint64_t size = elf64 ? le64(p + 32) : le32(p + 16);
++		if (offset + size < offset) {
++			return MARBLE_MDT_BAD_HEADERS;
++		}
++		for (unsigned j = 0; j < i; j++) {
++			if (overlaps(offset, size, split->piece[j].offset,
++			    split->piece[j].size)) {
++				return MARBLE_MDT_BAD_HEADERS;
++			}
++		}
++		split->piece[i].offset = offset;
++		split->piece[i].size = size;
++		if (size && offset + size > split->size) {
++			split->size = offset + size;
++		}
++	}
++	if (split->piece[0].offset || split->piece[0].size > length ||
++	    split->piece[0].size < phoff + (uint64_t)phentsize * phnum) {
++		return MARBLE_MDT_BAD_HEADERS;
++	}
++	*out = *split;
++	return MARBLE_MDT_OK;
++}
++
++int
++marble_mdt_split_read(const marble_mdt_split_t *split,
++    marble_mdt_piece_read_t read, void *context, uint64_t offset,
++    void *to, size_t length)
++{
++	uint8_t *out = to;
++	if (!split || !read || (!to && length) ||
++	    !split->count || split->count > MARBLE_MDT_MAX_SEGMENTS ||
++	    !fits(offset, length, split->size)) {
++		return MARBLE_MDT_OUTSIDE;
++	}
++	for (unsigned i = 0; i < split->count; i++) {
++		if (!fits(split->piece[i].offset, split->piece[i].size,
++		    split->size)) {
++			return MARBLE_MDT_BAD_HEADERS;
++		}
++		for (unsigned j = 0; j < i; j++) {
++			if (overlaps(split->piece[i].offset, split->piece[i].size,
++			    split->piece[j].offset, split->piece[j].size)) {
++				return MARBLE_MDT_BAD_HEADERS;
++			}
++		}
++	}
++	while (length) {
++		uint64_t take = length, gap_end = split->size;
++		int hit = -1;
++		for (unsigned i = 0; i < split->count; i++) {
++			const uint64_t at = split->piece[i].offset;
++			const uint64_t size = split->piece[i].size;
++			if (!size) {
++				continue;
++			}
++			if (offset >= at && offset - at < size) {
++				hit = (int)i;
++				break;
++			}
++			if (at > offset && at < gap_end) {
++				gap_end = at;
++			}
++		}
++		if (hit >= 0) {
++			const uint64_t left =
++			    split->piece[hit].offset + split->piece[hit].size - offset;
++			if (take > left) {
++				take = left;
++			}
++			if (read(context, (unsigned)hit,
++			    offset - split->piece[hit].offset, out, (size_t)take)) {
++				return MARBLE_MDT_READ_ERROR;
++			}
++		} else {
++			if (take > gap_end - offset) {
++				take = gap_end - offset;
++			}
++			for (uint64_t i = 0; i < take; i++) {
++				out[i] = 0;
++			}
++		}
++		out += take;
++		offset += take;
++		length -= (size_t)take;
++	}
++	return MARBLE_MDT_OK;
++}
++
++void
++marble_mdt_witness(void (*emit)(const char *, int))
++{
++	static const char line[] = "MARBLE MDT0399: codec=2 hardware=0\n";
++	if (emit) {
++		emit(line, (int)sizeof(line) - 1);
++	}
++}
+diff --git a/bsd/dev/marble_mdt.h b/bsd/dev/marble_mdt.h
+new file mode 100644
+index 0000000..e514d4a
+--- /dev/null
++++ b/bsd/dev/marble_mdt.h
+@@ -0,0 +1,83 @@
++/*
++ * SPDX-License-Identifier: BSD-2-Clause-Patent
++ *
++ * Copyright (c) 2026, UniXNU contributors. All rights reserved.
++ * Derived from UniXNU package/QcomMdt.c/.h; see LICENSE.marble-qcom.
 + *
 + * Qualcomm MDT/MBN parser.  This is deliberately a pure codec: it reads
 + * bytes through callbacks and never maps hardware, allocates memory, or calls
@@ -90,307 +558,27 @@ index 0000000..6c57e52
 +int marble_mdt_split_read(const marble_mdt_split_t *, marble_mdt_piece_read_t,
 +    void *, uint64_t, void *, size_t);
 +
++/* Availability witness only, not a firmware or hardware readiness result. */
++void marble_mdt_witness(void (*)(const char *, int));
++
 +#endif /* _BSD_DEV_MARBLE_MDT_H_ */
-diff --git a/bsd/dev/marble_mdt.c b/bsd/dev/marble_mdt.c
-new file mode 100644
-index 0000000..2e0507d
---- /dev/null
-+++ b/bsd/dev/marble_mdt.c
-@@ -0,0 +1,297 @@
-+/*
-+ * SPDX-License-Identifier: BSD-2-Clause-Patent
-+ *
-+ * Pure Qualcomm MDT/MBN codec.  No PAS call is made here.  In particular,
-+ * metadata placement and MPSS ownership must be decided by the modem bring-up
-+ * layer after this parser succeeds.
-+ */
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+index 0ba6b72..b249476 100644
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -45,6 +45,7 @@
+ #include <pexpert/arm64/marble_fixed_profile.h>
+ #include <libkern/libkern.h>
+ #include <machine/atomic.h>
 +#include "marble_mdt.h"
-+
-+#define PT_LOAD 1u
-+
-+static uint16_t
-+le16(const uint8_t *p)
-+{
-+	return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
-+}
-+
-+static uint32_t
-+le32(const uint8_t *p)
-+{
-+	return (uint32_t)le16(p) | ((uint32_t)le16(p + 2) << 16);
-+}
-+
-+static uint64_t
-+le64(const uint8_t *p)
-+{
-+	return (uint64_t)le32(p) | ((uint64_t)le32(p + 4) << 32);
-+}
-+
-+static int
-+fits(uint64_t at, uint64_t length, uint64_t size)
-+{
-+	return at <= size && length <= size - at;
-+}
-+
-+int
-+marble_mdt_parse(marble_mdt_image_t *image, uint64_t file_size,
-+    marble_mdt_read_t read, void *context)
-+{
-+	uint8_t e[64];
-+
-+	if (!image || !read) {
-+		return MARBLE_MDT_READ_ERROR;
-+	}
-+	*image = (marble_mdt_image_t){ 0 };
-+	image->hash = -1;
-+	image->file_size = file_size;
-+	if (file_size < 52 ||
-+	    read(context, 0, e, file_size < 64 ? 52 : 64)) {
-+		return file_size < 52 ? MARBLE_MDT_TOO_SMALL : MARBLE_MDT_READ_ERROR;
-+	}
-+	if (e[0] != 0x7f || e[1] != 'E' || e[2] != 'L' || e[3] != 'F' ||
-+	    e[5] != 1) {
-+		return MARBLE_MDT_NOT_ELF;
-+	}
-+	const int elf64 = e[4] == 2;
-+	if (!elf64 && e[4] != 1) {
-+		return MARBLE_MDT_NOT_ELF;
-+	}
-+	if (elf64 && file_size < 64) {
-+		return MARBLE_MDT_TOO_SMALL;
-+	}
-+	const uint64_t phoff = elf64 ? le64(e + 32) : le32(e + 28);
-+	const unsigned phentsize = elf64 ? le16(e + 54) : le16(e + 42);
-+	const unsigned phnum = elf64 ? le16(e + 56) : le16(e + 44);
-+	if (phentsize != (elf64 ? 56u : 32u) || !phnum) {
-+		return MARBLE_MDT_BAD_HEADERS;
-+	}
-+	if (phnum > MARBLE_MDT_MAX_SEGMENTS ||
-+	    !fits(phoff, (uint64_t)phentsize * phnum, file_size)) {
-+		return phnum > MARBLE_MDT_MAX_SEGMENTS ?
-+		    MARBLE_MDT_TOO_MANY : MARBLE_MDT_BAD_HEADERS;
-+	}
-+	image->elf64 = (uint8_t)elf64;
-+	image->count = phnum;
-+	uint64_t lo = UINT64_MAX, hi = 0;
-+	for (unsigned i = 0; i < phnum; i++) {
-+		uint8_t p[56];
-+		if (read(context, phoff + (uint64_t)i * phentsize, p, phentsize)) {
-+			return MARBLE_MDT_READ_ERROR;
-+		}
-+		marble_mdt_segment_t *s = &image->segment[i];
-+		const uint32_t type = le32(p);
-+		if (elf64) {
-+			s->flags = le32(p + 4);
-+			s->file_offset = le64(p + 8);
-+			s->address = le64(p + 24);
-+			s->file_size = le64(p + 32);
-+			s->memory_size = le64(p + 40);
-+		} else {
-+			s->file_offset = le32(p + 4);
-+			s->address = le32(p + 12);
-+			s->file_size = le32(p + 16);
-+			s->memory_size = le32(p + 20);
-+			s->flags = le32(p + 24);
-+		}
-+		if ((s->flags & MARBLE_MDT_TYPE_MASK) == MARBLE_MDT_TYPE_HASH) {
-+			if (image->hash < 0) {
-+				image->hash = (int)i;
-+			}
-+			continue;
-+		}
-+		if (type != PT_LOAD || !s->memory_size) {
-+			continue;
-+		}
-+		if (s->file_size > s->memory_size ||
-+		    s->address + s->memory_size < s->address) {
-+			return MARBLE_MDT_BAD_HEADERS;
-+		}
-+		s->load = 1;
-+		if (s->flags & MARBLE_MDT_RELOCATABLE) {
-+			image->relocatable = 1;
-+		}
-+		if (s->address < lo) {
-+			lo = s->address;
-+		}
-+		if (s->address + s->memory_size > hi) {
-+			hi = s->address + s->memory_size;
-+		}
-+	}
-+	if (image->hash < 0) {
-+		return MARBLE_MDT_NO_HASH;
-+	}
-+	if (hi == 0) {
-+		return MARBLE_MDT_NO_SEGMENTS;
-+	}
-+	image->header_size = image->segment[0].file_size;
-+	if (!image->header_size ||
-+	    !fits(0, image->header_size, file_size) ||
-+	    image->header_size < phoff + (uint64_t)phentsize * phnum) {
-+		return MARBLE_MDT_BAD_HEADERS;
-+	}
-+	image->min_address = lo;
-+	image->max_address = hi;
-+	return MARBLE_MDT_OK;
-+}
-+
-+uint64_t
-+marble_mdt_metadata_size(const marble_mdt_image_t *image)
-+{
-+	return image->header_size + image->segment[image->hash].file_size;
-+}
-+
-+int
-+marble_mdt_metadata(const marble_mdt_image_t *image, marble_mdt_read_t read,
-+    void *context, uint8_t *to, uint64_t capacity)
-+{
-+	const marble_mdt_segment_t *hash = &image->segment[image->hash];
-+	if (capacity < marble_mdt_metadata_size(image)) {
-+		return MARBLE_MDT_TOO_SMALL;
-+	}
-+	uint64_t hash_offset;
-+	if (image->header_size + hash->file_size == image->file_size) {
-+		hash_offset = image->header_size;
-+	} else if (fits(hash->file_offset, hash->file_size, image->file_size)) {
-+		hash_offset = hash->file_offset;
-+	} else {
-+		return MARBLE_MDT_OUTSIDE;
-+	}
-+	if (read(context, 0, to, (size_t)image->header_size) ||
-+	    read(context, hash_offset, to + image->header_size,
-+	    (size_t)hash->file_size)) {
-+		return MARBLE_MDT_READ_ERROR;
-+	}
-+	return MARBLE_MDT_OK;
-+}
-+
-+uint64_t
-+marble_mdt_span(const marble_mdt_image_t *image)
-+{
-+	return ((image->max_address + 0xfff) & ~0xfffull) - image->min_address;
-+}
-+
-+int
-+marble_mdt_place(const marble_mdt_image_t *image, unsigned index,
-+    uint64_t region_base, uint64_t region_size, uint64_t *offset)
-+{
-+	if (index >= image->count || !image->segment[index].load) {
-+		return MARBLE_MDT_OUTSIDE;
-+	}
-+	const marble_mdt_segment_t *s = &image->segment[index];
-+	uint64_t at;
-+	if (image->relocatable) {
-+		if (s->address < image->min_address) {
-+			return MARBLE_MDT_OUTSIDE;
-+		}
-+		at = s->address - image->min_address;
-+	} else if (s->address >= region_base) {
-+		at = s->address - region_base;
-+	} else {
-+		return MARBLE_MDT_OUTSIDE;
-+	}
-+	if (!fits(at, s->memory_size, region_size) ||
-+	    (s->file_size && !fits(s->file_offset, s->file_size,
-+	    image->file_size))) {
-+		return MARBLE_MDT_OUTSIDE;
-+	}
-+	*offset = at;
-+	return MARBLE_MDT_OK;
-+}
-+
-+int
-+marble_mdt_split(marble_mdt_split_t *split, const uint8_t *headers,
-+    size_t length)
-+{
-+	if (!split || !headers) {
-+		return MARBLE_MDT_READ_ERROR;
-+	}
-+	*split = (marble_mdt_split_t){ 0 };
-+	if (length < 52 || headers[0] != 0x7f || headers[1] != 'E' ||
-+	    headers[2] != 'L' || headers[3] != 'F' || headers[5] != 1 ||
-+	    (headers[4] != 1 && headers[4] != 2)) {
-+		return length < 52 ? MARBLE_MDT_TOO_SMALL : MARBLE_MDT_NOT_ELF;
-+	}
-+	const int elf64 = headers[4] == 2;
-+	if (elf64 && length < 64) {
-+		return MARBLE_MDT_TOO_SMALL;
-+	}
-+	const uint64_t phoff = elf64 ? le64(headers + 32) : le32(headers + 28);
-+	const unsigned phentsize = elf64 ? le16(headers + 54) : le16(headers + 42);
-+	const unsigned phnum = elf64 ? le16(headers + 56) : le16(headers + 44);
-+	if (phentsize != (elf64 ? 56u : 32u) || !phnum ||
-+	    phnum > MARBLE_MDT_MAX_SEGMENTS ||
-+	    !fits(phoff, (uint64_t)phentsize * phnum, length)) {
-+		return MARBLE_MDT_BAD_HEADERS;
-+	}
-+	split->count = phnum;
-+	for (unsigned i = 0; i < phnum; i++) {
-+		const uint8_t *p = headers + phoff + (uint64_t)i * phentsize;
-+		const uint64_t offset = elf64 ? le64(p + 8) : le32(p + 4);
-+		const uint64_t size = elf64 ? le64(p + 32) : le32(p + 16);
-+		if (offset + size < offset) {
-+			return MARBLE_MDT_BAD_HEADERS;
-+		}
-+		split->piece[i].offset = offset;
-+		split->piece[i].size = size;
-+		if (size && offset + size > split->size) {
-+			split->size = offset + size;
-+		}
-+	}
-+	if (split->piece[0].offset ||
-+	    split->piece[0].size < phoff + (uint64_t)phentsize * phnum) {
-+		return MARBLE_MDT_BAD_HEADERS;
-+	}
-+	return MARBLE_MDT_OK;
-+}
-+
-+int
-+marble_mdt_split_read(const marble_mdt_split_t *split,
-+    marble_mdt_piece_read_t read, void *context, uint64_t offset,
-+    void *to, size_t length)
-+{
-+	uint8_t *out = to;
-+	if (!split || !read || !to || !fits(offset, length, split->size)) {
-+		return MARBLE_MDT_OUTSIDE;
-+	}
-+	while (length) {
-+		uint64_t take = length, gap_end = split->size;
-+		int hit = -1;
-+		for (unsigned i = 0; i < split->count; i++) {
-+			const uint64_t at = split->piece[i].offset;
-+			const uint64_t size = split->piece[i].size;
-+			if (!size) {
-+				continue;
-+			}
-+			if (offset >= at && offset - at < size) {
-+				hit = (int)i;
-+				break;
-+			}
-+			if (at > offset && at < gap_end) {
-+				gap_end = at;
-+			}
-+		}
-+		if (hit >= 0) {
-+			const uint64_t left =
-+			    split->piece[hit].offset + split->piece[hit].size - offset;
-+			if (take > left) {
-+				take = left;
-+			}
-+			if (read(context, (unsigned)hit,
-+			    offset - split->piece[hit].offset, out, (size_t)take)) {
-+				return MARBLE_MDT_READ_ERROR;
-+			}
-+		} else {
-+			if (take > gap_end - offset) {
-+				take = gap_end - offset;
-+			}
-+			for (uint64_t i = 0; i < take; i++) {
-+				out[i] = 0;
-+			}
-+		}
-+		out += take;
-+		offset += take;
-+		length -= (size_t)take;
-+	}
-+	return MARBLE_MDT_OK;
-+}
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ /* osfmk/arm/machine_routines.h, not exported to the BSD layer */
+@@ -891,6 +892,7 @@ marble_log_config(void)
+ 	uint32_t stamp = 0;
+ 
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
++	marble_mdt_witness(marble_log_append);
+ 	{
+ 		static const char fixed_line[] = MARBLE_FIXED_PROFILE_MARKER;
+ 

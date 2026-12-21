@@ -173,7 +173,12 @@ def main():
     profile = (args.source / 'pexpert/pexpert/arm64/marble_fixed_profile.h').read_text()
     pe = (args.source / 'pexpert/gen/bootargs.c').read_text()
     ufs = (args.source / 'bsd/dev/marble_ufs.c').read_text()
-    code = (STUB + profile
+    codecs = [name for name in ('marble_mdt', 'marble_qcom_ipc')
+              if f'{name}_witness(' in ufs]
+    declarations = ''.join(
+        f'#include "{name}.h"\n' for name in codecs
+    )
+    code = (STUB + declarations + profile
             + pe[pe.index('typedef boolean_t (*argsep_func_t)'):pe.index('boolean_t\nPE_imgsrc_mount_supported')]
             + pe[pe.index('boolean_t\nget_range_bounds('):]
             + ufs[ufs.index('static void\nmarble_log_config('):ufs.index('/* Root device for rd=ufsroot0')]
@@ -186,7 +191,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / 'profile'
         for define in ([], ['-DARM64_BOARD_CONFIG_MARBLE']):
-            cc = ['clang', '-std=c11', '-Wall', '-Wextra', '-Wformat=2', '-Werror', *define, '-x', 'c', '-']
+            cc = ['clang', '-std=c11', '-Wall', '-Wextra', '-Wformat=2', '-Werror',
+                  *define, '-I', str(args.source / 'bsd/dev'),
+                  *[str(args.source / f'bsd/dev/{name}.c') for name in codecs],
+                  '-x', 'c', '-']
             subprocess.run([*cc, '-fsyntax-only'], input=code, text=True, check=True)
             subprocess.run([*cc, '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-o', exe],
                            input=code, text=True, check=True)

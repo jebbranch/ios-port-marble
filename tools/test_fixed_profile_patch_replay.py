@@ -14,6 +14,9 @@ REPLAY_PATHS = (
     "bsd/dev/marble_kernel_firmware.c",
     "bsd/dev/marble_mdt.c",
     "bsd/dev/marble_mdt.h",
+    "bsd/dev/LICENSE.marble-qcom",
+    "bsd/dev/marble_qcom_ipc.c",
+    "bsd/dev/marble_qcom_ipc.h",
 )
 PROFILE_PATHS = (
     "bsd/dev/marble_ufs.c",
@@ -57,8 +60,16 @@ def replay_new_files(work, output):
             assert b"sa_pas_reset_after_query" in target.read_bytes()
         elif relpath.endswith("marble_kernel_firmware.c"):
             assert b'{"libvulkan.bin"' in target.read_bytes()
-        else:
+        elif relpath.endswith("marble_mdt.h"):
             assert b"marble_mdt_parse" in target.read_bytes()
+        elif relpath.endswith("marble_qcom_ipc.c"):
+            data = target.read_bytes()
+            assert b"marble_smem_partition" in data
+            assert b"MARBLE QCOMIPC0400" in data
+        elif relpath.endswith("marble_qcom_ipc.h"):
+            assert b"marble_smp2p_service" in target.read_bytes()
+        else:
+            assert b"BSD-2-Clause-Patent" in target.read_bytes()
         output.append(f"PASS {relpath}: " + ", ".join(applied))
 
 
