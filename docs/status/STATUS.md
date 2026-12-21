@@ -75,6 +75,12 @@ scratch 与本地 owner gate 冲突，且依赖缺失的 MPSS/RMTFS 输入并耦
 没有复制代码、构建或启动。详情及下一步离线门见
 [`UniXNU cellular review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
 
+已开始安全实现切片：0399 将纯 MDT/MBN parser（ELF32/ELF64、metadata、
+relocatable span/place、split `.bNN` 读取）加入 XNU patch chain，并以 strict
+Clang/ASan/UBSan 主机测试覆盖；它不调用 PAS、不映射硬件、不启动 MPSS。下一步
+继续导入 SMEM/SMP2P/GLINK/QRTR 等纯协议层，仍不跨越低 PA ownership 和 PAS4
+unsupported 门。
+
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
 [`build`](../../verify/wifi-ui-0394-20261220/build.md) 和

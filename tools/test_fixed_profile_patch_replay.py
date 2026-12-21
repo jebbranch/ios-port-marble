@@ -12,6 +12,8 @@ PATCHES = ROOT / "xnu/patches"
 REPLAY_PATHS = (
     "bsd/dev/marble_adsp.c",
     "bsd/dev/marble_kernel_firmware.c",
+    "bsd/dev/marble_mdt.c",
+    "bsd/dev/marble_mdt.h",
 )
 PROFILE_PATHS = (
     "bsd/dev/marble_ufs.c",
@@ -53,8 +55,10 @@ def replay_new_files(work, output):
         if relpath.endswith("marble_adsp.c"):
             assert b"PASQ1 BEGIN" in target.read_bytes()
             assert b"sa_pas_reset_after_query" in target.read_bytes()
-        else:
+        elif relpath.endswith("marble_kernel_firmware.c"):
             assert b'{"libvulkan.bin"' in target.read_bytes()
+        else:
+            assert b"marble_mdt_parse" in target.read_bytes()
         output.append(f"PASS {relpath}: " + ", ".join(applied))
 
 

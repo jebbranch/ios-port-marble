@@ -1,0 +1,3 @@
+PASS: MDT ELF32/64 parse, metadata, relocatable placement, split map and bounds
+PASS: MDT ELF32/64 parse, metadata, relocatable placement, split map and bounds
+PASS: strict MDT codec host tests (ELF32/ELF64, metadata, split, placement)

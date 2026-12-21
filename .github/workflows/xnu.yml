@@ -36,6 +36,7 @@ on:
       - "tools/test_fixed_profile_patch_replay.py"
       - "tools/test_marble_profile.py"
       - "tools/test_pas_query_block.py"
+      - "tools/test_marble_mdt.py"
       - "scripts/marble_profile.py"
       - "scripts/mkimage.sh"
       - "scripts/mkpayload.py"
@@ -227,6 +228,7 @@ jobs:
           python3 -I tools/test_marble_profile.py --source dxb/xnu
           python3 -I tools/test_pas_query_block.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
+          python3 -I tools/test_marble_mdt.py --source dxb/xnu
 
           # A patch can also "apply" while a later edit reverts it.  Check
           # the built kernel for one marker per recent patch that must be

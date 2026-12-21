@@ -68,6 +68,19 @@ unsupported result through normal vendor-supported configuration only. If the
 target still reports unsupported, stop; do not bypass TZ policy or call PAS
 init/auth.
 
+The first safe implementation slice is now in the main patch chain as
+`0399-marble-modem-mdt-codec.patch`: a pure XNU-side MDT/MBN parser with
+metadata extraction, relocatable span/placement and split `.bNN` reading. It
+does not call PAS or map hardware. Strict host tests cover synthetic ELF32/ELF64
+images, metadata bytes, split reconstruction and bounds; this is a foundation
+for the later MPSS worker, not modem enablement.
+
+The resulting source files are `bsd/dev/marble_mdt.c` and
+`bsd/dev/marble_mdt.h`; the replay output is in
+[`patch-replay-0399.txt`](patch-replay-0399.txt) and the host output in
+[`mdt-codec-test.txt`](mdt-codec-test.txt). The patch replay also verifies that
+0399 applies cleanly after the existing 0396/0398 chain.
+
 Evidence:
 
 - [0396 PAS result](result.md) and

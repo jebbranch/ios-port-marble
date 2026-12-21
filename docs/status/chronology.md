@@ -129,6 +129,12 @@ PAS4 support 为 false；参考 metadata/RMTFS scratch 落入本机 FDT
 构建、设备访问或 boot。详见
 [`reference review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
 
+随后开始基带安全实现切片：0399 将纯 Qualcomm MDT/MBN parser 加入 patch
+chain，覆盖 ELF32/ELF64 header/hash metadata、可重定位 span/placement 与
+split `.bNN` 读取；strict host tests 和 XNU source `-Werror` syntax check
+通过。没有 PAS 调用、硬件映射、固件输入或设备访问；低 PA ownership 与
+PAS4 unsupported 仍是后续独立门。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit
