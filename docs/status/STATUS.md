@@ -14,20 +14,31 @@
 不是已证实根因。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
 
 0396 的只读 PAS 查询镜像已完成主机侧构建与最终静态预检，带 `marblereboot=1`。
-仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；结果写 ring 后由查询线程
-同步并请求 PSCI reset，尚无设备侧支持结果。中间版本因 SCM INFO 调用 convention、
+仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；identity-matched ring 中
+INFO 可用、PAS 4/12 均由 TZ 返回 unsupported（`x0=0, x1=0`），无 unknown/error，
+`firmware=0`。查询线程同步 ring 并请求 PSCI reset，设备已回 Recovery。
+中间版本因 SCM INFO 调用 convention、
 旧 prelink 和缺少 PASQ 专用自动复位被否决；最终版使用标准 SMC64，并按本轮内核
 重算 `prelink.rel`。Recovery/存储/ring 严格前检通过后，已在 2026-12-21
 02:29:57–02:29:59 +08:00 完成唯一一次 RAM-only 启动，Sending/Booting 均
-`OKAY`；现在等待镜像自身复位与身份匹配 ring。独立 PASQ 启动 **1/1**，
-identity-matched ring 已证 INFO 可用、PAS 4/12 均由 TZ 返回 unsupported
-（`x0=0, x1=0`），无 unknown/error，`firmware=0`；随后有 PSCI reset marker，
-设备回到 Android 再由标准 reboot 进入 Recovery。HFSX 仍完整，free blocks
-未变。独立 PASQ 启动 **1/1**，不自动重试；Wi-Fi/GPU/audio profile 均未启用，
+`OKAY`；新 ring 身份匹配且 PSCI reset marker 已记录，设备回到 Android 再由
+标准 reboot 进入 Recovery。独立 PASQ 启动 **1/1**。
+HFSX 仍完整，free blocks 未变。该诊断不自动重试；Wi-Fi/GPU/audio profile 均未启用，
 原子系统预算不变。详见
 [`0396 build`](../../verify/sensor-modem-0396/build.md) 与
 [`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json) 与
 [`0396 result`](../../verify/sensor-modem-0396/result.md)。
+
+当前进行 0398 boot-args 收缩：`cpus=8` 固定为内核常量；serial/GICR/watchdog、
+UFS root 选择/范围/写权限及 audio-install/Wi-Fi 诊断等级进入编译期
+`MARBLE_FIXED_PROFILE`。matching boot-args 不再发到镜像，冲突值由打包器拒绝；
+运行时 PE 解析也不能覆盖内核 profile。主机测试已验证无参数解析、冲突忽略、
+跨非-marble构建隔离与短 cmdline；0398 隔离全量构建已推进到 source patch
+和 bootstrap 阶段，但本机没有完成新的 kernel/image：首次手动 make 漏了 DXB
+的 `BUILD_WERROR=0`，第二次按正确 flags 又被旧 DXB 的 bootstrap 依赖/环境
+流程阻塞。profile 源文件本身没有编译错误，0396+0398 clean replay、strict
+PE/profile ASan/UBSan 和打包器测试均通过；因此当前仍不能把 0398 称为可启动
+产物，也没有启动设备。详见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 
 完整 0394 判据、构建记录和静态报告见
 [`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
@@ -504,8 +515,11 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | 🟡 只读 PASQ 镜像待授权启动 | 0396 只查询标准 SMC64 `INFO_IS_CALL_AVAILABLE` 与 PAS 4/12 支持位，唯一 result marker 通过静态镜像核验；未启动、结果仍未知。低 PA metadata 归属仍未证，因此固件 PAS init/memory setup 继续禁止 |
+| 基带 / modem | 🟠 TZ 不支持 PAS 4 | 0396 identity-matched ring 中 INFO 可用，PAS 4 返回 `x0=0,x1=0`；无固件 bring-up。低 PA ownership 和其他启动门仍未证，不尝试认证绕过 |
 | 传感器 / SLPI | 🟡 协议层仅主机可用 | 已固定外部分支 commit 并原样导入 SSC/QMI codec；strict + ASan/UBSan 主机测试覆盖 framing、SUID、report/sample/proximity 与畸形边界。未接入内核、SLPI transport/firmware、IOHID 或 CoreMotion；运行态仍未开始 |
+
+0396 同轮查询 PAS 12 也返回 `x0=0,x1=0`；这只表示 TZ 报告该 PAS 不支持，
+不能据此说传感器硬件不存在，也不代表 SSC/QMI codec 的主机测试变成运行态支持。
 
 0395 是纯主机审计，不接触设备。检查器、合成测试、FDT/ADT 结果和移植边界见
 [`sensor-modem-0395 plan`](../../verify/sensor-modem-0395/plan.md) 与

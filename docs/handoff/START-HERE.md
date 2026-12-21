@@ -13,6 +13,9 @@
 - 不主动 collapse GPU；
 - 一次开机一个会话；
 - 每次开机前完成本地验证，判据表先写死再开机。
+- `cpus=8` 是内核常量；serial/GICR/watchdog/UFS root 范围与写权限、
+  audio-install/Wi-Fi 诊断参数来自编译期 Marble profile，不通过 cmdline 调节。
+  改配置必须重编内核；详情见 [`marble-fixed-profile.md`](../reference/marble-fixed-profile.md)。
 
 ## 2. 你需要
 

@@ -20,6 +20,11 @@ NOP = bytes.fromhex("1f2003d5")
 BOOT_HEADER = struct.Struct("<8sIIII4II1536sI")
 FW_HEADER = struct.Struct("<8sIIII")
 FW_ENTRY = struct.Struct("<32sII")
+FIXED_PROFILE_MARKER = (
+    b"MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 "
+    b"wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 "
+    b"ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n"
+)
 
 
 def require(condition, message):
@@ -65,6 +70,9 @@ def verify(args):
     reset_marker = args.reset_marker.encode("ascii")
     require(raw.count(reset_marker) == kernel.count(reset_marker) == 1,
             "PAS reset marker is not unique in raw/patched kernel")
+    require(raw.count(FIXED_PROFILE_MARKER) ==
+            kernel.count(FIXED_PROFILE_MARKER) == 1,
+            "fixed compile-time profile marker is not unique in raw/patched kernel")
     require(b"marblepasq" in kernel, "kernel lacks the PASQ boot-arg parser")
 
     payload = args.payload.read_bytes()
@@ -81,10 +89,17 @@ def verify(args):
             "marblepasq=1 is not present exactly once")
     require(cmdline.split().count("marblereboot=1") == 1,
             "marblereboot=1 is not present exactly once")
-    require(cmdline.split().count("marblereboot=1") == 1,
-            "marblereboot=1 is not present exactly once")
     require(cmdline.split().count("marbleadsp=0") == 1,
             "ADSP firmware bring-up must remain disabled")
+    enabled_keys = [word.partition("=")[0] for word in cmdline.split()]
+    fixed_keys = {
+        "serial", "cpus", "gicrstride", "wdt", "rd", "ufsroot",
+        "ufsroot_lba", "ufsroot_blocks", "ufsrw", "rootrw",
+        "marbleaudioinstall", "marblewififw", "marblewifimhi",
+        "marblewifidrv",
+    }
+    require(not fixed_keys.intersection(enabled_keys),
+            "compile-time marble profile argument leaked into cmdline")
     forbidden_keys = {
         "marblewifi", "marblegpu", "marblemetal", "marble-audio",
         "marbleaudioinstall", "marbletorch",
@@ -182,6 +197,8 @@ def verify(args):
             "boot image ramdisk differs from built shim ramdisk")
     require(len(boot) == ramdisk_start + ((ramdisk_size + 4095) // 4096) * 4096 +
             signature_size, "unexpected bytes after boot image")
+    require(boot.count(FIXED_PROFILE_MARKER) == 1,
+            "fixed compile-time profile marker is not unique in final image")
     require(boot.count(marker) == 1, "PAS result marker is not unique in final image")
     require(boot.count(reset_marker) == 1,
             "PAS reset marker is not unique in final image")
@@ -224,6 +241,9 @@ def verify(args):
         "pas_reset_marker": args.reset_marker,
         "pas_reset_marker_kernel_count": kernel.count(reset_marker),
         "pas_reset_marker_image_count": boot.count(reset_marker),
+        "fixed_profile_marker": FIXED_PROFILE_MARKER.decode("ascii").rstrip("\n"),
+        "fixed_profile_marker_kernel_count": kernel.count(FIXED_PROFILE_MARKER),
+        "fixed_profile_marker_image_count": boot.count(FIXED_PROFILE_MARKER),
         "prelink": prelink,
     }
 

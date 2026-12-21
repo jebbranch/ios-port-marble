@@ -53,6 +53,25 @@ PAS query 不需要 metadata，但后续固件启动仍 blocked。判据、实�
 [`device preflight`](../../verify/sensor-modem-0396/preflight-launch.json)、
 [`result`](../../verify/sensor-modem-0396/result.md)。
 
+## 2026-12-21 · 0398 缩短 boot-args 并固化 Marble 内核 profile
+
+按用户选择 B，`cpus=8` 作为独立内核常量；其余
+`serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata`
+`ufsroot_lba=0x3603600 ufsroot_blocks=5243387 ufsrw=1 rootrw=1`
+`marbleaudioinstall=1 marblewififw=3 marblewifimhi=30 marblewifidrv=4`
+集中到 marble 编译期 profile。PE parser 在 cmdline 之前解析 profile，
+因此不能被 stale token 覆盖；`cpumask` 也忽略，以免和固定 cpus 冲突。
+`mkimage.sh` 同值旧参数会剥离，错值立即拒绝，改变配置必须重新编译。
+profile 进入持久 ring 的 `MARBLE FIXED1` 唯一 marker，并加入 CI/static marker
+门。以 0394 588-byte line 的其余参数重组后为 401 bytes，短 187 bytes。
+目前 strict host PE/profile/ASan/UBSan、0396+0398 clean replay 与 Python
+cmdline tests 通过。两次本地全量构建尝试均未产生新镜像：第一次手动 make
+漏了 DXB 的 `BUILD_WERROR=0`，被旧 XNU 既有 warning 拦截；第二次补齐 flags
+后，隔离 DXB 又在 bootstrap 依赖/旧环境流程停住。profile 文件没有出现编译
+错误，因此这是构建环境/入口阻塞，不是 profile 语义冲突。新 kernel/image
+完整静态核验尚待完成，**不等于已启动或验证 profile 实机行为**。
+细节见 [`marble-fixed-profile.md`](../reference/marble-fixed-profile.md)。
+
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试
 
 从外部 `UniXNU_marble` 的本地固定 commit

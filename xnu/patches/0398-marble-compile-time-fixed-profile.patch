@@ -1,0 +1,134 @@
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+index c1959e1..a9be646 100644
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -42,6 +42,7 @@
+ #include <vm/vm_kern.h>
+ #include <pexpert/pexpert.h>
+ #include <pexpert/device_tree.h>
++#include <pexpert/arm64/marble_fixed_profile.h>
+ #include <libkern/libkern.h>
+ #include <machine/atomic.h>
+ 
+@@ -889,6 +890,13 @@ marble_log_config(void)
+ 	int n;
+ 	uint32_t stamp = 0;
+ 
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	{
++		static const char fixed_line[] = MARBLE_FIXED_PROFILE_MARKER;
++
++		marble_log_append(fixed_line, (int)sizeof(fixed_line) - 1);
++	}
++#endif
+ 	if (!PE_parse_boot_arg_str("marblecfg", profile, sizeof(profile))) {
+ 		return;
+ 	}
+diff --git a/pexpert/gen/bootargs.c b/pexpert/gen/bootargs.c
+index 9cab319..0a7db9c 100644
+--- a/pexpert/gen/bootargs.c
++++ b/pexpert/gen/bootargs.c
+@@ -27,6 +27,9 @@
+  */
+ #include <pexpert/pexpert.h>
+ #include <pexpert/device_tree.h>
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++#include <pexpert/arm64/marble_fixed_profile.h>
++#endif
+ 
+ #if defined(CONFIG_XNUPOST)
+ #include <tests/xnupost.h>
+@@ -192,6 +195,35 @@ gotit:
+ static boolean_t
+ PE_parse_boot_arg_with_defaults(const char *name, void *value, int size, boolean_t string)
+ {
++#if defined(ARM64_BOARD_CONFIG_MARBLE)
++	/*
++	 * Marble's storage/CPU/diagnostic profile is compile-time state.  Resolve
++	 * these names before looking at PE_boot_args(), so a stale or accidental
++	 * cmdline token cannot override the built kernel.
++	 */
++	static const char *const fixed_names[] = {
++		"serial", "gicrstride", "wdt", "rd", "ufsroot",
++		"ufsroot_lba", "ufsroot_blocks", "ufsrw", "rootrw",
++		"marbleaudioinstall", "marblewififw", "marblewifimhi",
++		"marblewifidrv",
++	};
++	if (strcmp(name, "cpus") == 0) {
++		return PE_parse_boot_argn_internal(
++		    (char *)MARBLE_KERNEL_CPU_BOOT_ARG, name,
++		    value, size, string);
++	}
++	/* The marble kernel fixes all eight cores on; cpumask would conflict. */
++	if (strcmp(name, "cpumask") == 0) {
++		return FALSE;
++	}
++	for (size_t i = 0; i < sizeof(fixed_names) / sizeof(fixed_names[0]); i++) {
++		if (strcmp(name, fixed_names[i]) == 0) {
++			return PE_parse_boot_argn_internal(
++			    (char *)MARBLE_FIXED_PROFILE_BOOT_ARGS, name,
++			    value, size, string);
++		}
++	}
++#endif
+ 	char *args = PE_boot_args();
+ 	boolean_t found = PE_parse_boot_argn_internal(args, name, value, size, string);
+ #if defined(ARM64_BOARD_CONFIG_MARBLE)
+diff --git a/pexpert/pexpert/arm64/Makefile b/pexpert/pexpert/arm64/Makefile
+index c7df42c..5d90a91 100644
+--- a/pexpert/pexpert/arm64/Makefile
++++ b/pexpert/pexpert/arm64/Makefile
+@@ -16,6 +16,7 @@ PRIVATE_KERNELFILES = \
+ 	board_config.h \
+ 	boot.h \
+ 	H13.h \
++	marble_fixed_profile.h \
+ 	VMAPPLE.h \
+ 	BCM2837.h \
+ 	MARBLE.h
+diff --git a/pexpert/pexpert/arm64/marble_fixed_profile.h b/pexpert/pexpert/arm64/marble_fixed_profile.h
+new file mode 100644
+index 0000000..f67b32e
+--- /dev/null
++++ b/pexpert/pexpert/arm64/marble_fixed_profile.h
+@@ -0,0 +1,40 @@
++/*
++ * Marble compile-time boot profile.
++ *
++ * These values are part of the kernel build for the marble board.  They are
++ * deliberately not accepted from boot-args: changing a value means selecting
++ * or editing a profile and rebuilding the kernel.  This keeps storage geometry,
++ * CPU topology and subsystem diagnostic knobs out of the mutable command line.
++ *
++ * MARBLE_KERNEL_CPU_COUNT is intentionally a kernel constant rather than a
++ * runtime profile knob.  The current port only supports the eight-CPU layout.
++ */
++#ifndef _PEXPERT_ARM64_MARBLE_FIXED_PROFILE_H_
++#define _PEXPERT_ARM64_MARBLE_FIXED_PROFILE_H_
++
++#define MARBLE_KERNEL_CPU_COUNT 8
++#define MARBLE_KERNEL_CPU_COUNT_TEXT "8"
++#define MARBLE_KERNEL_CPU_BOOT_ARG "cpus=" MARBLE_KERNEL_CPU_COUNT_TEXT
++
++#ifndef MARBLE_FIXED_PROFILE
++#define MARBLE_FIXED_PROFILE 1
++#endif
++
++#if MARBLE_FIXED_PROFILE == 1
++#define MARBLE_FIXED_PROFILE_NAME "m1-fixed"
++#define MARBLE_FIXED_PROFILE_BOOT_ARGS \
++	"serial=3 gicrstride=0x40000 wdt=-1" \
++	" rd=ufsroot0 ufsroot=userdata" \
++	" ufsroot_lba=0x3603600 ufsroot_blocks=5243387" \
++	" ufsrw=1 rootrw=1" \
++	" marbleaudioinstall=1 marblewififw=3" \
++	" marblewifimhi=30 marblewifidrv=4"
++#define MARBLE_FIXED_PROFILE_MARKER \
++	"MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 " \
++	"wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 " \
++	"ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n"
++#else
++#error "unsupported MARBLE_FIXED_PROFILE; add an explicit compile-time profile"
++#endif
++
++#endif /* _PEXPERT_ARM64_MARBLE_FIXED_PROFILE_H_ */
