@@ -88,8 +88,11 @@ Verify 失败。公开 release 诊断的首行 commit 与两个资产 digest 均
 workflow 改为 build+patch/marker gate 全成功才发布，保留失败诊断；interrupt
 push 明确走 iOS ABI，并把 kernel/diagnostics 隔离到 kernel-profile，
 附 commit/run/target/gate 与 SHA256SUMS。旧 M1 marker 的 batt0 更正为源码
-已有的 batt1。YAML 与嵌入 Bash 语法检查通过，skip allowlist 不扩大。
-修复补丁重放与下一轮 CI 仍在进行，没有新设备访问或启动。
+已有的 batt1。修复 0365 hunk 行计数、0396 ADSP 依赖上下文和 legacy CPUS
+override 后，新增逐目标 patch replay 测试通过（0396/0365 按 predecessor
+应用，0398 reverse/forward 后与集成源码逐字节一致）；strict profile/PASQ
+ASan/UBSan 测试及 workflow YAML/内嵌 shell 检查通过。修复后的 CI 尚未触发
+完成，没有新设备访问或启动。
 完整证据见 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)。
 
 ## 2026-12-21 · 0397 SSC/QMI 纯协议层导入与主机测试

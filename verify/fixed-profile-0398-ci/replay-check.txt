@@ -1,0 +1,3 @@
+PASS bsd/dev/marble_adsp.c: 0110-marble-adsp-pas.patch, 0124-marble-early-amp-probe.patch, 0313-marble-adsp-delay.patch, 0396-marble-pas-readonly-query.patch
+PASS bsd/dev/marble_kernel_firmware.c: 0319-marble-kernel-firmware-provider.patch, 0365-marble-firmware-vulkan-slot.patch
+PASS 0398 forward replay equals supplied integrated source

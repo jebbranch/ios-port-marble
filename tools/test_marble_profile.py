@@ -167,7 +167,7 @@ int main(int argc, char **argv) {
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--source', type=Path, required=True, help='XNU tree after applying 0380')
+    ap.add_argument('--source', type=Path, required=True, help='XNU tree after applying 0398')
     ap.add_argument('--image', type=Path, action='append', default=[], help='also parse a 0379/0380 image')
     args = ap.parse_args()
     profile = (args.source / 'pexpert/pexpert/arm64/marble_fixed_profile.h').read_text()
@@ -235,9 +235,10 @@ def main():
     legacy_cmdline = 'debug=0xc cpus=4 serial=3 ufsroot=userdata'
     assert normalize_fixed_args(legacy_cmdline, legacy_kernel) == legacy_cmdline
     legacy_composed = compose(
-        legacy_cmdline, [], legacy_kernel,
+        legacy_cmdline.replace('cpus=4', 'cpus=8'), [], legacy_kernel,
         {'CPUS': '4', 'KEEPALIVE': '0', 'QUIET': '0'})
     assert {'cpus=4', 'serial=3', 'ufsroot=userdata'} <= set(legacy_composed.split())
+    assert 'cpus=8' not in legacy_composed.split()
     fixed_wire = (
         'debug=0xc serial=3 cpus=8 gicrstride=0x40000 wdt=-1 rd=ufsroot0 '
         'ufsroot=userdata ufsroot_lba=0x3603600 ufsroot_blocks=5243387 '

@@ -44,9 +44,13 @@ PE/profile ASan/UBSan 和打包器测试均通过。
 已取回且核对 commit/digest 的公开诊断明确指出：0365 格式损坏、0396 的
 `marble_adsp.c:43` 上下文不匹配；0398 显示已应用，但尚未执行 marker 门。
 该失败 run 仍因旧 workflow 的 `always()` 发布了 kernel，**不能使用
-kernel-latest 中这份产物**。当前修复发布失败关闭、`interrupt` 的 iOS target /
-隔离 release 与补丁重放，不扩大 skip allowlist。没有新的合格 kernel/image，
-没有设备访问/启动。证据见
+kernel-latest 中这份产物**。已修复 0365 hunk 计数与 0396 ADSP 上下文，
+使编号补丁可重放；新增离线回放测试逐项通过，0398 对集成源码反向/正向回放
+一致。已补回 legacy 内核的 `CPUS` 环境覆盖并增加回归；固定 profile 仍只接受
+`CPUS=8`。workflow 已改为发布失败关闭、`interrupt` 默认 iOS target / 隔离
+release，并在 marker 门前运行严格 profile/PASQ 与补丁回放测试，不扩大 skip
+allowlist。主机与 workflow 静态验证通过，等待修复后的 CI；目前没有新的合格
+kernel/image，也没有设备访问/启动。证据见
 [`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
 语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
 

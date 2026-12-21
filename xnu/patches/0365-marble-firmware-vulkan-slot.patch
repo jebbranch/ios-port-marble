@@ -1,6 +1,6 @@
 --- a/bsd/dev/marble_kernel_firmware.c
 +++ b/bsd/dev/marble_kernel_firmware.c
-@@ -67,6 +67,9 @@
+@@ -67,5 +67,10 @@
  	{"metalprobe.bin", 0, 0, NULL, 0, 0},
  	{"shim.bin", 0, 0, NULL, 0, 0},
 +	/* Turnip, staged beside the plugin by marble_metal_install.c (0364).

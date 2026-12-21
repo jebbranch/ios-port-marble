@@ -95,6 +95,8 @@ def compose(base, extra, kernel, env):
             raise ValueError('CPUS must be a decimal number')
         if fixed_profile and env['CPUS'] != '8':
             raise ValueError('CPUS is fixed at 8 in the marble kernel profile; rebuild to change it')
+        if not fixed_profile:
+            words['cpus'] = 'cpus=' + env['CPUS']
     if env.get('QUIET') == '1':
         if words.get('debug') == 'debug=0xc':
             words['debug'] = 'debug=0'

@@ -1,5 +1,5 @@
 diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
-index badbb01..1e194df 100644
+index 0a1697b..b71ca04 100644
 --- a/bsd/dev/marble_adsp.c
 +++ b/bsd/dev/marble_adsp.c
 @@ -17,7 +17,8 @@
@@ -12,15 +12,17 @@ index badbb01..1e194df 100644
   */
  #if defined(ARM64_BOARD_CONFIG_MARBLE)
  #include <sys/param.h>
-@@ -43,6 +44,7 @@ void marble_glink_probe(void);
+@@ -41,6 +42,9 @@ extern kern_return_t thread_terminate(thread_t);
+ void marble_adsp_init(void);
+ void marble_glink_probe(void);
  extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
- extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
- extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
++extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
++extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
 +extern void marble_log_append(const char *, int);
  
  #define PAS_ID          1
  #define ADSP_REGION_PA  0x9fd00000u     /* live DT adsp_region@9fd00000 */
-@@ -202,6 +204,120 @@ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
+@@ -200,6 +203,120 @@ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
  	    (unsigned long long)r1, (unsigned long long)r2);
  }
  
@@ -141,7 +143,7 @@ index badbb01..1e194df 100644
  /* Copy from a device mapping into normal memory.  XNU's memcpy uses 32-byte
   * ldp/stp loads that fault on unaligned Device memory, so read byte-wise.
   */
-@@ -384,6 +500,8 @@ static void
+@@ -382,6 +499,8 @@ static void
  marble_adsp_thread(void *arg, wait_result_t result)
  {
  	int enabled = 0;
@@ -150,7 +152,7 @@ index badbb01..1e194df 100644
  	uint64_t blob_pa = 0, blob_size = 0;
  	DTEntry mmap_entry;
  	const void *prop = NULL;
-@@ -403,6 +521,15 @@ marble_adsp_thread(void *arg, wait_result_t result)
+@@ -401,6 +520,15 @@ marble_adsp_thread(void *arg, wait_result_t result)
  
  	(void)arg;
  	(void)result;

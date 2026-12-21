@@ -1,0 +1,4 @@
+PASS YAML, embedded shell, fail-closed release and profile target defaults
+PASS: PE defaults, fixed profile, board isolation, CFG1, ASan/UBSan, image count 0
+PASS: compile-time args removed from cmdline; fixed overrides require a kernel rebuild
+PASS: bounded PAS query transport, results, unknowns, continuation, and opt-in

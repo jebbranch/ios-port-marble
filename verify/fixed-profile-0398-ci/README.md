@@ -47,3 +47,15 @@ access occurred during this CI investigation.
   current source's `marblebatt=1`; substring tests use literal matching.
 - YAML parsing and every embedded Bash block's syntax were checked locally.
   The skip allowlist is unchanged; 0361–0363 remain intentionally excluded.
+- The numbered patch series now replays 0396 and 0365 onto their predecessor
+  files. 0396 no longer depends on unversioned ADSP context; 0365's unified-diff
+  hunk count is corrected.
+- `local-validation.txt` and `replay-check.txt` are durable test outputs:
+  strict profile PE ASan/UBSan, PASQ strict compile/tests, workflow YAML and
+  embedded shell checks, 0396/0365 replay, and 0398 reverse/forward replay
+  against the integrated XNU source all pass.
+- Legacy kernels' `CPUS` environment override is restored and tested from a
+  base `cpus=8` line to `CPUS=4`. Fixed-profile kernels still accept only 8.
+
+The fixed-profile iOS-target build has not yet been rerun. The run-522 kernel
+remains on `kernel-latest`; do not fetch it for this profile.

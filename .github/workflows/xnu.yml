@@ -33,6 +33,12 @@ on:
       - "tools/build_wifi_kernel_archive.py"
       - "tools/stage_wifi_kernel_bundle.py"
       - "tools/prepare_wifi_dependencies.py"
+      - "tools/test_fixed_profile_patch_replay.py"
+      - "tools/test_marble_profile.py"
+      - "tools/test_pas_query_block.py"
+      - "scripts/marble_profile.py"
+      - "scripts/mkimage.sh"
+      - "scripts/mkpayload.py"
       - ".github/workflows/xnu.yml"
 
 
@@ -215,6 +221,12 @@ jobs:
             exit 1
           fi
           echo "all patch-series entries applied"
+
+          python3 tools/test_fixed_profile_patch_replay.py \
+            --profile-source dxb/xnu
+          python3 -I tools/test_marble_profile.py --source dxb/xnu
+          python3 -I tools/test_pas_query_block.py \
+            --source dxb/xnu/bsd/dev/marble_adsp.c
 
           # A patch can also "apply" while a later edit reverts it.  Check
           # the built kernel for one marker per recent patch that must be
@@ -490,17 +502,21 @@ jobs:
                  --title "kernel" --notes "build diagnostics" \
                  --repo "${{ github.repository }}" || true
 
+      - name: Stage build diagnostics
+        if: always()
+        run: |
+          mkdir -p ci-diagnostics
+          cp /tmp/build.log ci-diagnostics/ 2>/dev/null || true
+          cp /tmp/verify-patches.log ci-diagnostics/ 2>/dev/null || true
+          cp build-error.txt build-tail.txt build-patch.txt ci-diagnostics/ 2>/dev/null || true
+
       - name: Preserve build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xnu-diagnostics
           path: |
-            /tmp/build.log
-            /tmp/verify-patches.log
-            build-error.txt
-            build-tail.txt
-            build-patch.txt
+            ci-diagnostics/
           if-no-files-found: warn
 
       - name: Package build tree for local compiles
