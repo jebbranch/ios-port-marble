@@ -15,7 +15,7 @@ Container (little endian):
 
 Usage:
     mkfwblob.py SRCDIR OUT [--prefix adsp2] [--wifi-fw WCN_DIR]
-                          [--gpu-fw GMU_FILE]
+                          [--gpu-fw GMU_FILE] [--modem-dir MODEM_DIR]
 """
 import argparse
 import hashlib
@@ -70,6 +70,7 @@ def main():
     ap.add_argument('srcdir')
     ap.add_argument('out')
     ap.add_argument('--prefix', default='adsp2')
+    ap.add_argument('--modem-dir', help='private read-only extraction containing modem.mdt and modem.bNN')
     ap.add_argument('--wifi-fw', help='directory containing WCN6855 amss.bin/board-2.bin/m3.bin/regdb.bin')
     ap.add_argument('--gpu-fw', help='GMU microcode gmu_gen70000.bin')
     ap.add_argument('--prelink', help='directory with prelink.bin/prelink.rel (route A)')
@@ -82,6 +83,8 @@ def main():
     a = ap.parse_args()
 
     paths = collect(a.srcdir, a.prefix)
+    if a.modem_dir:
+        paths.extend(collect(a.modem_dir, 'modem'))
     if a.wifi_fw:
         paths.extend(collect_wifi(a.wifi_fw))
     if a.prelink:
