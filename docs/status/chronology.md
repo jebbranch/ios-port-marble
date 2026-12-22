@@ -20,6 +20,14 @@ host gate 全部通过，host gate 覆盖 7 项正负场景。新增 marker：
 `MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0`。尚未推送、尚未跑 CI、尚未启动设备；
 它不改变当前三道硬门：合法 MPSS 输入、低 PA ownership、PAS 4 正常支持。
 
+随后推送 `8ba960a` 触发 #528。#528 的内核 Build 成功，但 profile host stub
+漏掉了 `QcomRmtfs.h/.c`，所以 patch gate 失败；这不是 codec 编译错误。
+`9171bc4` 补上测试接线后，#529（run `50968219596`）完整通过 Build、
+patch/marker gate、Collect 和 `kernel-profile` 发布。`BUILD-IDENTITY.txt`
+匹配 `9171bc4`，kernel asset digest 为
+`sha256:1ec5a3d448f4f7169b7eb8c21e207ccda239c4544a2104d5fb22e35a0f356434`。
+没有使用该 kernel 上机。
+
 ## 2026-12-22 · 0402 把 NativeMetal v2 ABI 纳入补丁序列
 
 12-21 晚的 GPU 成果只存在于集成工作树：`xnu/patches/` 顺序重放产出的

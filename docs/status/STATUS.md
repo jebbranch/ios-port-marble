@@ -34,7 +34,9 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
 均通过；marker 为 `MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0`。它不是
-RMTFS ready、PAS ready 或 modem ready 证据。
+RMTFS ready、PAS ready 或 modem ready 证据。#528 暴露的 profile host stub
+漏接已由 `9171bc4` 修复，CI #529 的 Build、patch/marker gate、Collect 和
+`kernel-profile` 发布均通过；当前没有启动设备。
 
 ## 2026-12-21–22 · GPU 打通、CI #526 全绿、0402 固化
 

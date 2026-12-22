@@ -90,7 +90,15 @@ This is not a baseband bring-up result. There is still:
 - no SMEM physical mapping, IPCC doorbell, GLINK/QRTR/QMI runtime, RMTFS, IPA/GSI,
   DMS/NAS/UIM/WDS or CommCenter runtime;
 - no proof of a disjoint XNU-owned below-4-GiB metadata/RMTFS pool;
-- 0403 has no CI run or device boot yet; it remains an offline codec slice.
+- 0403 has no device boot; it remains an offline codec slice.
+
+CI follow-up: #528 compiled the kernel but its profile host gate initially
+failed because `tools/test_marble_profile.py` did not include the new
+`QcomRmtfs.h/.c` in its generated stub compile. Commit `9171bc4` added that
+test wiring; CI #529 then passed Build, patch/marker gate, Collect and
+`kernel-profile` publication. Its `BUILD-IDENTITY.txt` matches `9171bc4` and
+the published kernel asset digest is
+`sha256:1ec5a3d448f4f7169b7eb8c21e207ccda239c4544a2104d5fb22e35a0f356434`.
 
 The independent 0396 PAS query remains the controlling hardware result:
 PAS 4 and PAS 12 returned `x0=0, x1=0` (unsupported) on the matched unit.
