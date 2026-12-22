@@ -187,6 +187,19 @@ def replay_profile(work, source, output):
     if not (start_body.index("marble_log_config();") < start_body.index(probe_call)
             < start_body.index("kernel_thread_start(marble_log_thread")):
         raise AssertionError("0404 PAS probe is outside the reachable pre-ring log-start window")
+    adsp_text = (source / "bsd/dev/marble_adsp.c").read_text()
+    for marker in (
+        "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx",
+        "MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx",
+        "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx",
+        "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
+    ):
+        if adsp_text.count(marker) != 1:
+            raise AssertionError(f"0405 lifecycle marker is missing or duplicated: {marker}")
+    if "sa_scm_retry64(0x02, 0x02, 0x03" not in adsp_text:
+        raise AssertionError("0405 PAS_MEM_SETUP call is missing")
+    if "sa_scm_retry64(0x02, 0x05, 0x01" not in adsp_text:
+        raise AssertionError("0405 PAS_AUTH_AND_RESET call is missing")
     suffix = f" plus {len(later)} later profile patches" if later_applied and later else ""
     output.append(
         "PASS 0398 forward replay equals supplied integrated source" + suffix

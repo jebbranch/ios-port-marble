@@ -70,6 +70,15 @@ def verify(args):
     for marker in MARKERS:
         require(kernel.count(marker) == 1, f"kernel marker is not unique: {marker!r}")
     require(kernel.count(FIXED) == 1, "fixed profile marker is not unique")
+    lifecycle_markers = (
+        b"MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx",
+        b"MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx",
+        b"MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
+    )
+    if args.lifecycle:
+        for lifecycle_marker in lifecycle_markers:
+            require(kernel.count(lifecycle_marker) == 1,
+                    f"lifecycle marker is not unique: {lifecycle_marker!r}")
 
     payload = args.payload.read_bytes()
     require(payload[:8] == b"MARBLEXN" and struct.unpack_from("<I", payload, 8)[0] == 1,
@@ -134,6 +143,10 @@ def verify(args):
     require(image[kstart:kstart + kernel_size] == shim, "boot image kernel differs from shim")
     require(len(image) == rstart + ((ramdisk_size + 4095) // 4096) * 4096 + signature_size,
             "unexpected trailing bytes in Android image")
+    if args.lifecycle:
+        for lifecycle_marker in lifecycle_markers:
+            require(image.count(lifecycle_marker) == 1,
+                    f"lifecycle marker is not unique in Android image: {lifecycle_marker!r}")
     report = {
         "passed": True, "device_access": False, "device_booted": False,
         "device_writes": False, "ownership_proven": False,
@@ -149,8 +162,10 @@ def verify(args):
         "ramdisk_entries": len(entries), "modem_mdt_bytes": len(mdt),
         "modem_mdt_sha256": sha(mdt), "modem_hash_piece": "modem.b31",
         "boot_line": cmdline, "boot_line_bytes": len(cmdline.encode()),
-        "markers_kernel": {m.decode(): kernel.count(m) for m in (*MARKERS, FIXED)},
-        "markers_image": {m.decode(): image.count(m) for m in (*MARKERS, FIXED)},
+        "markers_kernel": {m.decode(): kernel.count(m) for m in
+                           (*MARKERS, *lifecycle_markers, FIXED)},
+        "markers_image": {m.decode(): image.count(m) for m in
+                          (*MARKERS, *lifecycle_markers, FIXED)},
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
@@ -164,6 +179,8 @@ def main():
     ap.add_argument("--expected-cmdline", required=True)
     ap.add_argument("--ci-run", type=int, required=True)
     ap.add_argument("--ci-commit", required=True)
+    ap.add_argument("--lifecycle", action="store_true",
+                    help="require 0405 MEM_SETUP and AUTH_AND_RESET markers")
     verify(ap.parse_args())
 
 
