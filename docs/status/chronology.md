@@ -17,7 +17,20 @@ Android 实测的 low CMA 候选 `0xf5000000`，以标准 SMC64 调用
 
 0404 不加载 MPSS segment、不调用 MEM_SETUP/AUTH/RESET、不映射 SMEM/RMTFS、不 ring
 IPCC，也不启动 GLINK/QRTR。它是为下一次单变量上机准备的诊断候选，不是 modem bring-up。
-本地 clean replay、MDT placement、标准 SMC64 代码审阅通过；等待 CI 和静态镜像门。
+本地 clean replay、MDT placement、标准 SMC64 代码审阅通过。#531 因旧的
+`marble_audio_legacy_probe` 上下文跳过 0404，修正后 #533 全绿。随后补上 SIP
+owner 字段 `0x42020000 | (svc << 8) | cmd`，并修复 MDT 边界减法，#534
+（commit `bf660f2`）全绿并发布 kernel-profile。
+
+0404 静态候选已生成，镜像 SHA-256 为
+`e913d4bf4c96e59d10e227fe4011321cb995b7d556547b3313ebe7d8b4eefa9e`，
+boot line 283 bytes，CNTP 唯一偏移 `0x490388`，RAMDisk 57 entries，
+`modem.mdt` 6364 bytes / hash piece `modem.b31`。静态预检全部通过，且明确记录
+`device_access=false`、`device_booted=false`、`device_writes=false`。
+
+低 PA ownership 仍未证明：`0xf5000000` 只是当前 Android CMA 的动态观察值，
+不是 ABL → shim → XNU → TrustZone 的交接凭据。因此本候选停在上机前，不执行
+`fastboot boot`，也不计入 modem 500 次预算。
 
 ## 2026-12-22 · 0403 加入纯 RMTFS/QMI 文件服务 codec
 

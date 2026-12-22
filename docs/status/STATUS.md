@@ -19,7 +19,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   纯净重放后与集成快照逐字节相同。**未推送、未跑 CI、未上机。**
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（设备侧已找到并验证 MPSS/IPA/SLPI 固件分段，但 PAS 4/12 仍被 TZ 判 unsupported；modem-enabled 镜像尚未生成）、
+基带（设备侧已找到并验证 MPSS/IPA/SLPI 固件分段，0404 PAS-init-only 静态候选已生成；低 PA ownership 尚未证明）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
@@ -27,9 +27,8 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 **接下来三件事**：① 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
-③ 0404 CI 通过后，生成 PAS-init-only 静态候选；不做 MPSS segment load、auth、
-reset、SMEM/RMTFS 或 GLINK/QRTR。只有静态门和 Recovery 前检通过后，才到一次
-RAM-only 上机验证。
+② 建立低 PA 的真实 boot-handoff ownership 证明；③ 完成一次受控 RAM-only 上机。
+0404 不做 MPSS segment load、auth、reset、SMEM/RMTFS 或 GLINK/QRTR。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
@@ -38,9 +37,13 @@ RMTFS ready、PAS ready 或 modem ready 证据。#528 暴露的 profile host stu
 漏接已由 `9171bc4` 修复，CI #529 的 Build、patch/marker gate、Collect 和
 `kernel-profile` 发布均通过；当前没有启动设备。
 
-0404 已完成离线候选：标准 SMC64 `PAS_INIT_IMAGE` + 0399 metadata，使用 Android
-实测的低 CMA 候选 `0xf5000000`，成功后立即 `PAS_SHUTDOWN`。它不加载 MPSS、不做
-MEM_SETUP/AUTH/RESET；证据见 [`0404 PAS-init probe`](../../verify/sensor-modem-0404-pas-init-probe.md)。
+0404 的 CI #531 因旧的 `marble_audio_legacy_probe` 上下文跳过补丁，#532 暴露该问题，
+#533 已全绿并确认 host stub 接线。随后修正标准 SMC64 SIP owner 字段和 MDT 边界，
+#534（commit `bf660f2`）全绿并发布对应 kernel-profile。静态候选已完成，证据见
+[`0404 criteria`](../../verify/sensor-modem-0404/criteria.md) 和
+[`0404 static preflight`](../../verify/sensor-modem-0404/static-preflight.json)。
+候选使用 Android 实测的低 CMA 地址 `0xf5000000`，成功后立即 `PAS_SHUTDOWN`。
+静态门通过，但 `ownership_proven=false`，因此现在停在需要设备测试之前。
 
 `tools/ci_replay.sh` 也已修正：历史 `work/chain-tree` 若缺少迁移后的文件，或包含
 未落成编号补丁的直接编辑，不再被当成当前 patch series 的 byte-for-byte oracle。
