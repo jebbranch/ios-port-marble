@@ -26,8 +26,24 @@ The copied set contains:
 - `modemr.jsn`;
 - `fw_ipa_gsi_3.0_w.elf`.
 
-No `modemst1`, `modemst2`, `fsg`, or `persist` bytes were copied. Their
-partition symlinks were only listed read-only.
+Under the updated read-only-only policy, raw copies of `modemst1`, `modemst2`,
+`fsg`, and `persist` were also taken into the same external directory for
+format inspection. They were never mounted or modified, and none of their
+bytes are tracked, documented inline, or uploaded to any artifact.
+
+The partition sizes and SHA-256 values are:
+
+```text
+modemst1  8 MiB   81cffe7d19275181ff8e2da1c4f88165a502a94020ddbcc3a8cbb4ad5fe92576
+modemst2  8 MiB   afb81d0ba067761ec04ee71d15caf568ac6cc3cbafa302949a3caf43195c8da5
+fsg       8 MiB   3eb14375883d5aa9cc6ab68b46477b72282c650c4576471bf1b46421df6065e0
+persist  32 MiB   2ec010f4fc3e171b12f0c5816321b09c1605dff9a5cdd1298a3b1cda0f0157b8
+```
+
+The first blocks identify the Qualcomm EFS containers as `IMGEFS1`, `IMGEFS2`
+and `IMGEFSG`; `persist` is an ext4 filesystem image. Host ext4 inspection
+utilities were unavailable, so no filesystem repair or journal replay was
+attempted.
 
 ## MDT/MBN validation
 

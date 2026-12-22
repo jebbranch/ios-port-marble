@@ -46,6 +46,11 @@ header 的 `file_offset` 将分段组装成临时 packed MBN，并用 0399 MDT c
 这关闭了“没有 MPSS 输入”的离线门，但没有改变 PAS 4 `x0=0,x1=0` 或低 PA
 metadata/RMTFS ownership 两道运行时硬门；没有启动设备。
 
+按用户更新后的只读政策，随后只读复制了 `modemst1`、`modemst2`、`fsg` 和
+`persist` 到同一外部临时目录，用于格式识别；没有写回、挂载修改或提交私有内容。
+前三者显示 `IMGEFS1/2/IMGEFSG` 头，`persist` 是 ext4；设备数据仍不进入仓库或
+公开 artifact。证据文档已同步记录 dump 的大小/hash 和外部目录位置。
+
 同日修正 `tools/ci_replay.sh`：0298 历史链树使用 `sweet_glink.c`，而当前补丁序列
 使用 `marble_glink.c`，且链树还含有未落成编号补丁的直接编辑。脚本现在支持显式
 历史文件 alias，默认只报告补丁应用审计；只有设置同源 `EXPECTED_ROOT` 才执行
