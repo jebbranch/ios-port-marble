@@ -36,7 +36,9 @@ sshpass -p 'iphone' ssh -p 2222 root@127.0.0.1
 ## 1. 设备红线（不可协商）
 
 - **只允许 `fastboot boot`**。禁止 `flash` / `erase` / `format` / `set_active` /
-  `oem` 写命令；不碰 GPT、`persist`、`modemst`。
+  `oem` 写命令；允许对 `persist`、`modemst` 做只读盘点和复制分析，但禁止任何
+  写入、擦除、格式化、重建、回刷或改变其分区/文件内容。读取出的设备私有数据
+  不得提交到仓库或公开 artifact。
 - **不主动 collapse GPU**。没有用户明确点头，不开任何 GPU 枪。
 - **一次开机一个会话**（one-device-one-session）；不要在子智能体里抢设备。
 - 每次开机前必须完成本地验证：产物 grep、marker、stub 编译、判据表已 commit。
