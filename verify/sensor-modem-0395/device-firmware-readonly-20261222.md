@@ -97,6 +97,31 @@ paths were inspected read-only; the full operator-specific MCFG binaries were
 not copied because they are not needed to validate the MPSS MDT layout and
 would unnecessarily widen the private-data extraction set.
 
+## Android runtime cross-check
+
+The same Android session was used only for read-only runtime observation. It
+shows that this physical unit's stock Android path has an active modem stack:
+
+```text
+ro.baseband = msm
+gsm.version.baseband = MPSS.DE.2.0.c1-CN-Mar  4 2025-08:10:06
+persist.radio.modem_build_datetime = Mar 4 2025 08:10:06
+persist.radio.multisim.config = dsds
+persist.radio.mbn_hw_sub0 = DSDS-LA-Waipio
+```
+
+The process list contains `qcrilNrd`, `qmipriod`, `imsdaemon`, `modemManager`,
+`netmgrd`, `rmt_storage` and the modem GLINK worker. Read-only `dumpsys
+telephony.registry` reports LTE voice/data registration as `IN_SERVICE` for a
+physical SIM path during the sample. Kernel logs also show `rmt_storage`
+servicing a modem filesystem request.
+
+This is not a PAS call result for XNU, but it changes the interpretation of the
+0396 `PAS 4: x0=0, x1=0` observation: the modem hardware/firmware is demonstrably
+active under Android, so the next investigation should compare the Android
+vendor PAS/remoteproc/SCM contract with the XNU 0396 query context. It still
+does not authorize calling PAS init/auth from XNU or borrowing the CVP carveout.
+
 ## Decision
 
 This closes the **MPSS input availability** gate for offline analysis: the
