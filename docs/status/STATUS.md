@@ -26,8 +26,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-**接下来三件事**：① 修 `tools/ci_replay.sh` 的基线（`work/chain-tree` 停在 0298，必假失败）；
-② 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
+**接下来三件事**：① 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
 ③ 在合法 MPSS 输入、低 PA ownership 和 PAS 4 正常支持三道硬门打开前，继续做
 纯协议/主机侧 modem slice，不生成 modem-enabled image、不启动设备。
 
@@ -37,6 +36,11 @@ file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host ga
 RMTFS ready、PAS ready 或 modem ready 证据。#528 暴露的 profile host stub
 漏接已由 `9171bc4` 修复，CI #529 的 Build、patch/marker gate、Collect 和
 `kernel-profile` 发布均通过；当前没有启动设备。
+
+`tools/ci_replay.sh` 也已修正：历史 `work/chain-tree` 若缺少迁移后的文件，或包含
+未落成编号补丁的直接编辑，不再被当成当前 patch series 的 byte-for-byte oracle。
+脚本现在先做补丁应用审计；只有显式提供同源 `EXPECTED_ROOT` 才做逐字节比较，
+不可比较时返回独立的 `2` 并说明原因。
 
 ## 2026-12-21–22 · GPU 打通、CI #526 全绿、0402 固化
 

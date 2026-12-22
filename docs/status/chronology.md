@@ -28,6 +28,11 @@ patch/marker gate、Collect 和 `kernel-profile` 发布。`BUILD-IDENTITY.txt`
 `sha256:1ec5a3d448f4f7169b7eb8c21e207ccda239c4544a2104d5fb22e35a0f356434`。
 没有使用该 kernel 上机。
 
+同日修正 `tools/ci_replay.sh`：0298 历史链树使用 `sweet_glink.c`，而当前补丁序列
+使用 `marble_glink.c`，且链树还含有未落成编号补丁的直接编辑。脚本现在支持显式
+历史文件 alias，默认只报告补丁应用审计；只有设置同源 `EXPECTED_ROOT` 才执行
+byte-for-byte 比较，不可比较时返回独立退出码 2，避免把旧工作树误报为当前代码失败。
+
 ## 2026-12-22 · 0402 把 NativeMetal v2 ABI 纳入补丁序列
 
 12-21 晚的 GPU 成果只存在于集成工作树：`xnu/patches/` 顺序重放产出的
