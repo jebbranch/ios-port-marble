@@ -191,7 +191,9 @@ def replay_profile(work, source, output):
     for marker in (
         "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx",
         "MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx",
+        "MARBLE MODEM LOAD0405: seg=%u paddr=%#x dst=%#llx filesz=%u memsz=%u",
         "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx",
+        "MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx",
         "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
     ):
         if adsp_text.count(marker) != 1:
