@@ -8,17 +8,16 @@
  extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
  extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
  extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
-@@ -51,6 +52,9 @@
+@@ -51,6 +52,8 @@
  #define ADSP_REGION_SZ  0x03100000u     /* 49 MiB */
  #define ADSP_NOC_PA     0x03c40000u     /* LPASS AG NoC: aborts unless marblenoc=1 */
  #define LPASS_RX_PA     0x03200000u     /* RX macro: first block Linux touches */
-+#define MODEM_PAS_ID    4u
 +#define MODEM_META_PA   0xf5000000ull  /* Android CMA candidate, outside XNU high DRAM */
 +#define MODEM_META_MAX  0x2000u
  
  #define CHUNK           (256u * 1024u)
  #define PFN_MASK        0x3fffu
-@@ -192,6 +196,35 @@
+@@ -192,6 +195,35 @@
  	if (tries != 0) {
  		printf("MARBLE ADSP: scm %u/%u resumed %u times\n",
  		    svc, cmd, tries);
@@ -54,7 +53,7 @@
  	}
  	return ret;
  }
-@@ -496,6 +529,93 @@
+@@ -496,6 +528,95 @@
  	return 0;
  }
  
@@ -64,7 +63,7 @@
 +void
 +marble_modem_pas_probe(void)
 +{
-+	int enabled = 0, md_off = -1, hash_off = -1;
++	int pas = 0, md_off = -1, hash_off = -1;
 +	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
 +	DTEntry mmap_entry;
 +	const void *prop = NULL;
@@ -76,10 +75,12 @@
 +	uint32_t ehdr_size = 0, hash_size = 0;
 +	uint64_t ret;
 +
-+	(void)PE_parse_boot_argn("marblemodempas", &enabled, sizeof(enabled));
-+	if (!enabled) return;
++	/* marblemodempas carries the PAS id itself: 4 = MPSS, 99 = negative
++	 * control that must be refused.  Absent or 0 keeps the probe off. */
++	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
++	if (pas <= 0) return;
 +	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx\n",
-+	    MODEM_PAS_ID, (unsigned long long)MODEM_META_PA);
++	    (unsigned)pas, (unsigned long long)MODEM_META_PA);
 +	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
 +	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
 +	    prop_len < 16 || sa_read_phys(&hdr, ((const uint64_t *)prop)[0], sizeof(hdr))) {
@@ -134,12 +135,12 @@
 +
 +metadata_ready:
 +	__asm__ volatile ("dsb sy" ::: "memory");
-+	ret = sa_scm_retry64(0x02, 0x01, 0x82, MODEM_PAS_ID, MODEM_META_PA, 0, 0, &r1, &r2);
++	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas, MODEM_META_PA, 0, 0, &r1, &r2);
 +	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
 +	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
 +	if (ret == 0 && r1 == 0) {
 +		uint64_t sr1 = 0, sr2 = 0;
-+		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01, MODEM_PAS_ID, 0, 0, 0, &sr1, &sr2);
++		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01, (uint64_t)(unsigned)pas, 0, 0, 0, &sr1, &sr2);
 +		printf("MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx\n",
 +		    (unsigned long long)shut, (unsigned long long)sr1, (unsigned long long)sr2);
 +	}
@@ -158,7 +159,7 @@
  extern void marble_adsp_init(void);
  extern void marble_audio_bridge_init(void);
  extern void marble_wifi_init(void);
-@@ -928,6 +929,7 @@
+@@ -928,8 +929,9 @@
  		marble_log_secs = MARBLE_LOG_SECS;
  	}
  	marble_log_config();

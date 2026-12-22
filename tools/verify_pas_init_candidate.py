@@ -80,9 +80,14 @@ def verify(args):
     cmdline = payload[0x48:0x2a8].split(b"\0", 1)[0].decode("ascii")
     require(len(cmdline.encode()) <= 590, "boot line exceeds 590-byte budget")
     require(cmdline == args.expected_cmdline, "payload boot line differs from frozen line")
-    require("marblemodempas=1" in cmdline.split(), "modem PAS probe is not enabled")
+    pas_arg = [w for w in cmdline.split() if w.startswith("marblemodempas=")]
+    require(len(pas_arg) == 1, "modem PAS probe selector is missing or duplicated")
+    pas_id = pas_arg[0].split("=", 1)[1]
+    require(pas_id.isdigit() and 1 <= int(pas_id) <= 255,
+            "marblemodempas must carry a PAS id in 1..255")
     # The frozen profile keeps its existing ADSP bring-up selector.  0404's
-    # modem probe remains independently gated by marblemodempas=1.
+    # modem probe is gated by marblemodempas=<pas id>; 4 = MPSS, 99 = negative
+    # control that TrustZone is expected to refuse.
     require("marblereboot=1" in cmdline.split(), "candidate must retain automatic reset")
     table_end = 0x2a8 + count * 32
     require(count > 1 and table_end <= len(payload) and adt_off >= table_end and
