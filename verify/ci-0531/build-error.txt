@@ -1,0 +1,209 @@
+commit: b946aa763ed9ab998378a6f288b457ad9952d33e
+run: 50994863220 attempt: 1
+target: ios release: kernel-profile
+
+=== admission gate ===
+ios-target define in place
+skipped: 0404-marble-modem-pas-init-probe.patch
+::error::a repository patch was skipped
+
+=== errors ===
+
+=== make / tool failures ===
+464:find: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot: No such file or directory
+23958:../../../../../xnu/iokit/Kernel/IOPMrootDomain.cpp:11462:4: warning: cast from 'IOReturn (PMAssertionsTracker::*)(void *)' to 'void (OSMetaClassBase::*)()' converts to incompatible function type [-Wcast-function-type-strict]
+23965: 11465 |                                 &PMAssertionsTracker::handleSetUserAssertionLevels),
+23977: 11465 |                                 &PMAssertionsTracker::handleSetUserAssertionLevels),
+46800:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+46811:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46818:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46825:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46832:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46839:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46851:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+46858:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+46894:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+46905:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46912:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46919:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46926:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46933:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+46945:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+46952:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+47039:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+47050:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47057:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47064:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47071:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47078:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47090:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+47097:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+47121:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+47132:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47139:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47146:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47153:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47160:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47172:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+47179:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+47341:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+47352:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47359:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47366:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47373:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47380:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47392:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+47399:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+47552:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+47563:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47570:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47577:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47584:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47591:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47603:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+47610:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+47807:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+47818:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47825:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47832:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47839:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47846:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+47858:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+47865:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+48898:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+48909:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+48916:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+48923:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+48930:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+48937:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+48949:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+48956:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+49435:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+49446:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49453:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49460:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49467:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:872:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49474:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:1037:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49486:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:942:11: warning: parameter 'tctx' not found in the function declaration [-Wdocumentation]
+49493:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_x509.h:943:11: warning: parameter 'cb' not found in the function declaration [-Wdocumentation]
+49549:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_kdf.h:262:11: warning: parameter 'sc' not found in the function declaration [-Wdocumentation]
+49560:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:474:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49567:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:646:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+49574:../../../../../xnu/libkern/crypto/marble_bearssl/inc/bearssl_rsa.h:747:11: warning: parameter 'hash' not found in the function declaration [-Wdocumentation]
+
+=== last failing target, with context ===
+
+=== skip detail ===
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0172-marble-shm-plain-physical.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/dev/marble_glink.c:1355
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0361-marble-ioclass-fallback-scope.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 96
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0362-marble-accel-single-name.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 65
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0363-marble-accel-scalar-and-type.patch (already upstream, previously applied, or malformed): error: corrupt patch at line 28
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0404-marble-modem-pas-init-probe.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/dev/marble_ufs.c:61
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/iobuffermemd_monterey.patch (already upstream, previously applied, or malformed): error: patch failed: iokit/Kernel/IOBufferMemoryDescriptor.cpp:332
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/skywalk/packet/os_packet.h:883
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/syntax_checker_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: tools/lldbmacros/core/syntax_checker.py:1
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/TrustCache.patch (already upstream, previously applied, or malformed): error: EXTERNAL_HEADERS/TrustCache/API.h: already exists in working directory
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0369-marble-audio2-notify-map.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0370-marble-audio2-s16-live.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0371-marble-fb-owner-fence.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0372-marble-gpu-ib-diagnostics.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0373-marble-fb-120hz.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0374-marble-retained-sleep.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0375-marble-ui-heartbeat.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0376-marble-wake-source.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0377-marble-usbmux.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0378-marble-usb-preference.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0379-marble-usb-link.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0380-marble-boot-profile.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0381-marble-sampler-ring.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0382-marble-lockdown-ipc-diag.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0384-marble-touch-gic-interrupt.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0385-marble-wifi-api-userclient.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0386-marble-fb-fit-to-panel.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0387-marble-touch-panel-normalized.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0388-marble-fb-staged-scale.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0389-marble-battery-enable-pmic-glink.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0391-marble-battery-glink-state.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0392-marble-batt-glink-witness.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0393-marble-batt-update-timing.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0394-marble-dpu-scanout-flip.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0396-marble-pas-readonly-query.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0398-marble-compile-time-fixed-profile.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0399-marble-modem-mdt-codec.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0400-marble-modem-smem-smp2p-codec.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0401-marble-modem-glink-qrtr-codec.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0402-marble-gpu-native-abi-v2.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0403-marble-modem-rmtfs-codec.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/0404-marble-modem-pas-init-probe.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/dev/marble_ufs.c:61
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/iobuffermemd_monterey.patch (already upstream, previously applied, or malformed): error: patch failed: iokit/Kernel/IOBufferMemoryDescriptor.cpp:332
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/kas_info.patch
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/machine_routines.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: bsd/skywalk/packet/os_packet.h:883
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/skywalk_ventura.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/syntax_checker_sonoma.patch (already upstream, previously applied, or malformed): error: patch failed: tools/lldbmacros/core/syntax_checker.py:1
+[35;01m ⇒ [39;49;00mApplying patch: /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/syntax_checker_ventura.patch
+[33;01m[warning] [39;49;00mSkipping patch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/patches/TrustCache.patch (already upstream, previously applied, or malformed): error: EXTERNAL_HEADERS/TrustCache/API.h: already exists in working directory
+
+=== linker context ===
+
+=== tail ===
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0755 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Private.kext/Private /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Private.kext/Private
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kasan.kext
+[1m                       INSTALL[m [mkextplist System.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kcov.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Kasan.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kasan.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kasan.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/AppleNMI.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/ApplePlatformFamily.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Kcov.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kcov.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kcov.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IONVRAMFamily.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/AppleNMI.kext/Info.plist[m
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/ApplePlatformFamily.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/ApplePlatformFamily.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/ApplePlatformFamily.kext/Info.plist
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/AppleNMI.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/AppleNMI.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IOSystemManagement.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/BSDKernel.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IOKit.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/IONVRAMFamily.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/IONVRAMFamily.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IONVRAMFamily.kext/Info.plist
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/IOSystemManagement.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/IOSystemManagement.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IOSystemManagement.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Libkern.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/BSDKernel.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/BSDKernel.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/BSDKernel.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kasan.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Mach.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/MACFramework.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/IOKit.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/IOKit.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/IOKit.kext/Info.plist
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Libkern.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Libkern.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Libkern.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Unsupported.kext
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Mach.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Mach.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Mach.kext/Info.plist
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/MACFramework.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/MACFramework.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/MACFramework.kext/Info.plist
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Private.kext
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot//System/Library/Frameworks/Kernel.framework/Versions/A/Resources
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Unsupported.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Unsupported.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Unsupported.kext/Info.plist
+[1m                       INSTALL[m [mkextplist System.kext/PlugIns/Private.kext/Info.plist[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0644 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Private.kext/Info.plist /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Private.kext/Info.plist
+[1m                       INSTALL[m SupportedKPIs-all-archs.txt[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0444 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/SupportedKPIs-all-archs.txt /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot//System/Library/Frameworks/Kernel.framework/Versions/A/Resources/SupportedKPIs-all-archs.txt
+[1m                    INSTALLSYM[m [msymbolset Kcov[m ([3mdevelopment[m)[m
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kcov.kext
+[1m                INSTALLVARIANT[m [msymbolset Kasan[m ([3mdevelopment[m)[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0755 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kasan.kext/Kasan /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kasan.kext/Kasan
+/Applications/Xcode_16.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create `(echo /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/config/Kcov.symbolset | xargs -L 1 lipo -detailed_info) | awk '/is architecture/ {s[$6]=$3} END {for (a in s) {print s[a]}}'` -output /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kcov.kext/Kcov 
+/usr/bin/touch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/.mach_kernel.timestamp
+/bin/mkdir -p /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kcov.kext
+done building xnu
+[1m                INSTALLVARIANT[m [msymbolset Kcov[m ([3mdevelopment[m)[m
+/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/SETUP/installfile/installfile -c -S -m 0755 /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.sym/System.kext/PlugIns/Kcov.kext/Kcov /Users/runner/work/ios-port-marble/ios-port-marble/dxb/fakeroot/System/Library/Extensions/System.kext/PlugIns/Kcov.kext/Kcov
+make -C "/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/san" -f /Users/runner/work/ios-port-marble/ios-port-marble/dxb/xnu/san/Makefile CURRENT_KERNEL_CONFIG=DEVELOPMENT CURRENT_ARCH_CONFIG=ARM64 CURRENT_MACHINE_CONFIG=MARBLE CURRENT_BUILD_CONFIG=DEVELOPMENT^ARM64^MARBLE SOURCE=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/xnu/san/ RELATIVE_SOURCE_PATH=./san TARGET=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/. OBJPATH=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE do_config_install;
+make -C "/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE" -f /Users/runner/work/ios-port-marble/ios-port-marble/dxb/xnu/Makefile CURRENT_KERNEL_CONFIG=DEVELOPMENT CURRENT_ARCH_CONFIG=ARM64 CURRENT_MACHINE_CONFIG=MARBLE CURRENT_BUILD_CONFIG=DEVELOPMENT^ARM64^MARBLE SOURCE=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/xnu/ RELATIVE_SOURCE_PATH=. TARGET=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE/ OBJPATH=/Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/DEVELOPMENT_ARM64_MARBLE do_config_install;
+/usr/bin/touch /Users/runner/work/ios-port-marble/ios-port-marble/dxb/build/xnu.obj/.symbolset.timestamp
+  🎉 XNU Build Done!

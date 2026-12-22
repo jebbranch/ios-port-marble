@@ -146,7 +146,7 @@
 @@ -61,6 +61,7 @@
  extern void marble_touch_init(void);
  extern void marble_usb_probe(void);
- extern void marble_audio_legacy_probe(void);
+ extern void marble_audio_probe(void);
 +extern void marble_modem_pas_probe(void);
  extern void marble_adsp_init(void);
  extern void marble_audio_bridge_init(void);
