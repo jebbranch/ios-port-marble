@@ -5,146 +5,41 @@
 
 ## 一句话
 
-0394 DPU page-flip 候选已完整构建、静态核验，并按授权完成唯一一次 RAM-only
-`fastboot boot` handoff（Sending/Booting 均 `OKAY`）；设备已从 KEEPALIVE boot
-回到 Recovery。匹配 ring 证明 DPU `ready=1` 并有 300 次 flip 计数，
-无 latch timeout；但操作者目测普通 UI 滚动/拖动时黑色 gap 仍出现，因此视觉
-目标未达成。ring 还显示 30Hz 配置下约 13–15 次拷贝/秒、平均 44.7ms，另有
-一次约 4.07 秒 copy gap 与 framebuffer off/on/wake 同期；这是后续只读分析线索，
-不是已证实根因。0394 不重跑，预算为 Wi-Fi **96/120**、GPU **254/300**。
+> 更新：2026-12-22。逐轮记录见 [`chronology.md`](chronology.md) 顶部三段。
 
-0396 的只读 PAS 查询镜像已完成主机侧构建与最终静态预检，带 `marblereboot=1`。
-仅查询 PAS 4/12，不启固件、不做 metadata/mem-setup；identity-matched ring 中
-INFO 可用、PAS 4/12 均由 TZ 返回 unsupported（`x0=0, x1=0`），无 unknown/error，
-`firmware=0`。查询线程同步 ring 并请求 PSCI reset，设备已回 Recovery。
-中间版本因 SCM INFO 调用 convention、
-旧 prelink 和缺少 PASQ 专用自动复位被否决；最终版使用标准 SMC64，并按本轮内核
-重算 `prelink.rel`。Recovery/存储/ring 严格前检通过后，已在 2026-12-21
-02:29:57–02:29:59 +08:00 完成唯一一次 RAM-only 启动，Sending/Booting 均
-`OKAY`；新 ring 身份匹配且 PSCI reset marker 已记录，设备回到 Android 再由
-标准 reboot 进入 Recovery。独立 PASQ 启动 **1/1**。
-HFSX 仍完整，free blocks 未变。该诊断不自动重试；Wi-Fi/GPU/audio profile 均未启用，
-原子系统预算不变。详见
-[`0396 build`](../../verify/sensor-modem-0396/build.md) 与
-[`0396 preflight`](../../verify/sensor-modem-0396/static-preflight.json) 与
-[`0396 result`](../../verify/sensor-modem-0396/result.md)。
+**现在能跑**：SpringBoard / 设置（CPU 软件渲染，黑色撕裂仍在）、触摸 + 按键、
+UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi 底层
+（扫描→WPA2→DHCP→ARP 全过）、**NativeMetal v2 ABI 上的 GPU 提交**。
 
-当前进行 0398 boot-args 收缩：`cpus=8` 固定为内核常量；serial/GICR/watchdog、
-UFS root 选择/范围/写权限及 audio-install/Wi-Fi 诊断等级进入编译期
-`MARBLE_FIXED_PROFILE`。matching boot-args 不再发到镜像，冲突值由打包器拒绝；
-运行时 PE 解析也不能覆盖内核 profile。主机测试已验证无参数解析、冲突忽略、
-跨非-marble构建隔离与短 cmdline；0398 隔离全量构建已推进到 source patch
-和 bootstrap 阶段，但本机没有完成新的 kernel/image：首次手动 make 漏了 DXB
-的 `BUILD_WERROR=0`，第二次按正确 flags 又被旧 DXB 的 bootstrap 依赖/环境
-流程阻塞。profile 源文件本身没有编译错误，0396+0398 clean replay、strict
-PE/profile ASan/UBSan 和打包器测试均通过。
+**本轮新拿到**（12-21 晚 → 12-22）：
+- GPU 在真机上跑通：`native Metal initialization result=0`、
+  `MARBLE GPU LIVE1 calls=7011/7011 sub=1731/1731`（前提是 0396 集成内核）。
+- CI 线闭环：`#525` 因回归测试自身缺陷失败 → 修测试 `4878eb0` → `#526` 7m16s 全绿。
+- 该 ABI 已固化成 `0402-marble-gpu-native-abi-v2.patch`（16 文件 / +1092 −51），
+  纯净重放后与集成快照逐字节相同。**未推送、未跑 CI、未上机。**
 
-按用户选择 A 已推送 `interrupt` 并完成 macOS 15 CI #522
-（run `50727280010`，commit `90e4e07`）：Build 成功，但补丁准入失败。
-已取回且核对 commit/digest 的公开诊断明确指出：0365 格式损坏、0396 的
-`marble_adsp.c:43` 上下文不匹配；0398 显示已应用，但尚未执行 marker 门。
-该失败 run 仍因旧 workflow 的 `always()` 发布了 kernel，**不能使用
-kernel-latest 中这份产物**。已修复 0365 hunk 计数与 0396 ADSP 上下文，
-使编号补丁可重放；新增离线回放测试逐项通过，0398 对集成源码反向/正向回放
-一致。已补回 legacy 内核的 `CPUS` 环境覆盖并增加回归；固定 profile 仍只接受
-`CPUS=8`。workflow 已改为发布失败关闭、`interrupt` 默认 iOS target / 隔离
-release，并在 marker 门前运行严格 profile/PASQ 与补丁回放测试，不扩大 skip
-allowlist。#523 的 Build、补丁/marker 门通过但 Collect 失败，发布被正确阻止。
-#524（run `50734810781`、commit `c8f98cb`）在 iOS target 下完整通过，包括
-Build、patch/marker gate、Collect 和 `kernel-profile` 发布。raw kernel SHA
-`128653ea…b8de84e4` 与 release manifest 相符；唯一 CNTP 位于 `0x490388`，
-仅此处改 NOP。已按新 kernel 重建 prelink：13 kexts / 391106 relocations，
-uncatchable/missing/outside/extra 全 0。
+**还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
+基带（PAS 4/12 被 TZ 判 unsupported；modem-enabled 镜像尚未生成）、
+黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
+`IO80211Interface uc type 0 refused`）。
 
-kernel/prelink 位于持久工作区 `out/fixed-profile-0398-ci524/`。0398 Android
-boot-v4 image 已完整生成并由 profile-only checker 通过：107,896,832 B、
-SHA-256 `256c0954…885b726`，boot-args 219/590 B，fixed marker kernel/image
-各唯一一次，14 fixed keys 均不在 cmdline，10 个 kernel payload segments 与
-CNTP-patched kernel 精确一致。image 不带 Wi-Fi/GPU/audio/Torch 资产或运行
-开关，也不重复 `marblepasq=1`。没有访问或启动设备；下一步正好需要当前
-Recovery/HFSX/ring 前检和用户确认一次 RAM-only `fastboot boot`。证据/冻结
-标准见
-[`0398 CI`](../../verify/fixed-profile-0398-ci/README.md)；
-语义见 [`固定 profile`](../reference/marble-fixed-profile.md)。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**。
+12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-基带可行性复核了用户提供的 UniXNU_marble sensor/cellular branch：参考树已有
-完整 MPSS/PAS4/QcomBaseband/Xigua 实机路径，并记录 marble 设备达到 modem
-stage 12、SIM/WDS、5G/IMS/DNS/HTTP。它不是当前 XNU8796/20H392 目标的直接
-修复：本机 PAS4 query 仍是 unsupported，参考代码使用的 `0x9ee00000` CVP
-scratch 与本地 owner gate 冲突，且依赖缺失的 MPSS/RMTFS 输入并耦合 ADSP。
-没有复制代码、构建或启动。详情及下一步离线门见
-[`UniXNU cellular review`](../../verify/sensor-modem-0395/unixnu-cellular-reference-review-20261221.md)。
+**接下来三件事**：① 推 CI 复验 0402（判据：CI 内核出现 `MARBLE QUERY: abi=`）；
+② 修 `tools/ci_replay.sh` 的基线（`work/chain-tree` 停在 0298，必假失败）；
+③ 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖。
 
-基带安全实现切片已推进到 0401。0399 现在是严格的纯 MDT/MBN codec：
-ELF32/ELF64 header/hash metadata、relocatable span/place、split `.bNN` 读取；
-测试按 piece 编号取数据，逐字节验证 load/hash/gap 结果，并覆盖 null、截断、
-hash/index、重叠、溢出和 8,192 个确定性 header mutation。0400 新增纯
-SMEM partition/uncached allocation 与 SMP2P named-entry/SSR-ack codec，所有
-读写都限于 caller-owned、已验证范围的 buffer；两者都不调用 PAS、不映射
-MMIO、不 ring IPCC、不等待、不启动 MPSS/SLPI。0401 又加入来自参考仓、
-经边界收紧的 GLINK FIFO/channel 与 QRTR/QMI/service-locator codec；它们只
-处理 caller-owned FIFO/packet buffer，不接 IPCC doorbell 或 QMI service
-runtime。strict Clang、ASan/UBSan、0399/0401 clean replay 和 profile host
-gate 均通过，唯一 linked witnesses 是
-`MARBLE MDT0399: codec=2 hardware=0` 与
-`MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0`、
-`MARBLE GLINK0401: codec=1 hardware=0` 与
-`MARBLE QRTR0401: qmi=1 servloc=1 hardware=0`。这些是代码可用性证人，
-不是基带 ready 证据；低 PA ownership、MPSS 输入和本机 PAS4 unsupported 门
-仍然关闭。证据见
-[`modem codec result`](../../verify/modem-codecs-0399-0400/result.md)。
-端到端缺口矩阵见
-[`0401 port-gap matrix`](../../verify/sensor-modem-0395/port-gap-matrix-0401.md)。
+## 2026-12-21–22 · GPU 打通、CI #526 全绿、0402 固化
 
-用户已授权 modem 专项在硬上限 500 次内重复 RAM-only 启动；当前计数为
-**0/500**。这只扩大测试次数，不改变 `fastboot boot`、不写分区、不绕过
-PAS/TZ 和内存 ownership 的红线。设备当前未处于 fastboot，0399–0401
-modem-enabled image 也尚未生成；预算和逐轮记录见
-[`modem boot budget 0402`](../../verify/sensor-modem-0395/modem-boot-budget-0402.md)。
-
-完整 0394 判据、构建记录和静态报告见
-[`criteria`](../../verify/wifi-ui-0394-20261220/criteria.md)、
-[`build`](../../verify/wifi-ui-0394-20261220/build.md) 和
-[`static preflight`](../../verify/wifi-ui-0394-20261220/static-preflight.json)、
-[`matched ring`](../../logs/ring-wifi-ui-0394-20261220.txt)、
-[`launch result`](../../verify/wifi-ui-0394-20261220/result.md)。
-
-0393 纯计时诊断已完成：匹配 ring 证明充电状态在约 3 秒轮询中正确切换，
-`IOPMPowerSource::updateStatus()` 最长 638 微秒；插拔状态切换附近 UI 帧持续推进。
-末尾另有约 2 秒画面停更，但当时充电状态保持接入，ring 在恢复前结束，不能把它
-认作用户报告的约 5 秒插拔迟滞。暂不改 battery mapping；若状态栏充电图标仍迟缓，
-下一段未测边界是发布后的 UI/client 处理。黑色撕裂另行处理。预算为
-Wi-Fi **95/120**、GPU **253/300**。
-
-0392 对照 ring 已回收并证明 USB-online 随拔线变 0、重连变 1；但用户报告插拔
-前后设备响应慢。ring 在 USB 离线区间附近有 5.35 秒帧间隔，现有证据不能证明
-电池通知是原因。0393 不改 battery mapping，只新增 poll gap、publish 耗时和
-`IOPMPowerSource::updateStatus()` 耗时见证。黑色撕裂仍未解决，仍需另行审计
-marble DPU 前后缓冲和页翻转。
-
-详细证据见
-[`0392 criteria`](../../verify/wifi-ui-0392-20261220/criteria.md)、
-[`build`](../../verify/wifi-ui-0392-20261220/build.md)、
-[`static preflight`](../../verify/wifi-ui-0392-20261220/static-preflight.json)、
-[`device preflight`](../../verify/wifi-ui-0392-20261220/preflight-launch.json)、
-[`result`](../../verify/wifi-ui-0392-20261220/result.md) 和
-[`ring`](../../logs/ring-wifi-ui-0392-20261220.txt)。
-
-0393 单次启动及充电响应实测见
-[`criteria`](../../verify/wifi-ui-0393-20261220/criteria.md)、
-[`build`](../../verify/wifi-ui-0393-20261220/build.md)、
-[`static preflight`](../../verify/wifi-ui-0393-20261220/static-preflight.json)、
-[`device preflight`](../../verify/wifi-ui-0393-20261220/preflight-launch.json)、
-[`result`](../../verify/wifi-ui-0393-20261220/result.md) 和
-[`ring`](../../logs/ring-wifi-ui-0393-20261220.txt)。
-
-0388 已确认 PCI Command 两次安全通过；SMMU snapshot 以 `EBUSY` 失败关闭，并记录
-`slot=6 reason=2`、候选 `CB74`、`SMR=0x80001801`、`S2CR=0x4a`。同一 ring 在 Wi-Fi 前记录
-MarbleAudio 已用 SID `0x1801`、CB74 建立 DMA context；slot 6 冲突来自本轮音频路径。`en0`
-控制端点仍未就绪，Wi-Fi 不可用。0388 post `total/seq=278275/271` 低于 pre-ring
-`1161376/5994`；精确构建源码确认 SWEETLOG 的 total/seq 每次 kernel boot 都从零开始，所以
-这是预期的 boot-local 计数，不是旧 ring 证据。0388 的唯一 marbletime 与本轮 marker 仍有效，
-不重跑 0388。
+- GPU：三次 play boot，第三枪用 0396 集成内核 + NativeMetal v2 payload 打通，
+  `QUERY` 17 / `DEVINFO` 16 / `ABI: #n method=` 48 / `NMV2` 24 / `SUBMIT` 8 /
+  `LIVE1 calls=7011/7011`。同 ring 音频仍停在 `DMA prepare stage 0`。
+  证据 [`full-native-0396 result`](../../verify/full-native-0396-20261221/result.md)。
+- CI：`#525` 挂在 `Verify our patches applied`（回归测试反向套 0398 的 hunk 失配，
+  非内核缺陷），修测试 `4878eb0` 后 `#526` 全绿并发布 `kernel-profile`。
+- 0402：把集成树的 Adreno740 v2 ABI 搬进补丁序列，纯净重放后逐字节一致；
+  未推、未跑 CI。证据 [`0402 replay`](../../verify/gpu-native-abi-0402/replay.txt)。
 
 ## 2026-12-20 · 0385 UI user-client 实机结果与显示裁切根因
 

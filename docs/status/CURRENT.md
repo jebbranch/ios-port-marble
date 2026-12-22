@@ -9,7 +9,7 @@
 |---|---|---|
 | Wi-Fi 扫描/关联/WPA2/DHCP/ARP | ✅ | `MARBLE WIFI NET: scan result ...`、`192.168.228.154`、`arp in op 2` |
 | 触摸 | ✅ | `MARBLE HID: touch ... edge` |
-| 音频（能出声） | ✅ | `MarbleAudio: output started`，HAL 由 `marble-audio=3` 放进启动 payload |
+| 音频（出声） | ⏸ 曾是 ✅（`MarbleAudio: output started`）；**2026-12-22 更正**：以 [`audio-closeout.md`](audio/audio-closeout.md) 为准，最近三轮有效听测均无声，`EOS_RENDERED` 从未到达 |
 | Wi-Fi 与触摸/音频共存 | ✅ | 删掉隔离闸门（补丁 0366）后三者同时在线 |
 | Wi-Fi 闲时不再刷事件 | ✅ | `event` 从 781 次降到 7 次（link 事件节流 + 不再逐条落盘） |
 | 息屏后重新出声 | ⚠️ 部分 | PRM 时钟请求超时从 2 s 放宽到 6 s；`stage=-13` 从 5 次降到 1 次，仍会偶发 |

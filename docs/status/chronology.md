@@ -6,6 +6,65 @@
 
 ---
 
+## 2026-12-22 · 0402 把 NativeMetal v2 ABI 纳入补丁序列
+
+12-21 晚的 GPU 成果只存在于集成工作树：`xnu/patches/` 顺序重放产出的
+`iokit/Kernel/arm/MarbleGpu/Adreno740/*` 仍是 0312 时代的 stub ABI。证据是
+0398 CI 内核里 `MARBLE QUERY` / `MARBLE DEVINFO` / `MARBLE ABI: #%u method=`
+字符串 0 命中，实机 ring 只有 `MARBLE ABI: sel=` 标量调用、
+`MARBLE GPU LIVE1 calls=0/0`；同一份 payload 换 0396 集成内核即
+`native Metal initialization result=0` 与 `calls=7011/7011`。
+
+用纯净上游 `1b191cb` 顺序重放 0001–0401（367 应用 / 7 失败）测出真差距：
+序列产出的 `MarbleGpu` 与集成快照差 **16 文件 / +1092 −51**，不是单个文件。
+7 个失败里 0361/0362/0363 是畸形补丁（`corrupt patch at line 45/41/4`，与 #522
+的 0365 同类），0041/0202 缺 `bsd/marble_hfs/core`（本机没跑
+`0026-stage-hfs.sh`，该脚本从 Apple 的 hfs 仓库按固定 commit 拉源码），
+0031/0172 上下文不匹配。
+
+`0402-marble-gpu-native-abi-v2.patch` 只搬这 16 个文件，不动 Makefile/INCFLAGS；
+在纯净重放上 `git apply --check` 通过，应用后与集成快照 `diff -rq` 无输出；
+153 条 CI marker × 51 行删除 = 0 交集。未推送、未跑 CI、未上机；通过判据是
+CI `kernel-profile` 内核里出现 `MARBLE QUERY: abi=` 与 `MARBLE ABI: #%u method=`。
+证据 [`0402 replay`](../../verify/gpu-native-abi-0402/replay.txt)。
+
+## 2026-12-21 · NativeMetal v2 ABI 实机打通（三次 play boot）
+
+用户当轮宣布为豁免预算的 play boot，三次都是 RAM-only、只 `fastboot boot`：
+
+1. `images/shim-full-0398-20261221.img`（120,647,680 B，`METAL_PAYLOAD=0`）：
+   镜像里根本没有 GPU payload，作废，用户重启。
+2. `images/shim-full-gpu-0398-20261221.img`（136,794,112 B，SHA-256
+   `eb3d16e1…99f0`，`marbletime=1797852274`）：0398 CI 内核 +
+   `METAL_PAYLOAD=1`。GMU/HFI/CP、ZAP 硬件起得来，但 ABI 是旧 stub，
+   `MARBLE GPU LIVE1 calls=0/0`。
+3. `images/shim-full-native-0396-20261221.img`（139,059,200 B，SHA-256
+   `b9429ee8…c5646a`，raw kernel `73b9a01e…` / NOP 后 `abeadc78…`，
+   boot line 519/590 B，`marbletime=1797852842`，KEEPALIVE）：**GPU 真正跑起来**——
+   `MARBLE QUERY` 17、`DEVINFO` 16、`ABI: #n method=` 48、`NMV2` 24、`SUBMIT` 8，
+   `native Metal initialization result=0`，`GPU LIVE1 calls=7011/7011
+   sub=1731/1731`；设备枚举为 `Marble iOS (USB Ethernet)`（VID `0x1209`、
+   PID `0x0001`）。
+
+同一 ring 里音频停在 `MarbleAudio: DMA prepare failed stage 0 (need
+marble-audio=2 or 3)`：这一轮 `marble-audio=1` 是为了保住 Wi-Fi 的 CB74/slot 6
+SMMU 路由。HAL 台阶段是成功的（`bytes=87408/937`），仍没有一次可听输出。
+
+## 2026-12-21 · CI #525 补丁门失败，修测试后 #526 全绿
+
+推 `interrupt`（`ef8adaa` → `9e4f7cf`，6 个提交）触发 #525（run
+`50772663729`）：Build 通过，`Verify our patches applied` 门失败，不发
+`kernel-profile`。根因不是内核代码：新加的
+`tools/test_fixed_profile_patch_replay.py` 把 0398 反向套在最终集成源码上，
+而 0399–0401 后来又往同一处 `bsd/dev/marble_ufs.c` 的 include/证人区加了代码，
+反向 hunk 失配。改法是先按序撤回 0399–0401 再重放 0398 及后续、逐字节比对，
+只动测试不动内核补丁，提交 `4878eb0`。一次 SSH 重置后重推，**#526（run
+`50775177654`）7 分 16 秒全绿**：Build、patch/marker 门、Collect、
+`kernel-profile` 发布，`BUILD-IDENTITY.txt` 对应 `4878eb0`、`patch_gate: passed`。
+顺带确认 workflow 标题里写死的 `run-name: "xnu #${{ inputs.build_label || '341' }}"`
+就是编号一直显示 341 的原因，与真实 run number（#525/#526）无关，未改。
+
+
 ## 2026-12-21 · 0396 PASQ query completes and auto-resets; TZ denies PAS 4/12
 
 在 0395 零开机资源审计后，增加唯一 boot-arg `marblepasq=1`，从 UFS worker

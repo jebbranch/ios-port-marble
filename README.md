@@ -8,9 +8,10 @@
 > 研究项目，仅供学习与实验。不分发 Apple 固件/用户态镜像；
 > 不要把这套东西当作日常可用的手机系统。
 
-**音频出声了（2026-12-09，第 351–357 次开机）：参考项目的 AudioReach 板级层整体移植到我们自己的
-GLINK 传输上——GENI SE15 I2C、两颗 AW88263、96 kHz TDM、用户态 HAL 经 `/dev/marble-speaker` 送 PCM。
-冷启动约 2 分钟后（DSP 图就绪）直接有声，锁屏/解锁不丢声；`-15 dB` 固定余量，最大音量仍有轻微破音（未做本机调音）。**
+**音频当前不是可用状态。** 2026-12-09 曾有过出声记录（AudioReach 板级层移植 + 两颗
+AW88263 + `/dev/marble-speaker`），此后未再复现。当前判决见
+[`audio-closeout`](docs/status/audio/audio-closeout.md)：三轮有效听测均无声，
+`EOS_RENDERED` 从未到达，音频线在 73/120 处暂停。
 
 **Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
 
@@ -18,10 +19,15 @@ GLINK 传输上——GENI SE15 I2C、两颗 AW88263、96 kHz TDM、用户态 HAL
 走完 metal2vulkan → Turnip → NativeAdreno ABI → 内核 `NativeAdrenoSubmit` → Adreno 725 的 CP，
 读回值与提交值一致（`MARBLE SUBMIT: buffers=1 bytes=1148`）。**
 
-**GPU 越过内核与硬件初始化（2026-12-06）：GMU / GX / CP / ZAP / secure exit / CPU↔GPU 一致性全部通过，
-SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐。**
+**GPU 在 NativeMetal v2 ABI 上真机跑通（2026-12-21）**：0396 集成内核 +
+Metal v2 payload 下，`native Metal initialization result=0`，
+`MARBLE GPU LIVE1 calls=7011/7011 sub=1731/1731`，`QUERY` 17 / `DEVINFO` 16 /
+`ABI: #n method=` 48 / `NMV2` 24 / `SUBMIT` 8。该 ABI 原本只在集成工作树里，现已固化为
+补丁 `0402`（未推）；CI 内核仍是旧 stub，需要先复验。周期性 SMMU context fault 仍在。
 
-蓝牙未做。总开机 357/500（Wi-Fi + GPU + 音频共用）。
+蓝牙未做。
+预算分三个独立计数：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**；
+12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入。本页最后更新 2026-12-22。
 按时间的记录看 [`docs/status/chronology.md`](docs/status/chronology.md)，当前状态看
 [`docs/status/STATUS.md`](docs/status/STATUS.md)，可复现配方看 [`docs/handoff/START-HERE.md`](docs/handoff/START-HERE.md)。
 
@@ -38,11 +44,11 @@ SPI 332 中断接入；IOKit 的类布局已与 Apple 原版 iOS 内核对齐。
 | 关机 | ✅ userland 关机会真正断电 |
 | USB（枚举 / 部分传输） | 🟡 |
 | ADSP（PAS + GLINK + AudioReach APM） | ✅ GLINK 通、图可 open/prepare/start、TDM 参数全 status 0 |
-| 音频（HAL / TDM / 功放） | ✅ 真机出声（参考实现整体移植）：`marble-audio=3` 下板级层准备 SMMU stream 0x1801 + DMA，DSP 图 open/start 成功，两颗 AW88263（`id=2032`）由 GENI SE15 配置；用户态 HAL 覆盖 `AppleAOPAudioPlugin.driver` 写 `/dev/marble-speaker`。冷启动约 2 分钟后出声，锁屏/解锁立即恢复。详见 [`xnu/wip-20261209/AUDIO-README.md`](xnu/wip-20261209/AUDIO-README.md) |
-| Wi-Fi | ✅ 扫描列出真实 AP，`authenticate → associate status=0`，DHCP 拿到地址（`10.212.125.48` / `192.168.179.48`），`configd` 挂到 `en0`。开放与 WPA2-PSK 均通过：四次握手由装进根卷的用户态守护进程完成 |
+| 音频（HAL / TDM / 功放） | ⏸ **暂停**（73/120）。判决见 [`audio-closeout`](docs/status/audio/audio-closeout.md)：三轮有效听测无声、`EOS_RENDERED` 从未到达。12-21 的 0396 轮仍停在 `MarbleAudio: DMA prepare failed stage 0`，因为 `marble-audio=1` 要保住 Wi-Fi 的 CB74/slot 6 SMMU 路由；HAL 台阶段成功（`bytes=87408/937`） |
+| Wi-Fi | 🟡 底层通：扫描 → WPA2 四次握手 → DHCP → ARP 全过（`10.212.125.48` / `192.168.179.48`）。**UI 契约未补**：`en0 caps=0`、`IO80211Interface uc type 0 refused`，状态栏图标仍是空心 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
-| GPU（Adreno 725 / gen7 GMU） | 🚧 **真有 GPU 提交了**；present 与对象图其余部分待补。另有**待修复**：周期性 SMMU context fault（故障地址为 64 位"野地址"，报错 VM 非 bank 属主，自愈靠 GPU 复位），高刷与稳定渲染被它拖住 | Apple 的 13 个 kext 已在本内核里装载并 start；Metal 侧第一次交出设备：`MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`，`newCommandQueue` 返回队列，`acceleratorPort=0xa07`。插件契约四条（`_MTLDevice` 子类、`MTLDevice`、私有 `MTLDeviceSPI`、`initWithAcceleratorPort:` 非 nil）全部在真机上钉住。队列之后撞墙：崩进 `Metal.framework` 内部且不随接口移动，说明它要的是对象图而不是"长得像"。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行。Turnip 已铺进 bundle、按 `0x4147` 打开、过掉内存类型闸门；插件补上真实 `MTLBuffer` 与编码器后，一次 blit fill 走完 CP（1148 字节 IB，读回 `0xab`），present（`0x4d000033`）仍为 0。见 [`docs/status/metal/metal-m0-2026-12-08.md`](docs/status/metal/metal-m0-2026-12-08.md)。 |
-| 基带 / modem | ⬜ 未开实验；先决门是 306 MB `mpss_region` |
+| GPU（Adreno 725 / gen7 GMU） | ✅ **NativeMetal v2 ABI 真机跑通（2026-12-21）**，`LIVE1 calls=7011/7011`；前提是 0396 集成内核，CI 内核当日仍是旧 stub（`calls=0/0`）。该 ABI 已固化为补丁 `0402`（未推、未跑 CI）。周期性 SMMU context fault 未修 |
+| 基带 / modem | ⬜ 未开实验。0399/0400/0401 已落地纯 codec（`hardware=0` 证人）；PAS 4/12 被 TZ 判 unsupported；modem-enabled 镜像尚未生成；500 次 RAM-only 授权 **0/500** |
 
 Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/handoff/wifi-station-handoff.md`](docs/handoff/wifi-station-handoff.md)。
 
