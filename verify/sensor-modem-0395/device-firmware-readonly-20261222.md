@@ -83,6 +83,20 @@ The SLPI range exactly matches the saved live-FDT `slpi_region@88000000`, and
 the MPSS range exactly matches `mpss_region@8bc00000` (306 MiB). The device's
 `fw_ipa_gsi_3.0_w.elf` is byte-identical to the packed `ipa_fws.mbn` artifact.
 
+## Modem configuration catalog
+
+The same read-only Android inspection found `/data/vendor/modem_config`. The
+active hardware catalog selection is:
+
+```text
+mcfg_hw/generic/common/Waipio/STANDALONE/LA/DSDS/mcfg_hw.mbn
+```
+
+The software catalog contains 346 candidate `mcfg_sw` entries. Their catalog
+paths were inspected read-only; the full operator-specific MCFG binaries were
+not copied because they are not needed to validate the MPSS MDT layout and
+would unnecessarily widen the private-data extraction set.
+
 ## Decision
 
 This closes the **MPSS input availability** gate for offline analysis: the
