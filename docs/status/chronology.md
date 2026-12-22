@@ -6,6 +6,45 @@
 
 ---
 
+## 2026-12-22 · MPSS `PAS_INIT_IMAGE` 被 TrustZone 接受（0404 两轮上机）
+
+0404 第一次上机（CI #534，commit `bf660f2`，镜像 `out/pas-init-0404-ci534/shim-build/shim-xnu.img`，
+label `modem-pas-0404-ci534`，`marbletime=1797964800`）跑完到 `PSCI SYSTEM_RESET`，
+`PASQ0404` 计数 **0**。ring 自己解释了原因：第 161 行有
+`MARBLE FIXED1: profile=m1-fixed …`（说明进了 `marble_log_config()`），而 `MARBLE CFG1:` 计数 0
+（说明它在 `marblecfg` 守卫处提前返回），探针的调用点当时压在那个 `return` 之后 —— 属实现缺陷，
+不是 TrustZone 拒绝。判决存于 [`verify/sensor-modem-0404/result.md`](../../verify/sensor-modem-0404/result.md)。
+
+单变量修正：把 `marble_modem_pas_probe()` 从 `marble_log_config()` 尾部移到
+`marble_log_start()` 里 `marble_log_config();` 之后（新位置有下游证明：每份 ring 都由紧随其后的
+`kernel_thread_start(marble_log_thread, …)` 写出）。`eec45dc`，CI #535（run 51015305762）全绿。
+
+第二次上机（镜像 SHA `dbb61062…`，raw 内核 `cc0f8761…` 与发布 digest 一致，patched `8f91f267…`，
+CNTP `0x490388`，payload 148,857,952 B，RAMDisk 57 entries / `modem.mdt` 6,364 B / `modem.b31`，
+boot line 283 B，`marbletime=1797975600`）一次性通过全部判据：
+
+```
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xf5000000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM PASQ0404: shutdown ret=0 r1=0 r2=0
+```
+
+即 **MPSS（PAS 4）的 `PAS_INIT_IMAGE` 被 TrustZone 接受**：探针把 6,364 B 的 ehdr+phdrs 与 hash 段
+拷到 `0xf5000000`、`dsb sy`、发起标准 SMC64 `0x02/0x01/0x82`，返回 0，随后 `PAS_SHUTDOWN` 也返回 0。
+同轮阳性对照是 ADSP：同一内核同一次开机的 `pas_init_image → 0x0`、`pas_mem_setup → 0x0`、
+`pas_auth_and_reset → 0x0`，而 ADSP 线确有下文（`adsp2.b01…bNN` 载入、控制面起来），
+所以 `ret=0` 在这套约定下就是成功，不是包装函数吞错误的假 0。
+判决与反证细节见 [`verify/sensor-modem-0404b/result.md`](../../verify/sensor-modem-0404b/result.md)。
+
+**推翻 12-21 的一条旧结论**：12-21 的只读查询用标准 SMC64 INFO（`0x42000601`）拿到
+`x0=0, x1=0`，当时记成「TZ 拒绝 PAS 4 与 12」。那条 INFO 是 version/`PAS_IS_SUPPORTED` 查询，
+`x1=0` 只表示不报告版本，不等于 INIT 会被拒。**「TZ 直接拒绝 PAS 4」不再作为前提使用。**
+
+仍然没证明的：无 `PAS_MEM_SETUP`、无 `PAS_AUTH_AND_RESET`、没有载入任何 MPSS segment，
+成功 INIT 后立刻 SHUTDOWN，所以 MPSS 核没启动过，没有 SMEM/SMP2P 握手，没有 GLINK/QRTR/QMI；
+`0xf5000000` 的 ownership 依旧未证明（本轮只多一条事实：TrustZone 读到的确实是我们写进去的那份 metadata）。
+modem 预算计 **2/500**。
+
 ## 2026-12-22 · 0404 PAS-init-only MPSS probe candidate
 
 Android 对照显示同一物理机的 `remoteproc2` / `qcom,cape-modem-pas` 已用

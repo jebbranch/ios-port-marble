@@ -17,18 +17,25 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 - CI 线闭环：`#525` 因回归测试自身缺陷失败 → 修测试 `4878eb0` → `#526` 7m16s 全绿。
 - 该 ABI 已固化成 `0402-marble-gpu-native-abi-v2.patch`（16 文件 / +1092 −51），
   纯净重放后与集成快照逐字节相同。**未推送、未跑 CI、未上机。**
+- **基带第一步过了**：0404 探针修好调用点后（`eec45dc`，CI #535），一次 RAM-only 上机拿到
+  `MARBLE MODEM PASQ0404: init ret=0` —— TrustZone **接受**了 MPSS 的 `PAS_INIT_IMAGE`
+  （随后 `shutdown ret=0`）。12-21「TZ 直接拒绝 PAS 4」的旧结论已被推翻。
+  证据：`verify/sensor-modem-0404b/result.md`、`logs/ring-modem-pas-0404b-ci535.txt`。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（设备侧已找到并验证 MPSS/IPA/SLPI 固件分段，0404 PAS-init-only 静态候选已生成；低 PA ownership 尚未证明）、
+基带（INIT 已过；还没有 `PAS_MEM_SETUP`/`AUTH_AND_RESET`/segment load，MPSS 核从未启动，
+所以没有 SMEM/SMP2P、没有 GLINK/QRTR/QMI；低 PA ownership 仍未证明）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **2/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-**接下来三件事**：① 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
-② 建立低 PA 的真实 boot-handoff ownership 证明；③ 完成一次受控 RAM-only 上机。
-0404 不做 MPSS segment load、auth、reset、SMEM/RMTFS 或 GLINK/QRTR。
+**接下来三件事**：① 让 PAS id 可注入（`marblemodempas=<id>`），用 `99` 做一次阴性对照，
+确认这条返回码通道真的会报错（若 99 也返回 0，本轮结论要重新评估）；
+② `PAS_MEM_SETUP` + `PAS_AUTH_AND_RESET`（PAS 4，region 取 ADT 的 `mpss` 区间）完成 MPSS 启动；
+③ 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖。
+低 PA ownership 仍未证明，任何 mem_setup 都应按「已知风险的单次诊断」明确记录。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
