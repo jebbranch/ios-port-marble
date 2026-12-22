@@ -19,7 +19,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   纯净重放后与集成快照逐字节相同。**未推送、未跑 CI、未上机。**
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（PAS 4/12 被 TZ 判 unsupported；modem-enabled 镜像尚未生成）、
+基带（设备侧已找到并验证 MPSS/IPA/SLPI 固件分段，但 PAS 4/12 仍被 TZ 判 unsupported；modem-enabled 镜像尚未生成）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 

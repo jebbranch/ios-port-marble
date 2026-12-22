@@ -28,6 +28,24 @@ patch/marker gate、Collect 和 `kernel-profile` 发布。`BUILD-IDENTITY.txt`
 `sha256:1ec5a3d448f4f7169b7eb8c21e207ccda239c4544a2104d5fb22e35a0f356434`。
 没有使用该 kernel 上机。
 
+## 2026-12-22 · 设备侧只读提取到 MPSS/IPA/SLPI 固件并通过 MDT 解包
+
+按新规则允许只读读取 `persist`/`modemst` 但禁止写入后，检查 root Android
+设备 `2aa26095` 的 `/vendor/firmware_mnt/image`。未读取或复制任何
+`modemst`/`persist` 内容；只读列出其分区映射。
+
+设备提供 `modem.mdt` + 完整 `.bNN`、`ipa_fws.mdt` + `.b00–b04`、
+`slpi2.mdt` + 完整 `.bNN`，以及 `fw_ipa_gsi_3.0_w.elf`。按 ELF program
+header 的 `file_offset` 将分段组装成临时 packed MBN，并用 0399 MDT codec
+在 ASan/UBSan 下解析通过：MPSS load range 正好是
+`0x8bc00000..0x9ee00000` / `0x13200000`，SLPI 正好是
+`0x88000000..0x89900000` / `0x1900000`；IPA ELF 与 packed `ipa_fws.mbn`
+逐字节相同。证据见
+[`device firmware read-only extraction`](../../verify/sensor-modem-0395/device-firmware-readonly-20261222.md)。
+
+这关闭了“没有 MPSS 输入”的离线门，但没有改变 PAS 4 `x0=0,x1=0` 或低 PA
+metadata/RMTFS ownership 两道运行时硬门；没有启动设备。
+
 同日修正 `tools/ci_replay.sh`：0298 历史链树使用 `sweet_glink.c`，而当前补丁序列
 使用 `marble_glink.c`，且链树还含有未落成编号补丁的直接编辑。脚本现在支持显式
 历史文件 alias，默认只报告补丁应用审计；只有设置同源 `EXPECTED_ROOT` 才执行
