@@ -39,12 +39,16 @@ echo "want sha256: $DIGEST"
 
 RAW="$OUT_DIR/$NAME.raw"
 URL="https://github.com/$GH_REPO/releases/download/$TAG/$NAME"
-for try in 1 2 3 4 5; do
-  curlx -sL --max-time 900 -o "$RAW" "$URL?cb=$(date +%s%N)" || true
+# The release download stalls after a few MiB often enough that a plain multi-try
+# fetch never finishes.  Resume with `-C -` instead: a stalled attempt keeps the
+# bytes it already got and the next one continues from there.
+mkdir -p "$OUT_DIR"
+for try in $(seq 1 14); do
+  curlx -sL -C - --max-time 240 -o "$RAW" "$URL?cb=$(date +%s%N)" || true
   GOT=$(shasum -a 256 "$RAW" 2>/dev/null | awk '{print $1}')
   [ "$GOT" = "$DIGEST" ] && break
-  echo "attempt $try: got ${GOT:-none}, want $DIGEST (CDN stale?)"
-  sleep 30
+  echo "attempt $try: got ${GOT:-none}, $(wc -c < "$RAW" 2>/dev/null || echo 0) bytes, want $DIGEST (CDN stale?)"
+  sleep 5
 done
 GOT=$(shasum -a 256 "$RAW" | awk '{print $1}')
 # EXPECT_MARKER is the only freshness proof that distinguishes rounds: the digest
