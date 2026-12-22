@@ -26,15 +26,15 @@
 +	return ret;
 +}
 +
-+/* Standard SMC64 variant used by the Android qcom_scm PAS driver. Keep the
-+ * legacy ADSP SMC32 helper above unchanged; modem comparison must use this
-+ * exact convention. */
++/* Standard SMC64 variant used by the Android qcom_scm PAS driver.  The
++ * function ID includes the SIP owner field.  Keep the legacy ADSP SMC32
++ * helper above unchanged. */
 +static uint64_t
 +sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
 +    uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
 +    uint64_t *r1, uint64_t *r2)
 +{
-+	uint64_t fnid = 0x42000000ull | ((uint64_t)(svc & 0xff) << 8) |
++	uint64_t fnid = 0x42020000ull | ((uint64_t)(svc & 0xff) << 8) |
 +	    (cmd & 0xff);
 +	uint64_t a6 = 0, ret;
 +	unsigned tries = 0;
@@ -54,7 +54,7 @@
  	}
  	return ret;
  }
-@@ -496,6 +529,86 @@
+@@ -496,6 +529,93 @@
  	return 0;
  }
  
@@ -86,22 +86,27 @@
 +		printf("MARBLE MODEM PASQ0404: no RAMDisk blob\n"); return;
 +	}
 +	blob_pa = ((const uint64_t *)prop)[0]; blob_size = ((const uint64_t *)prop)[1];
-+	if (memcmp(hdr.magic, "MARBLEFW1", 8) || !hdr.count || hdr.count > 64 ||
-+	    hdr.entries_off > 0x4000 ||
-+	    (uint64_t)hdr.entries_off + hdr.count * sizeof(struct fw_entry) > blob_size ||
++	if (memcmp(hdr.magic, "MARBLEFW1", 8) || hdr.version != 1 || !hdr.count ||
++	    hdr.count > 64 || hdr.entries_off > 0x4000 ||
++	    (uint64_t)hdr.entries_off > blob_size ||
++	    (uint64_t)hdr.count * sizeof(struct fw_entry) >
++	    blob_size - (uint64_t)hdr.entries_off ||
 +	    sa_read_phys(entries, blob_pa + hdr.entries_off,
 +	    hdr.count * sizeof(struct fw_entry))) {
 +		printf("MARBLE MODEM PASQ0404: bad blob\n"); return;
 +	}
 +	for (uint32_t i = 0; i < hdr.count; i++)
 +		if (!strncmp(entries[i].name, "modem.mdt", sizeof(entries[i].name))) md_off = (int)i;
-+	if (md_off < 0 || entries[md_off].size < sizeof(ehdr) ||
-+	    (uint64_t)entries[md_off].off + entries[md_off].size > blob_size ||
++	if (md_off < 0 || (uint64_t)entries[md_off].off > blob_size ||
++	    (uint64_t)entries[md_off].size >
++	    blob_size - (uint64_t)entries[md_off].off ||
++	    entries[md_off].size < sizeof(ehdr) ||
 +	    sa_read_phys(&ehdr, blob_pa + entries[md_off].off, sizeof(ehdr)) ||
 +	    memcmp(ehdr.ident, "\x7f" "ELF", 4) || ehdr.phnum == 0 || ehdr.phnum > 32 ||
 +	    ehdr.phentsize != sizeof(struct elf32_phdr) ||
-+	    (uint64_t)entries[md_off].off + ehdr.phoff +
-+    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) > blob_pa + entries[md_off].size ||
++    (uint64_t)ehdr.phoff > entries[md_off].size ||
++    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) >
++    (uint64_t)entries[md_off].size - ehdr.phoff ||
 +	    sa_read_phys(phdrs, blob_pa + entries[md_off].off + ehdr.phoff,
 +    ehdr.phnum * sizeof(struct elf32_phdr))) {
 +		printf("MARBLE MODEM PASQ0404: bad modem.mdt\n"); return;
@@ -115,7 +120,9 @@
 +	for (uint32_t i = 0; i < hdr.count; i++) {
 +		char name[32]; snprintf(name, sizeof(name), "modem.b%02u", (unsigned)hash_off);
 +		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
-+			if (entries[i].size < hash_size || (uint64_t)entries[i].off + hash_size > blob_size ||
++			if ((uint64_t)entries[i].off > blob_size ||
++			    hash_size > entries[i].size ||
++			    hash_size > blob_size - (uint64_t)entries[i].off ||
 +			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
 +			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
 +				printf("MARBLE MODEM PASQ0404: metadata copy failed\n"); return;
