@@ -1,5 +1,5 @@
 name: xnu
-run-name: "xnu #${{ inputs.build_label || '341' }} (${{ github.event_name }})"
+run-name: "xnu #${{ inputs.build_label || github.run_number }} (${{ github.event_name }})"
 
 permissions:
   contents: write
@@ -392,6 +392,9 @@ jobs:
                    "MARBLE GPU LOCK1: pid=%d m=%u n=%u scan=%u total_us=%u wait_us=%u held_us=%u slow=%u rc=%#x" \
                    "MARBLE UI LIVE1: b=%u off=%u vs=%u swap=%u/%u pid=%u id=%u copies=%u f=%u/%u q=%u age_ms=%u" \
                    "MARBLE GPU LIVE1: b=%u calls=%u/%u sub=%u/%u live=%u wait=%u held=%u lost=%u id=%llu pid=%u m=%u phase=%u ms=%u" \
+                   "MARBLE QUERY: abi=%u in=%u out=%u flags=%#x max_bo=%llu owned=%u io=%u" \
+                   "MARBLE DEVINFO: chip=%x gmem=%x gmem_base=%llx uche=%llx va=%llx/%llx" \
+                   "MARBLE ABI: #%u method=%u in=%zu/%zu out=%zu/%zu" \
                    "MARBLE USB MUX1: stage=%s rc=%d cfg=%u ep=%u/%u rx=%u tx=%u bad=%u" \
                    "MARBLE USB CTRL1: type=%02x req=%02x value=%04x index=%04x len=%u" \
                    "MARBLE USB PREF1: current=%u preferred=%u device=%u default=%u mode=%u count=%u" \
