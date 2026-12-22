@@ -169,10 +169,29 @@ def replay_profile(work, source, output):
     for relpath in PROFILE_PATHS:
         if (work / relpath).read_bytes() != (source / relpath).read_bytes():
             raise AssertionError(f"0398 replay differs from supplied source: {relpath}")
+
+    # 0404 must run on the path reached by ring-producing boots.  Keep the
+    # PAS call outside marble_log_config(), whose marblecfg guard can return
+    # before producing CFG1 on diagnostics that do not request a fixed profile.
+    ufs_text = (source / "bsd/dev/marble_ufs.c").read_text()
+    config_start = ufs_text.index("marble_log_config(void)")
+    start_start = ufs_text.index("marble_log_start(void)", config_start)
+    config_body = ufs_text[config_start:start_start]
+    start_end = ufs_text.index("/* Root device for rd=ufsroot0", start_start)
+    start_body = ufs_text[start_start:start_end]
+    probe_call = "marble_modem_pas_probe();"
+    if probe_call in config_body:
+        raise AssertionError("0404 PAS probe is after marblecfg early-return inside marble_log_config")
+    if start_body.count(probe_call) != 1:
+        raise AssertionError("0404 PAS probe must be called exactly once from marble_log_start")
+    if not (start_body.index("marble_log_config();") < start_body.index(probe_call)
+            < start_body.index("kernel_thread_start(marble_log_thread")):
+        raise AssertionError("0404 PAS probe is outside the reachable pre-ring log-start window")
     suffix = f" plus {len(later)} later profile patches" if later_applied and later else ""
     output.append(
         "PASS 0398 forward replay equals supplied integrated source" + suffix
     )
+    output.append("PASS 0404 PAS probe is called once from the pre-ring log-start path")
 
 
 def main():

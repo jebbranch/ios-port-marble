@@ -159,7 +159,7 @@
  extern void marble_adsp_init(void);
  extern void marble_audio_bridge_init(void);
  extern void marble_wifi_init(void);
-@@ -928,8 +929,9 @@
+@@ -928,9 +929,10 @@
  		marble_log_secs = MARBLE_LOG_SECS;
  	}
  	marble_log_config();
@@ -167,5 +167,6 @@
  	if (kernel_thread_start(marble_log_thread, NULL, &thread) == KERN_SUCCESS) {
  		thread_deallocate(thread);
  	}
+ }
  
- static void
+ /* Root device for rd=ufsroot0 (IOFindBSDRoot). */
