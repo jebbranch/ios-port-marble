@@ -174,7 +174,7 @@ def main():
     pe = (args.source / 'pexpert/gen/bootargs.c').read_text()
     ufs = (args.source / 'bsd/dev/marble_ufs.c').read_text()
     codecs = [name for name in (
-        'marble_mdt', 'marble_qcom_ipc', 'QcomGlink', 'QcomQrtr'
+        'marble_mdt', 'marble_qcom_ipc', 'QcomGlink', 'QcomQrtr', 'QcomRmtfs'
     ) if (
         f'{name}_witness(' in ufs or
         f'qcom_{name[4:].lower()}_witness(' in ufs
