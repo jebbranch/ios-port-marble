@@ -39,6 +39,7 @@ on:
       - "tools/test_marble_mdt.py"
       - "tools/test_marble_qcom_ipc.py"
       - "tools/test_marble_qcom_transport.py"
+      - "tools/test_marble_rmtfs.py"
       - "tools/tests/marble_qcom_ipc_host.c"
       - "tools/tests/marble_mdt_host.c"
       - "tools/tests/marble_glink_host.c"
@@ -237,6 +238,7 @@ jobs:
           python3 -I tools/test_marble_mdt.py --source dxb/xnu
           python3 -I tools/test_marble_qcom_ipc.py --source dxb/xnu
           python3 -I tools/test_marble_qcom_transport.py --source dxb/xnu
+          python3 -I tools/test_marble_rmtfs.py --source dxb/xnu
 
           # A patch can also "apply" while a later edit reverts it.  Check
           # the built kernel for one marker per recent patch that must be
@@ -314,6 +316,7 @@ jobs:
                    "MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0" \
                    "MARBLE GLINK0401: codec=1 hardware=0" \
                    "MARBLE QRTR0401: qmi=1 servloc=1 hardware=0" \
+                   "MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \

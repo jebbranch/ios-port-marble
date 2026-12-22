@@ -26,9 +26,15 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-**接下来三件事**：① 推 CI 复验 0402（判据：CI 内核出现 `MARBLE QUERY: abi=`）；
-② 修 `tools/ci_replay.sh` 的基线（`work/chain-tree` 停在 0298，必假失败）；
-③ 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖。
+**接下来三件事**：① 修 `tools/ci_replay.sh` 的基线（`work/chain-tree` 停在 0298，必假失败）；
+② 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
+③ 在合法 MPSS 输入、低 PA ownership 和 PAS 4 正常支持三道硬门打开前，继续做
+纯协议/主机侧 modem slice，不生成 modem-enabled image、不启动设备。
+
+0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
+file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
+均通过；marker 为 `MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0`。它不是
+RMTFS ready、PAS ready 或 modem ready 证据。
 
 ## 2026-12-21–22 · GPU 打通、CI #526 全绿、0402 固化
 

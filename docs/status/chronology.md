@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-22 · 0403 加入纯 RMTFS/QMI 文件服务 codec
+
+在不碰设备、PAS、MMIO、IPCC、modemst/persist 或固件输入的前提下，新增
+`0403-marble-modem-rmtfs-codec.patch`。它把参考实现里最接近下一道协议缺口的
+RMTFS 服务拆成纯 caller-owned codec：OPEN 路径 catalog、CLOSE/FORCE_SYNC、
+RW_IOVEC 双向有界拷贝、ALLOC_BUFF、GET_DEV_ERROR 和 unsupported response。
+所有 sector/byte/window/part 范围和整数溢出边界均 fail closed；没有文件系统读取、
+物理映射、PAS ownership 或远端等待。
+
+0403 clean replay、`-Wall -Wextra -Wformat=2 -Werror` syntax check、ASan/UBSan
+host gate 全部通过，host gate 覆盖 7 项正负场景。新增 marker：
+`MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0`。尚未推送、尚未跑 CI、尚未启动设备；
+它不改变当前三道硬门：合法 MPSS 输入、低 PA ownership、PAS 4 正常支持。
+
 ## 2026-12-22 · 0402 把 NativeMetal v2 ABI 纳入补丁序列
 
 12-21 晚的 GPU 成果只存在于集成工作树：`xnu/patches/` 顺序重放产出的

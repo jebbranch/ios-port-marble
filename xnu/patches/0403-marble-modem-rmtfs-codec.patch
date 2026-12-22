@@ -1,0 +1,139 @@
+diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
+index 2e95d0d..61f80d1 100644
+--- a/bsd/conf/files.arm64
++++ b/bsd/conf/files.arm64
+@@ -30,3 +30,4 @@ bsd/dev/marble_mdt.c	standard
+ bsd/dev/marble_qcom_ipc.c	standard
+ bsd/dev/QcomGlink.c	standard
+ bsd/dev/QcomQrtr.c	standard
++bsd/dev/QcomRmtfs.c	standard
+diff --git a/bsd/dev/QcomRmtfs.c b/bsd/dev/QcomRmtfs.c
+new file mode 100644
+index 0000000..48ef65a
+--- /dev/null
++++ b/bsd/dev/QcomRmtfs.c
+@@ -0,0 +1,63 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "QcomRmtfs.h"
++#include "QcomQrtr.h"
++
++static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)p[1] << 8); }
++static uint32_t get32(const uint8_t *p) { return (uint32_t)get16(p) | (uint32_t)get16(p + 2) << 16; }
++static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
++static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
++static void put64(uint8_t *p, uint64_t v) { put32(p, (uint32_t)v); put32(p + 4, (uint32_t)(v >> 32)); }
++
++static uint32_t result_tlv(uint8_t *p, uint16_t result, uint16_t error) { p[0] = 2; put16(p + 1, 4); put16(p + 3, result); put16(p + 5, error); return 7; }
++static const QcomRmtfsPart *part_for(const QcomRmtfsStore *s, uint32_t id) { if (!s || !s->parts || !id || id > s->part_count) return 0; return &s->parts[id - 1]; }
++static int path_equal(const char *path, const uint8_t *value, uint32_t size)
++{
++    uint32_t n = 0; if (!path || !value) return 0;
++    while (path[n]) { if (n == size || (uint8_t)path[n] != value[n]) return 0; ++n; }
++    return n == size || (n + 1 == size && value[n] == 0);
++}
++static uint32_t open_id(const QcomRmtfsStore *s, const uint8_t *path, uint32_t size)
++{
++    if (!s || !s->parts || (!path && size)) return 0;
++    for (uint32_t i = 0; i < s->part_count; ++i) if (path_equal(s->parts[i].path, path, size)) return i + 1;
++    return 0;
++}
++static int parse_iovec(const QcomQmiMessage *m, QcomRmtfsRequest *r)
++{
++    uint32_t clen = 0, dlen = 0, ilen = 0;
++    const uint8_t *cid = qcom_qmi_tlv(m, 1, &clen), *dir = qcom_qmi_tlv(m, 2, &dlen), *vec = qcom_qmi_tlv(m, 3, &ilen);
++    if (!cid || clen != 4 || !dir || dlen < 1 || !vec || ilen < 1 || dir[0] > 1 || vec[0] > QCOM_RMTFS_MAX_IOVEC || ilen < 1u + (uint32_t)vec[0] * 12u) return -1;
++    r->client_id = get32(cid); r->direction = dir[0]; r->iovec_count = vec[0];
++    for (uint32_t i = 0; i < r->iovec_count; ++i) { const uint8_t *p = vec + 1 + i * 12; r->iovec[i].sector = get32(p); r->iovec[i].offset = get32(p + 4); r->iovec[i].sectors = get32(p + 8); }
++    return 0;
++}
++static int apply_iovec(const QcomRmtfsStore *s, const QcomRmtfsRequest *r)
++{
++    const QcomRmtfsPart *part = part_for(s, r->client_id); if (!part || !part->data || !s->window || r->direction > 1) return -1;
++    for (uint32_t i = 0; i < r->iovec_count; ++i) {
++        const QcomRmtfsIovec *v = &r->iovec[i]; const uint64_t byte_off = (uint64_t)v->sector * 512u, byte_len = (uint64_t)v->sectors * 512u;
++        uint64_t win_off = v->offset; if (s->phys && win_off >= s->phys) win_off -= s->phys;
++        if (byte_off > part->size || byte_len > part->size - byte_off || win_off > s->window_size || byte_len > s->window_size - win_off) return -1;
++        if (r->direction == 0) for (uint64_t k = 0; k < byte_len; ++k) s->window[win_off + k] = part->data[byte_off + k];
++        else for (uint64_t k = 0; k < byte_len; ++k) part->data[byte_off + k] = s->window[win_off + k];
++    }
++    return 0;
++}
++
++uint32_t qcom_rmtfs_handle(const QcomRmtfsStore *s, const uint8_t *request, uint32_t length, uint8_t *response, uint32_t capacity)
++{
++    QcomQmiMessage m; if (!s || !request || !response || qcom_qmi_parse(request, length, &m) || m.type != QCOM_QMI_REQUEST || capacity < QCOM_QMI_HEADER + 7) return 0;
++    uint8_t *p = response + QCOM_QMI_HEADER; uint16_t result = 0, error = 0;
++    switch (m.message) {
++    case QCOM_RMTFS_OPEN: { uint32_t size = 0; const uint8_t *path = qcom_qmi_tlv(&m, 1, &size); const uint32_t id = path ? open_id(s, path, size) : 0;
++        if (!id) { result = QCOM_RMTFS_INVALID; error = QCOM_RMTFS_INVALID_ARG; } p += result_tlv(p, result, error);
++        if (id) { if ((uint32_t)(p - response) + 7 > capacity) return 0; p[0] = 0x10; put16(p + 1, 4); put32(p + 3, id); p += 7; } break; }
++    case QCOM_RMTFS_CLOSE: case QCOM_RMTFS_FORCE_SYNC: p += result_tlv(p, result, error); break;
++    case QCOM_RMTFS_RW_IOVEC: { QcomRmtfsRequest r = {0}; if (parse_iovec(&m, &r) || apply_iovec(s, &r)) { result = QCOM_RMTFS_INVALID; error = QCOM_RMTFS_INVALID_ARG; } p += result_tlv(p, result, error); break; }
++    case QCOM_RMTFS_ALLOC_BUFF: p += result_tlv(p, result, error); if ((uint32_t)(p - response) + 11 > capacity) return 0; p[0] = 0x10; put16(p + 1, 8); put64(p + 3, s->phys); p += 11; break;
++    case QCOM_RMTFS_GET_DEV_ERROR: p += result_tlv(p, result, error); if ((uint32_t)(p - response) + 7 > capacity) return 0; p[0] = 0x10; put16(p + 1, 4); put32(p + 3, 0); p += 7; break;
++    default: result = QCOM_RMTFS_INVALID; error = QCOM_RMTFS_NOT_SUPPORTED; p += result_tlv(p, result, error); break;
++    }
++    if ((uint32_t)(p - response) > capacity) return 0; response[0] = QCOM_QMI_RESPONSE; put16(response + 1, m.transaction); put16(response + 3, m.message); put16(response + 5, (uint32_t)(p - response - QCOM_QMI_HEADER)); return (uint32_t)(p - response);
++}
++void qcom_rmtfs_witness(void (*emit)(const char *, int)) { static const char line[] = "MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0\n"; if (emit) emit(line, (int)sizeof(line) - 1); }
+diff --git a/bsd/dev/QcomRmtfs.h b/bsd/dev/QcomRmtfs.h
+new file mode 100644
+index 0000000..c3f987e
+--- /dev/null
++++ b/bsd/dev/QcomRmtfs.h
+@@ -0,0 +1,34 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++/* Pure QMI RMTFS codec. It operates only on caller-owned buffers and file
++ * catalogs; it does not map memory, assign PAS ownership, touch modemst or
++ * persist, ring IPCC, or wait for a remote processor. */
++#ifndef QCOM_RMTFS_H
++#define QCOM_RMTFS_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define QCOM_RMTFS_MAX_IOVEC 16u
++#define QCOM_RMTFS_BLOCK_BYTES 512u
++#define QCOM_RMTFS_SERVICE 14u
++#define QCOM_RMTFS_INSTANCE 1u
++
++enum { QCOM_RMTFS_OK = 0, QCOM_RMTFS_INVALID = 1, QCOM_RMTFS_NOT_SUPPORTED = 0x5e, QCOM_RMTFS_INVALID_ARG = 0x30 };
++enum { QCOM_RMTFS_OPEN = 0x0001, QCOM_RMTFS_CLOSE = 0x0002, QCOM_RMTFS_RW_IOVEC = 0x0003, QCOM_RMTFS_ALLOC_BUFF = 0x0004, QCOM_RMTFS_GET_DEV_ERROR = 0x0005, QCOM_RMTFS_FORCE_SYNC = 0x0006 };
++
++typedef struct { const char *path; uint8_t *data; uint32_t size; } QcomRmtfsPart;
++typedef struct { uint64_t phys; uint8_t *window; uint32_t window_size; const QcomRmtfsPart *parts; uint32_t part_count; } QcomRmtfsStore;
++typedef struct { uint32_t sector, offset, sectors; } QcomRmtfsIovec;
++typedef struct { uint16_t transaction, message; uint32_t client_id; uint8_t direction; uint32_t iovec_count; QcomRmtfsIovec iovec[QCOM_RMTFS_MAX_IOVEC]; } QcomRmtfsRequest;
++
++/* Build one bounded QMI response. Caller owns all buffers; no hardware work. */
++uint32_t qcom_rmtfs_handle(const QcomRmtfsStore *, const uint8_t *, uint32_t, uint8_t *, uint32_t);
++void qcom_rmtfs_witness(void (*)(const char *, int));
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/bsd/dev/marble_ufs.c b/bsd/dev/marble_ufs.c
+index 8578dca..d4d56f9 100644
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -49,6 +49,7 @@
+ #include "marble_qcom_ipc.h"
+ #include "QcomGlink.h"
+ #include "QcomQrtr.h"
++#include "QcomRmtfs.h"
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ /* osfmk/arm/machine_routines.h, not exported to the BSD layer */
+@@ -899,6 +900,7 @@ marble_log_config(void)
+ 	marble_qcom_ipc_witness(marble_log_append);
+ 	qcom_glink_witness(marble_log_append);
+ 	qcom_qrtr_witness(marble_log_append);
++	qcom_rmtfs_witness(marble_log_append);
+ 	{
+ 		static const char fixed_line[] = MARBLE_FIXED_PROFILE_MARKER;
+ 
+

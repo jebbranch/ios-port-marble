@@ -48,11 +48,27 @@ The GLINK/QRTR host gate passed with ASan/UBSan, including two synthetic
 endpoints exchanging data over caller-owned FIFOs and 49 QRTR/QMI/service
 locator checks.
 
+`0403-marble-modem-rmtfs-codec.patch` adds a pure RMTFS/QMI codec. It handles
+OPEN, CLOSE, RW_IOVEC, ALLOC_BUFF, GET_DEV_ERROR and FORCE_SYNC using only a
+caller-owned part catalog and window. It validates client IDs, path lengths,
+direction, vector count, sector arithmetic, physical-to-window offsets and
+both source/destination bounds. It does not read files, map physical memory,
+assign PAS ownership, touch modemst/persist, ring IPCC or wait.
+
+The strict host gate passed under ASan/UBSan for open/catalog lookup, buffer
+advertisement, both bounded copy directions, invalid/out-of-bounds vectors,
+unsupported messages and short output capacity. The linked witness is:
+
+```text
+MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0
+```
+
 Additional gates passed:
 
 - strict Clang syntax checks with `-Wall -Wextra -Wformat=2 -Werror`;
 - 0399/0401 clean replay and byte-for-byte source comparison;
 - fixed-profile host test and 0398 forward replay;
+- 0403 clean replay, strict Clang syntax and RMTFS host gate;
 - CI workflow marker/test wiring syntax checks.
 
 Linked witnesses:
@@ -62,6 +78,7 @@ MARBLE MDT0399: codec=2 hardware=0
 MARBLE QCOMIPC0400: smem=1 smp2p=1 hardware=0
 MARBLE GLINK0401: codec=1 hardware=0
 MARBLE QRTR0401: qmi=1 servloc=1 hardware=0
+MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0
 ```
 
 ## Not passed / not attempted
@@ -73,7 +90,7 @@ This is not a baseband bring-up result. There is still:
 - no SMEM physical mapping, IPCC doorbell, GLINK/QRTR/QMI runtime, RMTFS, IPA/GSI,
   DMS/NAS/UIM/WDS or CommCenter runtime;
 - no proof of a disjoint XNU-owned below-4-GiB metadata/RMTFS pool;
-- no new CI run or device boot for 0399/0400/0401.
+- 0403 has no CI run or device boot yet; it remains an offline codec slice.
 
 The independent 0396 PAS query remains the controlling hardware result:
 PAS 4 and PAS 12 returned `x0=0, x1=0` (unsupported) on the matched unit.

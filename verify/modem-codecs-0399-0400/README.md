@@ -8,6 +8,7 @@ They are deliberately hardware-independent:
 - 0399 is a Qualcomm MDT/MBN parser and split-image reader.
 - 0400 is an SMEM partition/allocator and SMP2P layout codec.
 - 0401 is a GLINK FIFO/channel and QRTR/QMI/service-locator transport codec.
+- 0403 is a bounded QMI RMTFS request/response and caller-owned file-window codec.
 
 Neither slice calls PAS, maps MMIO, rings IPCC, waits for a remote processor,
 loads MPSS/SLPI firmware, reads or writes modem NV partitions, or accesses the
@@ -26,6 +27,9 @@ python3 -I tools/test_marble_qcom_ipc.py \
   --source verify/modem-codecs-0399-0400/trees/replay-0400c
 
 python3 -I tools/test_marble_qcom_transport.py \
+  --source verify/modem-codecs-0399-0400/trees/replay-0401
+
+python3 -I tools/test_marble_rmtfs.py \
   --source verify/modem-codecs-0399-0400/trees/replay-0401
 
 clang -std=c11 -Wall -Wextra -Wformat=2 -Werror -fsyntax-only \
