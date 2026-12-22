@@ -21,6 +21,9 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   `MARBLE MODEM PASQ0404: init ret=0` —— TrustZone **接受**了 MPSS 的 `PAS_INIT_IMAGE`
   （随后 `shutdown ret=0`）。12-21「TZ 直接拒绝 PAS 4」的旧结论已被推翻。
   证据：`verify/sensor-modem-0404b/result.md`、`logs/ring-modem-pas-0404b-ci535.txt`。
+- 0404c 的 PAS 99 阴性对照返回 `0xffcfffe5` 且未 shutdown；PAS 4 复现再次返回
+  `init ret=0 r1=0`、`shutdown ret=0`。两个 ring 均身份匹配并自动复位回 Recovery。
+  证据：[`0404c result`](../../verify/sensor-modem-0404c/result.md)。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
 基带（INIT 已过；还没有 `PAS_MEM_SETUP`/`AUTH_AND_RESET`/segment load，MPSS 核从未启动，
@@ -28,14 +31,13 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **2/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **4/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-**接下来三件事**：① 让 PAS id 可注入（`marblemodempas=<id>`），用 `99` 做一次阴性对照，
-确认这条返回码通道真的会报错（若 99 也返回 0，本轮结论要重新评估）；
-② `PAS_MEM_SETUP` + `PAS_AUTH_AND_RESET`（PAS 4，region 取 ADT 的 `mpss` 区间）完成 MPSS 启动；
-③ 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖。
-低 PA ownership 仍未证明，任何 mem_setup 都应按「已知风险的单次诊断」明确记录。
+**接下来三件事**：① 核对 PAS4 `PAS_MEM_SETUP` 的精确 vendor 参数、区域授权和清理语义；
+② 以独立判据构建并 CI 验证 PAS4 MEM_SETUP + AUTH_AND_RESET 候选；
+③ 在用户已授权范围内完成单次 RAM-only MPSS lifecycle 诊断。
+低 PA ownership 仍未证明，下一轮需保持 PAS-init-only 的 metadata 路径边界并明确记录这个已知风险。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate

@@ -45,6 +45,22 @@ MARBLE MODEM PASQ0404: shutdown ret=0 r1=0 r2=0
 `0xf5000000` 的 ownership 依旧未证明（本轮只多一条事实：TrustZone 读到的确实是我们写进去的那份 metadata）。
 modem 预算计 **2/500**。
 
+## 2026-12-22 · PAS ID 99 阴性对照与 PAS 4 INIT 复现（0404c）
+
+修复 #536 暴露的 UFS hunk 上下文缺陷后，#537（commit `5c8b028`）Build、patch gate
+与 host gates 全绿。另将 0404 调用可达性加进固定 profile replay 检查，要求 probe
+恰好一次出现在 `marble_log_start()` 的 `marble_log_config()` 之后、ring 线程启动之前。
+
+同一 kernel/ADT/firmware blob 构建两份镜像，仅 PAS ID 和 marbletime 不同。PAS 99
+阴性对照一次 RAM-only 启动得到 `init ret=0xffcfffe5 r1=0 r2=0`，无 shutdown；随后
+PAS 4 镜像一次启动得到 `init ret=0 r1=0 r2=0` 和 `shutdown ret=0 r1=0 r2=0`。
+两条 ring 分别匹配 `1797978000` 与 `1797978001`，均以 `PSCI SYSTEM_RESET` 结束并回 Recovery，
+没有 XPU、abort 或 SMMU fault。判决见 [`0404c result`](../../verify/sensor-modem-0404c/result.md)。
+
+这证实 PAS 返回通道可区分无效 PAS ID 与 PAS 4 成功 INIT。仍未做 `PAS_MEM_SETUP`、
+`PAS_AUTH_AND_RESET` 或 MPSS segment load，因此没有启动 MPSS，也没有基带信号。
+`0xf5000000` 的 low-PA ownership 仍未证明。modem boot 预算更新为 **4/500**。
+
 ## 2026-12-22 · 0404 PAS-init-only MPSS probe candidate
 
 Android 对照显示同一物理机的 `remoteproc2` / `qcom,cape-modem-pas` 已用
