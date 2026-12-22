@@ -1,0 +1,15 @@
+# patch 0402 replay evidence — 2026-12-22 10:01 CST
+## baseline: pristine upstream xnu-8796.141.3 (commit 1b191cb), no stage scripts
+## procedure: git apply -p1 each xnu/patches/*.patch in filename order, skipping 0402
+series_applied=367
+series_failed=7 0031-marble-read-write-root.patch 0041-marble-hfs-link-notes.patch 0172-marble-shm-plain-physical.patch 0202-marble-hfs-invalid-mangled-name.patch 0361-marble-ioclass-fallback-scope.patch 0362-marble-accel-single-name.patch 0363-marble-accel-scalar-and-type.patch
+## 0361/0362/0363 error text:
+error: corrupt patch at line 45 / 41 / 4
+## 0041/0202 error text:
+error: bsd/marble_hfs/core/hfs_catalog.c: No such file or directory (0026-stage-hfs.sh not run here)
+## 0402 apply:
+git apply -p1 --check 0402-marble-gpu-native-abi-v2.patch -> OK
+## post-apply compare against integrated snapshot (profile-source-0398c iokit/Kernel/arm/MarbleGpu):
+diff -rq -> no output (16 files byte-identical)
+## v2 witnesses in series result after 0402: MARBLE QUERY: abi= / MARBLE ABI: #%u method= / MARBLE DEVINFO: chip=  -> 3 hits
+## marker-gate collision check: 153 gated markers x 51 removed lines -> 0 collisions

@@ -1,0 +1,1555 @@
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGpuContext.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGpuContext.cpp
+index fbcc4a9..a672d57 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGpuContext.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoGpuContext.cpp
+@@ -96,6 +96,20 @@ IOReturn NativeAdrenoGpuContext::createVm(NativeAdrenoProcessVm **out)
+     unsigned asid=0;
+     for(unsigned a=16;a<65536;++a)if(a!=kernel_asid_ && !(asids_[a>>6]>>(a&63)&1)) {asid=a;break;}
+     if(!asid) {native_adreno_table_switches[6]=uint32_t(kIOReturnNoResources);return kIOReturnNoResources;}
++    /* The shared bank keeps the fault a dead address space raised (CB_FSR is sticky and write-one-to-
++     * clear), and its attach validates the bank: without this clear every later createVm ended in
++     * "step=0xb30 status=0xe00002ca" and no process could have the GPU again. The bank is idle here
++     * (a new client is being mounted, nothing of the faulted one is left to run). */
++    {
++        const ArmSmmu4KIo *io=smmu_.ioHandle();
++        const unsigned long long cb=smmu_.stateHandle()?smmu_.stateHandle()->context_offset:0;
++        uint32_t fsr=0;
++        if(io && io->read32 && io->write32 && cb && !io->read32(io->cookie,(size_t)cb+0x58,&fsr) && fsr) {
++            (void)io->write32(io->cookie,(size_t)cb+0x58,fsr);
++            if(io->barrier)(void)io->barrier(io->cookie);
++            IOLog("MARBLE SMMU CLEAR: cb=%#llx fsr=%#x\n",cb,(unsigned)fsr);
++        }
++    }
+     NativeAdrenoProcessVm *p=new NativeAdrenoProcessVm;
+     if(!p)return kIOReturnNoMemory;
+     const unsigned bits=uint32_t(smmu_.arena()->config.output_bits);
+@@ -120,6 +134,9 @@ IOReturn NativeAdrenoGpuContext::createVm(NativeAdrenoProcessVm **out)
+         status=p->vm_.map(&buffers_[i],0,kIovas[i],i?3u:5u,0,2,&p->handles_[i]);
+     }
+     if(status) {
++        IOLog("MARBLE VM CREATE FAIL: step=%u status=%#x switches=%u\n",
++            (unsigned)native_adreno_table_switches[7],(unsigned)status,
++            (unsigned)native_adreno_table_switches[2]);
+         native_adreno_table_switches[6]=uint32_t(status);
+         /* Nothing ran on the table: undo what can be undone; a poisoned VM keeps its memory. */
+         if(!p->vm_.poisoned()) {
+@@ -141,7 +158,27 @@ IOReturn NativeAdrenoGpuContext::createVm(NativeAdrenoProcessVm **out)
+ }
+ IOReturn NativeAdrenoGpuContext::destroyVm(NativeAdrenoProcessVm *p)
+ {
+-    if(!p || !p->attached_)return kIOReturnBadArgument;
++    if(!p)return kIOReturnBadArgument;
++    /* A faulted address space is abandoned rather than kept: its client is gone, so its bank is
++     * disabled, its fault cleared and its pages returned. Kept, they leaked for the rest of the boot
++     * and the next createVm ran out of table pages ("OPEN REFUSED ... mount=1 step=1 code=0xe00002ca"). */
++    IOLog("MARBLE DESTROY VM: vm=%p attached=%u poisoned=%u asid=%u\n",(void *)&p->vm_,
++        p->attached_?1u:0u,p->vm_.poisoned()?1u:0u,p->asid_);
++    if(p->vm_.poisoned() && !p->vm_.abandon()) {
++        /* The abandoned VM released its tables and BO pages itself; the connection's own flag still says
++         * attached, which is why this used to fall through to unmap() and return 0xe00002d8. */
++        (void)p->tables_.release();
++        p->attached_=false;
++    }
++    if(!p->vm_.poisoned() && !p->attached_) {
++        /* Abandoned (or never attached): the table pages are gone and the ASID can be given back. */
++        asids_[p->asid_>>6]&=~(1ull<<(p->asid_&63));
++        --live_vms_;
++        native_adreno_table_switches[3]=native_adreno_table_switches[3]+1;
++        native_adreno_table_switches[4]=live_vms_;
++        delete p;
++        return kIOReturnSuccess;
++    }
+     IOReturn status=kIOReturnSuccess;
+     for(auto &h:p->handles_)if(h) {status=p->vm_.unmap(h);if(status)break;h=0;}
+     if(!status)status=p->vm_.invalidateAsid();
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoMemory.h b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoMemory.h
+index ce577c7..73fd043 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoMemory.h
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoMemory.h
+@@ -120,6 +120,9 @@ public:
+     IOReturn holdForDevice();
+     IOReturn retireAfterQuiescence();
+     void quarantine() {quarantined_=true;}
++    /* The address space that quarantined this memory is being abandoned (its context bank disabled):
++     * the pages go back to the system as release() would have returned them. */
++    IOReturn abandon() {quarantined_=false;return release();}
+     /* Requires real CPU/device exclusion and retained ownership. Before GPU
+      * writes, clean+invalidate; after genuine completion, invalidate only.
+      * CPU must not dirty these pages while the device owns access. */
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+index 9d7bac2..d417115 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoPublish.cpp
+@@ -202,6 +202,76 @@ extern "C" void native_adreno_set_restart(NativeAdrenoRestart restart,void *cook
+     g.restart=restart;g.restart_cookie=cookie;
+     if(g.lock)IOLockUnlock(g.lock);
+ }
++extern "C" uint64_t native_adreno_fault_address;
++/* The per-ring witness for a context fault: the table the CP reported executing (written by
++ * CP_SMMU_TABLE_UPDATE into the fence page) and the newest fence the ring handed out. Printed
++ * beside the fault so "table switch did not run" and "a later descriptor faulted" stay apart. */
++extern "C" void native_adreno_dump_ring_tables(void)
++{
++    if(!g.submit) { IOLog("MARBLE RINGTABLE: no submit\n"); return; }
++    {
++        NativeAdrenoVm *table=g.submit->tableVmForReport();
++        if(table) {
++            uint32_t probe=0;
++            const IOReturn inTable=table->peekWords(native_adreno_fault_address&~UINT64_C(0xfff),&probe,1);
++            IOLog("MARBLE RING OWNER: table_vm=%p ttbr0=%#llx far_mapped=%u status=%#x\n",
++                (void *)table,(unsigned long long)table->ttbr0(),(unsigned)(inTable==kIOReturnSuccess),
++                (unsigned)inTable);
++        } else IOLog("MARBLE RING OWNER: table_vm=none\n");
++        /* A global or kernel-owned buffer is mapped in the kernel address space only; a stream
++         * that names it while a process table runs faults exactly like this. */
++        if(g.vm) {
++            uint32_t probe=0;
++            const IOReturn inKernel=g.vm->peekWords(native_adreno_fault_address&~UINT64_C(0xfff),&probe,1);
++            IOLog("MARBLE FAULT VMAP: kernel_vm=%p mapped=%u status=%#x far=%#llx\n",(void *)g.vm,
++                (unsigned)(inKernel==kIOReturnSuccess),(unsigned)inKernel,
++                (unsigned long long)native_adreno_fault_address);
++        }
++    }
++    for(unsigned i=0;i<2;i++) {
++        NativeAdrenoRing *ring=g.submit->ringForReport(i);
++        if(!ring) { IOLog("MARBLE RINGTABLE: ring=%u absent\n",i); continue; }
++        uint64_t table=0;
++        const IOReturn status=ring->executedTable(&table);
++        IOLog("MARBLE RINGTABLE: ring=%u executed=%#llx status=%#x last_submitted=%u\n",i,
++            (unsigned long long)table,(unsigned)status,ring->lastSubmitted());
++        /* What the CP will load for this ring: the record holds the ring base, the fence address and
++         * the write pointer, so a bad GPU address we wrote ourselves shows up here first. */
++        {
++            uint8_t record[64]={0};
++            if(ring->writePreemptRecord(record)==kIOReturnSuccess) {
++                IOLog("MARBLE RECORD%u: %08x %08x %08x %08x %08x %08x %08x %08x\n",i,
++                    ((uint32_t *)record)[0],((uint32_t *)record)[1],((uint32_t *)record)[2],((uint32_t *)record)[3],
++                    ((uint32_t *)record)[4],((uint32_t *)record)[5],((uint32_t *)record)[6],((uint32_t *)record)[7]);
++                IOLog("MARBLE RECORD%uB: %08x %08x %08x %08x %08x %08x %08x %08x\n",i,
++                    ((uint32_t *)record)[8],((uint32_t *)record)[9],((uint32_t *)record)[10],((uint32_t *)record)[11],
++                    ((uint32_t *)record)[12],((uint32_t *)record)[13],((uint32_t *)record)[14],((uint32_t *)record)[15]);
++            }
++        }
++    }
++}
++
++/* The same restart, run where a context fault is seen instead of by the 500 ms hangcheck: a VM's table
++ * operation observes the fault first (ArmSmmu4KObserveOwnedContext), and used to poison the address space
++ * before the timer could act - no restart ever ran (hangs=0 at every poison). Returns 0 when the GPU came
++ * back, so its caller keeps the address space instead of quarantining it. */
++extern "C" IOReturn native_adreno_recover_now(void)
++{
++    static volatile uint32_t inside;
++    if(!g.restart)return kIOReturnUnsupported;
++    if(__atomic_exchange_n(&inside,1,__ATOMIC_ACQ_REL))return kIOReturnBusy;
++    uint32_t fault[4]={};
++    if(g.context)(void)g.context->endFault(fault);
++    NativeAdrenoRecovery result{};
++    const IOReturn status=g.submit?g.submit->recover(g.restart,g.restart_cookie,&g.clock,&result):kIOReturnNotReady;
++    IOLog("MARBLE RECOVER NOW: status=%#x result=%#x fence=%u replayed=%u guilty=%u fsr=%#x far=%#x\n",
++        (unsigned)status,(unsigned)result.status,result.fence,result.replayed,
++        (unsigned)(result.guilty?1u:0u),(unsigned)fault[0],(unsigned)fault[1]);
++    if(!status)native_adreno_recovery[1]=native_adreno_recovery[1]+1;
++    else native_adreno_recovery[2]=native_adreno_recovery[2]+1;
++    __atomic_store_n(&inside,0,__ATOMIC_RELEASE);
++    return status;
++}
+ /* msm's hangcheck timer: every DRM_MSM_HANGCHECK_DEFAULT_PERIOD (500 ms, msm_gpu.h) the ring is checked for progress; a hang restarts the
+  * GPU through the board's hook and replays the other submissions (recover_worker). Without a hook a hang is only counted. */
+ static void nativeAdrenoHangcheck(void *,wait_result_t)
+@@ -212,6 +282,15 @@ static void nativeAdrenoHangcheck(void *,wait_result_t)
+         bool hung=false;
+         if(g.submit && !g.submit->hangCheck(&hung) && hung) {
+             native_adreno_recovery[0]=native_adreno_recovery[0]+1;
++            {
++                static uint32_t told;
++                if(told<8) {
++                    ++told;
++                    IOLog("MARBLE HANGCHECK: #%u restart=%p vm=%p recoveries=%u restarts=%u failed=%u\n",
++                        told,(void *)g.restart,(void *)g.vm,(unsigned)native_adreno_recovery[0],
++                        (unsigned)native_adreno_recovery[1],(unsigned)native_adreno_recovery[2]);
++                }
++            }
+             if(g.restart) {
+                 uint32_t fault[4]={};
+                 if(g.context && !g.context->endFault(fault) && fault[0]) {
+@@ -220,6 +299,9 @@ static void nativeAdrenoHangcheck(void *,wait_result_t)
+                 }
+                 NativeAdrenoRecovery result{};
+                 const IOReturn status=g.submit->recover(g.restart,g.restart_cookie,&g.clock,&result);
++                IOLog("MARBLE RECOVER: status=%#x result=%#x fence=%u replayed=%u guilty=%u faultfsr=%#x far=%#x/%#x\n",
++                    (unsigned)status,(unsigned)result.status,result.fence,result.replayed,
++                    (unsigned)(result.guilty?1u:0u),(unsigned)fault[0],(unsigned)fault[1],(unsigned)fault[2]);
+                 native_adreno_recovery[3]=result.fence;native_adreno_recovery[4]=uint32_t(status?status:result.status);
+                 native_adreno_recovery[5]=native_adreno_recovery[5]+result.replayed;
+                 if(result.guilty)native_adreno_recovery[6]=native_adreno_recovery[6]+1;
+@@ -347,6 +429,10 @@ bool AGXDeviceUserClient::mount(bool kernel)
+     IOReturn opened=kIOReturnSuccess;
+     if(kernel)opened=g.kernel_client?kIOReturnBusy:kIOReturnSuccess;
+     else opened=g.context?g.context->createVm(&space):kIOReturnNotReady;
++    if(!opened && space) {
++        char who[20]={};proc_selfname(who,sizeof who);
++        IOLog("MARBLE VM NEW: %s vm=%p\n",who,(void *)space->vm());
++    }
+     NativeAdrenoVm *vm=kernel?g.vm:space?space->vm():nullptr;
+     if(!opened && !vm)opened=kIOReturnNotReady;
+     if(!opened)opened=core->open(NativeAdrenoAbiVersion,vm,g.submit,g.ring,g.input_bits,g.output_bits);
+@@ -448,6 +534,17 @@ IOReturn AGXDeviceUserClient::clientClose()
+         status=core_->releaseAll(&g.clock,2000000);
+         /* The address space goes once the GPU no longer runs it: idle, and the kernel table back in the bank if it was installed. */
+         if(!status && space_)status=g.submit->forgetVm(space_->vm(),&g.clock,2000000);
++        /* A faulted address space can be drained by nothing: its command processor stopped at the fault, so
++         * releaseAll and forgetVm above both fail and the space (with the kernel buffers its fault quarantined)
++         * stayed for the rest of the boot; every later createVm then failed at "step=4 status=0xe00002c2".
++         * Abandon it here: the bank is disabled, the fault cleared and the pages given back. */
++        if(status && space_ && space_->vm()->poisoned()) {
++            const IOReturn abandoned=g.context->destroyVm(space_);
++            IOLog("MARBLE CLIENT ABANDON: %s vm=%p status=%#x abandoned=%#x\n",name_,(void *)space_->vm(),
++                (unsigned)status,(unsigned)abandoned);
++            if(!abandoned)space_=nullptr;
++            status=kIOReturnSuccess;
++        }
+         if(!status && space_) {status=g.context->destroyVm(space_);if(!status)space_=nullptr;}
+         /* A failed teardown leaves the objects (and the address space) live: nothing is forced or reused. */
+         if(!status) {
+@@ -1200,6 +1297,8 @@ extern "C" IOReturn native_adreno_new_user_client(IOService *provider,task_t own
+         connection->release();
+         native_adreno_metal_diag.foreign_opens=native_adreno_metal_diag.foreign_opens+1;
+         native_adreno_metal_diag.foreign_type=type;
++        char who[20]={};proc_selfname(who,sizeof who);
++        IOLog("MARBLE OPEN FOREIGN: %s type=%#x\n",who,(unsigned)type);
+         return kIOReturnUnsupported;
+     }
+     /* Every process that runs the Adreno plugin opens with its type: on Apple hardware every Metal process opens the AGX user client, and the
+@@ -1225,6 +1324,11 @@ extern "C" IOReturn native_adreno_new_user_client(IOService *provider,task_t own
+     if(capped)refusal=kIOReturnBusy;
+     else if(!connection->mount(kernel))refusal=kIOReturnBusy;   /* no address space or queue range */
+     if(refusal) {
++        /* Why a process that had the GPU cannot get it again: the cap, or the mount's address
++         * space/queue range, which a crashed predecessor's connection can still hold. */
++        IOLog("MARBLE OPEN REFUSED: %s type=%#x capped=%u mount=%u opens=%u step=%u code=%#x\n",opener,(unsigned)type,
++            capped?1u:0u,capped?0u:1u,record?record->opens:0u,(unsigned)native_adreno_mount_fail[0],
++            (unsigned)native_adreno_mount_fail[1]);
+         connection->release();
+         native_adreno_metal_diag.busy=native_adreno_metal_diag.busy+1;
+         IOLockLock(g.lock);
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuContext.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuContext.cpp
+index 5fbe2a2..9e28fa1 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuContext.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuContext.cpp
+@@ -14,7 +14,10 @@ IOReturn NativeAdrenoSmmuContext::prepare(NativeAdrenoTablePages *tables,unsigne
+     /* The adreno SMMU node is dma-coherent at the pinned tree, so table walks are inner write-back. */
+     config_=(ArmSmmu4KContextConfig){.lower=upper?nullptr:&arena_.config,.upper=upper?&arena_.config:nullptr,
+         .lower_tables=upper?nullptr:&state_.tables,.upper_tables=upper?&state_.tables:nullptr,.id0=0,.id2=0,
+-        .asid=asid,.coherent_walk=1,.stall_on_fault=0,.continue_after_fault=1};
++        /* Stall on fault, so a fault read from a VM operation happens while the transaction is still
++         * held: the CP position and IB registers then describe the issuing command instead of where
++         * the GPU ran on to. endFault writes CB_RESUME.TnR to terminate it before any restart. */
++        .asid=asid,.coherent_walk=1,.stall_on_fault=1,.continue_after_fault=1};
+     tables_=tables;bank_=bank;poll_budget_=poll_budget;prepared_=true;
+     return kIOReturnSuccess;
+ }
+@@ -32,6 +35,19 @@ IOReturn NativeAdrenoSmmuContext::attach(const ArmSmmu4KStream *routes,size_t co
+ {
+     if(!programmed_ || attached_ || poisoned_ || !routes || !count || count>8)
+         return kIOReturnBadArgument;
++    /* This part leaves CBNDX in the low byte of an unused S2CR (0x000203ff), while the kit decides a
++     * slot is free only when the word reads exactly FAULT (0x00020000). Normalise the slots this
++     * attach is about to take, type FAULT only, so a slot that carries a real route is left alone. */
++    if(io_.read32 && io_.write32) {
++        for(size_t i=0;i<count;++i) {
++            const size_t at=0xc00+4*routes[i].slot;
++            uint32_t value=0;
++            if(io_.read32(io_.cookie,at,&value))continue;
++            if((value&(3u<<16))==(2u<<16) && value!=UINT32_C(0x00020000))
++                (void)io_.write32(io_.cookie,at,UINT32_C(0x00020000));
++        }
++        if(io_.barrier)(void)io_.barrier(io_.cookie);
++    }
+     const ArmSmmu4KStatus status=ArmSmmu4KAttachStreams(&io_,&streams_,routes,count,
+         bank_,&config_,&routes_);
+     attach_status_=status;
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.cpp
+index ed8fbaa..a7c60f5 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.cpp
+@@ -86,6 +86,11 @@ bool NativeAdrenoTablePages::contains(const volatile void *mapping) const
+     for(size_t i=0;i<count_;++i)if(pages_[i].mapping==mapping)return true;
+     return false;
+ }
++IOReturn NativeAdrenoTablePages::abandon()
++{
++    quarantined_=false;
++    return release();
++}
+ IOReturn NativeAdrenoTablePages::release()
+ {
+     if(quarantined_)return kIOReturnBusy;
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.h b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.h
+index 8cdc4b8..e3e3363 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.h
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSmmuMemory.h
+@@ -35,6 +35,9 @@ public:
+     bool quarantined() const {return quarantined_;}
+     /* Frees every page, only once no walk can reach them (the ASID invalidated, the table not installed). Refused when quarantined. */
+     IOReturn release();
++    /* The address space that quarantined these pages is being abandoned: its bank is disabled first, so no
++     * walk can reach them any more and the pages go back instead of staying wired for the rest of the boot. */
++    IOReturn abandon();
+ };
+ /* Prepare an INACTIVE empty native4K arena whose tables come from `pages`: takes its root page, binds the arena, audits it and
+  * publishes the root. Caller retains pages/arena/state/visibility under an exclusive resource gate; state starts zeroed. This does not
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+index 574fd21..68a3e07 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.cpp
+@@ -4,8 +4,10 @@
+ #include "NativeAdrenoSubmit.h"
+ #include "AdrenoPM4.h"
+ #include <IOKit/IOLib.h>
++#include <libkern/libkern.h>
+ 
+ extern "C" bool marble_inspect_ib;
++extern "C" void marble_log_append(const char *, int);
+ 
+ /* CP_INDIRECT_BUFFER is opcode 0x3f with a 3-word payload: 64-bit GPU address
+  * and IB_SIZE in dwords (bits 0..19), exactly as the pinned adreno_pm4.xml
+@@ -16,6 +18,9 @@ enum : uint32_t {SubmitIndirectBuffer=0x3f,SubmitIbWords=3,
+ extern "C" {volatile uint32_t native_adreno_coherence[8];}
+ /* IBs per submission: [0] submissions, [1] IBs, [2] the most in one, [3] submissions with more than 16 (one frame was several before). */
+ extern "C" {volatile uint32_t native_adreno_submit_ibs[4];}
++/* The table the ring last installed (NativeAdrenoRing::table()), so a fault can be compared with the
++ * table the GPU was actually told to run. */
++extern "C" {volatile uint64_t native_adreno_installed_table;}
+ /* The submission (1-based count) at which the write-combine audit found a dirty IB line or failed; 0 = never. */
+ extern "C" {volatile uint32_t native_adreno_wc_distrusted;}
+ /* The write-combine audit before each submission while trusted: [0] submissions audited, [1] IB lines compared, [2] dirty lines,
+@@ -386,10 +391,293 @@ IOReturn NativeAdrenoSubmit::submit(const NativeAdrenoSubmitBuffer *buffers,size
+ {
+     return submit(nullptr,buffers,count,queue,fence,nullptr);
+ }
++/* The last three submissions' first 512 bytes of IB, for the fault log. */
++struct IbSnapshot {uint64_t iova;uint32_t bytes;uint32_t words[128];};
++static IbSnapshot g_ibRing[3];
++/* The words of the last three submissions that share the fault address's low 20 bits, in slot with
++ * g_ibRing: the fault is read asynchronously, so the frame that carried the value is the one whose
++ * hits are printed beside it. */
++/* Every buffer of the last three submissions, so a CP position can be matched against the
++ * second or third buffer as well as the first. */
++struct IbBuffer {uint64_t iova;uint32_t bytes;};
++struct IbBufferSet {uint32_t n;IbBuffer buf[16];};
++static IbBufferSet g_ibBuffers[3];
++struct IbHit {uint32_t buf;uint32_t off;uint32_t ctx_off;uint64_t value;uint32_t ctx[32];};
++struct IbHitSet {uint64_t iova;uint32_t n;uint32_t bytes;IbHit hit[8];};
++static IbHitSet g_ibHits[3];
++
++/* Scan one IB for the words carrying the fault's low 20 bits and record the record around each.
++ * A CP_INDIRECT_BUFFER packet is followed one level down: the address a fault lands on can live in
++ * a sub-IB that the submitted top-level stream only names, and that is where a 32-bit address
++ * (high half zero) would show up. */
++static void NativeAdrenoScanIb(NativeAdrenoVm *vm,uint64_t iova,uint64_t bytes,unsigned depth,
++    IbHitSet &hits,uint32_t &hit_logs)
++{
++    uint32_t words[128];
++    for(uint64_t at=0;at<bytes;at+=sizeof(words)) {
++        const size_t n=(size_t)((bytes-at)/4<128?(bytes-at)/4:128);
++        if(vm->peekWords(iova+at,words,n)!=kIOReturnSuccess) {
++            if(!depth)IOLog("MARBLE IB SCAN: unreadable at=%llu\n",(unsigned long long)at);
++            break;
++        }
++        for(size_t k=0;k<n;++k) {
++            const uint32_t w=words[k];
++            uint64_t value=0;
++            if(w==UINT32_C(0xc002c000)||w==UINT32_C(0x6002c000)||(w&UINT32_C(0xfffff))==UINT32_C(0x2c000))value=w;
++            else if(k+1<n) {
++                const uint64_t pair=(uint64_t)w|((uint64_t)words[k+1]<<32);
++                if((pair&UINT64_C(0xfffff))==UINT64_C(0x2c000)&&(pair>>32))value=pair;
++            }
++            if(value) {
++                const uint64_t here=at+4*k;
++                if(hits.n<8) {
++                    IbHit &h=hits.hit[hits.n++];
++                    h.buf=depth;h.off=(uint32_t)here;h.value=value;
++                    /* The record the value sits in: 64 bytes either side, read back so the fault
++                     * can print the descriptor, not just the one matching word. */
++                    const uint64_t start=here>=UINT64_C(64)?here-64:0;
++                    const size_t want=(size_t)((bytes-start)/4<32?(bytes-start)/4:32);
++                    h.ctx_off=(uint32_t)start;
++                    for(size_t c=0;c<32;++c)h.ctx[c]=0;
++                    if(want)(void)vm->peekWords(iova+start,h.ctx,want);
++                }
++                if(hit_logs<24) {
++                    ++hit_logs;
++                    IOLog("MARBLE IB HIT: depth=%u iova=%#llx off=%llu value=%#llx\n",depth,
++                        (unsigned long long)iova,(unsigned long long)here,(unsigned long long)value);
++                }
++            }
++            /* Follow a packet down only where its own encoding says where the target is. A
++             * generic "first payload word looks like an address" rule reads CP_SET_DRAW_STATE
++             * wrong - its payload starts with a count/flags word - and then claims coverage of
++             * state groups it never walked. */
++            if(depth<2 && (w>>28)==7) {
++                const uint32_t opcode=(w>>16)&UINT32_C(0x7f),len=(w&UINT32_C(0x3fff));
++                uint32_t p[8];
++                const uint32_t want=len<8?len:8;
++                if(len && vm->peekWords(iova+at+4*k+4,p,want)==kIOReturnSuccess) {
++                    /* CP_INDIRECT_BUFFER (0x3f) and its chained form: {addr_lo, addr_hi, dwords}. */
++                    if((opcode==0x3f||opcode==0x57) && len>=3) {
++                        const uint64_t addr=(uint64_t)p[0]|((uint64_t)p[1]<<32);
++                        const uint64_t dwords=p[2];
++                        if(addr>=UINT64_C(0x100000000) && addr<UINT64_C(0x10000000000) &&
++                            dwords && dwords<=UINT64_C(0x40000)) {
++                            static uint32_t ib_logs;
++                            if(ib_logs<16) {
++                                ++ib_logs;
++                                IOLog("MARBLE IB INDIRECT: depth=%u op=%#x addr=%#llx dwords=%llu\n",
++                                    depth,opcode,(unsigned long long)addr,(unsigned long long)dwords);
++                            }
++                            const uint32_t before=hits.n;
++                            NativeAdrenoScanIb(vm,addr,dwords*4,depth+1,hits,hit_logs);
++                            if(hits.n!=before)
++                                IOLog("MARBLE IB INDIRECT HIT: depth=%u addr=%#llx\n",depth,
++                                    (unsigned long long)addr);
++                        }
++                    } else if(opcode==0x43 && len>=3) {
++                        /* CP_SET_DRAW_STATE: `len` dwords of 3-dword entries
++                         * {count|flags, addr_lo, addr_hi}. COUNT is in dwords; SYSMEM (bit 31)
++                         * means the target is a client VA, otherwise it is GMEM state we cannot
++                         * read from here and must not pretend to have walked. */
++                        static uint32_t ds_logs;
++                        for(uint32_t e=0;e+2<len;e+=3) {
++                            uint32_t ent[3];
++                            if(vm->peekWords(iova+at+4*k+4+4*e,ent,3)!=kIOReturnSuccess)break;
++                            const uint32_t count=ent[0]&UINT32_C(0x3ffff);
++                            const bool sysmem=(ent[0]>>31)&1;
++                            const uint64_t addr=(uint64_t)ent[1]|((uint64_t)ent[2]<<32);
++                            if(ds_logs<24) {
++                                ++ds_logs;
++                                IOLog("MARBLE IB DRAWSTATE: depth=%u w0=%08x group=%u sysmem=%u addr=%#llx dwords=%u\n",
++                                    depth,ent[0],(unsigned)((ent[0]>>18)&UINT32_C(0x7ff)),(unsigned)sysmem,
++                                    (unsigned long long)addr,count);
++                            }
++                            if(!sysmem || !count || count>UINT32_C(0x40000))continue;
++                            if(addr<UINT64_C(0x100000000) || addr>=UINT64_C(0x10000000000))continue;
++                            const uint32_t before=hits.n;
++                            NativeAdrenoScanIb(vm,addr,(uint64_t)count*4,depth+1,hits,hit_logs);
++                            if(hits.n!=before)
++                                IOLog("MARBLE IB DRAWSTATE HIT: depth=%u addr=%#llx\n",depth,
++                                    (unsigned long long)addr);
++                        }
++                    } else if(opcode==0x2f || opcode==0x31) {
++                        /* CP_SET_BIN_DATA5 / CP_START_BIN: bound-render state, whose payload is a
++                         * bin header, not an address; recorded verbatim so it can be decoded later. */
++                        static uint32_t bin_logs;
++                        if(bin_logs<8) {
++                            ++bin_logs;
++                            IOLog("MARBLE IB BIN: depth=%u op=%#x len=%u w0=%08x w1=%08x w2=%08x\n",
++                                depth,opcode,len,p[0],p[1],p[2]);
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++/* The value the SMMU faulted at, written by the VM before it calls the dump; 0 when unknown. */
++extern "C" uint64_t native_adreno_fault_address;
++
++/* The CP's position inside the stream it was running: base plus the bytes it has not consumed yet.
++ * When that stream is one of the last three submissions, the words at the position are the command
++ * the fault surfaced on, which is what a borrowed address has to be traced back to. */
++extern "C" void NativeAdrenoCpPosDump(NativeAdrenoVm *vm,uint64_t base,uint32_t remaining)
++{
++    if(!vm || !base || (base&3))return;
++    for(unsigned i=0;i<3;++i) {
++        const IbBufferSet &set=g_ibBuffers[i];
++        for(uint32_t b=0;b<set.n;++b) {
++            const IbBuffer &ib=set.buf[b];
++            if(ib.iova!=base || !ib.bytes)continue;
++            if(remaining>ib.bytes) {
++                IOLog("MARBLE CP POS: sub=%u buf=%u iova=%#llx bytes=%u rem=%u (over)\n",i,b,
++                    (unsigned long long)base,(unsigned)ib.bytes,(unsigned)remaining);
++                return;
++            }
++            const uint64_t at=((uint64_t)ib.bytes-remaining)&~UINT64_C(3);
++            IOLog("MARBLE CP POS: sub=%u buf=%u iova=%#llx bytes=%u at=%llu rem=%u\n",i,b,
++                (unsigned long long)base,(unsigned)ib.bytes,(unsigned long long)at,(unsigned)remaining);
++            uint32_t words[32];
++            const size_t n=(size_t)((ib.bytes-at)/4<32?(ib.bytes-at)/4:32);
++            if(n && vm->peekWords(base+at,words,n)==kIOReturnSuccess)
++                for(size_t k=0;k+3<n;k+=4)
++                    IOLog("MARBLE CPPOS%zu: %08x %08x %08x %08x\n",k,words[k],words[k+1],words[k+2],words[k+3]);
++            return;
++        }
++    }
++    IOLog("MARBLE CP POS: ib=%#llx not in the last three submissions\n",(unsigned long long)base);
++}
++
++extern "C" void NativeAdrenoFaultIbDump(void)
++{
++    /* A fault whose low 20 bits are shared by several clients means the stream carries an address with
++     * that offset: name every word of the last submissions that has those low bits, wherever it sits. */
++    const uint32_t low=native_adreno_fault_address?(uint32_t)(native_adreno_fault_address&0xfffff):0;
++    for(unsigned i=0;i<3;++i) {
++        const IbSnapshot &snap=g_ibRing[i];
++        if(!snap.bytes)continue;
++        IOLog("MARBLE FAULT IB%u: iova=%#llx bytes=%u\n",i,(unsigned long long)snap.iova,snap.bytes);
++        /* The whole-buffer scan recorded for this submission, not just its first 512 bytes. */
++        {
++            const IbHitSet &hs=g_ibHits[i];
++            if(hs.n) {
++                /* Three different claims, counted apart so the log cannot be read as "the fault
++                 * address is in the stream" when only its low 20 bits matched. */
++                unsigned exact=0,lowword=0,partial=0;
++                for(uint32_t h=0;h<hs.n && h<8;++h) {
++                    const uint64_t v=hs.hit[h].value;
++                    if(native_adreno_fault_address && v==native_adreno_fault_address)++exact;
++                    else if((uint32_t)v==(uint32_t)native_adreno_fault_address)++lowword;
++                    else ++partial;
++                }
++                IOLog("MARBLE FAULT HITS: ib=%u iova=%#llx n=%u exact64=%u lowdword=%u partial20=%u far=%#llx\n",
++                    i,(unsigned long long)hs.iova,(unsigned)hs.n,exact,lowword,partial,
++                    (unsigned long long)native_adreno_fault_address);
++                for(uint32_t h=0;h<hs.n && h<8;++h) {
++                    const uint64_t v=hs.hit[h].value;
++                    const char *kind=(native_adreno_fault_address && v==native_adreno_fault_address)?"exact64":
++                        ((uint32_t)v==(uint32_t)native_adreno_fault_address?"lowdword":"partial20");
++                    IOLog("MARBLE FAULT HIT: ib=%u buf=%u off=%u value=%#llx kind=%s\n",i,hs.hit[h].buf,
++                        hs.hit[h].off,(unsigned long long)v,kind);
++                }
++                /* Once, on the first fault: the bytes around each hit, so the record the value
++                 * belongs to can be decoded offline instead of guessed from one word. */
++                static bool ctx_dumped;
++                if(!ctx_dumped) {
++                    for(uint32_t h=0;h<hs.n && h<8;++h) {
++                        IOLog("MARBLE FAULT CTX: ib=%u off=%u base=%u\n",i,hs.hit[h].off,hs.hit[h].ctx_off);
++                        for(size_t c=0;c<32;c+=4)
++                            IOLog("MARBLE CTX%zu: %08x %08x %08x %08x\n",c,hs.hit[h].ctx[c],
++                                hs.hit[h].ctx[c+1],hs.hit[h].ctx[c+2],hs.hit[h].ctx[c+3]);
++                    }
++                    ctx_dumped=true;
++                }
++            }
++        }
++        if(low) {
++            for(size_t k=0;k<128 && k*4<snap.bytes;++k) {
++                const uint32_t w=snap.words[k];
++                if((w&0xfffffu)!=low)continue;
++                IOLog("MARBLE FAULT CAND: ib=%u word=%zu value=%#x lo_test=%#llx\n",i,k,(unsigned)w,
++                    (unsigned long long)native_adreno_fault_address);
++            }
++            /* A 64-bit address may be split into two dwords: the pair whose low dword carries the bits. */
++            for(size_t k=0;k+1<128 && (k+1)*4<snap.bytes;++k) {
++                const uint64_t pair=(uint64_t)snap.words[k]|((uint64_t)snap.words[k+1]<<32);
++                if((pair&0xfffffu)==low && (pair>>32))
++                    IOLog("MARBLE FAULT CAND64: ib=%u word=%zu value=%#llx\n",i,k,(unsigned long long)pair);
++            }
++        }
++        for(size_t k=0;k<128;k+=4) {
++            if(k*4>=snap.bytes)break;
++            IOLog("MARBLE FIB%u: %08x %08x %08x %08x\n",(unsigned)k,snap.words[k],snap.words[k+1],
++                snap.words[k+2],snap.words[k+3]);
++        }
++    }
++}
++
+ IOReturn NativeAdrenoSubmit::submit(NativeAdrenoVm *vm,const NativeAdrenoSubmitBuffer *buffers,size_t count,
+     uint64_t queue,uint32_t *fence,const NativeAdrenoRingClock *clock)
+ {
+     if(!fence)return kIOReturnBadArgument;*fence=0;
++    native_adreno_installed_table=ring(0)?ring(0)->table():0;
++    /* The December fault overlay reads whole command streams recursively. The
++     * same lock protects submission and display progress. Keep both expensive
++     * reads and the short snapshot behind the explicit diagnostic switch. */
++    const bool inspect=marble_inspect_ib;
++    if(vm && buffers && count && count<=SubmitMaxBuffers) {
++        static uint32_t seen;
++        const uint32_t n=++seen;
++        if(n<=4 || !(n%240)) {
++            char line[144];
++            const int len=snprintf(line,sizeof(line),
++                "MARBLE GPU IB1: n=%u scan=%u buffers=%u first=%llu\n",
++                n,unsigned(inspect),unsigned(count),(unsigned long long)buffers[0].bytes);
++            if(len>0 && len<(int)sizeof(line))marble_log_append(line,len);
++        }
++    }
++    if(inspect && buffers && count && count<=SubmitMaxBuffers) {
++        static uint32_t traced;
++        if(vm) {
++            static uint32_t ringAt;
++            const unsigned slot=ringAt++%3;
++            /* The last three submissions' first 512 bytes, kept so that a fault (which the caller
++             * sees only as an address) can be printed beside the stream that caused it. Every
++             * submission refreshes it: the fault can happen long after the twelfth. */
++            if(count) {
++                IbSnapshot &snap=g_ibRing[slot];
++                snap.iova=buffers[0].iova;snap.bytes=uint32_t(buffers[0].bytes);
++                for(size_t k=0;k<128;++k)snap.words[k]=0xdeadbeefu;
++                const size_t n=(size_t)(buffers[0].bytes/4<128?buffers[0].bytes/4:128);
++                if(n) (void)vm->peekWords(buffers[0].iova,snap.words,n);
++            }
++            {
++                IbBufferSet &set=g_ibBuffers[slot];
++                set.n=0;
++                for(size_t b=0;b<count && b<16;++b) {
++                    set.buf[set.n].iova=buffers[b].iova;
++                    set.buf[set.n].bytes=uint32_t(buffers[b].bytes);
++                    ++set.n;
++                }
++            }
++            if(traced<12) {
++                ++traced;
++                IOLog("MARBLE SUBMIT VM: n=%u vm=%p kernel=%u queue=%llu count=%zu iova=%#llx bytes=%llu\n",
++                    traced,vm,(unsigned)(vm==vm_),(unsigned long long)queue,count,
++                    count?(unsigned long long)buffers[0].iova:0ull,count?(unsigned long long)buffers[0].bytes:0ull);
++            }
++            /* The fault this board has seen keeps its low 20 bits (0x2c000) and changes only above
++             * them, so the offending address is computed, not printed: scan every word of every
++             * submission (the whole IB, not its first 512 bytes) for those bits, and keep this
++             * submission's hits in the same slot as its snapshot so the fault prints the frame
++             * that carried them. The first few are also named in the boot transcript. */
++            static uint32_t hit_logs;
++            IbHitSet &hits=g_ibHits[slot];
++            hits.iova=count?buffers[0].iova:0;hits.bytes=count?uint32_t(buffers[0].bytes):0;hits.n=0;
++            for(size_t b=0;b<count;++b)
++                NativeAdrenoScanIb(vm,buffers[b].iova,buffers[b].bytes,0,hits,hit_logs);
++        }
++    }
+     if(!vm)vm=vm_;
+     NativeAdrenoVm *const vm_=vm;   /* this submission's VM: every vm_ below is the job's own */
+     if(!attached_ || poisoned_)return kIOReturnNotReady;
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.h b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.h
+index 6b9c839..413d03a 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.h
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoSubmit.h
+@@ -49,6 +49,10 @@ public:
+     /* Everything the switch needs beyond the rings: the GPU's register window for the trigger registers, the GPU addresses of
+      * each ring's preemption record and SMMU info page, and the CPU mappings of those pages (the board's buffers), which are
+      * rewritten before each switch: the incoming ring's record carries the write pointer the CP resumes at. */
++    /* Diagnostics: the ring a fault report should name, without exposing the scheduler. */
++    NativeAdrenoRing *ringForReport(unsigned index) {return ring(index);}
++    /* Diagnostics: the address space the CP was told to run after the queued work. */
++    NativeAdrenoVm *tableVmForReport() const {return table_vm_;}
+     struct PreemptSetup {
+         NativeAdrenoPreemptIo io{};
+         NativeAdrenoPreemptRings pages{};
+@@ -236,4 +240,7 @@ public:
+     size_t outstanding() const;
+     NativeAdrenoSubmitStats stats() const {return stats_;}
+ };
++/* The last submissions' IBs, printed by a context fault (NativeAdrenoSubmit.cpp). */
++extern "C" void NativeAdrenoFaultIbDump(void);
++
+ #endif
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoUserClient.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoUserClient.cpp
+index 18f47ae..c44b73a 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoUserClient.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoUserClient.cpp
+@@ -206,6 +206,10 @@ IOReturn NativeAdrenoUserClient::query(NativeAdrenoAbiParams *params)
+     params->input_bits=input_bits_;params->output_bits=output_bits_;
+     params->flags=NativeAdrenoParamsHostImport|(ownedCoherent()?NativeAdrenoParamsOwnedCoherent:0u)|
+         (NativeAdrenoMemory::memoryPressure()?NativeAdrenoParamsMemoryPressure:0u);params->max_bo_bytes=maxBoBytes();
++    IOLog("MARBLE QUERY: abi=%u in=%u out=%u flags=%#x max_bo=%llu owned=%u io=%u\n",
++        params->abi_version, params->input_bits, params->output_bits, params->flags,
++        (unsigned long long)params->max_bo_bytes,
++        (unsigned)native_adreno_owned_coherent, (unsigned)native_adreno_io_coherent);
+     return kIOReturnSuccess;
+ }
+ /* Per client slot (4, the kernel's own client last): [0] live objects now, [1] their peak, [2] refused BoAllocs, [3] last refusal status,
+@@ -360,12 +364,22 @@ IOReturn NativeAdrenoUserClient::freeBo(const NativeAdrenoAbiBoFree *request)
+         native_adreno_trace_stage=3;
+         const IOReturn unmap=vm_->unmap(entry->mapped);
+         native_adreno_trace_stage=4;
+-        if(unmap) {noteFreeRefused(entry->imported,entry->handle,unmap);return unmap;}
++        if(unmap) {
++            /* Which step of the free failed, and for what: the unmap (table pages, TLB) or the
++             * memory's own release, whose codes the caller only sees as one number. */
++            IOLog("MARBLE FREE UNMAP FAIL: handle=%llu bytes=%llu imported=%u status=%#x\n",
++                (unsigned long long)entry->handle,(unsigned long long)entry->memory.bytes(),
++                entry->imported?1u:0u,(unsigned)unmap);
++            noteFreeRefused(entry->imported,entry->handle,unmap);return unmap;}
+         entry->mapped_state=false;entry->mapped=0;entry->iova=0;
+     }
+     const size_t bytes=entry->memory.bytes();
+     const IOReturn release=freed_pages_?entry->memory.releaseSystemInto(freed_pages_):entry->memory.release();
+-    if(release) {noteFreeRefused(entry->imported,entry->handle,release);return release;}
++    if(release) {
++        IOLog("MARBLE FREE RELEASE FAIL: handle=%llu bytes=%llu imported=%u system=%u status=%#x\n",
++            (unsigned long long)entry->handle,(unsigned long long)bytes,entry->imported?1u:0u,
++            entry->memory.system()?1u:0u,(unsigned)release);
++        noteFreeRefused(entry->imported,entry->handle,release);return release;}
+     if(!entry->imported) {
+         owned_bytes_-=bytes<owned_bytes_?bytes:owned_bytes_;
+         native_adreno_client_bytes[stats_slot_<4?stats_slot_:4][0]=(uint32_t)(owned_bytes_>>20);
+@@ -406,6 +420,19 @@ IOReturn NativeAdrenoUserClient::setPriority(uint32_t foreground,uint32_t backgr
+ IOReturn NativeAdrenoUserClient::submit(const NativeAdrenoAbiSubmit *request,
+     NativeAdrenoAbiSubmitReply *reply,const NativeAdrenoRingClock *clock)
+ {
++    /* Turnip has reached the command processor if this line appears; a blit
++     * that never gets here was done on the CPU. */
++    {
++        static uint32_t seen;
++        if(seen<8) {
++            ++seen;
++            IOLog("MARBLE SUBMIT: #%u buffers=%u queue=%llu wait=%llu bytes=%llu\n",
++                seen,(unsigned)(request?request->buffer_count:0),
++                (unsigned long long)(request?request->queue:0),
++                (unsigned long long)(request?request->wait_fence:0),
++                (unsigned long long)(request&&request->buffer_count?request->buffers[0].bytes:0));
++        }
++    }
+     if(!request || !reply)return kIOReturnBadArgument;reply->fence=0;
+     if(!open_)return kIOReturnNotReady;
+     if(!request->buffer_count || request->buffer_count>NativeAdrenoAbiMaxBuffers ||
+@@ -468,6 +495,23 @@ IOReturn NativeAdrenoUserClient::deviceInfo(NativeAdrenoAbiDeviceInfo *reply)
+     if(!info_)return kIOReturnUnsupported;
+     *reply=*info_;
+     if(window_bytes_){reply->va_start=window_start_;reply->va_size=window_bytes_;}
++    /* What Turnip actually receives for method 15.  The Metal runtime's contract
++     * check needs a host-visible memory type with HOST_CACHED, which the Darwin
++     * backend derives from flags, so the bytes have to be visible in the ring. */
++    {
++        const uint32_t *w=reinterpret_cast<const uint32_t *>(reply);
++        IOLog("MARBLE DEVINFO: chip=%x gmem=%x gmem_base=%llx uche=%llx va=%llx/%llx\n",
++            reply->chip_id, reply->gmem_bytes,
++            (unsigned long long)reply->gmem_base, (unsigned long long)reply->uche_trap_base,
++            (unsigned long long)reply->va_start, (unsigned long long)reply->va_size);
++        IOLog("MARBLE DEVINFO: hbb=%u swz=%u mt=%u ubwc=%u flags=%#x rsv=%u\n",
++            reply->highest_bank_bit, reply->ubwc_swizzle, reply->macrotile_mode,
++            reply->ubwc_version, reply->flags, reply->reserved);
++        IOLog("MARBLE DEVINFO: raw %08x %08x %08x %08x %08x %08x %08x %08x\n",
++            w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
++        IOLog("MARBLE DEVINFO: raw %08x %08x %08x %08x %08x %08x %08x %08x\n",
++            w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
++    }
+     return kIOReturnSuccess;
+ }
+ IOReturn NativeAdrenoUserClient::attachStatus(const NativeAdrenoStatus *status)
+@@ -553,10 +597,44 @@ IOReturn NativeAdrenoUserClient::dispatch(uint32_t method,const void *input,
+     IOReturn tally_result=kIOReturnSuccess;
+     Tally tally(method,&tally_result,clock);
+     const size_t expected_in=inputSize(method),expected_out=outputSize(method);
+-    if(expected_in==SIZE_MAX || expected_out==SIZE_MAX)return kIOReturnUnsupported;
+-    if(input_size!=expected_in || output_size!=expected_out)return kIOReturnBadArgument;
++    /* Which call the driver makes, and which one is refused: a device loss with no
++     * submit is decided before the command processor is ever reached. */
++    {
++        static uint32_t trace,watched_seen;
++        const bool watched=method==5||method==6||method==11||method==12;
++        /* WaitFence runs on every completion: logging each one pushed the fault evidence out of
++         * the ring (boot365 left nothing to read). Only the first few, and the failures below. */
++        if(watched && watched_seen<24) {
++            ++watched_seen;
++            IOLog("MARBLE ABI: method=%u in=%zu/%zu out=%zu/%zu\n",method,
++                input_size,expected_in,output_size,expected_out);
++        } else if(!watched && trace<48) {
++            ++trace;
++            IOLog("MARBLE ABI: #%u method=%u in=%zu/%zu out=%zu/%zu\n",trace,method,
++                input_size,expected_in,output_size,expected_out);
++        }
++    }
++    if(expected_in==SIZE_MAX || expected_out==SIZE_MAX) {
++        IOLog("MARBLE ABI FAIL: method=%u unsupported\n",method);
++        return kIOReturnUnsupported;
++    }
++    if(input_size!=expected_in || output_size!=expected_out) {
++        IOLog("MARBLE ABI FAIL: method=%u size in %zu/%zu out %zu/%zu\n",method,
++            input_size,expected_in,output_size,expected_out);
++        return kIOReturnBadArgument;
++    }
+     if((expected_in && !input) || (expected_out && !output))return kIOReturnBadArgument;
+     IOReturn status=kIOReturnSuccess;
++    struct StatusTrace {
++        uint32_t method;IOReturn *result;
++        ~StatusTrace() {
++            static uint32_t fails;
++            if(*result && method!=6 && method!=8 && fails<24) {
++                ++fails;
++                IOLog("MARBLE ABI FAIL: method=%u status=0x%x\n",method,(unsigned)*result);
++            }
++        }
++    } status_trace{method,&status};
+     switch(method) {
+     case NativeAdrenoMethodQuery: {
+         NativeAdrenoAbiParams reply{};
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.cpp b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.cpp
+index 85d3ab3..0ce1c70 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.cpp
+@@ -1,7 +1,104 @@
+ /* SPDX-License-Identifier: MIT */
+ #include "NativeAdrenoVm.h"
++#include "NativeAdrenoSubmit.h"
+ #include "NativeAdrenoVmAlias.h"
+ extern "C" volatile uint32_t native_adreno_trace_stage;
++extern "C" {extern volatile uint32_t native_adreno_recovery[8];}
++extern "C" {uint64_t native_adreno_fault_address;}
++/* Every buffer mapped or unmapped recently, across all process VMs: a fault address can name a
++ * buffer that is live in another process's table, or one released a moment ago. The fault addresses
++ * seen so far are a 256 MiB-aligned base plus a fixed offset, so each entry is checked against the
++ * raw address, the low 32 bits, and the 256 MiB-aligned base the offset implies. */
++/* Address spaces by ASID, for the case where the bank is running someone else's table: the fault
++ * is real, but the VM that noticed it is not the owner, and checking the wrong VM's mappings is
++ * why earlier scans found nothing. No VM pointers are kept, only what the walk needs. */
++struct NativeAdrenoGlobalMap {uint32_t asid;uint32_t live;uint64_t iova,bytes;};
++static NativeAdrenoGlobalMap g_gmap[1024];
++static uint32_t g_gmapAt;
++static void NativeAdrenoGlobalMapAdd(unsigned asid,uint64_t iova,uint64_t bytes)
++{
++    for(uint32_t i=0;i<1024;++i) {
++        if(g_gmap[i].live)continue;
++        g_gmap[i].asid=asid;g_gmap[i].iova=iova;g_gmap[i].bytes=bytes;g_gmap[i].live=1;return;
++    }
++    NativeAdrenoGlobalMap &r=g_gmap[g_gmapAt++%1024];
++    r.asid=asid;r.iova=iova;r.bytes=bytes;r.live=1;
++}
++static void NativeAdrenoGlobalMapRemove(uint64_t iova)
++{
++    for(uint32_t i=0;i<1024;++i)
++        if(g_gmap[i].live && g_gmap[i].iova==iova) {g_gmap[i].live=0;return;}
++}
++static void NativeAdrenoOwnerCheck(unsigned asid,uint64_t far)
++{
++    const uint64_t forms[3]={far,far&UINT64_C(0xffffffff),far&~UINT64_C(0xfffffff)};
++    unsigned owned=0,hit=0;
++    for(uint32_t i=0;i<1024;++i) {
++        const NativeAdrenoGlobalMap &m=g_gmap[i];
++        if(!m.live || m.asid!=asid)continue;
++        ++owned;
++        for(unsigned f=0;f<3;++f)
++            if(forms[f]>=m.iova && forms[f]<m.iova+m.bytes) {
++                ++hit;
++                IOLog("MARBLE OWNER: asid=%u form=%u far=%#llx iova=%#llx bytes=%llu\n",
++                    asid,f,(unsigned long long)far,(unsigned long long)m.iova,(unsigned long long)m.bytes);
++            }
++    }
++    IOLog("MARBLE OWNER: asid=%u live=%u hits=%u far=%#llx\n",asid,owned,hit,(unsigned long long)far);
++}
++
++struct NativeAdrenoRangeRecord {void *vm;uint64_t iova,bytes;uint32_t kind;}; /* kind 1 map, 2 unmap */
++static NativeAdrenoRangeRecord g_rangeRing[64];
++static uint32_t g_rangeRingAt;
++static void NativeAdrenoRecordRange(void *vm,uint64_t iova,uint64_t bytes,uint32_t kind)
++{
++    NativeAdrenoRangeRecord &r=g_rangeRing[g_rangeRingAt++%64];
++    r.vm=vm;r.iova=iova;r.bytes=bytes;r.kind=kind;
++}
++void NativeAdrenoVm::scanContentsForFault()
++{
++    if(!last_fault_)return;
++    const uint32_t lo=(uint32_t)last_fault_,hi=(uint32_t)(last_fault_>>32);
++    size_t budget=UINT32_C(32)<<20;   /* words: 128 MiB, so a fault does not sit behind a long walk */
++    unsigned logged=0;size_t scanned=0,buffers=0;
++    for(size_t i=0;mappings_ && i<high_ && budget && logged<32;++i) {
++        const Mapping &m=mappings_[i];
++        if(!m.memory)continue;
++        const volatile uint32_t *p=static_cast<const volatile uint32_t *>(m.memory->mapping());
++        if(!p)continue;
++        const size_t words=(size_t)(m.memory->bytes()/4);
++        ++buffers;
++        for(size_t k=0;k<words && budget && logged<32;++k,--budget) {
++            ++scanned;
++            if(p[k]!=lo)continue;
++            ++logged;
++            IOLog("MARBLE CONTENT: iova=%#llx off=%#llx value=%#x next=%#x\n",(unsigned long long)m.iova,
++                (unsigned long long)(k*4),(unsigned)p[k],(unsigned)(k+1<words?p[k+1]:0));
++            if(k+1<words && p[k+1]==hi)
++                IOLog("MARBLE CONTENT PAIR: iova=%#llx off=%#llx value=%#llx before=%#x after=%#x\n",
++                    (unsigned long long)m.iova,(unsigned long long)(k*4),(unsigned long long)last_fault_,
++                    (unsigned)(k?p[k-1]:0),(unsigned)(k+2<words?p[k+2]:0));
++        }
++    }
++    IOLog("MARBLE CONTENT SCAN: buffers=%zu words=%zu hits=%u far=%#llx budget_left=%zu\n",
++        buffers,scanned,logged,(unsigned long long)last_fault_,budget);
++}
++
++static void NativeAdrenoReportRangeMatches(void *self,uint64_t fault)
++{
++    const uint64_t forms[4]={fault,fault&UINT64_C(0xffffffff),
++        fault&~UINT64_C(0xfffffff),(fault&UINT64_C(0xffffffff))&~UINT64_C(0xfffffff)};
++    for(unsigned k=0;k<64;++k) {
++        const NativeAdrenoRangeRecord &r=g_rangeRing[k];
++        if(!r.bytes)continue;
++        for(unsigned f=0;f<4;++f) {
++            if(forms[f]<r.iova || forms[f]>=r.iova+r.bytes)continue;
++            IOLog("MARBLE RANGE MATCH: far=%#llx form=%u kind=%u samevm=%u iova=%#llx bytes=%llu\n",
++                (unsigned long long)fault,f,(unsigned)r.kind,(unsigned)(r.vm==self),
++                (unsigned long long)r.iova,(unsigned long long)r.bytes);
++        }
++    }
++}
+ extern "C" {int (*native_adreno_dram_read32)(uint64_t,uint32_t *);int (*native_adreno_cached_read32)(uint64_t,uint32_t *);
+     int (*native_adreno_line_audit)(uint64_t,size_t,uint32_t *,uint32_t *);}
+ #include <string.h>
+@@ -78,12 +175,235 @@ ArmSmmu4KStatus NativeAdrenoVm::observeCheap()
+     if(++since_audit_>=64) {
+         since_audit_=0;
+         ArmSmmu4KStreamResult routes;
+-        return ArmSmmu4KObserveStreams(&io_,streams_,context_,&routes);
++        const ArmSmmu4KStatus status=ArmSmmu4KObserveStreams(&io_,streams_,context_,&routes);
++        /* A global fault is the SMMU reporting an access from a stream no SMR matches (or a
++         * bad context access), whose FSR/FAR/FAR the observation kept: name it here, because the
++         * caller only carries the status. */
++        if(status!=ArmSmmu4KSuccess) {
++            last_fault_=routes.context.fault_address;
++            IOLog("MARBLE SMMU OBSERVE: status=%#x global=%#x id0=%#x scr0=%#x ctx=%#x ctxfsr=%#x far=%#llx fsynr=%#x multi=%u wnr=%u\n",
++                (unsigned)status,(unsigned)routes.global_fault,(unsigned)routes.id0,(unsigned)routes.scr0,
++                (unsigned)routes.context.phase,(unsigned)routes.context.fault_status,
++                (unsigned long long)routes.context.fault_address,(unsigned)routes.context.fault_syndrome,
++                (unsigned)((routes.context.fault_status>>31)&1),(unsigned)((routes.context.fault_syndrome>>4)&1));
++        }
++        return status;
+     }
+     return ArmSmmu4KSuccess;
+ }
++extern "C" IOReturn native_adreno_recover_now(void);
++extern "C" int native_marble_adreno_cp_ib(uint64_t *base, uint32_t *remaining);
++extern "C" int native_marble_adreno_cp_ib2(uint64_t *base, uint32_t *remaining);
++extern "C" void NativeAdrenoCpPosDump(NativeAdrenoVm *vm,uint64_t base,uint32_t remaining);
++extern "C" void native_marble_gpu_report(char *text, unsigned capacity);
++extern "C" unsigned native_marble_adreno_report(char *text, unsigned capacity);
++extern "C" void native_adreno_dump_ring_tables(void);
++extern "C" {extern volatile uint64_t native_adreno_installed_table;}
++extern "C" {extern volatile uint32_t native_adreno_table_switches[8];}
++
+ IOReturn NativeAdrenoVm::fail(ArmSmmu4KStatus status)
+ {
++    /* A context fault is the board's GPU restart trigger (msm arm_smmu_context_fault then msm_gpu_recover),
++     * not the end of the address space: restart the GPU here, where the fault is read, and keep this VM if it
++     * came back. The caller's operation still fails (kIOReturnBusy), which its client retries. */
++    if(status==ArmSmmu4KFault) {
++        /* The stream that faulted is still the last one submitted: dump it (and the words sharing the
++         * fault's low bits) before the restart replays anything. */
++        /* One raw snapshot of the bank, taken before anything terminates the transaction or
++         * restarts the GPU: FSR, FAR (both words), FSYNR0, TTBR0 (both words) and CONTEXTIDR. A
++         * fault recorded only on the every-64th audit was a different event from the one handled
++         * here, which made earlier logs assemble values from two faults. */
++        {
++            const uint64_t off=regions_[0].state?regions_[0].state->context_offset:0;
++            if(off) {
++                uint32_t fsr=0,lo=0,hi=0,syn=0,t0=0,t1=0,cid=0;
++                (void)io_.read32(io_.cookie,(size_t)off+0x58,&fsr);
++                (void)io_.read32(io_.cookie,(size_t)off+0x60,&lo);
++                (void)io_.read32(io_.cookie,(size_t)off+0x64,&hi);
++                (void)io_.read32(io_.cookie,(size_t)off+0x68,&syn);
++                (void)io_.read32(io_.cookie,(size_t)off+0x20,&t0);
++                (void)io_.read32(io_.cookie,(size_t)off+0x24,&t1);
++                (void)io_.read32(io_.cookie,(size_t)off+0x34,&cid);
++                const uint64_t far=(uint64_t)lo|((uint64_t)hi<<32);
++                const uint64_t ttr=(uint64_t)t0|((uint64_t)t1<<32);
++                /* Refresh on every fault that carries an address: keeping the first one forever
++                 * made a later snapshot quote an earlier fault's FAR. */
++                if(lo|hi)last_fault_=far;
++                /* The bank's ASID, not ours: it names the address space the walk really used. */
++                NativeAdrenoOwnerCheck((unsigned)((t1>>16)&UINT32_C(0xffff)),far);
++                IOLog("MARBLE SNAP: fsr=%#x far=%#llx lo=%#x hi=%#x fsynr=%#x ttbr0=%#llx ttbr0_lo=%#x ttbr0_hi=%#x cidr=%#x vm=%#llx same=%u\n",
++                    (unsigned)fsr,(unsigned long long)far,(unsigned)lo,(unsigned)hi,(unsigned)syn,
++                    (unsigned long long)ttr,(unsigned)t0,(unsigned)t1,(unsigned)cid,
++                    (unsigned long long)ttbr0(),(unsigned)(ttr==ttbr0()));
++                /* Enumerating every bank aborts: a bank this client does not hold can be
++                 * undecoded, and a read there faults the CPU (boot359/360 panicked in _read32).
++                 * The bank's own TTBR0, read above, is the witness that matters: it names the
++                 * table the hardware would walk, and MARBLE TABLE compares it with ours. */
++                IOLog("MARBLE OWNER: bank_table=%#llx vm_table=%#llx asid=%u fsynr=%#x\n",
++                    (unsigned long long)ttr,(unsigned long long)ttbr0(),asid(),(unsigned)syn);
++            } else IOLog("MARBLE SNAP: no context offset\n");
++        }
++        native_adreno_fault_address=last_fault_;
++        /* What each ring believes the CP last switched to, and the fence it had handed out: this
++         * is the witness that separates "the switch never ran" from "the fault is later work". */
++        native_adreno_dump_ring_tables();
++        faultNeighborhood(last_fault_);
++        NativeAdrenoReportRangeMatches(this,last_fault_);
++        scanContentsForFault();
++        NativeAdrenoFaultIbDump();
++        /* Which page table the GPU was told to run: the fault landed in this VM's context, but with
++         * table switching the bank's TTBR0 is whichever VM submitted last. If that is not this VM,
++         * the address belongs to another process's table and the switch outran its fence. */
++        IOLog("MARBLE TABLE: installed=%#llx vm=%#llx same=%u cp=%u cpu=%u made=%u freed=%u live=%u\n",
++            (unsigned long long)native_adreno_installed_table,(unsigned long long)ttbr0(),
++            (unsigned)(native_adreno_installed_table==ttbr0()),(unsigned)native_adreno_table_switches[0],
++            (unsigned)native_adreno_table_switches[1],(unsigned)native_adreno_table_switches[2],
++            (unsigned)native_adreno_table_switches[3],(unsigned)native_adreno_table_switches[4]);
++        /* The routing table when the access faulted: which stream each slot matches and where it
++         * points. A fault that belongs to another engine's stream shows up as a slot whose SID is
++         * not one of this context's own. */
++        {
++            for(unsigned slot=0;slot<8;++slot) {
++                uint32_t smr=0,s2cr=0;
++                if(io_.read32(io_.cookie,0x800+4*slot,&smr)||io_.read32(io_.cookie,0xc00+4*slot,&s2cr))break;
++                IOLog("MARBLE SMR: slot=%u smr=%#x s2cr=%#x\n",slot,smr,s2cr);
++            }
++        }
++        /* What the command processor was executing when the access faulted: its current indirect
++         * buffer and how much remains, then the start of that buffer. A fault address that is
++         * absent from every submitted stream belongs to a command this buffer names. */
++        {
++            uint64_t base=0;uint32_t remaining=0;
++            if(native_marble_adreno_cp_ib(&base,&remaining) && base) {
++                IOLog("MARBLE FAULT CP: ib=%#llx rem=%u\n",(unsigned long long)base,(unsigned)remaining);
++                NativeAdrenoCpPosDump(this,base,remaining);
++                /* With the transaction stalled, the start of the IB the CP was running is the
++                 * stream that issued the fault; print enough of it to name the pass. */
++                {
++                    static uint32_t starts;
++                    if(starts<2 && !(base&3)) {
++                        ++starts;
++                        uint32_t words[128];
++                        if(peekWords(base,words,128)==kIOReturnSuccess)
++                            for(size_t k=0;k<128;k+=4)
++                                IOLog("MARBLE CPSTART%zu: %08x %08x %08x %08x\n",k,words[k],words[k+1],words[k+2],words[k+3]);
++                    }
++                }
++            }
++            {
++                char text[256]={0};
++                if(native_marble_adreno_report(text,sizeof(text)))
++                    IOLog("MARBLE FAULT GPU: %s\n",text);
++            }
++            uint64_t base2=0;uint32_t remaining2=0;
++            if(native_marble_adreno_cp_ib2(&base2,&remaining2) && base2) {
++                IOLog("MARBLE FAULT CP2: ib=%#llx rem=%u\n",(unsigned long long)base2,(unsigned)remaining2);
++                NativeAdrenoCpPosDump(this,base2,remaining2);
++                /* The second buffer is not one of the submitted streams, so scan it where it lies:
++                 * a sub-IB that only names the fault address would otherwise stay invisible. */
++                uint32_t words[64];unsigned hits=0;
++                for(uint64_t at=0;at<0x4000 && hits<16;at+=sizeof(words)) {
++                    if(peekWords(base2+at,words,64)!=kIOReturnSuccess)break;
++                    for(size_t k=0;k<64 && hits<16;++k) {
++                        const uint32_t w=words[k];
++                        if(w==UINT32_C(0xc002c000)||(w&UINT32_C(0xfffff))==UINT32_C(0x2c000)) {
++                            ++hits;
++                            IOLog("MARBLE IB2 HIT: off=%llu value=%#x\n",(unsigned long long)(at+4*k),w);
++                        }
++                    }
++                }
++            }
++        }
++        /* Where the fault address sits in this VM: inside a mapping, and if not, how far from the
++         * nearest one on either side and what the whole mapped range is. A wild pointer and a
++         * released buffer look different here. */
++        if(last_fault_) {
++            const Mapping *inside=nullptr,*below=nullptr,*above=nullptr;
++            uint64_t low=0,high_iova=0;size_t live=0;
++            for(size_t i=0;mappings_ && i<high_;++i) {
++                const Mapping &m=mappings_[i];
++                if(!m.memory)continue;
++                const uint64_t bytes=m.memory->bytes();
++                ++live;
++                if(!low || m.iova<low)low=m.iova;
++                if(m.iova+bytes>high_iova)high_iova=m.iova+bytes;
++                if(last_fault_>=m.iova && last_fault_<m.iova+bytes)inside=&m;
++                if(m.iova<=last_fault_ && (!below || m.iova>below->iova))below=&m;
++                if(m.iova>last_fault_ && (!above || m.iova<above->iova))above=&m;
++            }
++            IOLog("MARBLE VM MAPS: live=%zu low=%#llx high=%#llx far=%#llx inside=%u below=%#llx+%llu above=%#llx\n",
++                live,(unsigned long long)low,(unsigned long long)high_iova,(unsigned long long)last_fault_,
++                inside?1u:0u,(unsigned long long)(below?below->iova:0),
++                (unsigned long long)(below?below->memory->bytes():0),(unsigned long long)(above?above->iova:0));
++            /* The same test for the low 32 bits alone: if a stray high word is a tag and not part of
++             * the address, the low half is the address the block actually meant. */
++            if(last_fault_>>32) {
++                const uint64_t lowform=last_fault_&UINT64_C(0xffffffff);
++                const Mapping *in2=nullptr,*bel2=nullptr,*abo2=nullptr;
++                for(size_t i=0;mappings_ && i<high_;++i) {
++                    const Mapping &m=mappings_[i];
++                    if(!m.memory)continue;
++                    const uint64_t bytes=m.memory->bytes();
++                    if(lowform>=m.iova && lowform<m.iova+bytes)in2=&m;
++                    if(m.iova<=lowform && (!bel2 || m.iova>bel2->iova))bel2=&m;
++                    if(m.iova>lowform && (!abo2 || m.iova<abo2->iova))abo2=&m;
++                }
++                IOLog("MARBLE VM LOW: addr=%#llx inside=%u below=%#llx+%llu above=%#llx asid=%u\n",
++                    (unsigned long long)lowform,in2?1u:0u,(unsigned long long)(bel2?bel2->iova:0),
++                    (unsigned long long)(bel2?bel2->memory->bytes():0),(unsigned long long)(abo2?abo2->iova:0),
++                    (unsigned)(context_?context_->asid:0));
++            }
++        }
++        const IOReturn recovered=native_adreno_recover_now();
++        IOLog("MARBLE VM FAULT RECOVER: vm=%p recovered=%#x\n",(void *)this,(unsigned)recovered);
++        if(!recovered) {result_={};return kIOReturnBusy;}
++    }
++    /* Which SMMU status ended this address space: the first one decides every later unmap, so
++     * the boot page has to name it (stage is the caller's trace_stage). */
++    IOLog("MARBLE VM POISON: vm=%p status=%#x stage=%u high=%zu hangs=%u restarts=%u failed=%u\n",(void *)this,(unsigned)status,
++        (unsigned)native_adreno_trace_stage,(size_t)high_,(unsigned)native_adreno_recovery[0],
++        (unsigned)native_adreno_recovery[1],(unsigned)native_adreno_recovery[2]);
++    /* The live mappings' windows: a fault address inside one of them is a page-level hole, one
++     * outside every one of them is an address the stream invented (or a 32-bit truncation). */
++    {
++        unsigned shown=0,hit=0;
++        for(size_t i=0;mappings_ && i<high_;++i) {
++            const Mapping &m=mappings_[i];
++            if(!m.memory)continue;
++            const uint64_t bytes=m.memory->bytes();
++            const bool contains=last_fault_>=m.iova && last_fault_<m.iova+bytes;
++            /* A fault address below the client window can be the low half of a mapping above it
++             * (a 32-bit field in a command stream): flag the mapping whose low 32 bits match. */
++            const bool truncates=!contains && last_fault_ &&
++                ((m.iova^(last_fault_))&UINT64_C(0xffffffff))<UINT64_C(0x1000000) &&
++                (m.iova>>32)!=(last_fault_>>32);
++            if(contains)++hit;
++            if(shown<24 || contains || truncates)
++                IOLog("MARBLE VM MAP: iova=%#llx bytes=%llu handle=%llu spans=%zu wb=%u%s\n",
++                    (unsigned long long)m.iova,(unsigned long long)bytes,(unsigned long long)m.handle,
++                    m.spans,(unsigned)m.writeback,contains?" <-- FAULT":(truncates?" <-- TRUNCATED?":""));
++            ++shown;
++        }
++        IOLog("MARBLE VM FAULT: far=%#llx mappings=%u containing=%u\n",
++            (unsigned long long)last_fault_,shown,hit);
++        /* The fault address below every mapping of a client whose window starts at 4 GiB is either a real
++         * address this VM never mapped or the low half of one it did: test each 32-bit re-attachment
++         * against the live mappings, and name the nearest mapping below it. */
++        for(unsigned k=0;k<4 && last_fault_;++k) {
++            const uint64_t cand=last_fault_+((uint64_t)k<<32);
++            const Mapping *inside=nullptr,*below=nullptr;
++            for(size_t i=0;mappings_ && i<high_;++i) {
++                const Mapping &m=mappings_[i];
++                if(!m.memory)continue;
++                const uint64_t bytes=m.memory->bytes();
++                if(cand>=m.iova && cand<m.iova+bytes)inside=&m;
++                if(m.iova<=cand && (!below || m.iova>below->iova))below=&m;
++            }
++            IOLog("MARBLE VM FAULT CAND: +%uG=%#llx inside=%u below=%#llx belowbytes=%llu\n",k,
++                (unsigned long long)cand,inside?1u:0u,
++                (unsigned long long)(below?below->iova:0),(unsigned long long)(below?below->memory->bytes():0));
++        }
++    }
+     poisoned_=true;result_.operation=status;result_.complete=false;
+     for(size_t i=0;mappings_ && i<high_;++i)if(mappings_[i].memory)mappings_[i].memory->quarantine();
+     for(auto &r:regions_)if(r.arena) {r.tables->quarantine();r.state->poisoned=1;}
+@@ -120,6 +440,30 @@ IOReturn NativeAdrenoVm::attach(const ArmSmmu4KIo *io,ArmSmmu4KContextConfig *co
+     ArmSmmu4KStatus status=observe();if(status)return fail(status);
+     return kIOReturnSuccess;
+ }
++IOReturn NativeAdrenoVm::abandon()
++{
++    IOLog("MARBLE VM ABANDON ENTER: vm=%p attached=%u poisoned=%u high=%zu\n",(void *)this,
++        attached_?1u:0u,poisoned_?1u:0u,(size_t)high_);
++    if(!attached_ && !poisoned_)return kIOReturnNotReady;
++    /* The bank stops using this table before its pages go: SCTLR=0, then the fault it raised cleared
++     * (CB_FSR is write-one-to-clear) so the next attach starts from a bank with no stale fault. */
++    if(io_.write32 && io_.barrier && regions_[0].state) {
++        const size_t cb=(size_t)regions_[0].state->context_offset;
++        uint32_t fsr=0;
++        (void)io_.write32(io_.cookie,cb,0u);
++        /* And TTBR0 with it: the bank must not keep pointing at a table whose pages go back below. */
++        if(io_.write64) (void)io_.write64(io_.cookie,cb+0x20,0ull);
++        if(!io_.read32(io_.cookie,cb+0x58,&fsr) && fsr) (void)io_.write32(io_.cookie,cb+0x58,fsr);
++        (void)io_.barrier(io_.cookie);
++        IOLog("MARBLE VM ABANDON: vm=%p cb=%#zx fsr=%#x high=%zu\n",(void *)this,cb,(unsigned)fsr,(size_t)high_);
++    }
++    for(size_t i=0;mappings_ && i<high_;++i)if(mappings_[i].memory)mappings_[i].memory->abandon();
++    for(auto &r:regions_)if(r.arena && r.tables)(void)r.tables->abandon();
++    freeTables();
++    attached_=false;poisoned_=false;regions_[0]={};regions_[1]={};context_=nullptr;streams_=nullptr;
++    capacity_=mapping_capacity_=0;
++    return kIOReturnSuccess;
++}
+ IOReturn NativeAdrenoVm::detach()
+ {
+     if(poisoned_ || objects_ || spanCount())return kIOReturnBusy;
+@@ -298,6 +642,15 @@ IOReturn NativeAdrenoVm::map(NativeAdrenoMemory *memory,unsigned upper,uint64_t
+ {
+     if(!handle)return kIOReturnBadArgument;*handle=0;result_={};
+     if(!attached_ || poisoned_)return kIOReturnNotReady;
++    /* A mapping whose low 32 bits match the address this board faults at is the BO a truncated
++     * command would have named; its life is the window that fault can come from. */
++    if(memory && (uint32_t)iova==UINT32_C(0xc002c000))
++        IOLog("MARBLE MAP MATCH: vm=%p iova=%#llx bytes=%llu\n",(void *)this,
++            (unsigned long long)iova,(unsigned long long)memory->bytes());
++    if(memory && memory->bytes()) {
++        NativeAdrenoRecordRange(this,iova,memory->bytes(),1);
++        NativeAdrenoGlobalMapAdd(asid(),iova,memory->bytes());
++    }
+     PhaseClock clock;
+     const unsigned cls=aliasClass(permissions,writeback,shareability)&15;
+     /* Room for the new spans' table transaction and their alias index. */
+@@ -361,12 +714,64 @@ IOReturn NativeAdrenoVm::map(NativeAdrenoMemory *memory,unsigned upper,uint64_t
+     record->handle=next_handle_++;*handle=record->handle;index_.insert(record->handle,(uint32_t)(record-mappings_));
+     result_.complete=true;return kIOReturnSuccess;
+ }
++void NativeAdrenoVm::faultNeighborhood(uint64_t far) const
++{
++    /* Across every address space, not just this one: the VM that observes a shared bank's fault is
++     * not always the VM that owns the stream (own_live=0 in boot368 while 211 mappings were live).
++     * A nearest mapping below the address names the buffer it ran off the end of. */
++    const uint64_t forms[2]={far,far&UINT64_C(0xffffffff)};
++    unsigned live=0,owned=0;
++    const NativeAdrenoGlobalMap *below=nullptr,*above=nullptr;
++    for(uint32_t i=0;i<1024;++i) {
++        const NativeAdrenoGlobalMap &m=g_gmap[i];
++        if(!m.live) continue;
++        ++live;
++        for(unsigned f=0;f<2;++f) {
++            if(forms[f]>=m.iova && forms[f]<m.iova+m.bytes) {
++                IOLog("MARBLE NEAR HIT: asid=%u form=%u iova=%#llx bytes=%llu off=%llu owner_asid=%u\n",
++                    asid(),f,(unsigned long long)m.iova,(unsigned long long)m.bytes,
++                    (unsigned long long)(forms[f]-m.iova),m.asid);
++            }
++        }
++        if(m.asid==asid()) ++owned;
++        if(m.iova<=far && (!below || m.iova>below->iova)) below=&m;
++        if(m.iova>far && (!above || m.iova<above->iova)) above=&m;
++    }
++    if(below) IOLog("MARBLE NEAR BELOW: near_asid=%u iova=%#llx bytes=%llu end=%#llx delta=%#llx\n",
++        below->asid,(unsigned long long)below->iova,(unsigned long long)below->bytes,
++        (unsigned long long)(below->iova+below->bytes),
++        (unsigned long long)(far-(below->iova+below->bytes)));
++    if(above) IOLog("MARBLE NEAR ABOVE: near_asid=%u iova=%#llx bytes=%llu gap=%#llx\n",
++        above->asid,(unsigned long long)above->iova,(unsigned long long)above->bytes,
++        (unsigned long long)(above->iova-far));
++    {
++        /* Where the address space as a whole ends: an address just past the highest allocation is a
++         * different bug from one in the middle of the window. */
++        const NativeAdrenoGlobalMap *top=nullptr;
++        for(uint32_t i=0;i<1024;++i) {
++            const NativeAdrenoGlobalMap &m=g_gmap[i];
++            if(!m.live) continue;
++            if(!top || m.iova+m.bytes>top->iova+top->bytes) top=&m;
++        }
++        if(top) IOLog("MARBLE NEAR TOP: asid=%u iova=%#llx bytes=%llu end=%#llx\n",top->asid,
++            (unsigned long long)top->iova,(unsigned long long)top->bytes,
++            (unsigned long long)(top->iova+top->bytes));
++    }
++    IOLog("MARBLE NEAR DONE: far=%#llx global_live=%u own_asid=%u own_live=%u\n",
++        (unsigned long long)far,live,asid(),owned);
++}
++
+ IOReturn NativeAdrenoVm::unmap(uint64_t handle)
+ {
+     native_adreno_trace_stage=10;
+     result_={};if(!attached_ || poisoned_)return kIOReturnNotReady;
+     Mapping *record=find(handle);if(!record)return kIOReturnBadArgument;
++    if((uint32_t)record->iova==UINT32_C(0xc002c000))
++        IOLog("MARBLE UNMAP MATCH: vm=%p iova=%#llx bytes=%llu jobs=%u\n",(void *)this,
++            (unsigned long long)record->iova,(unsigned long long)record->memory->bytes(),(unsigned)record->jobs);
+     if(record->jobs)return kIOReturnBusy;
++    NativeAdrenoRecordRange(this,record->iova,record->memory?record->memory->bytes():0,2);
++    NativeAdrenoGlobalMapRemove(record->iova);
+     PhaseClock clock;
+     ArmSmmu4KStatus status=observeCheap();
+     native_adreno_trace_stage=11;
+@@ -539,6 +944,9 @@ static bool dramWord(const NativeAdrenoMemory &memory,size_t offset,uint32_t *va
+ IOReturn NativeAdrenoVm::peekWords(uint64_t iova,uint32_t *out,size_t count) const
+ {
+     if(!out || !attached_ || poisoned_)return kIOReturnBadArgument;
++    /* A word read has to start on a word: the DRAM path below dereferences the offset directly, and
++     * an unaligned one is a data abort in the kernel, not a bad return. */
++    if(iova&3)return kIOReturnBadArgument;
+     for(size_t k=0;k<count;++k)out[k]=0;
+     for(size_t i=0;i<high_;++i) {
+         const Mapping &m=mappings_[i];
+diff --git a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.h b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.h
+index 19d8095..dece723 100644
+--- a/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.h
++++ b/iokit/Kernel/arm/MarbleGpu/Adreno740/NativeAdrenoVm.h
+@@ -42,6 +42,8 @@ class NativeAdrenoVm final {
+         size_t spans=0,mapped_spans=0;
+         unsigned permissions=0,writeback=0,shareability=0,jobs=0,upper=0;
+     };
++    /* The last context fault this VM observed (FAR), for the poison log. */
++    uint64_t last_fault_=0;
+     Mapping *mappings_=nullptr;
+     NativeAdrenoHandleIndex index_;   /* live handle -> its mappings_ slot */
+     size_t free_hint_=0;   /* no free mappings_ slot below it */
+@@ -93,6 +95,9 @@ class NativeAdrenoVm final {
+     size_t orderAt(unsigned upper,uint64_t iova) const;
+     void insert(Mapping *);
+     bool erase(Mapping *);
++    /* The fault address as a value in the mapped buffers: a pointer a shader or a fetch unit reads
++     * lives in memory, not in a packet, so the contents are the only place it can be found. */
++    void scanContentsForFault();
+     IOReturn preflight(const NativeAdrenoMemory *,unsigned,uint64_t,unsigned,unsigned,unsigned,bool exclusive) const;
+     bool exclusivePages(const NativeAdrenoMemory *,unsigned cls) const;
+ public:
+@@ -142,6 +147,9 @@ public:
+     IOReturn describe(uint64_t handle,uint64_t *iova,size_t *bytes,unsigned *permissions) const;
+     /* Up to `count` dwords of a mapped kernel-owned BO at a GPU address (through the kernel's own mapping), for the board log. */
+     IOReturn peekWords(uint64_t iova,uint32_t *out,size_t count) const;
++    /* Diagnostics: the mappings nearest a fault address, so an address that is nobody's can be
++     * read as "past the end of X" or "between X and Y" instead of as a bare number. */
++    void faultNeighborhood(uint64_t far) const;
+     /* The same after cleaning and invalidating the CPU cache lines over the words: a BO zeroed through the kernel's cacheable mapping keeps
+      * clean lines of those zeros there, which a plain read returns instead of what the client wrote through its own mapping since. */
+     IOReturn peekWordsUncached(uint64_t iova,uint32_t *out,size_t count) const;
+@@ -156,6 +164,11 @@ public:
+      * A timeout, interrupt bit alone or CPU-written timestamp is insufficient. */
+     IOReturn retireJobAfterCompletion(uint64_t handle);
+     bool poisoned() const {return poisoned_;}
++    /* A process address space that faulted is given back instead of leaking: the context bank it ran in is
++     * disabled (the next attach programs the shared bank from scratch), the fault it left is cleared, and its
++     * quarantined tables and BO pages return to the system. Only for a VM whose client is gone: nothing of it
++     * may be in flight (the CPU fault that poisoned it stopped its submissions). */
++    IOReturn abandon();
+     /* A GPU hang this VM's submission caused. As Metal does after a GPU restart, only the hung command buffer is lost: the process keeps
+      * its device, its queued submissions run again and new ones are taken (msm instead makes the VM unusable, and the client then
+      * reports its device lost; when that client was the render server, backboardd ended and SpringBoard's restart stalled, untagged-1f4ba0a24).
+diff --git a/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.c b/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.c
+index 91b41af..2835be9 100644
+--- a/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.c
++++ b/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.c
+@@ -152,7 +152,21 @@ ArmSmmu4KStatus ArmSmmu4KObserveOwnedContext(const ArmSmmu4KIo *io,unsigned bank
+     status=ArmSmmu4KValidateContextReadback(&actual,&r->readback);
+     if(status!=ArmSmmu4KSuccess)return status;
+     if(io->read32(io->cookie,(size_t)r->context_offset+0x58,&r->fault_status) || io->barrier(io->cookie))return ArmSmmu4KIoError;
+-    if(r->fault_status&FSR_FAULT)return ArmSmmu4KFault;
++    if(r->fault_status&FSR_FAULT) {
++        /* Which access faulted, for the caller's log: FSR says the cause, FAR the address the GPU
++         * asked for, FSYNR0 the stream/ssid. uart is not available here, so the observation is
++         * recorded for whoever reads the result (the board's log does). */
++        uint32_t far=0,far_hi=0,fsynr=0;
++        /* CB_FAR is 64 bit: the low word at 0x60, the high word at 0x64. Reading only 0x60 keeps
++         * the first 4 GiB of every client address, which reads as an address the client never
++         * maps. */
++        if(!io->read32(io->cookie,(size_t)r->context_offset+0x60,&far) &&
++           !io->read32(io->cookie,(size_t)r->context_offset+0x64,&far_hi) &&
++           !io->read32(io->cookie,(size_t)r->context_offset+0x68,&fsynr)) {
++            r->fault_address=(uint64_t)far|((uint64_t)far_hi<<32);r->fault_syndrome=fsynr;
++        }
++        return ArmSmmu4KFault;
++    }
+     r->phase=8;return ArmSmmu4KSuccess;
+ }
+ 
+diff --git a/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.h b/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.h
+index 023a172..6b666a9 100644
+--- a/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.h
++++ b/iokit/Kernel/arm/MarbleGpu/ArmSmmu4K/ArmSmmu4KProgram.h
+@@ -21,6 +21,10 @@ typedef struct {
+ typedef struct {
+     uint64_t context_offset;
+     uint32_t id0,id1,id2,phase,writes,poll_reads,fault_status;
++    /* The last context fault this observation read: FSR cause (fault_status), FAR (64 bit: the
++     * low word at 0x60 and the high word at 0x64), FSYNR0. */
++    uint64_t fault_address;
++    uint32_t fault_syndrome;
+     uint32_t readback_valid,enabled,disabled_verified,tlb_synchronized,must_retain_tables;
+     ArmSmmu4KContextImage readback;
+ } ArmSmmu4KProgramResult;
+diff --git a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+index 9d53180..63bf4b6 100644
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAcceleratorES.cpp
+@@ -23,6 +23,16 @@
+  * class discovers first, by logging every call and answering
+  * kIOReturnUnsupported until each one is implemented from that evidence.
+  */
++/*
++ * The NativeAdreno ABI lives in Adreno740/NativeAdrenoPublish.cpp: a
++ * AGXDeviceUserClient with the NTNL tunnel, the 16 ABI methods, BO views and
++ * clientMemoryForType.  Turnip's Darwin KNL opens the service with type 0x4147
++ * (NativeAdrenoPluginOpenType) and expects exactly that connection.
++ */
++extern "C" IOReturn native_adreno_new_user_client(IOService *provider,
++    task_t owningTask, void *securityID, UInt32 type, OSDictionary *properties,
++    IOUserClient **handler, unsigned limit);
++
+ class NativeAdrenoAcceleratorClient : public IOUserClient {
+ 	OSDeclareDefaultStructors(NativeAdrenoAcceleratorClient);
+ 
+@@ -77,6 +87,24 @@ NativeAdrenoAcceleratorClient::externalMethod(uint32_t selector,
+ 	    (unsigned)(args ? args->scalarOutputCount : 0),
+ 	    (unsigned)(args ? args->structureInputSize : 0),
+ 	    (unsigned)(args ? args->structureOutputSize : 0));
++	/*
++	 * Every scalar argument is ground truth for the dispatch table.  Dump all
++	 * of them for the two selectors GPT flagged as missing from our evidence
++	 * (6 = 16B struct input, 13 = 2 scalar input + 16B struct output), and for
++	 * any selector that carries scalars at all, so "two scalars" is never
++	 * ambiguous between "2 in" and "1 in + 1 out".
++	 */
++	{
++		uint32_t i;
++		for (i = 0; args && i < args->scalarInputCount; i++) {
++			IOLog("MARBLE SCALAR: sel=%u in[%u]=%#llx\n", (unsigned)selector,
++			    (unsigned)i, (unsigned long long)args->scalarInput[i]);
++		}
++		for (i = 0; args && i < args->scalarOutputCount; i++) {
++			IOLog("MARBLE SCALAR: sel=%u out[%u]=%#llx\n", (unsigned)selector,
++			    (unsigned)i, (unsigned long long)args->scalarOutput[i]);
++		}
++	}
+ 	/*
+ 	 * The payload is the part the log has not shown yet: without Apple's
+ 	 * headers, the real bytes a client sends are the only ground truth for a
+@@ -119,18 +147,7 @@ NativeAdrenoAcceleratorClient::externalMethod(uint32_t selector,
+ 	/* Everything else is accepted for now: the point of this boot is whether
+ 	 * a client that gets "yes" everywhere can reach a usable device, or
+ 	 * whether some selector's semantics really have to be implemented. */
+-	if (selector != 33 && selector != 34) {
+-		return kIOReturnSuccess;
+-	}
+-	if (selector == 33 || selector == 34) {
+-		IOLog("MARBLE ABI: sel=%u a=%#llx b=%#llx\n", (unsigned)selector,
+-		    (unsigned long long)(args && args->scalarInputCount > 0 ?
+-		    args->scalarInput[0] : 0),
+-		    (unsigned long long)(args && args->scalarInputCount > 1 ?
+-		    args->scalarInput[1] : 0));
+-		return kIOReturnSuccess;
+-	}
+-	return kIOReturnUnsupported;
++	return kIOReturnSuccess;
+ }
+ 
+ class NativeAdrenoAccelerator : public IOService {
+@@ -245,10 +262,23 @@ NativeAdrenoAccelerator::newUserClient(task_t owningTask, void *securityID, UInt
+ 	OSObject *cls = getProperty("IOClass");
+ 
+ 	(void)securityID;
+-	IOLog("MarbleGPU: %s open by %s (type %u)\n",
++	/* Print the full 32-bit type, not the low 16: the IOGPUMetalDevice init
++	 * path opens with 1 | (0x800 << 16) == 0x08000001, and whether this
++	 * connection is that path or a plain type-1 open is exactly what the next
++	 * boot has to tell us.  Record the PID too, so "which process" survives a
++	 * proc-name collision. */
++	IOLog("MarbleGPU: %s open by %s (type %#x, pid %d)\n",
+ 	    cls ? ((OSString *)cls)->getCStringNoCopy() : "?",
+-	    (proc && proc->p_comm[0]) ? proc->p_comm : "?", (unsigned)type);
+-	if (type != 1) {
++	    (proc && proc->p_comm[0]) ? proc->p_comm : "?",
++	    (unsigned)type,
++	    proc ? proc_pid(proc) : -1);
++	/* 0x4147 = NativeAdrenoPluginOpenType: Turnip's Darwin KNL opens the GPU
++	 * client with it (tu_knl_darwin.cc:276).  Hand it to the real ABI. */
++	if (type == 0x4147 || (type >> 16) == 0x4147) {
++		return native_adreno_new_user_client(this, owningTask, securityID,
++		    type, NULL, handler, 0);
++	}
++	if (type != 1 && type != 0x08000001) {
+ 		if (handler) {
+ 			*handler = NULL;
+ 		}
+diff --git a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
+index 3a0d5a5..bdaea24 100644
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdreno.cpp
+@@ -556,6 +556,14 @@ class CommandProcessor {
+         native_adreno_wc_enabled=1;
+         native_adreno_owned_coherent=0;
+         coherenceProbe(vm);
++        /* The probe above writes and reads 64 KiB both ways and only reports
++         * enabled=1 when the CPU and the GPU actually see each other's data.
++         * With that proven, BOs are cacheable for the CPU (map them with the
++         * default cache mode, not write-combined) and the ABI must say so:
++         * Query's OwnedCoherent is what the Darwin KNL turns into a
++         * HOST_VISIBLE|HOST_COHERENT|HOST_CACHED memory type, and the Metal
++         * runtime refuses a device that has no such type. */
++        native_adreno_owned_coherent=native_adreno_io_coherent;
+         openCpAperture();
+         IOReturn status = submit.attach(vm, &ring);
+         if (!status && preemptMode) {
+@@ -600,37 +608,33 @@ class CommandProcessor {
+         if (status) return status;
+         native_marble_gpu_checkpoint(MarbleGpuAccelerator);
+         /*
+-         * This OS version's Metal did not ask for any accelerator name in
+-         * boot220's match log, so publish one service per plausible name and
+-         * let the next boot show which one is used.  0351 makes a class name
+-         * that is only a property answerable.
++         * Static analysis of 20H392's Metal.framework has pinned the discovery
++         * name: IOServiceMatching("IOAcceleratorES") is the only match Metal
++         * ever issues (the string lives once in Metal, referenced from
++         * _MTLRegisterDevices).  Publish exactly one service under that name,
++         * so Metal sees a single device instead of several; the other names
++         * (IOAccelerator / AGXAccelerator / IOGPU) were a boot220 probe and are
++         * no longer needed.  CoreAnimation's own AGXAccelerator open path is
++         * independent of this and does not need a service named AGXAccelerator.
+          */
+         {
+-            static const char *names[] = {
+-                "IOAcceleratorES", "IOAccelerator", "AGXAccelerator", "IOGPU"
+-            };
+-            bool attached = false;
++            const char *name = "IOAcceleratorES";
++            IOService *accelerator = native_adreno_accelerator_allocate();
++            OSObject *published;
+ 
+-            for (size_t n = 0; n < sizeof(names) / sizeof(names[0]); n++) {
+-                IOService *accelerator = native_adreno_accelerator_allocate();
+-                OSObject *published;
+-
+-                if (!accelerator || !accelerator->init()) return kIOReturnNoMemory;
+-                accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
+-                accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
+-                accelerator->setProperty("NativeSandboxGrantProcess", "*");
+-                if (!accelerator->attach(IOService::getPlatform())) continue;
+-                accelerator->registerService();
+-                /* registerService stamps IOClass from the metaclass; set the
+-                 * name the discovery matches on afterwards. */
+-                accelerator->setProperty("IOClass", names[n]);
+-                published = accelerator->getProperty("IOClass");
+-                attached = true;
+-                IOLog("MarbleGPU: accelerator published as %s (registry says %s)\n",
+-                    names[n],
+-                    published ? ((OSString *)published)->getCStringNoCopy() : "?");
+-            }
+-            if (!attached) return kIOReturnNotAttached;
++            if (!accelerator || !accelerator->init()) return kIOReturnNoMemory;
++            accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
++            accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
++            accelerator->setProperty("NativeSandboxGrantProcess", "*");
++            if (!accelerator->attach(IOService::getPlatform())) return kIOReturnNotAttached;
++            accelerator->registerService();
++            /* registerService stamps IOClass from the metaclass; set the
++             * name the discovery matches on afterwards. */
++            accelerator->setProperty("IOClass", name);
++            published = accelerator->getProperty("IOClass");
++            IOLog("MarbleGPU: accelerator published as %s (registry says %s)\n",
++                name,
++                published ? ((OSString *)published)->getCStringNoCopy() : "?");
+         }
+         native_marble_gpu_checkpoint(MarbleGpuRegister);
+         IOLog("MarbleGPU: Adreno 725 Metal accelerator published chip=%x\n", deviceInfo.chip_id);
+@@ -650,6 +654,22 @@ public:
+         }
+         return -110;
+     }
++    /* The indirect buffer the CP is executing right now and how much of it is left, for a fault
++     * that surfaces in the SMMU before any user-visible symptom. */
++    int cpIb(uint64_t *base, uint32_t *remaining) const {
++        if (!registers || !base || !remaining) return 0;
++        *base = ((uint64_t)read(GEN7_CP_IB1_BASE_HI) << 32) | read(GEN7_CP_IB1_BASE_LO);
++        *remaining = read(GEN7_CP_IB1_REM_SIZE);
++        return 1;
++    }
++    /* CP_IB2 follows CP_IB1 in the register block; the CP moves there when IB1 is exhausted, so a
++     * fault read after the fact often names the second buffer instead of the first. */
++    int cpIb2(uint64_t *base, uint32_t *remaining) const {
++        if (!registers || !base || !remaining) return 0;
++        *base = ((uint64_t)read(GEN7_CP_IB2_BASE_HI) << 32) | read(GEN7_CP_IB2_BASE_LO);
++        *remaining = read(GEN7_CP_IB2_REM_SIZE);
++        return 1;
++    }
+     unsigned report(char *text, unsigned capacity) const {
+         if (!registers) return 0;
+         const auto *fence = reinterpret_cast<const volatile uint32_t *>(cpu[2]);
+@@ -678,6 +698,14 @@ extern "C" unsigned native_marble_adreno_report(char *text, unsigned capacity) {
+     return commandProcessor ? commandProcessor->report(text,capacity) : 0;
+ }
+ 
++extern "C" int native_marble_adreno_cp_ib(uint64_t *base, uint32_t *remaining) {
++    return commandProcessor ? commandProcessor->cpIb(base,remaining) : 0;
++}
++
++extern "C" int native_marble_adreno_cp_ib2(uint64_t *base, uint32_t *remaining) {
++    return commandProcessor ? commandProcessor->cpIb2(base,remaining) : 0;
++}
++
+ extern "C" int native_marble_adreno_stop(void) {
+     return commandProcessor ? commandProcessor->stop() : 0;
+ }
+diff --git a/iokit/Kernel/arm/MarbleGpu/MarbleAdrenoRegisters.h b/iokit/Kernel/arm/MarbleGpu/MarbleAdrenoRegisters.h
+index 9857bbb..1b4b834 100644
+--- a/iokit/Kernel/arm/MarbleGpu/MarbleAdrenoRegisters.h
++++ b/iokit/Kernel/arm/MarbleGpu/MarbleAdrenoRegisters.h
+@@ -21,6 +21,9 @@ enum : uint32_t {
+     GEN7_CP_IB1_BASE_LO = 0x928,
+     GEN7_CP_IB1_BASE_HI = 0x929,
+     GEN7_CP_IB1_REM_SIZE = 0x92a,
++    GEN7_CP_IB2_BASE_LO = 0x92b,
++    GEN7_CP_IB2_BASE_HI = 0x92c,
++    GEN7_CP_IB2_REM_SIZE = 0x92d,
+     GEN7_CP_PROTECT_STATUS = 0x824,
+     GEN7_CP_PROTECT_CNTL = 0x84f,
+     GEN7_CP_SQE_CNTL = 0x808,
