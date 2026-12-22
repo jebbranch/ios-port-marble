@@ -6,6 +6,34 @@
 
 ---
 
+## 2026-12-22 · 0405 PAS4 lifecycle candidate staged (awaiting device test)
+
+0405 adds the Linux-referenced PAS4 lifecycle after the already verified INIT-only probe:
+`PAS_INIT_IMAGE` → `PAS_MEM_SETUP(0x8bc00000, 0x13200000)` → all 30 MDT PT_LOAD segments
+with BSS zeroing → `PAS_AUTH_AND_RESET`. A failure after successful INIT attempts
+`PAS_SHUTDOWN`. Success keeps MPSS running for the boot; it does not claim network
+registration or cellular signal.
+
+CI #540 built and passed source replay/host gates. Its marker gate failed because the
+workflow expected a literal `PASQ0405: init` absent from the source (the retained init
+marker is PASQ0404). That marker mapping was corrected in `defe3f6`, and #541
+(`51148145639`, attempt 1) completed with Build and gates successful.
+
+0405 static preflight passes. Image SHA-256 is
+`55a86ee62c70aab1b6044758227a605015d8cbe738afc97538bb62085041707f`,
+raw kernel SHA-256 is
+`fa6123dc6f6fa8d43dc4248928758a96529ac68f65297afde5ec187455e0e3b6`,
+patched kernel SHA-256 is
+`4c9a32e1724906cf85fdf756a80915f91134343c01be260d21634744fbb16506`,
+and the unique CNTP patch offset remains `0x490388`. Boot line is 283 bytes.
+The payload has 10 kernel segments plus one RAMDisk segment. The private RAMDisk
+contains 57 firmware entries, with modem MDT 6,364 bytes and hash piece modem.b31.
+
+The frozen criterion expects 30 PT_LOAD markers in MDT order, matching each
+`paddr/filesz/memsz`. Device HFSX and pre-ring preflight are current and pass.
+The candidate has not been booted. The next step is one RAM-only device diagnostic.
+The low metadata PA ownership remains unproven and is recorded as a known risk.
+
 ## 2026-12-22 · MPSS `PAS_INIT_IMAGE` 被 TrustZone 接受（0404 两轮上机）
 
 0404 第一次上机（CI #534，commit `bf660f2`，镜像 `out/pas-init-0404-ci534/shim-build/shim-xnu.img`，

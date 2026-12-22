@@ -26,18 +26,22 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   证据：[`0404c result`](../../verify/sensor-modem-0404c/result.md)。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（INIT 已过；还没有 `PAS_MEM_SETUP`/`AUTH_AND_RESET`/segment load，MPSS 核从未启动，
-所以没有 SMEM/SMP2P、没有 GLINK/QRTR/QMI；低 PA ownership 仍未证明）、
+基带（0405 PAS4 MEM_SETUP → PT_LOAD/BSS → AUTH lifecycle 候选已完成 CI #541 和静态门，
+正等待这一步上机；低 PA ownership 仍未证明）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
 预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **4/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-**接下来三件事**：① 核对 PAS4 `PAS_MEM_SETUP` 的精确 vendor 参数、区域授权和清理语义；
-② 以独立判据构建并 CI 验证 PAS4 MEM_SETUP + AUTH_AND_RESET 候选；
-③ 在用户已授权范围内完成单次 RAM-only MPSS lifecycle 诊断。
-低 PA ownership 仍未证明，下一轮需保持 PAS-init-only 的 metadata 路径边界并明确记录这个已知风险。
+0405 已通过 CI #541、补丁重放、profile host gate、严格 lifecycle sanitizer host test，
+并生成静态通过的 Android boot-v4 镜像。判据预期 INIT/MEM_SETUP/30 个 load/AUTH 成功，
+MPSS 保持运行后自动复位。设备目前在 Recovery，HFSX 与 pre-ring 检查通过。
+下一步正是单次 RAM-only 0405 MPSS lifecycle diagnostic。`0xf5000000` ownership
+仍未证明，这个已知风险已在冻结判据中明确记录。构建哈希、CI identity、镜像静态门与
+实时设备前检见 [`0405 build`](../../verify/sensor-modem-0405/build.md)、
+[`0405 static preflight`](../../verify/sensor-modem-0405/static-preflight.json)、
+[`0405 device preflight`](../../verify/sensor-modem-0405/device-preflight.json)。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate

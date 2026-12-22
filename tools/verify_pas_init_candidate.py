@@ -30,7 +30,6 @@ FIXED = (
 MARKERS = (
     b"MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx",
     b"MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx",
-    b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx",
 )
 
 
@@ -77,6 +76,12 @@ def verify(args):
         b"MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx",
         b"MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
     )
+    init_shutdown_marker = (
+        b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
+    )
+    if not args.lifecycle:
+        require(kernel.count(init_shutdown_marker) == 1,
+                "init-only shutdown marker is not unique")
     if args.lifecycle:
         for lifecycle_marker in lifecycle_markers:
             require(kernel.count(lifecycle_marker) == 1,
@@ -88,6 +93,10 @@ def verify(args):
     count = struct.unpack_from("<I", payload, 12)[0]
     virt, entry, adt_off, adt_size, kernel_end, phys_base, mem_size = \
         struct.unpack_from("<7Q", payload, 0x10)
+    require(phys_base == 0x840000000 and mem_size == 0x100000000,
+            "payload must preserve the frozen 4 GiB high-memory boot range")
+    require(entry >= virt and kernel_end >= virt and kernel_end - virt <= mem_size,
+            "payload kernel end/entry are outside the managed high-memory range")
     cmdline = payload[0x48:0x2a8].split(b"\0", 1)[0].decode("ascii")
     require(len(cmdline.encode()) <= 590, "boot line exceeds 590-byte budget")
     require(cmdline == args.expected_cmdline, "payload boot line differs from frozen line")
@@ -144,15 +153,15 @@ def verify(args):
     hash_indexes = []
     load_segments = []
     for index in range(mdt_phnum):
-        typ, file_off, _, paddr, file_size, mem_size, flags, _ = \
+        typ, file_off, _, paddr, file_size, segment_mem_size, flags, _ = \
             struct.unpack_from("<8I", mdt, mdt_phoff + index * mdt_phentsize)
         if typ != 1 and flags & 0x07000000 == 0x02000000:
             hash_indexes.append((index, file_size))
-        if typ != 1 or flags & 0x07000000 == 0x02000000 or not mem_size:
+        if typ != 1 or flags & 0x07000000 == 0x02000000 or not segment_mem_size:
             continue
-        require(file_size <= mem_size and paddr + mem_size <= 1 << 32,
+        require(file_size <= segment_mem_size and paddr + segment_mem_size <= 1 << 32,
                 f"invalid PT_LOAD geometry in modem.mdt segment {index}")
-        load_segments.append((index, file_off, paddr, file_size, mem_size))
+        load_segments.append((index, file_off, paddr, file_size, segment_mem_size))
     require(len(hash_indexes) == 1, "modem.mdt must have one hash program header")
     hash_index, hash_size = hash_indexes[0]
     require(hash_size > 0 and f"modem.b{hash_index:02d}" in entries and
@@ -175,8 +184,11 @@ def verify(args):
     image = args.image.read_bytes()
     shim = args.shim.read_bytes()
     require(shim.endswith(payload), "shim Image does not end with exact payload")
-    require(image.count(MARKERS[0]) == image.count(MARKERS[1]) == image.count(MARKERS[2]) == 1,
+    require(image.count(MARKERS[0]) == image.count(MARKERS[1]) == 1,
             "PAS markers are not unique in Android image")
+    if not args.lifecycle:
+        require(image.count(init_shutdown_marker) == 1,
+                "init-only shutdown marker is not unique in Android image")
     header = BOOT_HEADER.unpack_from(image)
     magic, kernel_size, ramdisk_size, _, header_size = header[:5]
     version, signature_size = header[9], header[11]
@@ -216,9 +228,9 @@ def verify(args):
         ],
         "boot_line": cmdline, "boot_line_bytes": len(cmdline.encode()),
         "markers_kernel": {m.decode(): kernel.count(m) for m in
-                           (*MARKERS, *lifecycle_markers, FIXED)},
+                           (*MARKERS, *lifecycle_markers, init_shutdown_marker, FIXED)},
         "markers_image": {m.decode(): image.count(m) for m in
-                          (*MARKERS, *lifecycle_markers, FIXED)},
+                          (*MARKERS, *lifecycle_markers, init_shutdown_marker, FIXED)},
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
