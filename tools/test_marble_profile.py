@@ -39,6 +39,10 @@ typedef int thread_t;
 static struct { int writable, nblocks; } su = {1, 4096};
 static uint32_t marble_log_secs = MARBLE_LOG_SECS;
 static void marble_log_thread(void) {}
+/* 0404 PAS-init probe is opt-in and must stay hardware-free in this host
+ * harness.  The integrated UFS witness still calls the symbol so compile and
+ * link coverage sees the same call graph as the kernel build. */
+static void marble_modem_pas_probe(void) {}
 static int kernel_thread_start(void (*fn)(void), void *arg, thread_t *thread) {
     assert(fn == marble_log_thread && !arg); *thread = 1; return 0;
 }
