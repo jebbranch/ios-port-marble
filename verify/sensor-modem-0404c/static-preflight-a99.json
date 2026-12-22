@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "device_access": false,
+  "device_booted": false,
+  "device_writes": false,
+  "ownership_proven": false,
+  "ownership_blocker": "0xf5000000 came from a live Android CMA observation and has no ABL/shim handoff proof",
+  "ci_run": 537,
+  "ci_commit": "5c8b0282023c6f7e17bea7bb7a13e4a104ccfedb",
+  "image": "out/pas-init-0404c-a99/shim-build/shim-xnu.img",
+  "image_bytes": 160505856,
+  "image_sha256": "2b58bf1991b22047515d7fe205fb5589e1020e06d5582e8bc79a6b2cd3f708be",
+  "raw_kernel_bytes": 17663312,
+  "raw_kernel_sha256": "f2abaeb0ac8df87f17405b31b72f3f71f49c799be8c4e986db343c8120bf3b92",
+  "patched_kernel_sha256": "837a1914aba2e16ddbbf82f4a44ca6ef1af9a8afa1f9e198819a0875e16db3b2",
+  "cntp_offset": "0x490388",
+  "payload_bytes": 148857952,
+  "payload_sha256": "949c2c1cd9b78367c40d43a26375ccbf0bd57ebbe2382f949c5cb1c433cbff81",
+  "payload_segment_count": 11,
+  "kernel_segment_count": 10,
+  "phys_base": "0x840000000",
+  "mem_size": "0x100000000",
+  "ramdisk_bytes": 131802376,
+  "ramdisk_sha256": "3e6e75be4713b44933180072e7595a04abaccf18e457b8c3d31fa3dca503c329",
+  "ramdisk_entries": 57,
+  "modem_mdt_bytes": 6364,
+  "modem_mdt_sha256": "627526bde1dd043a67d4d2ab1c5e63d8b9981f73bb2327210f73730e5127ede9",
+  "modem_hash_piece": "modem.b31",
+  "boot_line": "debug=0xc keepsyms=1 -noprogress marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=1 marblebatt=1 marbleglink=1 marblereboot=1 marblemodempas=99 marbletime=1797978000",
+  "boot_line_bytes": 284,
+  "markers_kernel": {
+    "MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx": 1,
+    "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n": 1
+  },
+  "markers_image": {
+    "MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx": 1,
+    "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n": 1
+  }
+}

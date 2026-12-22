@@ -1,0 +1,69 @@
+{
+  "boot_adt": {
+    "chosen_dram_starts_below_4g": false,
+    "dram_base": "0x840000000",
+    "dram_end": "0x940000000",
+    "dram_size_bytes": 4294967296,
+    "memory_map_child_nodes": 0,
+    "memory_map_entries": 0,
+    "memory_map_ranges": {},
+    "scope": "input ADT only; chosen/dram-* alone does not define XNU VM"
+  },
+  "device_access": false,
+  "gate": {
+    "boot_approval": false,
+    "low_metadata_ownership_proven": false,
+    "low_pool_is_reusable_cma": true,
+    "mpss_carveout_fits_below_4g": true,
+    "readonly_pas_query_requires_metadata": false,
+    "scope": "firmware PAS init/memory-setup only, not a readonly support query",
+    "slpi_carveout_fits_below_4g": true,
+    "slpi_disjoint_from_mpss": true,
+    "status": "blocked-needs-explicit-low-PA-metadata-source"
+  },
+  "live_fdt": {
+    "low_metadata_pool_base_limit": "0x0",
+    "low_metadata_pool_range_size": 4294967295,
+    "metadata_pool_reusable": true,
+    "metadata_pool_size_bytes": 33554432,
+    "mpss_base": "0x8bc00000",
+    "mpss_end": "0x9ee00000",
+    "mpss_no_map": true,
+    "mpss_size_bytes": 320864256,
+    "mss_memory_region_phandles": [
+      "0x9d",
+      "0x9e"
+    ],
+    "slpi_base": "0x88000000",
+    "slpi_end": "0x89900000",
+    "slpi_memory_region_phandles": [
+      "0xb1"
+    ],
+    "slpi_no_map": true,
+    "slpi_size_bytes": 26214400
+  },
+  "payload_boot_args": {
+    "embedded_adt": {
+      "chosen_dram_starts_below_4g": false,
+      "dram_base": 35433480192,
+      "dram_end": 39728447488,
+      "dram_size": 4294967296,
+      "memory_map_child_nodes": 0,
+      "memory_map_entries": 1,
+      "memory_map_ranges": {
+        "RAMDisk": {
+          "paddr": "0x842594000",
+          "size_bytes": 131809280
+        }
+      }
+    },
+    "embedded_adt_sha256": "45c5e0134210b994985fe17f562009a1a092998e1735caf11d5ccee491e3c15d",
+    "mem_end": "0x940000000",
+    "mem_size_bytes": 4294967296,
+    "phys_base": "0x840000000",
+    "scope": "header copied to boot_args by shim/loader.c; not runtime proof",
+    "sha256": "949c2c1cd9b78367c40d43a26375ccbf0bd57ebbe2382f949c5cb1c433cbff81",
+    "starts_below_4g": false
+  },
+  "schema_version": 2
+}
