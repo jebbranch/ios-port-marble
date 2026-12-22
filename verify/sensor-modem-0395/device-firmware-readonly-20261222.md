@@ -116,6 +116,27 @@ telephony.registry` reports LTE voice/data registration as `IN_SERVICE` for a
 physical SIM path during the sample. Kernel logs also show `rmt_storage`
 servicing a modem filesystem request.
 
+The live Android remoteproc contract is also visible read-only:
+
+```text
+remoteproc2 / 4080000.remoteproc-mss
+  compatible: qcom,cape-modem-pas
+  memory-region: <0x9d 0x9e>
+  qcom,smem-states: <0xa0 0>
+  state=running firmware=modem.mdt
+
+remoteproc3 / 2400000.remoteproc-slpi
+  compatible: qcom,waipio-slpi-pas
+  memory-region: <0xb1>
+  qcom,smem-states: <0xb3 0>
+  state=running firmware=slpi2.mdt
+```
+
+This gives us the Android-side resource contract to compare against XNU's
+0396 PAS/SMC path. It still does not authorize running that lifecycle from
+XNU; the comparison must first establish the exact SCM argument convention and
+metadata ownership handoff.
+
 This is not a PAS call result for XNU, but it changes the interpretation of the
 0396 `PAS 4: x0=0, x1=0` observation: the modem hardware/firmware is demonstrably
 active under Android, so the next investigation should compare the Android
