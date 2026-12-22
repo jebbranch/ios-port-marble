@@ -64,6 +64,7 @@ def replay_new_files(work, output):
         if relpath.endswith("marble_adsp.c"):
             assert b"PASQ1 BEGIN" in target.read_bytes()
             assert b"sa_pas_reset_after_query" in target.read_bytes()
+            assert b"MARBLE MODEM PASQ0404" in target.read_bytes()
         elif relpath.endswith("marble_kernel_firmware.c"):
             assert b'{"libvulkan.bin"' in target.read_bytes()
         elif relpath.endswith("marble_mdt.h"):

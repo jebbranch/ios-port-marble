@@ -6,6 +6,19 @@
 
 ---
 
+## 2026-12-22 · 0404 PAS-init-only MPSS probe candidate
+
+Android 对照显示同一物理机的 `remoteproc2` / `qcom,cape-modem-pas` 已用
+`modem.mdt` running，且 Linux `qcom_q6v5_pas` 走 SCM lifecycle，不以
+`PAS_IS_SUPPORTED` 布尔值作为 remoteproc 是否启动的唯一门。0404 在 XNU 中
+加入一个严格的 PAS-init-only 路径：解析已提取的 modem MDT metadata，复制到
+Android 实测的 low CMA 候选 `0xf5000000`，以标准 SMC64 调用
+`PAS_INIT_IMAGE(PAS4, metadata)`，记录返回值，成功时立即调用 `PAS_SHUTDOWN`。
+
+0404 不加载 MPSS segment、不调用 MEM_SETUP/AUTH/RESET、不映射 SMEM/RMTFS、不 ring
+IPCC，也不启动 GLINK/QRTR。它是为下一次单变量上机准备的诊断候选，不是 modem bring-up。
+本地 clean replay、MDT placement、标准 SMC64 代码审阅通过；等待 CI 和静态镜像门。
+
 ## 2026-12-22 · 0403 加入纯 RMTFS/QMI 文件服务 codec
 
 在不碰设备、PAS、MMIO、IPCC、modemst/persist 或固件输入的前提下，新增

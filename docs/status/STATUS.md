@@ -27,8 +27,9 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 **接下来三件事**：① 补平 0361/0362/0363 三个畸形补丁与 0041/0202 的 hfs 依赖；
-③ 在合法 MPSS 输入、低 PA ownership 和 PAS 4 正常支持三道硬门打开前，继续做
-纯协议/主机侧 modem slice，不生成 modem-enabled image、不启动设备。
+③ 0404 CI 通过后，生成 PAS-init-only 静态候选；不做 MPSS segment load、auth、
+reset、SMEM/RMTFS 或 GLINK/QRTR。只有静态门和 Recovery 前检通过后，才到一次
+RAM-only 上机验证。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
@@ -36,6 +37,10 @@ file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host ga
 RMTFS ready、PAS ready 或 modem ready 证据。#528 暴露的 profile host stub
 漏接已由 `9171bc4` 修复，CI #529 的 Build、patch/marker gate、Collect 和
 `kernel-profile` 发布均通过；当前没有启动设备。
+
+0404 已完成离线候选：标准 SMC64 `PAS_INIT_IMAGE` + 0399 metadata，使用 Android
+实测的低 CMA 候选 `0xf5000000`，成功后立即 `PAS_SHUTDOWN`。它不加载 MPSS、不做
+MEM_SETUP/AUTH/RESET；证据见 [`0404 PAS-init probe`](../../verify/sensor-modem-0404-pas-init-probe.md)。
 
 `tools/ci_replay.sh` 也已修正：历史 `work/chain-tree` 若缺少迁移后的文件，或包含
 未落成编号补丁的直接编辑，不再被当成当前 patch series 的 byte-for-byte oracle。

@@ -317,6 +317,7 @@ jobs:
                    "MARBLE GLINK0401: codec=1 hardware=0" \
                    "MARBLE QRTR0401: qmi=1 servloc=1 hardware=0" \
                    "MARBLE RMTFS0403: qmi=1 bounded=1 hardware=0" \
+                   "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \

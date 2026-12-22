@@ -1,0 +1,161 @@
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -41,6 +41,7 @@
+ extern kern_return_t thread_terminate(thread_t);
+ void marble_adsp_init(void);
+ void marble_glink_probe(void);
++void marble_modem_pas_probe(void);
+ extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
+ extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
+ extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
+@@ -51,6 +52,9 @@
+ #define ADSP_REGION_SZ  0x03100000u     /* 49 MiB */
+ #define ADSP_NOC_PA     0x03c40000u     /* LPASS AG NoC: aborts unless marblenoc=1 */
+ #define LPASS_RX_PA     0x03200000u     /* RX macro: first block Linux touches */
++#define MODEM_PAS_ID    4u
++#define MODEM_META_PA   0xf5000000ull  /* Android CMA candidate, outside XNU high DRAM */
++#define MODEM_META_MAX  0x2000u
+ 
+ #define CHUNK           (256u * 1024u)
+ #define PFN_MASK        0x3fffu
+@@ -192,6 +196,35 @@
+ 	if (tries != 0) {
+ 		printf("MARBLE ADSP: scm %u/%u resumed %u times\n",
+ 		    svc, cmd, tries);
++	}
++	return ret;
++}
++
++/* Standard SMC64 variant used by the Android qcom_scm PAS driver. Keep the
++ * legacy ADSP SMC32 helper above unchanged; modem comparison must use this
++ * exact convention. */
++static uint64_t
++sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
++    uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
++    uint64_t *r1, uint64_t *r2)
++{
++	uint64_t fnid = 0x42000000ull | ((uint64_t)(svc & 0xff) << 8) |
++	    (cmd & 0xff);
++	uint64_t a6 = 0, ret;
++	unsigned tries = 0;
++	for (;;) {
++		ret = sa_scm_do(fnid, arginfo, a0, a1, a2, a3, &a6, r1, r2);
++		if (ret == QCOM_SCM_INTERRUPTED) {
++			fnid = 1;
++			if (++tries >= 4000) break;
++			continue;
++		}
++		if (ret == QCOM_SCM_V2_EBUSY) {
++			if (++tries >= 4000) break;
++			sa_wait(5);
++			continue;
++		}
++		break;
+ 	}
+ 	return ret;
+ }
+@@ -496,6 +529,86 @@
+ 	return 0;
+ }
+ 
++/* PAS-only MPSS probe: initialize metadata, then shut down; never load, auth,
++ * reset, map SMEM or ring IPCC. The low address is the Android CMA candidate,
++ * outside XNU's high contiguous DRAM aperture. */
++void
++marble_modem_pas_probe(void)
++{
++	int enabled = 0, md_off = -1, hash_off = -1;
++	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
++	DTEntry mmap_entry;
++	const void *prop = NULL;
++	unsigned int prop_len = 0;
++	struct fw_hdr hdr;
++	struct fw_entry entries[64];
++	struct elf32_ehdr ehdr;
++	struct elf32_phdr phdrs[32];
++	uint32_t ehdr_size = 0, hash_size = 0;
++	uint64_t ret;
++
++	(void)PE_parse_boot_argn("marblemodempas", &enabled, sizeof(enabled));
++	if (!enabled) return;
++	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx\n",
++	    MODEM_PAS_ID, (unsigned long long)MODEM_META_PA);
++	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
++	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
++	    prop_len < 16 || sa_read_phys(&hdr, ((const uint64_t *)prop)[0], sizeof(hdr))) {
++		printf("MARBLE MODEM PASQ0404: no RAMDisk blob\n"); return;
++	}
++	blob_pa = ((const uint64_t *)prop)[0]; blob_size = ((const uint64_t *)prop)[1];
++	if (memcmp(hdr.magic, "MARBLEFW1", 8) || !hdr.count || hdr.count > 64 ||
++	    hdr.entries_off > 0x4000 ||
++	    (uint64_t)hdr.entries_off + hdr.count * sizeof(struct fw_entry) > blob_size ||
++	    sa_read_phys(entries, blob_pa + hdr.entries_off,
++	    hdr.count * sizeof(struct fw_entry))) {
++		printf("MARBLE MODEM PASQ0404: bad blob\n"); return;
++	}
++	for (uint32_t i = 0; i < hdr.count; i++)
++		if (!strncmp(entries[i].name, "modem.mdt", sizeof(entries[i].name))) md_off = (int)i;
++	if (md_off < 0 || entries[md_off].size < sizeof(ehdr) ||
++	    (uint64_t)entries[md_off].off + entries[md_off].size > blob_size ||
++	    sa_read_phys(&ehdr, blob_pa + entries[md_off].off, sizeof(ehdr)) ||
++	    memcmp(ehdr.ident, "\x7f" "ELF", 4) || ehdr.phnum == 0 || ehdr.phnum > 32 ||
++	    ehdr.phentsize != sizeof(struct elf32_phdr) ||
++	    (uint64_t)entries[md_off].off + ehdr.phoff +
++    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) > blob_pa + entries[md_off].size ||
++	    sa_read_phys(phdrs, blob_pa + entries[md_off].off + ehdr.phoff,
++    ehdr.phnum * sizeof(struct elf32_phdr))) {
++		printf("MARBLE MODEM PASQ0404: bad modem.mdt\n"); return;
++	}
++	for (unsigned i = 1; i < ehdr.phnum; i++)
++		if (phdrs[i].type != PT_LOAD && (phdrs[i].flags & MDT_TYPE_MASK) == MDT_TYPE_HASH) { hash_off = (int)i; break; }
++	ehdr_size = phdrs[0].filesz; hash_size = hash_off >= 0 ? phdrs[hash_off].filesz : 0;
++	if (hash_off < 0 || ehdr_size + hash_size > MODEM_META_MAX) {
++		printf("MARBLE MODEM PASQ0404: metadata invalid header=%u hash=%u\n", ehdr_size, hash_size); return;
++	}
++	for (uint32_t i = 0; i < hdr.count; i++) {
++		char name[32]; snprintf(name, sizeof(name), "modem.b%02u", (unsigned)hash_off);
++		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
++			if (entries[i].size < hash_size || (uint64_t)entries[i].off + hash_size > blob_size ||
++			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
++			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
++				printf("MARBLE MODEM PASQ0404: metadata copy failed\n"); return;
++			}
++			goto metadata_ready;
++		}
++	}
++	printf("MARBLE MODEM PASQ0404: hash piece missing\n"); return;
++
++metadata_ready:
++	__asm__ volatile ("dsb sy" ::: "memory");
++	ret = sa_scm_retry64(0x02, 0x01, 0x82, MODEM_PAS_ID, MODEM_META_PA, 0, 0, &r1, &r2);
++	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
++	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
++	if (ret == 0 && r1 == 0) {
++		uint64_t sr1 = 0, sr2 = 0;
++		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01, MODEM_PAS_ID, 0, 0, 0, &sr1, &sr2);
++		printf("MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx\n",
++		    (unsigned long long)shut, (unsigned long long)sr1, (unsigned long long)sr2);
++	}
++}
++
+ static void
+ marble_adsp_thread(void *arg, wait_result_t result)
+ {
+--- a/bsd/dev/marble_ufs.c
++++ b/bsd/dev/marble_ufs.c
+@@ -61,6 +61,7 @@
+ extern void marble_touch_init(void);
+ extern void marble_usb_probe(void);
+ extern void marble_audio_legacy_probe(void);
++extern void marble_modem_pas_probe(void);
+ extern void marble_adsp_init(void);
+ extern void marble_audio_bridge_init(void);
+ extern void marble_wifi_init(void);
+@@ -911,6 +912,7 @@
+ 	if (n > 0 && n < (int)sizeof(line)) {
+ 		marble_log_append(line, n);
+ 	}
++	marble_modem_pas_probe();
+ }
+ 
+ static void
