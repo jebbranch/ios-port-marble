@@ -36,3 +36,19 @@ handoff. The two PAS4 INIT/SHUTDOWN runs only establish that the metadata was
 accepted for those transactions. They do not prove ongoing ownership while
 MEM_SETUP and AUTH run. This remains an explicit risk for the one authorized
 0405 diagnostic.
+
+The extracted MDT has unaligned BSS boundaries in load segments 19 and 25.
+Both `(p_paddr + p_filesz) % 4 == 3` and each BSS length is 1 modulo 4. The old
+`sa_zero_phys()` cast the mapped BSS start to `uint32_t *`, which could issue
+unaligned Device-memory stores for those segments. 0405 now clears a byte
+prefix to word alignment, uses word stores for the body, and clears any byte
+suffix. The lifecycle host harness extracts and tests that exact production
+helper on unaligned start/end cases under ASan/UBSan.
+
+The extracted MDT has unaligned BSS boundaries in load segments 19 and 25:
+both `(p_paddr + p_filesz) % 4 == 3`, and each BSS length is 1 modulo 4. The
+previous `sa_zero_phys()` used 32-bit Device-memory stores directly from the
+BSS start, which could alignment-fault on those two segments. 0405 now clears
+a byte prefix to word alignment before using 32-bit stores, then clears any
+byte suffix. The lifecycle host test extracts and exercises the exact
+production helper for unaligned start and end addresses under ASan/UBSan.

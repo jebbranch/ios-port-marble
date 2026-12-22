@@ -9,71 +9,218 @@
  
  #define CHUNK           (256u * 1024u)
  #define PFN_MASK        0x3fffu
-@@ -536,6 +538,7 @@
+@@ -466,37 +468,40 @@
+ static int
+ sa_zero_phys(uint64_t dst, uint32_t len)
  {
- 	int pas = 0, md_off = -1, hash_off = -1;
- 	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
-+	uint64_t min_addr = UINT64_MAX, max_addr = 0;
- 	DTEntry mmap_entry;
- 	const void *prop = NULL;
- 	unsigned int prop_len = 0;
-@@ -545,17 +548,17 @@
- 	struct elf32_phdr phdrs[32];
- 	uint32_t ehdr_size = 0, hash_size = 0;
- 	uint64_t ret;
-+	int initialized = 0;
- 
+-	vm_size_t wsz = SA_WIN + PAGE_SIZE;
+-	vm_offset_t vd;
+-
+-	vd = sa_win_alloc(wsz);
+-	if (vd == 0) {
+-		return EIO;
+-	}
+-	for (uint32_t done = 0; done < len; ) {
+-		uint32_t n = len - done;
+-		vm_offset_t p;
+-
+-		if (n > SA_WIN) {
+-			n = SA_WIN;
+-		}
+-		p = sa_win_map(vd, dst + done, n);
+-		/* No memset here: XNU's bzero uses cache-line zeroing, which
+-		 * alignment-faults on Device memory.  Store words instead.
+-		 */
+-		{
+-			volatile uint32_t *z = (volatile uint32_t *)p;
+-			uint32_t words = n >> 2;
+-
+-			for (uint32_t i = 0; i < words; i++) {
+-				z[i] = 0;
+-			}
+-			for (uint32_t i = words << 2; i < n; i++) {
+-				((volatile uint8_t *)p)[i] = 0;
+-			}
+-		}
+-		done += n;
+-	}
+-	sa_win_free(vd, wsz);
+-	return 0;
++	vm_size_t wsz = SA_WIN + PAGE_SIZE;
++	vm_offset_t vd;
++
++	vd = sa_win_alloc(wsz);
++	if (vd == 0) {
++		return EIO;
++	}
++	for (uint32_t done = 0; done < len; ) {
++		uint32_t n = len - done;
++		vm_offset_t p;
++
++		if (n > SA_WIN) {
++			n = SA_WIN;
++		}
++		p = sa_win_map(vd, dst + done, n);
++		/* Device-memory word stores must start aligned. MDT filesz can end
++		 * a BSS tail at an unaligned byte, so clear an aligned byte prefix,
++		 * then words, then a byte suffix.
++		 */
++		uint8_t misalign = (uint8_t)((dst + done) & 3u);
++		uint32_t prefix = misalign ? 4u - misalign : 0u;
++		if (prefix > n) prefix = n;
++		volatile uint8_t *bytes = (volatile uint8_t *)p;
++		for (uint32_t i = 0; i < prefix; i++) bytes[i] = 0;
++		p += prefix;
++		n -= prefix;
++		done += prefix;
++		volatile uint32_t *words = (volatile uint32_t *)p;
++		for (uint32_t i = 0; i < (n >> 2); i++) words[i] = 0;
++		uint32_t word_bytes = n & ~3u;
++		for (uint32_t i = word_bytes; i < n; i++)
++			((volatile uint8_t *)p)[i] = 0;
++		done += n;
++	}
++	sa_win_free(vd, wsz);
++	return 0;
+ }
+@@ -531,88 +536,172 @@
+ /* PAS-only MPSS probe: initialize metadata, then shut down; never load, auth,
+  * reset, map SMEM or ring IPCC. The low address is the Android CMA candidate,
+  * outside XNU's high contiguous DRAM aperture. */
+ void
+ marble_modem_pas_probe(void)
+ {
+-	int pas = 0, md_off = -1, hash_off = -1;
+-	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
+-	DTEntry mmap_entry;
+-	const void *prop = NULL;
+-	unsigned int prop_len = 0;
+-	struct fw_hdr hdr;
+-	struct fw_entry entries[64];
+-	struct elf32_ehdr ehdr;
+-	struct elf32_phdr phdrs[32];
+-	uint32_t ehdr_size = 0, hash_size = 0;
+-	uint64_t ret;
+-
 -	/* marblemodempas carries the PAS id itself: 4 = MPSS, 99 = negative
 -	 * control that must be refused.  Absent or 0 keeps the probe off. */
- 	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
- 	if (pas <= 0) return;
+-	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
+-	if (pas <= 0) return;
 -	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx\n",
 -	    (unsigned)pas, (unsigned long long)MODEM_META_PA);
-+	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx load=%#llx+%#llx\n",
-+	    (unsigned)pas, (unsigned long long)MODEM_META_PA,
-+	    (unsigned long long)MODEM_LOAD_PA, (unsigned long long)MODEM_LOAD_SIZE);
- 	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
- 	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
- 	    prop_len < 16 || sa_read_phys(&hdr, ((const uint64_t *)prop)[0], sizeof(hdr))) {
+-	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
+-	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
+-	    prop_len < 16 || sa_read_phys(&hdr, ((const uint64_t *)prop)[0], sizeof(hdr))) {
 -		printf("MARBLE MODEM PASQ0404: no RAMDisk blob\n"); return;
-+		printf("MARBLE MODEM PASQ0405: no RAMDisk blob\n"); return;
- 	}
- 	blob_pa = ((const uint64_t *)prop)[0]; blob_size = ((const uint64_t *)prop)[1];
- 	if (memcmp(hdr.magic, "MARBLEFW1", 8) || hdr.version != 1 || !hdr.count ||
-@@ -565,55 +568,138 @@
- 	    blob_size - (uint64_t)hdr.entries_off ||
- 	    sa_read_phys(entries, blob_pa + hdr.entries_off,
- 	    hdr.count * sizeof(struct fw_entry))) {
+-	}
+-	blob_pa = ((const uint64_t *)prop)[0]; blob_size = ((const uint64_t *)prop)[1];
+-	if (memcmp(hdr.magic, "MARBLEFW1", 8) || hdr.version != 1 || !hdr.count ||
+-	    hdr.count > 64 || hdr.entries_off > 0x4000 ||
+-	    (uint64_t)hdr.entries_off > blob_size ||
+-	    (uint64_t)hdr.count * sizeof(struct fw_entry) >
+-	    blob_size - (uint64_t)hdr.entries_off ||
+-	    sa_read_phys(entries, blob_pa + hdr.entries_off,
+-	    hdr.count * sizeof(struct fw_entry))) {
 -		printf("MARBLE MODEM PASQ0404: bad blob\n"); return;
-+		printf("MARBLE MODEM PASQ0405: bad blob\n"); return;
- 	}
- 	for (uint32_t i = 0; i < hdr.count; i++)
- 		if (!strncmp(entries[i].name, "modem.mdt", sizeof(entries[i].name))) md_off = (int)i;
- 	if (md_off < 0 || (uint64_t)entries[md_off].off > blob_size ||
+-	}
+-	for (uint32_t i = 0; i < hdr.count; i++)
+-		if (!strncmp(entries[i].name, "modem.mdt", sizeof(entries[i].name))) md_off = (int)i;
+-	if (md_off < 0 || (uint64_t)entries[md_off].off > blob_size ||
 -	    (uint64_t)entries[md_off].size >
 -	    blob_size - (uint64_t)entries[md_off].off ||
-+	    (uint64_t)entries[md_off].size > blob_size - (uint64_t)entries[md_off].off ||
- 	    entries[md_off].size < sizeof(ehdr) ||
- 	    sa_read_phys(&ehdr, blob_pa + entries[md_off].off, sizeof(ehdr)) ||
- 	    memcmp(ehdr.ident, "\x7f" "ELF", 4) || ehdr.phnum == 0 || ehdr.phnum > 32 ||
- 	    ehdr.phentsize != sizeof(struct elf32_phdr) ||
+-	    entries[md_off].size < sizeof(ehdr) ||
+-	    sa_read_phys(&ehdr, blob_pa + entries[md_off].off, sizeof(ehdr)) ||
+-	    memcmp(ehdr.ident, "\x7f" "ELF", 4) || ehdr.phnum == 0 || ehdr.phnum > 32 ||
+-	    ehdr.phentsize != sizeof(struct elf32_phdr) ||
 -    (uint64_t)ehdr.phoff > entries[md_off].size ||
 -    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) >
 -    (uint64_t)entries[md_off].size - ehdr.phoff ||
-+	    (uint64_t)ehdr.phoff > entries[md_off].size ||
-+	    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) >
-+	    (uint64_t)entries[md_off].size - ehdr.phoff ||
- 	    sa_read_phys(phdrs, blob_pa + entries[md_off].off + ehdr.phoff,
+-	    sa_read_phys(phdrs, blob_pa + entries[md_off].off + ehdr.phoff,
 -    ehdr.phnum * sizeof(struct elf32_phdr))) {
 -		printf("MARBLE MODEM PASQ0404: bad modem.mdt\n"); return;
-+	    ehdr.phnum * sizeof(struct elf32_phdr))) {
-+		printf("MARBLE MODEM PASQ0405: bad modem.mdt\n"); return;
- 	}
- 	for (unsigned i = 1; i < ehdr.phnum; i++)
+-	}
+-	for (unsigned i = 1; i < ehdr.phnum; i++)
 -		if (phdrs[i].type != PT_LOAD && (phdrs[i].flags & MDT_TYPE_MASK) == MDT_TYPE_HASH) { hash_off = (int)i; break; }
 -	ehdr_size = phdrs[0].filesz; hash_size = hash_off >= 0 ? phdrs[hash_off].filesz : 0;
 -	if (hash_off < 0 || ehdr_size + hash_size > MODEM_META_MAX) {
 -		printf("MARBLE MODEM PASQ0404: metadata invalid header=%u hash=%u\n", ehdr_size, hash_size); return;
+-	}
+-	for (uint32_t i = 0; i < hdr.count; i++) {
+-		char name[32]; snprintf(name, sizeof(name), "modem.b%02u", (unsigned)hash_off);
+-		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
+-			if ((uint64_t)entries[i].off > blob_size ||
+-			    hash_size > entries[i].size ||
+-			    hash_size > blob_size - (uint64_t)entries[i].off ||
+-			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
+-			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
+-				printf("MARBLE MODEM PASQ0404: metadata copy failed\n"); return;
+-			}
+-			goto metadata_ready;
+-		}
+-	}
+-	printf("MARBLE MODEM PASQ0404: hash piece missing\n"); return;
+-
+-metadata_ready:
+-	__asm__ volatile ("dsb sy" ::: "memory");
+-	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas, MODEM_META_PA, 0, 0, &r1, &r2);
+-	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
+-	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
+-	if (ret == 0 && r1 == 0) {
+-		uint64_t sr1 = 0, sr2 = 0;
+-		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01, (uint64_t)(unsigned)pas, 0, 0, 0, &sr1, &sr2);
+-		printf("MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx\n",
+-		    (unsigned long long)shut, (unsigned long long)sr1, (unsigned long long)sr2);
+-	}
++	int pas = 0, md_off = -1, hash_off = -1;
++	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
++	uint64_t min_addr = UINT64_MAX, max_addr = 0;
++	DTEntry mmap_entry;
++	const void *prop = NULL;
++	unsigned int prop_len = 0;
++	struct fw_hdr hdr;
++	struct fw_entry entries[64];
++	struct elf32_ehdr ehdr;
++	struct elf32_phdr phdrs[32];
++	uint32_t ehdr_size = 0, hash_size = 0;
++	uint64_t ret;
++	int initialized = 0;
++
++	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
++	if (pas <= 0) return;
++	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx load=%#llx+%#llx\n",
++	    (unsigned)pas, (unsigned long long)MODEM_META_PA,
++	    (unsigned long long)MODEM_LOAD_PA, (unsigned long long)MODEM_LOAD_SIZE);
++	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
++	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
++	    prop_len < 16 || sa_read_phys(&hdr, ((const uint64_t *)prop)[0], sizeof(hdr))) {
++		printf("MARBLE MODEM PASQ0405: no RAMDisk blob\n"); return;
++	}
++	blob_pa = ((const uint64_t *)prop)[0]; blob_size = ((const uint64_t *)prop)[1];
++	if (memcmp(hdr.magic, "MARBLEFW1", 8) || hdr.version != 1 || !hdr.count ||
++	    hdr.count > 64 || hdr.entries_off > 0x4000 ||
++	    (uint64_t)hdr.entries_off > blob_size ||
++	    (uint64_t)hdr.count * sizeof(struct fw_entry) >
++	    blob_size - (uint64_t)hdr.entries_off ||
++	    sa_read_phys(entries, blob_pa + hdr.entries_off,
++	    hdr.count * sizeof(struct fw_entry))) {
++		printf("MARBLE MODEM PASQ0405: bad blob\n"); return;
++	}
++	for (uint32_t i = 0; i < hdr.count; i++)
++		if (!strncmp(entries[i].name, "modem.mdt", sizeof(entries[i].name))) md_off = (int)i;
++	if (md_off < 0 || (uint64_t)entries[md_off].off > blob_size ||
++	    (uint64_t)entries[md_off].size > blob_size - (uint64_t)entries[md_off].off ||
++	    entries[md_off].size < sizeof(ehdr) ||
++	    sa_read_phys(&ehdr, blob_pa + entries[md_off].off, sizeof(ehdr)) ||
++	    memcmp(ehdr.ident, "\x7f" "ELF", 4) || ehdr.phnum == 0 || ehdr.phnum > 32 ||
++	    ehdr.phentsize != sizeof(struct elf32_phdr) ||
++	    (uint64_t)ehdr.phoff > entries[md_off].size ||
++	    (uint64_t)ehdr.phnum * sizeof(struct elf32_phdr) >
++	    (uint64_t)entries[md_off].size - ehdr.phoff ||
++	    sa_read_phys(phdrs, blob_pa + entries[md_off].off + ehdr.phoff,
++	    ehdr.phnum * sizeof(struct elf32_phdr))) {
++		printf("MARBLE MODEM PASQ0405: bad modem.mdt\n"); return;
++	}
++	for (unsigned i = 1; i < ehdr.phnum; i++)
 +		if (phdrs[i].type != PT_LOAD &&
 +		    (phdrs[i].flags & MDT_TYPE_MASK) == MDT_TYPE_HASH) {
 +			hash_off = (int)i;
@@ -86,7 +233,7 @@
 +		printf("MARBLE MODEM PASQ0405: metadata invalid header=%u hash=%u\n",
 +		    ehdr_size, hash_size);
 +		return;
- 	}
++	}
 +	for (unsigned i = 0; i < ehdr.phnum; i++) {
 +		const struct elf32_phdr *p = &phdrs[i];
 +		uint64_t end;
@@ -106,34 +253,27 @@
 +		    (unsigned long long)min_addr, (unsigned long long)max_addr);
 +		return;
 +	}
- 	for (uint32_t i = 0; i < hdr.count; i++) {
--		char name[32]; snprintf(name, sizeof(name), "modem.b%02u", (unsigned)hash_off);
++	for (uint32_t i = 0; i < hdr.count; i++) {
 +		char name[32];
 +		snprintf(name, sizeof(name), "modem.b%02u", (unsigned)hash_off);
- 		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
--			if ((uint64_t)entries[i].off > blob_size ||
--			    hash_size > entries[i].size ||
++		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
 +			if ((uint64_t)entries[i].off > blob_size || hash_size > entries[i].size ||
- 			    hash_size > blob_size - (uint64_t)entries[i].off ||
- 			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
- 			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
--				printf("MARBLE MODEM PASQ0404: metadata copy failed\n"); return;
++			    hash_size > blob_size - (uint64_t)entries[i].off ||
++			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
++			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
 +				printf("MARBLE MODEM PASQ0405: metadata copy failed\n"); return;
- 			}
- 			goto metadata_ready;
- 		}
- 	}
--	printf("MARBLE MODEM PASQ0404: hash piece missing\n"); return;
++			}
++			goto metadata_ready;
++		}
++	}
 +	printf("MARBLE MODEM PASQ0405: hash piece missing\n"); return;
- 
- metadata_ready:
- 	__asm__ volatile ("dsb sy" ::: "memory");
--	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas, MODEM_META_PA, 0, 0, &r1, &r2);
++
++metadata_ready:
++	__asm__ volatile ("dsb sy" ::: "memory");
 +	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
 +	    MODEM_META_PA, 0, 0, &r1, &r2);
- 	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
- 	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
--	if (ret == 0 && r1 == 0) {
++	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
++	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
 +	if (ret != 0 || r1 != 0) return;
 +	initialized = 1;
 +
@@ -189,15 +329,11 @@
 +
 +fail_shutdown:
 +	if (initialized) {
- 		uint64_t sr1 = 0, sr2 = 0;
--		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01, (uint64_t)(unsigned)pas, 0, 0, 0, &sr1, &sr2);
--		printf("MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx\n",
--		    (unsigned long long)shut, (unsigned long long)sr1, (unsigned long long)sr2);
++		uint64_t sr1 = 0, sr2 = 0;
 +		uint64_t shut = sa_scm_retry64(0x02, 0x06, 0x01,
 +		    (uint64_t)(unsigned)pas, 0, 0, 0, &sr1, &sr2);
 +		printf("MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx\n",
 +		    (unsigned long long)shut, (unsigned long long)sr1,
 +		    (unsigned long long)sr2);
- 	}
++	}
  }
- 

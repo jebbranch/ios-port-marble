@@ -16,13 +16,18 @@ MDT load segments, and authenticates/releases the modem.
   to `0xf5000000`
 - Expected MDT geometry: 30 valid PT_LOAD entries, min `0x8bc00000`, aligned
   span `0x13200000`
+- Two MDT BSS tails start at byte offset 3 modulo 4. The physical zero helper
+  must write an aligned byte prefix before 32-bit Device-memory stores.
 
 ## Required CI and static gates
 
 - XNU full Build and patch/marker gate pass for the exact candidate commit.
 - Fixed-profile replay and profile host gate pass.
 - `tools/test_marble_modem_lifecycle.py` passes with strict Clang,
-  ASan/UBSan, and mocked SCM/physical-memory callbacks.
+  ASan/UBSan, and mocked SCM/physical-memory callbacks. It covers success,
+  invalid PAS id, INIT refusal, MEM_SETUP failure, segment-copy failure, AUTH
+  failure and shutdown cleanup. It tests the exact production
+  `sa_zero_phys()` helper against unaligned BSS start/end.
 - Static verifier confirms one CNTP patch, exact kernel/payload/RAMDisk/image
   bytes, PAS4 selector, `marbleadsp=0`, and exactly one lifecycle marker in the
   kernel and Android boot image.

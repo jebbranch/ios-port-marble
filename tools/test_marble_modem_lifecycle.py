@@ -156,6 +156,46 @@ int main(void) {
 }
 '''
 
+ZERO_HARNESS = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define EIO 5
+typedef uintptr_t vm_offset_t;
+typedef size_t vm_size_t;
+#define SA_WIN (1u << 20)
+#define PAGE_SIZE 0x4000u
+static uint8_t window_bytes[SA_WIN + PAGE_SIZE];
+static struct { uint64_t pa; uint32_t len; uint8_t snapshot[32]; } records[8];
+static unsigned record_count;
+static vm_offset_t sa_win_alloc(vm_size_t size) { assert(size<=sizeof(window_bytes)); return (vm_offset_t)window_bytes; }
+static vm_offset_t sa_win_map(vm_offset_t win, uint64_t pa, vm_size_t size) {
+  assert(size<=sizeof(window_bytes)); memset((void *)win,0xaa,size);
+  records[record_count].pa=pa; records[record_count].len=(uint32_t)size; return win;
+}
+static void sa_win_free(vm_offset_t win, vm_size_t size) {
+  (void)win; (void)size;
+  unsigned index=record_count++;
+  if (index<8) memcpy(records[index].snapshot,window_bytes,
+      records[index].len<sizeof(records[index].snapshot)?records[index].len:sizeof(records[index].snapshot));
+}
+ZERO_FUNCTION
+int main(void) {
+  memset(records,0,sizeof(records)); record_count=0;
+  memset(window_bytes,0xaa,sizeof(window_bytes));
+  assert(sa_zero_phys(0x9dd40003ull,0x1001u)==0);
+  assert(record_count==1);
+  assert(records[0].pa==0x9dd40003ull && records[0].len==0x1001u);
+  assert(records[0].snapshot[0]==0 && records[0].snapshot[31]==0);
+  memset(records,0,sizeof(records)); record_count=0;
+  assert(sa_zero_phys(0x90000000ull,0x1001u)==0);
+  assert(record_count==1 && records[0].snapshot[0]==0 && records[0].snapshot[31]==0);
+  puts("PASS: exact sa_zero_phys helper supports unaligned MDT BSS start/end");
+  return 0;
+}
+'''
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -168,6 +208,11 @@ def main():
     block = block.replace('__asm__ volatile ("dsb sy" ::: "memory");', "test_dsb();")
     if "MARBLE MODEM MEMSETUP0405" not in block or "fail_shutdown:" not in block:
         raise SystemExit("PAS lifecycle block marker check failed")
+    zero_start = text.index("static int\nsa_zero_phys(")
+    zero_end = text.index("\n/* Read want bytes from physical pa", zero_start)
+    zero_block = text[zero_start:zero_end]
+    if "uint8_t misalign" not in zero_block:
+        raise SystemExit("BSS zero helper lacks alignment-safe byte prefix")
     with tempfile.TemporaryDirectory(prefix="marble-pas-lifecycle-") as tmp:
         source = Path(tmp) / "test.c"
         exe = Path(tmp) / "test"
@@ -178,6 +223,16 @@ def main():
             str(source), "-o", str(exe),
         ], check=True)
         subprocess.run([str(exe)], check=True)
+
+        zero_source = Path(tmp) / "test-zero.c"
+        zero_exe = Path(tmp) / "test-zero"
+        zero_source.write_text(ZERO_HARNESS.replace("ZERO_FUNCTION", zero_block))
+        subprocess.run([
+            "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
+            "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+            str(zero_source), "-o", str(zero_exe),
+        ], check=True)
+        subprocess.run([str(zero_exe)], check=True)
 
 
 if __name__ == "__main__":

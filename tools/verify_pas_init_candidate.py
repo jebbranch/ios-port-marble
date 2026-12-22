@@ -208,6 +208,12 @@ def verify(args):
         "modem_load_segment_count": len(load_segments),
         "modem_load_min": hex(load_min), "modem_load_max": hex(load_max),
         "modem_load_span": hex(load_span),
+        "candidate_mode": "pas-lifecycle" if args.lifecycle else "pas-init-only",
+        "modem_pt_loads": [
+            {"index": index, "paddr": hex(paddr), "filesz": file_size,
+             "memsz": mem_size, "destination": hex(paddr)}
+            for index, _, paddr, file_size, mem_size in load_segments
+        ],
         "boot_line": cmdline, "boot_line_bytes": len(cmdline.encode()),
         "markers_kernel": {m.decode(): kernel.count(m) for m in
                            (*MARKERS, *lifecycle_markers, FIXED)},
