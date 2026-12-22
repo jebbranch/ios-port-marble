@@ -233,6 +233,8 @@ jobs:
           python3 tools/test_fixed_profile_patch_replay.py \
             --profile-source dxb/xnu
           python3 -I tools/test_marble_profile.py --source dxb/xnu
+          python3 -I tools/test_marble_modem_lifecycle.py \
+            --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -I tools/test_pas_query_block.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -I tools/test_marble_mdt.py --source dxb/xnu
@@ -320,7 +322,9 @@ jobs:
                    "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE MODEM PASQ0405: init ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx" \
+                   "MARBLE MODEM LOAD0405: seg=%u paddr=%#x dst=%#llx filesz=%u memsz=%u" \
                    "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx" \
+                   "MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \

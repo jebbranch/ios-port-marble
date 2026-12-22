@@ -72,7 +72,9 @@ def verify(args):
     require(kernel.count(FIXED) == 1, "fixed profile marker is not unique")
     lifecycle_markers = (
         b"MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx",
+        b"MARBLE MODEM LOAD0405: seg=%u paddr=%#x dst=%#llx filesz=%u memsz=%u",
         b"MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx",
+        b"MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx",
         b"MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
     )
     if args.lifecycle:
@@ -94,6 +96,10 @@ def verify(args):
     pas_id = pas_arg[0].split("=", 1)[1]
     require(pas_id.isdigit() and 1 <= int(pas_id) <= 255,
             "marblemodempas must carry a PAS id in 1..255")
+    if args.lifecycle:
+        require(pas_id == "4", "0405 lifecycle candidate must target MPSS PAS 4")
+        require("marbleadsp=0" in cmdline.split(),
+                "0405 lifecycle candidate must keep ADSP firmware bring-up disabled")
     # The frozen profile keeps its existing ADSP bring-up selector.  0404's
     # modem probe is gated by marblemodempas=<pas id>; 4 = MPSS, 99 = negative
     # control that TrustZone is expected to refuse.
@@ -127,6 +133,44 @@ def verify(args):
             "PAS candidate lacks MDT/hash inputs")
     mdt = entries["modem.mdt"]
     require(len(mdt) == 6364, "unexpected modem.mdt size")
+    require(mdt[:7] == b"\x7fELF\x01\x01\x01" and len(mdt) >= 52,
+            "modem.mdt is not a complete ELF32 little-endian image")
+    mdt_phoff = struct.unpack_from("<I", mdt, 28)[0]
+    mdt_ehsize, mdt_phentsize, mdt_phnum = struct.unpack_from("<HHH", mdt, 40)
+    require(mdt_ehsize == 52 and mdt_phentsize == 32 and 1 < mdt_phnum <= 32,
+            "unsupported modem.mdt program-header layout")
+    require(mdt_phoff <= len(mdt) and mdt_phnum * mdt_phentsize <= len(mdt) - mdt_phoff,
+            "modem.mdt program-header table is out of bounds")
+    hash_indexes = []
+    load_segments = []
+    for index in range(mdt_phnum):
+        typ, file_off, _, paddr, file_size, mem_size, flags, _ = \
+            struct.unpack_from("<8I", mdt, mdt_phoff + index * mdt_phentsize)
+        if typ != 1 and flags & 0x07000000 == 0x02000000:
+            hash_indexes.append((index, file_size))
+        if typ != 1 or flags & 0x07000000 == 0x02000000 or not mem_size:
+            continue
+        require(file_size <= mem_size and paddr + mem_size <= 1 << 32,
+                f"invalid PT_LOAD geometry in modem.mdt segment {index}")
+        load_segments.append((index, file_off, paddr, file_size, mem_size))
+    require(len(hash_indexes) == 1, "modem.mdt must have one hash program header")
+    hash_index, hash_size = hash_indexes[0]
+    require(hash_size > 0 and f"modem.b{hash_index:02d}" in entries and
+            len(entries[f"modem.b{hash_index:02d}"]) >= hash_size,
+            "MDT hash piece missing or too short")
+    require(load_segments, "modem.mdt has no PT_LOAD segments")
+    load_min = min(item[2] for item in load_segments)
+    load_max = max(item[2] + item[4] for item in load_segments)
+    load_span = ((load_max + 0xfff) & ~0xfff) - load_min
+    if args.lifecycle:
+        require((load_min, load_span) == (0x8bc00000, 0x13200000),
+                "MPSS PT_LOAD span differs from the selected DT carveout")
+    missing_pieces = [
+        index for index, _, _, file_size, _ in load_segments
+        if file_size and (f"modem.b{index:02d}" not in entries or
+                          len(entries[f"modem.b{index:02d}"]) < file_size)
+    ]
+    require(not missing_pieces, f"MDT load pieces missing or short: {missing_pieces}")
 
     image = args.image.read_bytes()
     shim = args.shim.read_bytes()
@@ -161,6 +205,9 @@ def verify(args):
         "ramdisk_bytes": len(fw), "ramdisk_sha256": sha(fw),
         "ramdisk_entries": len(entries), "modem_mdt_bytes": len(mdt),
         "modem_mdt_sha256": sha(mdt), "modem_hash_piece": "modem.b31",
+        "modem_load_segment_count": len(load_segments),
+        "modem_load_min": hex(load_min), "modem_load_max": hex(load_max),
+        "modem_load_span": hex(load_span),
         "boot_line": cmdline, "boot_line_bytes": len(cmdline.encode()),
         "markers_kernel": {m.decode(): kernel.count(m) for m in
                            (*MARKERS, *lifecycle_markers, FIXED)},

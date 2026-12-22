@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Host-test the extracted 0405 PAS lifecycle block with mocked SCM/PA access."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+HARNESS = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef void *DTEntry;
+#define kSuccess 1
+#define PT_LOAD 1u
+#define MDT_TYPE_MASK 0x07000000u
+#define MDT_TYPE_HASH 0x02000000u
+#define MODEM_META_PA 0xf5000000ull
+#define MODEM_META_MAX 0x2000u
+#define MODEM_LOAD_PA 0x8bc00000ull
+#define MODEM_LOAD_SIZE 0x13200000ull
+
+struct fw_hdr { char magic[8]; uint32_t version, count, entries_off, reserved; };
+struct fw_entry { char name[32]; uint32_t off, size; };
+struct elf32_ehdr {
+  uint8_t ident[16]; uint16_t type, machine; uint32_t version, entry, phoff;
+  uint32_t shoff, flags; uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
+} __attribute__((packed));
+struct elf32_phdr {
+  uint32_t type, offset, vaddr, paddr, filesz, memsz, flags, align;
+} __attribute__((packed));
+
+static uint8_t fw[1024];
+static const uint64_t blob_pair[2] = {0x10000000ull, sizeof(fw)};
+static int selected_pas = 4;
+static int fail_memsetup;
+static int fail_init;
+static int fail_auth;
+static int fail_load_copy;
+static unsigned copy_calls;
+static uint64_t copy_dst[8];
+static uint32_t copy_len[8];
+static unsigned zero_calls;
+static uint64_t zero_dst[8];
+static uint32_t zero_len[8];
+static uint32_t scm_cmd[8];
+static uint32_t scm_arginfo[8];
+static uint64_t scm_arg0[8], scm_arg1[8], scm_arg2[8];
+static unsigned scm_calls;
+
+static void test_dsb(void) {}
+static int PE_parse_boot_argn(const char *name, void *out, unsigned size) {
+  if (strcmp(name, "marblemodempas") || size != sizeof(int)) return 0;
+  *(int *)out = selected_pas;
+  return 1;
+}
+static int SecureDTLookupEntry(DTEntry a, const char *path, DTEntry *out) {
+  (void)a; if (strcmp(path, "/chosen/memory-map")) return -1; *out = (DTEntry)1; return kSuccess;
+}
+static int SecureDTGetProperty(DTEntry e, const char *name, const void **data, unsigned *len) {
+  (void)e; if (strcmp(name, "RAMDisk")) return -1; *data = blob_pair; *len = sizeof(blob_pair); return kSuccess;
+}
+static int sa_read_phys(void *out, uint64_t pa, uint32_t n) {
+  if (pa < blob_pair[0] || pa - blob_pair[0] > sizeof(fw) || n > sizeof(fw) - (pa - blob_pair[0])) return -1;
+  memcpy(out, fw + (size_t)(pa - blob_pair[0]), n); return 0;
+}
+static int sa_copy_phys(uint64_t dst, uint64_t src, uint32_t n) {
+  (void)src;
+  unsigned ix = copy_calls++;
+  if (ix < 8) { copy_dst[ix] = dst; copy_len[ix] = n; }
+  return fail_load_copy && ix == 2 ? -1 : 0;
+}
+static int sa_zero_phys(uint64_t dst, uint32_t n) {
+  unsigned ix = zero_calls++;
+  if (ix < 8) { zero_dst[ix] = dst; zero_len[ix] = n; }
+  return 0;
+}
+static uint64_t sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
+    uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
+    uint64_t *r1, uint64_t *r2) {
+  assert(svc == 2); (void)a3;
+  unsigned ix = scm_calls++;
+  assert(ix < 8);
+  scm_cmd[ix] = cmd; scm_arginfo[ix] = arginfo;
+  scm_arg0[ix] = a0; scm_arg1[ix] = a1; scm_arg2[ix] = a2;
+  *r1 = 0; *r2 = 0;
+  if (cmd == 1 && fail_init) return (uint64_t)-27;
+  if (cmd == 1 && a0 == 99) return (uint64_t)-27;
+  if (cmd == 2 && fail_memsetup) return (uint64_t)-12;
+  if (cmd == 5 && fail_auth) return (uint64_t)-13;
+  return 0;
+}
+
+/* Extracted production function follows. */
+0405_FUNCTION
+
+static void build_fw(void) {
+  struct fw_hdr h = {{'M','A','R','B','L','E','F','W'}, 1, 4, sizeof(struct fw_hdr), 0};
+  struct fw_entry e[4] = {0};
+  strcpy(e[0].name,"modem.mdt"); e[0].off=184; e[0].size=180;
+  strcpy(e[1].name,"modem.b01"); e[1].off=400; e[1].size=4;
+  strcpy(e[2].name,"modem.b02"); e[2].off=404; e[2].size=0;
+  strcpy(e[3].name,"modem.b03"); e[3].off=408; e[3].size=16;
+  memcpy(fw,&h,sizeof(h)); memcpy(fw+sizeof(h),e,sizeof(e));
+  struct elf32_ehdr eh = {0};
+  eh.ident[0]=0x7f; eh.ident[1]='E'; eh.ident[2]='L'; eh.ident[3]='F'; eh.ident[4]=1; eh.ident[5]=1; eh.ident[6]=1;
+  eh.version=1; eh.ehsize=sizeof(eh); eh.phoff=sizeof(eh); eh.phentsize=sizeof(struct elf32_phdr); eh.phnum=4;
+  memcpy(fw+e[0].off,&eh,sizeof(eh));
+  struct elf32_phdr p[4] = {0};
+  p[0].type=0; p[0].filesz=180;
+  p[1].type=PT_LOAD; p[1].paddr=0x8bc00000u; p[1].filesz=4; p[1].memsz=0x1000; p[1].flags=0x08000000u;
+  p[2].type=PT_LOAD; p[2].paddr=0x9edff000u; p[2].filesz=0; p[2].memsz=0x1000; p[2].flags=0x08000000u;
+  p[3].type=0; p[3].filesz=16; p[3].flags=MDT_TYPE_HASH;
+  memcpy(fw+e[0].off+sizeof(eh),p,sizeof(p));
+  memcpy(fw+e[1].off,"DATA",4); memset(fw+e[3].off,0xa5,16);
+}
+
+static void reset(void) {
+  fail_init=fail_memsetup=fail_auth=fail_load_copy=0; copy_calls=zero_calls=scm_calls=0;
+  memset(copy_dst,0,sizeof(copy_dst)); memset(zero_dst,0,sizeof(zero_dst)); memset(scm_cmd,0,sizeof(scm_cmd));
+}
+int main(void) {
+  build_fw();
+  selected_pas=4; reset(); marble_modem_pas_probe();
+  assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==5);
+  assert(scm_arginfo[0]==0x82 && scm_arg0[0]==4 && scm_arg1[0]==MODEM_META_PA);
+  assert(scm_arginfo[1]==0x03 && scm_arg0[1]==4 && scm_arg1[1]==MODEM_LOAD_PA && scm_arg2[1]==MODEM_LOAD_SIZE);
+  assert(scm_arginfo[2]==0x01 && scm_arg0[2]==4);
+  assert(copy_calls==3 && copy_dst[2]==MODEM_LOAD_PA && copy_len[2]==4);
+  assert(zero_calls==2 && zero_dst[0]==MODEM_LOAD_PA+4 && zero_len[0]==0xffc);
+  assert(zero_dst[1]==0x9edff000ull && zero_len[1]==0x1000);
+
+  reset(); selected_pas=99; marble_modem_pas_probe();
+  assert(scm_calls==1 && scm_cmd[0]==1 && scm_arg0[0]==99);
+  assert(copy_calls==2 && zero_calls==0);
+
+  reset(); selected_pas=4; fail_init=1; marble_modem_pas_probe();
+  assert(scm_calls==1 && scm_cmd[0]==1 && copy_calls==2 && zero_calls==0);
+
+  reset(); fail_memsetup=1; marble_modem_pas_probe();
+  assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==6);
+  assert(copy_calls==2 && zero_calls==0);
+
+  reset(); fail_load_copy=1; marble_modem_pas_probe();
+  assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==6);
+  assert(copy_calls==3 && zero_calls==0);
+
+  reset(); fail_auth=1; marble_modem_pas_probe();
+  assert(scm_calls==4 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==5 && scm_cmd[3]==6);
+  puts("PASS: PAS4 INIT -> MEM_SETUP -> PT_LOAD/BSS -> AUTH, failure shutdown cleanup");
+  return 0;
+}
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    args = parser.parse_args()
+    text = args.source.read_text()
+    start = text.index("void\nmarble_modem_pas_probe(void)")
+    end = text.index("\nstatic void\nmarble_adsp_thread", start)
+    block = text[start:end]
+    block = block.replace('__asm__ volatile ("dsb sy" ::: "memory");', "test_dsb();")
+    if "MARBLE MODEM MEMSETUP0405" not in block or "fail_shutdown:" not in block:
+        raise SystemExit("PAS lifecycle block marker check failed")
+    with tempfile.TemporaryDirectory(prefix="marble-pas-lifecycle-") as tmp:
+        source = Path(tmp) / "test.c"
+        exe = Path(tmp) / "test"
+        source.write_text(HARNESS.replace("0405_FUNCTION", block))
+        subprocess.run([
+            "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
+            "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+            str(source), "-o", str(exe),
+        ], check=True)
+        subprocess.run([str(exe)], check=True)
+
+
+if __name__ == "__main__":
+    main()
