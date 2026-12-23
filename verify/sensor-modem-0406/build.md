@@ -64,12 +64,40 @@ python3 -I tools/check_modem_memory_gate.py --live-dts ../../logs/fdt/marble-liv
 python3 -B tools/test_modem_lifecycle_ring.py
 ```
 
-The replay compares its output to the committed report. Neither the private
-boot image nor the raw ring is tracked. Use the actual ADB return state to
-score a future log and record any manual intervention separately.
+The replay compares its output to the committed report. The boot image and
+raw ring stay local.
+
+## Scoring a future device run
+
+The original scorer could accept a synthetic 0406 log with just the ADB
+state `recovery`. The local update after #542 checks the [frozen device
+criteria](criteria.md#device-verdict) separately from the log sequence.
+It does not change the kernel, image or 0405 verdict.
+
+Use the actual ADB state for `OBSERVED_STATE`. Record `RETURN_MODE` as
+`unaided` only when the device returned on its own, `manual` after a power-key
+restart, or `unknown` if uncertain. This observation must come from the
+operator. ADB and the PSCI marker alone cannot establish it.
+
+Use the matching text and raw captures from `scripts/pull_logs.sh` for
+`RING` and `RAW_RING`. Set `POSTCHECK` to the read-only JSON produced by
+`tools/audio_hang_preflight.py` **after** return. Its `pre_ring_total` and
+`pre_ring_sequence` fields describe the header at the time of that read.
 
 ```sh
 python3 -I tools/check_modem_lifecycle_ring.py "$RING" \
     verify/sensor-modem-0406/static-preflight.json \
-    --marbletime 1798008600 --return-state "$OBSERVED_STATE"
+    --marbletime 1798008600 --return-state "$OBSERVED_STATE" \
+    --return-mode "$RETURN_MODE" --postcheck "$POSTCHECK" --raw-ring "$RAW_RING"
 ```
+
+`reset_requested` records the ordered ARM and RESET markers. The overall
+`passed` verdict also requires a successful lifecycle, unaided Recovery,
+valid HFSX geometry and free space, a matching raw ring header and a
+byte-for-byte match between the ring window and the log. Missing evidence
+leaves the partial results available and fails the overall verdict.
+
+All 12 local tests passed, including the private 0405 capture and its
+postcheck. The saved 0405 verdict reproduced byte for byte. Synthetic 0406
+CLI controls rejected a manual or unknown restart, missing evidence and
+an edited log of the same length. No 0406 device data was used.

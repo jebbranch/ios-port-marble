@@ -3,14 +3,17 @@
 
 import json
 from pathlib import Path
+import struct
 import unittest
 
-from check_modem_lifecycle_ring import score
+from check_modem_lifecycle_ring import postcheck_error, score
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = json.loads((ROOT / "verify/sensor-modem-0405/static-preflight.json").read_text())
 REAL = ROOT / "logs/ring-modem-pas-0405-ci541.txt"
+RAW = ROOT / "logs/raw/ring-modem-pas-0405-ci541.bin"
+POST = json.loads((ROOT / "verify/sensor-modem-0405/device-after.json").read_text())
 STAMP = "1797981600"
 START = [
     "debug_log_init: Error!! gPanicBase is still not initialized",
@@ -28,13 +31,24 @@ SHUT = "MARBLE MODEM FAILSHUT0405: ret=0 r1=0 r2=0"
 END = ["boot-args = " + REPORT["boot_line"], "MARBLE RTC: clock set from marbletime=" + STAMP,
        "MARBLE GLINK: PSCI SYSTEM_RESET"]
 GOOD = START + LOADS + [AUTH, ACCEPT] + END
-WORKER = dict(REPORT, modem_reset_path="pas4-worker-0406")
-ARM = f"MARBLE MODEM ARM0406: pas=4 adsp=0 reboot=1 marbletime={STAMP} wait_ms=15000"
-RESET = f"MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime={STAMP}"
+WORKER = json.loads((ROOT / "verify/sensor-modem-0406/static-preflight.json").read_text())
+WORKER_STAMP = "1798008600"
+ARM = f"MARBLE MODEM ARM0406: pas=4 adsp=0 reboot=1 marbletime={WORKER_STAMP} wait_ms=15000"
+RESET = f"MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime={WORKER_STAMP}"
+WORKER_GOOD = START + LOADS + [AUTH, ACCEPT, ARM, "other log", RESET, "another log"]
 
 
-def check(lines, state="recovery", report=REPORT):
-    return score("\r\n".join(lines), report, STAMP, state)
+def check(lines, state="recovery", report=REPORT, **kwargs):
+    stamp = WORKER_STAMP if report is WORKER else STAMP
+    return score("\r\n".join(lines), report, stamp, state, **kwargs)
+
+
+def capture(lines):
+    data = "\r\n".join(lines).encode()
+    size = 4 << 20
+    header = struct.pack("<8sIIQQ", b"SWEETLOG", 1, size, len(data), 7)
+    return dict(postcheck=dict(POST, pre_ring_total=len(data), pre_ring_sequence=7),
+                raw=header.ljust(4096, b"\0") + data.ljust(size, b"\0"))
 
 
 class RingTest(unittest.TestCase):
@@ -61,37 +75,81 @@ class RingTest(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["errors"], ["expected one automatic PSCI reset at end of ring"])
 
+    @unittest.skipUnless(REAL.is_file() and RAW.is_file(), "private 0405 capture is not checked in")
+    def test_real_postcheck(self):
+        self.assertIsNone(postcheck_error(POST, RAW.read_bytes(), REAL.read_bytes()))
+
     def test_worker_reset(self):
         lifecycle = START + LOADS + [AUTH, ACCEPT]
-        valid = lifecycle + [ARM, "other log", RESET, "another log"]
-        self.assertTrue(check(valid, report=WORKER)["passed"])
-        self.assertFalse(check(valid)["passed"])
-        self.assertFalse(check(GOOD, report=WORKER)["passed"])
+        result = check(WORKER_GOOD, report=WORKER)
+        self.assertTrue(result["ring_passed"])
+        self.assertTrue(result["reset_requested"])
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["automatic_reset"])
+        self.assertFalse(check(WORKER_GOOD)["passed"])
+        self.assertFalse(check(GOOD, report=WORKER)["ring_passed"])
         self.assertFalse(check(GOOD[:-1] + [ARM, RESET, END[-1]])["passed"])
         for tail in ([ARM], [RESET], [RESET, ARM], [ARM, ARM, RESET], [ARM, RESET, RESET],
                      [ARM, RESET, END[-1]], [ARM, RESET, "OTHER: PSCI SYSTEM_RESET"],
                      [ARM.replace("15000", "1500"), RESET], [ARM.replace("pas=4", "pas=99"), RESET]):
-            result = check(lifecycle + END[:2] + tail, report=WORKER)
+            result = check(lifecycle + ["boot-args = " + WORKER["boot_line"]] + tail, report=WORKER)
             self.assertTrue(result["lifecycle_passed"])
-            self.assertFalse(result["automatic_reset"])
-            self.assertFalse(result["passed"])
-        self.assertFalse(check(lifecycle[:-1] + [ARM, ACCEPT, RESET], report=WORKER)["passed"])
+            self.assertFalse(result["reset_requested"])
+            self.assertFalse(result["ring_passed"])
+        self.assertFalse(check(lifecycle[:-1] + [ARM, ACCEPT, RESET], report=WORKER)["ring_passed"])
         stale = check(lifecycle + [ARM, RESET + "0"], report=WORKER)
         self.assertFalse(stale["identity_match"])
         self.assertFalse(stale["passed"])
 
+    def test_unaided_return(self):
+        evidence = capture(WORKER_GOOD)
+        for state, mode in (("recovery", "unaided"), ("recovery", "manual"),
+                            ("recovery", "unknown"), ("unknown", "unaided"), ("device", "unaided")):
+            with self.subTest(state=state, mode=mode):
+                result = check(WORKER_GOOD, state, WORKER, return_mode=mode, **evidence)
+                self.assertTrue(result["ring_passed"] and result["postcheck_passed"])
+                self.assertEqual(result["passed"], (state, mode) == ("recovery", "unaided"))
+                self.assertEqual(result["automatic_reset"], result["passed"])
+
+    def test_worker_selectors(self):
+        for extra in ("", " ufslogsecs=2", " marblepasq=1", " marblelog=1", " marblepasq"):
+            with self.subTest(extra=extra):
+                lines = ["boot-args = " + WORKER["boot_line"] + extra] + WORKER_GOOD
+                result = check(lines, report=WORKER, return_mode="unaided", **capture(lines))
+                self.assertEqual(result["ring_passed"], not extra)
+                self.assertEqual(result["passed"], not extra)
+
+    def test_worker_requires_matching_postcheck(self):
+        evidence = capture(WORKER_GOOD)
+        raw, post = evidence["raw"], evidence["postcheck"]
+        cases = [dict(raw=raw), dict(postcheck=post), dict(evidence, raw=raw[:-1]),
+                 dict(evidence, raw=b"?" + raw[1:]), capture(WORKER_GOOD[:-1] + ["ANOTHER LOG"])]
+        for field, value in (("passed", False), ("state", "device"), ("product", "other"),
+                             ("device_writes", True), ("hfs_signature", "H+"), ("hfs_block_size", 8192),
+                             ("hfs_total_blocks", 1), ("hfs_free_blocks", 0), ("hfs_free_blocks", None),
+                             ("pre_ring_sequence", 8), ("pre_ring_total", 1)):
+            cases.append(dict(evidence, postcheck={**post, field: value}))
+        for i, case in enumerate(cases):
+            with self.subTest(case=i):
+                result = check(WORKER_GOOD, report=WORKER, return_mode="unaided", **case)
+                self.assertTrue(result["ring_passed"])
+                self.assertFalse(result["postcheck_passed"])
+                self.assertFalse(result["passed"])
+
     def test_worker_failure_cleanup(self):
         interrupted = check(START + LOADS[:5] + [ARM, RESET], report=WORKER)
-        self.assertFalse(interrupted["automatic_reset"])
+        self.assertFalse(interrupted["reset_requested"])
         self.assertEqual(interrupted["cleanup"], "missing")
         refused = START[:2] + [START[2].replace("ret=0", "ret=0x1"), ARM, RESET]
-        self.assertTrue(check(refused, report=WORKER)["automatic_reset"])
+        self.assertTrue(check(refused, report=WORKER)["reset_requested"])
+        late = check(START + [ARM, SHUT, RESET], report=WORKER)
+        self.assertEqual(late["cleanup"], "order-or-reset-unverified")
         failed = START + LOADS[:5] + [SHUT, ARM]
         for tail in ([], [RESET]):
             result = check(failed + tail, report=WORKER)
             self.assertEqual(result["cleanup"], "succeeded")
             self.assertFalse(result["lifecycle_passed"])
-            self.assertEqual(result["automatic_reset"], bool(tail))
+            self.assertEqual(result["reset_requested"], bool(tail))
             self.assertFalse(result["passed"])
 
     def test_shape_order_and_status(self):
