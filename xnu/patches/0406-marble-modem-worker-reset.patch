@@ -1,0 +1,79 @@
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index 6d685c6..be66166 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -333,13 +333,8 @@ sa_pas_should_reset(int reboot)
+ /* PASQ1 END */
+ 
+ static void
+-sa_pas_reset_after_query(void)
++sa_pas_psci_reset(void)
+ {
+-	static const char reset_line[] =
+-	    "MARBLE PASQ1: PSCI SYSTEM_RESET after query\n";
+-
+-	marble_log_append(reset_line, (int)sizeof(reset_line) - 1);
+-	marble_log_sync();
+ 	{
+ 		register uint64_t x0 __asm("x0") = 0x84000009ull;
+ 
+@@ -352,6 +347,51 @@ sa_pas_reset_after_query(void)
+ 	}
+ }
+ 
++static void
++sa_pas_reset_after_query(void)
++{
++	static const char reset_line[] =
++	    "MARBLE PASQ1: PSCI SYSTEM_RESET after query\n";
++
++	marble_log_append(reset_line, (int)sizeof(reset_line) - 1);
++	marble_log_sync();
++	sa_pas_psci_reset();
++}
++
++/* The disabled ADSP worker never reaches GLINK. It runs after the modem
++ * probe returns and the UFS log thread starts, even on PAS refusal. */
++static void
++sa_modem_reset_if_requested(int adsp)
++{
++	int pas = 0, reboot = 0, n;
++	unsigned stamp = 0;
++	const unsigned wait_ms = 15000;
++	char line[128];
++
++	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
++	(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++	if (pas != 4 || adsp != 0 || reboot != 1) {
++		return;
++	}
++	(void)PE_parse_boot_argn("marbletime", &stamp, sizeof(stamp));
++	n = snprintf(line, sizeof(line),
++	    "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u\n",
++	    pas, adsp, reboot, stamp, wait_ms);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++	sa_wait(wait_ms);
++	n = snprintf(line, sizeof(line),
++	    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u\n", stamp);
++	if (n > 0 && n < (int)sizeof(line)) {
++		marble_log_append(line, n);
++	}
++	marble_log_sync();
++	/* Allow the awakened log writer to run even if sync timed out. */
++	sa_wait(100);
++	sa_pas_psci_reset();
++}
++
+ /* Copy from a device mapping into normal memory.  XNU's memcpy uses 32-byte
+  * ldp/stp loads that fault on unaligned Device memory, so read byte-wise.
+  */
+@@ -743,6 +783,7 @@ marble_adsp_thread(void *arg, wait_result_t result)
+ 	(void)PE_parse_boot_argn("marbleadsp", &enabled, sizeof(enabled));
+ 	if (!enabled) {
+ 		printf("MARBLE ADSP: disabled (marbleadsp=1)\n");
++		sa_modem_reset_if_requested(enabled);
+ 		goto out;
+ 	}
+ 

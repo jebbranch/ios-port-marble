@@ -197,6 +197,76 @@ int main(void) {
 '''
 
 
+RESET_HARNESS = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+static int modem, rb, adsp, query, resets, syncs, waits, bringup;
+static char logbuf[512];
+static void PE_parse_boot_argn(const char *key, void *out, size_t size) {
+    assert(size == sizeof(int));
+    int value = 0;
+    if (!strcmp(key, "marblemodempas")) value = modem;
+    else if (!strcmp(key, "marblereboot")) value = rb;
+    else if (!strcmp(key, "marbleadsp")) value = adsp;
+    else if (!strcmp(key, "marblepasq")) value = query;
+    else if (!strcmp(key, "marbletime")) value = 1797981601;
+    else assert(0);
+    memcpy(out, &value, size);
+}
+static void marble_log_append(const char *s, int n) {
+    assert(n > 0 && strlen(logbuf) + n < sizeof(logbuf));
+    strncat(logbuf, s, (size_t)n);
+}
+static void marble_log_sync(void) { assert(*logbuf); syncs++; }
+static void sa_wait(unsigned ms) {
+    if (!waits) {
+        assert(ms == 15000 && !syncs);
+        assert(!strcmp(logbuf, "MARBLE MODEM ARM0406: pas=4 adsp=0 reboot=1 marbletime=1797981601 wait_ms=15000\n"));
+    } else {
+        assert(waits == 1 && ms == 100 && syncs == 1);
+        assert(strstr(logbuf, "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=1797981601\n"));
+    }
+    waits++;
+}
+static void sa_pas_psci_reset(void) {
+    assert(syncs == 1 && waits == (query ? 0 : 2));
+    resets++;
+}
+static void sa_pas_query(int mode) { assert(mode == query); }
+static int sa_pas_should_reset(int reboot) { return reboot == 1; }
+RESET_HELPERS
+static void worker(void) {
+    int enabled = 0, pas_query = 0, reboot = 0;
+    WORKER_DISPATCH
+    bringup++;
+out:
+    return;
+}
+int main(void) {
+    const int ids[] = {0, 4, 99};
+    for (int i = 0; i < 3; i++)
+    for (query = 0; query <= 1; query++)
+    for (adsp = 0; adsp <= 1; adsp++)
+    for (rb = 0; rb <= 2; rb++) {
+        modem = ids[i];
+        resets = syncs = waits = bringup = 0;
+        logbuf[0] = 0;
+        worker();
+        int expected = rb == 1 && (query || (!adsp && modem == 4));
+        assert(resets == expected && syncs == expected);
+        assert(bringup == (!query && adsp));
+        if (!expected) assert(!*logbuf && !waits);
+        if (query && expected) assert(!strcmp(logbuf, "MARBLE PASQ1: PSCI SYSTEM_RESET after query\n"));
+    }
+    puts("PASS: 36 worker dispatch cases, modem timing, query isolation and reset order");
+    return 0;
+}
+'''
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -233,6 +303,23 @@ def main():
             str(zero_source), "-o", str(zero_exe),
         ], check=True)
         subprocess.run([str(zero_exe)], check=True)
+
+        # Exercise the actual early returns. A boot flag or marker alone
+        # cannot prove that the reset function is reached with ADSP off.
+        helpers = text[text.index("static void\nsa_pas_reset_after_query(void)"):
+                       text.index("/* Copy from a device mapping")]
+        dispatch = text[text.index('(void)PE_parse_boot_argn("marblepasq"', end):
+                        text.index('printf("MARBLE ADSP: ===== Q6 bring-up', end)]
+        reset_source = Path(tmp) / "test-reset.c"
+        reset_exe = Path(tmp) / "test-reset"
+        reset_source.write_text(RESET_HARNESS.replace("RESET_HELPERS", helpers)
+                                .replace("WORKER_DISPATCH", dispatch))
+        subprocess.run([
+            "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
+            "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+            str(reset_source), "-o", str(reset_exe),
+        ], check=True)
+        subprocess.run([str(reset_exe)], check=True)
 
 
 if __name__ == "__main__":

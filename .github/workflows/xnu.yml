@@ -35,6 +35,9 @@ on:
       - "tools/prepare_wifi_dependencies.py"
       - "tools/test_fixed_profile_patch_replay.py"
       - "tools/test_marble_profile.py"
+      - "tools/test_marble_modem_lifecycle.py"
+      - "tools/check_modem_lifecycle_ring.py"
+      - "tools/test_modem_lifecycle_ring.py"
       - "tools/test_pas_query_block.py"
       - "tools/test_marble_mdt.py"
       - "tools/test_marble_qcom_ipc.py"
@@ -235,6 +238,7 @@ jobs:
           python3 -I tools/test_marble_profile.py --source dxb/xnu
           python3 -I tools/test_marble_modem_lifecycle.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
+          python3 -B tools/test_modem_lifecycle_ring.py
           python3 -I tools/test_pas_query_block.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -I tools/test_marble_mdt.py --source dxb/xnu
@@ -325,6 +329,8 @@ jobs:
                    "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx" \
                    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running" \
+                   "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u" \
+                   "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \

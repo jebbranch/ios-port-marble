@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline static preflight for the 0404 PAS-init-only candidate.
+"""Offline static preflight for PAS INIT, lifecycle, and worker-reset images.
 
 This verifier never opens a device. It checks that the CI kernel, CNTP patch,
 payload, firmware table, and Android boot-v4 wrapper all refer to the same
@@ -76,6 +76,12 @@ def verify(args):
         b"MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx",
         b"MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running",
     )
+    if args.worker_reset:
+        require(args.lifecycle, "--worker-reset requires --lifecycle")
+        lifecycle_markers += (
+            b"MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u",
+            b"MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u",
+        )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
     )
@@ -109,6 +115,15 @@ def verify(args):
         require(pas_id == "4", "0405 lifecycle candidate must target MPSS PAS 4")
         require("marbleadsp=0" in cmdline.split(),
                 "0405 lifecycle candidate must keep ADSP firmware bring-up disabled")
+    if args.worker_reset:
+        for key, value in (("marbleadsp", "0"), ("marblereboot", "1"), ("ufslogsecs", "1")):
+            require([w for w in cmdline.split() if w.startswith(key + "=")] == [key + "=" + value],
+                    f"0406 requires a single {key}={value}")
+        require(not any(w.split("=", 1)[0] in ("marblepasq", "marblelog") for w in cmdline.split()),
+                "0406 must use the default ring and leave the exclusive PAS query off")
+        stamps = [w.split("=", 1)[1] for w in cmdline.split() if w.startswith("marbletime=")]
+        require(len(stamps) == 1 and stamps[0].isdigit() and 0 < int(stamps[0]) < 2**32,
+                "0406 needs a single nonzero 32-bit marbletime")
     # The frozen profile keeps its existing ADSP bring-up selector.  0404's
     # modem probe is gated by marblemodempas=<pas id>; 4 = MPSS, 99 = negative
     # control that TrustZone is expected to refuse.
@@ -232,6 +247,8 @@ def verify(args):
         "markers_image": {m.decode(): image.count(m) for m in
                           (*MARKERS, *lifecycle_markers, init_shutdown_marker, FIXED)},
     }
+    if args.worker_reset:
+        report["modem_reset_path"] = "pas4-worker-0406"
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -246,6 +263,8 @@ def main():
     ap.add_argument("--ci-commit", required=True)
     ap.add_argument("--lifecycle", action="store_true",
                     help="require 0405 MEM_SETUP and AUTH_AND_RESET markers")
+    ap.add_argument("--worker-reset", action="store_true",
+                    help="require both 0406 modem worker markers and compatible selectors")
     verify(ap.parse_args())
 
 

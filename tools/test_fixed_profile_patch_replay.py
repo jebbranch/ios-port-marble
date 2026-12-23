@@ -221,6 +221,10 @@ def main():
         work = Path(tmp)
         replay_new_files(work, lines)
         if args.profile_source:
+            adsp = "bsd/dev/marble_adsp.c"
+            if (work / adsp).read_bytes() != (args.profile_source / adsp).read_bytes():
+                raise AssertionError("integrated ADSP differs from clean PAS patch replay")
+            lines.append("PASS integrated ADSP matches the complete patch replay")
             replay_profile(work, args.profile_source, lines)
     print("\n".join(lines))
 
