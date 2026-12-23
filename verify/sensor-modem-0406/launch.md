@@ -25,3 +25,8 @@ request, preserve the raw ring locally, and record the HFSX postcheck.
 
 The existing low metadata address ownership limitation remains unresolved.
 This run tests the independent reset path after the unchanged PAS4 sequence.
+
+This handoff records the preboot state. The completed [result](result.md)
+uses the operator's clarification that automatic return to Android or
+Recovery passes. The host observed Android, and the operator confirmed no
+phone operation during the run.

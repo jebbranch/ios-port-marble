@@ -1,0 +1,13 @@
+{
+  "raw_region_bytes": 4198400,
+  "ring_total": 79267,
+  "ring_sequence": 15,
+  "raw_ring_sha256": "b83984d886d0271c87a0725850a6448e9a4511597c53bfd00e7f0f106dfd8e8d",
+  "decoded_log_bytes": 79267,
+  "decoded_log_sha256": "385326e67b1a32ac7ee902a584d4bf81f693d8b01bcca434b0652d19403e4e64",
+  "raw_decoded_bytes_match": true,
+  "postcheck_header_match": true,
+  "hfsx_geometry_valid": true,
+  "observed_state": "device",
+  "return_target_accepted": true
+}

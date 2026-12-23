@@ -84,6 +84,9 @@ bash scripts/boot_one.sh images/<img> <label>
 5. **拉完 ring 先对身份**：`grep -m1 -o "marbletime=[0-9]*" logs/ring-<label>.txt`
    必须等于本轮 build log 的 `marbletime`。不等 ⇒ panic/早复位没写 ring，
    `pull_logs.sh` 会静默返回上一轮。
+6. **自动复位接受回到 Android 或 Recovery**。如需验证自动复位，核对内核复位
+   见证、实际返回状态、人工干预记录和 HFSX/ring 后检。Recovery 是取日志的便利
+   入口，不是额外成功条件，不得因为设备自行回到 Android 就判失败或要求重跑。
 
 ## 3. 补丁纪律
 

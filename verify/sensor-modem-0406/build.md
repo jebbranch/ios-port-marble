@@ -7,10 +7,11 @@ The release identity and the run-specific `xnu-kernel` manifest matched.
 · [Frozen criteria](criteria.md) · [Static report](static-preflight.json)
 · [Memory audit](memory-gate.txt)
 
-**No device boot.** The last observed state after 0405 was Recovery. Modem
-budget remains 5/500. Check the live device again before a future authorized
-run. Low metadata ownership is still unproven, so the offline memory audit
-continues to report `boot_approval=false`.
+The offline build described here preceded the completed single device run.
+See the [passing device result](result.md), with modem budget now 6/500.
+The operator accepts an automatic return to Android or Recovery. Low metadata
+ownership is still unproven, so the offline memory audit continues to report
+`boot_approval=false`.
 
 ## Candidate
 
@@ -48,8 +49,8 @@ Offsets below are relative to that symbol.
 
 The worker starts after the synchronous PAS probe. It provides no protection
 against an earlier stall. The RESET log records intent. Only an unaided
-return to Recovery establishes the device outcome. MPSS ready and cellular
-service remain separate questions.
+return to Android or Recovery establishes the device outcome. MPSS ready
+and cellular service remain separate questions.
 
 ## Offline replay
 
@@ -70,7 +71,7 @@ raw ring stay local.
 ## Scoring a future device run
 
 The original scorer could accept a synthetic 0406 log with just the ADB
-state `recovery`. The local update after #542 checks the [frozen device
+state `recovery`. The local update after #542 checks the [device
 criteria](criteria.md#device-verdict) separately from the log sequence.
 It does not change the kernel, image or 0405 verdict.
 
@@ -78,6 +79,8 @@ Use the actual ADB state for `OBSERVED_STATE`. Record `RETURN_MODE` as
 `unaided` only when the device returned on its own, `manual` after a power-key
 restart, or `unknown` if uncertain. This observation must come from the
 operator. ADB and the PSCI marker alone cannot establish it.
+Both Android (`device`) and Recovery (`recovery`) are accepted return targets.
+The postcheck must match that observed state.
 
 Use the matching text and raw captures from `scripts/pull_logs.sh` for
 `RING` and `RAW_RING`. Set `POSTCHECK` to the read-only JSON produced by
@@ -92,12 +95,16 @@ python3 -I tools/check_modem_lifecycle_ring.py "$RING" \
 ```
 
 `reset_requested` records the ordered ARM and RESET markers. The overall
-`passed` verdict also requires a successful lifecycle, unaided Recovery,
-valid HFSX geometry and free space, a matching raw ring header and a
+`passed` verdict also requires a successful lifecycle, an unaided return to
+Android or Recovery, valid HFSX geometry and free space, a matching raw ring header and a
 byte-for-byte match between the ring window and the log. Missing evidence
 leaves the partial results available and fails the overall verdict.
 
 All 12 local tests passed, including the private 0405 capture and its
 postcheck. The saved 0405 verdict reproduced byte for byte. Synthetic 0406
 CLI controls rejected a manual or unknown restart, missing evidence and
-an edited log of the same length. No 0406 device data was used.
+an edited log of the same length. These original offline controls used no
+0406 device data. The accepted return targets and the completed run are
+documented in the current criteria and device result.
+The corrected scorer passes 13 local tests and scores the completed Android
+return successfully. The saved 0405 verdict still reproduces byte for byte.

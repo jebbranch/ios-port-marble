@@ -43,11 +43,11 @@ def check(lines, state="recovery", report=REPORT, **kwargs):
     return score("\r\n".join(lines), report, stamp, state, **kwargs)
 
 
-def capture(lines):
+def capture(lines, state="recovery"):
     data = "\r\n".join(lines).encode()
     size = 4 << 20
     header = struct.pack("<8sIIQQ", b"SWEETLOG", 1, size, len(data), 7)
-    return dict(postcheck=dict(POST, pre_ring_total=len(data), pre_ring_sequence=7),
+    return dict(postcheck=dict(POST, state=state, pre_ring_total=len(data), pre_ring_sequence=7),
                 raw=header.ljust(4096, b"\0") + data.ljust(size, b"\0"))
 
 
@@ -74,10 +74,14 @@ class RingTest(unittest.TestCase):
         self.assertTrue(result["lifecycle_passed"])
         self.assertFalse(result["passed"])
         self.assertEqual(result["errors"], ["expected one automatic PSCI reset at end of ring"])
+        result["ring"] = str(REAL.relative_to(ROOT))
+        expected = ROOT / "verify/sensor-modem-0405/ring-verdict.json"
+        self.assertEqual((json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode(),
+                         expected.read_bytes())
 
     @unittest.skipUnless(REAL.is_file() and RAW.is_file(), "private 0405 capture is not checked in")
     def test_real_postcheck(self):
-        self.assertIsNone(postcheck_error(POST, RAW.read_bytes(), REAL.read_bytes()))
+        self.assertIsNone(postcheck_error(POST, RAW.read_bytes(), REAL.read_bytes(), "recovery"))
 
     def test_worker_reset(self):
         lifecycle = START + LOADS + [AUTH, ACCEPT]
@@ -102,14 +106,26 @@ class RingTest(unittest.TestCase):
         self.assertFalse(stale["passed"])
 
     def test_unaided_return(self):
-        evidence = capture(WORKER_GOOD)
-        for state, mode in (("recovery", "unaided"), ("recovery", "manual"),
-                            ("recovery", "unknown"), ("unknown", "unaided"), ("device", "unaided")):
-            with self.subTest(state=state, mode=mode):
-                result = check(WORKER_GOOD, state, WORKER, return_mode=mode, **evidence)
-                self.assertTrue(result["ring_passed"] and result["postcheck_passed"])
-                self.assertEqual(result["passed"], (state, mode) == ("recovery", "unaided"))
-                self.assertEqual(result["automatic_reset"], result["passed"])
+        for state in ("recovery", "device"):
+            evidence = capture(WORKER_GOOD, state)
+            for mode in ("unaided", "manual", "unknown"):
+                with self.subTest(state=state, mode=mode):
+                    result = check(WORKER_GOOD, state, WORKER, return_mode=mode, **evidence)
+                    self.assertTrue(result["ring_passed"] and result["postcheck_passed"])
+                    self.assertEqual(result["passed"], mode == "unaided")
+                    self.assertEqual(result["automatic_reset"], result["passed"])
+
+    def test_return_state_matches_postcheck(self):
+        for observed, captured in (("device", "recovery"), ("recovery", "device"),
+                                   ("unknown", "recovery"), ("unknown", "device"),
+                                   ("unknown", "unknown")):
+            with self.subTest(observed=observed, captured=captured):
+                result = check(WORKER_GOOD, observed, WORKER, return_mode="unaided",
+                               **capture(WORKER_GOOD, captured))
+                self.assertTrue(result["ring_passed"])
+                self.assertFalse(result["postcheck_passed"])
+                self.assertFalse(result["automatic_reset"])
+                self.assertFalse(result["passed"])
 
     def test_worker_selectors(self):
         for extra in ("", " ufslogsecs=2", " marblepasq=1", " marblelog=1", " marblepasq"):
@@ -177,10 +193,10 @@ class RingTest(unittest.TestCase):
             self.assertFalse(check([fault] + GOOD)["passed"])
         for lines in (GOOD[:-1], GOOD + END[-1:], GOOD + ["after reset"]):
             self.assertFalse(check(lines)["passed"])
-        for state in ("device", "unknown"):
-            result = check(GOOD, state)
-            self.assertTrue(result["ring_passed"])
-            self.assertFalse(result["passed"])
+        self.assertTrue(check(GOOD, "device")["passed"])
+        result = check(GOOD, "unknown")
+        self.assertTrue(result["ring_passed"])
+        self.assertFalse(result["passed"])
 
 
 if __name__ == "__main__":

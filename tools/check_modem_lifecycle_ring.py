@@ -29,17 +29,18 @@ def args_for(text, key):
     return re.findall(rf"(?<!\S){key}=(\S+)", text)
 
 
-def postcheck_error(post, raw, decoded):
-    """Bind the read-only Recovery postcheck to the exact bytes being scored."""
+def postcheck_error(post, raw, decoded, return_state):
+    """Bind the postcheck to the observed return state and exact ring bytes."""
     if not isinstance(post, dict) or raw is None:
         return "0406 requires a device postcheck and raw ring"
     free = post.get("hfs_free_blocks")
     if (post.get("passed") is not True or post.get("device_writes") is not False
-            or post.get("product") != "marble" or post.get("state") != "recovery"
+            or post.get("product") != "marble" or return_state not in ("recovery", "device")
+            or post.get("state") != return_state
             or post.get("hfs_signature") != "HX" or post.get("hfs_block_size") != 4096
             or post.get("hfs_total_blocks") != 4194304
             or type(free) is not int or not 0 < free < post["hfs_total_blocks"]):
-        return "invalid Recovery HFSX postcheck"
+        return "invalid HFSX postcheck or observed return-state mismatch"
     capacity = 4 << 20
     if len(raw) != 4096 + capacity:
         return "incomplete raw ring region"
@@ -145,17 +146,17 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
         errors.append("unexpected failure shutdown")
 
     ring_passed = not errors
-    if return_state != "recovery":
-        errors.append(f"Recovery return not confirmed (observed {return_state})")
+    if return_state not in ("recovery", "device"):
+        errors.append(f"Android/Recovery return not confirmed (observed {return_state})")
     automatic_reset = reset
     if worker:
         # A PSCI marker records intent. ADB alone cannot exclude a power-key restart.
         if return_mode != "unaided":
-            errors.append(f"unaided Recovery return not confirmed (observed {return_mode})")
-        issue = postcheck_error(postcheck, raw, decoded)
+            errors.append(f"unaided Android/Recovery return not confirmed (observed {return_mode})")
+        issue = postcheck_error(postcheck, raw, decoded, return_state)
         if issue:
             errors.append(issue)
-        automatic_reset = (reset and identity and return_state == "recovery"
+        automatic_reset = (reset and identity and return_state in ("recovery", "device")
                            and return_mode == "unaided" and issue is None)
     result = {
         "passed": not errors, "ring_passed": ring_passed, "lifecycle_passed": lifecycle_passed,

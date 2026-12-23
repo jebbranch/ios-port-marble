@@ -1,0 +1,33 @@
+{
+  "device": "<your-device>",
+  "label": "modem-pas-0406-ci542",
+  "boot_command_count": 1,
+  "boot_started_utc": "2026-12-23T15:53:53.840361+00:00",
+  "image_sha256": "3332da6cb598c6217288f128fe3b17d3c83811a2fc4fdffc1b3fb40d1d872cf9",
+  "marbletime": 1798008600,
+  "postboot_reboot_commands": 0,
+  "return_mode": "unaided",
+  "state_observations": [
+    {
+      "utc": "2026-12-23T15:53:57.841393+00:00",
+      "seconds_after_boot_command": 3.88,
+      "adb_state": "unavailable"
+    },
+    {
+      "utc": "2026-12-23T15:56:11.940625+00:00",
+      "seconds_after_boot_command": 137.982,
+      "adb_state": "device"
+    }
+  ],
+  "boot_finished_utc": "2026-12-23T15:53:57.800162+00:00",
+  "fastboot_exit_code": 0,
+  "fastboot_output": "Sending 'boot.img' (156740 KB)                     OKAY [  3.665s]\nBooting                                            OKAY [  0.109s]\nFinished. Total time: 3.813s\n",
+  "returned_utc": "2026-12-23T15:56:11.941307+00:00",
+  "returned_state": "device",
+  "return_mode_source": "operator confirmed no phone operation during this run",
+  "accepted_return_states": [
+    "device",
+    "recovery"
+  ],
+  "operator_clarification": "Automatic return to Android or Recovery passes. Recovery is an optional log collection destination."
+}

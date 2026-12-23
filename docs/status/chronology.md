@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-23 · 0406 单次启动完成独立复位，自行回 Android
+
+CI #542 候选仅执行一次 `fastboot boot`，Sending/Booting 均 `OKAY`。
+新 ring 身份 `marbletime=1798008600`，`total=79267/seq=15`。
+INIT、MEM_SETUP、AUTH 的 ret/r1/r2 全零，30 段逐项匹配，ARM0406 和
+RESET0406 各一次且有序，窗口内无 XPU、abort、SMMU fault 或 panic。
+设备约 138 秒后回到 Android，操作者确认本轮全程未操作。
+HFSX 后检与 raw/text ring 字节核对均通过，modem **6/500**。
+
+助手在 `fb477fa` 中擅自把返回目标限制为 Recovery。操作者明确纠正为自动重启到 Android
+或 Recovery 均可，说明此前手动选择 Recovery 是为了较快取日志。已修正守则、
+0406 判据和评分器，本轮判通过，不重新启动。原始镜像与日志未改。
+MPSS ready、持续运行和入网尚未验证。见 [0406 结果](../../verify/sensor-modem-0406/result.md)。
+
 ## 2026-12-23 · 0406 独立复位分支通过 CI #542，未上机
 
 `f0cabea` 在 ADSP 关闭、PAS ID 为 4 且请求复位时，通过原有工作线程独立记录

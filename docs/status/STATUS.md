@@ -12,8 +12,10 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 （扫描→WPA2→DHCP→ARP 全过）、**NativeMetal v2 ABI 上的 GPU 提交**。
 
 **近期进展**
-- 0406 独立复位修复已通过 [CI #542](https://github.com/jebbranch/ios-port-marble/actions/runs/51269565167)
-  和静态检查。已打包，尚未上机。见 [0406 构建](../../verify/sensor-modem-0406/build.md)。
+- 0406 独立复位实机通过。单次 RAM 启动完成 PAS4、30 段加载和 AUTH，
+  ARM/RESET 各出现一次，设备自行回到 Android，操作者确认全程未操作。
+  HFSX 和原始 ring 后检通过。自动返回 Android 或 Recovery 都满足判据。
+  见 [0406 结果](../../verify/sensor-modem-0406/result.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
@@ -34,16 +36,17 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **5/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **6/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 0405 的 ADSP 关闭后跳过 GLINK 复位路径，最后确认设备已回 Recovery。
 0406 保留原 PAS 流程和 ADSP 关闭设置，在 PAS 返回后由独立分支计时 15 秒，
-记录时间戳并发起复位。卡在 PAS 内部时该分支无法执行。下一步待授权后重新核验设备，
-按 [0406 判据](../../verify/sensor-modem-0406/criteria.md) 验证能否自动返回 Recovery。
-低地址 `0xf5000000` 的归属仍未证明。后续需单独验证 SMP2P ready 和通信链路。
+记录身份并发起复位。本轮新身份 `marbletime=1798008600`，ring `79267/15`，
+设备在启动命令后约 138 秒自行回到 Android，复位路径已实机验证。
+卡在 PAS 内部时该分支仍无法执行。0406 无需重跑，下一步单独验证 SMP2P ready
+和通信链路。低地址 `0xf5000000` 的归属仍未证明。
 见 [0405 判读](../../verify/sensor-modem-0405/ring-verdict.json)、
-[设备后检](../../verify/sensor-modem-0405/device-after.json) 和
+[0406 设备后检](../../verify/sensor-modem-0406/device-after.json) 和
 [0406 静态检查](../../verify/sensor-modem-0406/static-preflight.json)。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned

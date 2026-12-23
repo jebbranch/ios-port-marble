@@ -1,9 +1,13 @@
 # 0406 · Standalone reset after PAS4 with ADSP disabled
 
-**Offline candidate only.** Stop before device testing. Modem budget is 5/500.
-If separately authorized, this candidate uses one RAM-only boot. Do not repeat
-a failed run without analyzing the ring. Use the existing read-only HFSX and
-ring preflight immediately before any future boot.
+**One authorized RAM-only run completed.** Modem budget is 6/500.
+See the [device result](result.md). Do not repeat this completed run.
+Use the existing read-only HFSX and ring preflight before future candidates.
+
+The operator clarified that an automatic return to **Android or Recovery**
+passes the return requirement. The assistant's earlier Recovery-only wording
+added an unsupported restriction. This correction changes the accepted return
+target, with the image, log identity and PAS/reset evidence preserved.
 
 The single change under test is the reset path. Use the same ADT, firmware
 blob, PAS4 sequence and boot selectors as [0405](../sensor-modem-0405/criteria.md).
@@ -22,7 +26,8 @@ ring and no exclusive `marblepasq` selector.
 - The UFS PAS call is synchronous. The worker runs only once it returns.
   This addresses the skipped GLINK tail. It cannot reset a device stuck
   inside PAS or before worker startup. The 15-second delay starts at ARM,
-  not at fastboot or power-on. Recovery is observed separately from PSCI.
+  not at fastboot or power-on. The returned system is observed separately
+  from PSCI.
 
 ## Device verdict
 
@@ -42,9 +47,11 @@ ring and no exclusive `marblepasq` selector.
 
    Reject any second PSCI reset. Concurrent ordinary log lines can follow
    RESET while the worker syncs and yields to the log writer for 100 ms.
-4. Require an **unaided** return to Recovery and a successful HFSX and ring
-   postcheck. A manual restart fails the automatic return requirement even
-   with a complete ring. Record the observed ADB state separately.
+4. Require an **unaided** return to **Android or Recovery** and a successful
+   HFSX and ring postcheck. Record Android as ADB state `device` and Recovery
+   as `recovery`. Either target passes. A manual restart fails the automatic
+   return requirement even with a complete ring. The postcheck must describe
+   the same observed return state and captured ring.
 5. No modemst/persist operation, NV, live RMTFS or radio test. The metadata
    address `0xf5000000` still lacks ABL-to-XNU ownership proof. These markers
    do not measure MPSS ready, sustained execution or cellular service.
