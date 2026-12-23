@@ -6,6 +6,14 @@
 
 ---
 
+## 2026-12-23 · 旧镜像与缓存清理后，0405 候选和已验证基线完整
+
+本地工作区和数据盘两处项目目录合计减少约 12.57 GiB。保留了 `images/` 下四个启动镜像、
+0394 复用输入、0396 集成基线和 `out/pas-init-0405-ci539/` 下的 CI #541 候选。
+四个启动镜像及 0405 的内核、固件包、payload 与启动镜像均已核对 SHA-256。
+复跑旧轮次检查时，可从工作区根目录用 `work/archive/cleanup-20261223/restore.py`
+按原路径还原已清理的打包中间件。清单和恢复说明仅保存在同一份本地归档内。
+
 ## 2026-12-22 · 0405 PAS4 lifecycle candidate staged (awaiting device test)
 
 0405 adds the Linux-referenced PAS4 lifecycle after the already verified INIT-only probe:
