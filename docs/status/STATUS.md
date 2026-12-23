@@ -511,7 +511,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | 🟡 MPSS 认证通过 | 0405 实测 PAS 4 AUTH 成功。未验证 ready、入网或信号。自动复位修复已过 CI，待上机。低 PA 归属未证。 |
+| 基带 / modem | 🟡 MPSS 认证及自动复位通过 | 0406 完成 PAS 4 AUTH 并自行回到 Android，HFSX/ring 后检通过。下一步观测 SMP2P ready，入网或信号尚未验证。低 PA 归属未证。 |
 | 传感器 / SLPI | 🟡 协议层仅主机可用 | 已固定外部分支 commit 并原样导入 SSC/QMI codec；strict + ASan/UBSan 主机测试覆盖 framing、SUID、report/sample/proximity 与畸形边界。未接入内核、SLPI transport/firmware、IOHID 或 CoreMotion；运行态仍未开始 |
 
 0396 同轮查询 PAS 12 也返回 `x0=0,x1=0`；这只表示 TZ 报告该 PAS 不支持，
