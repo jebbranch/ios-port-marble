@@ -6,6 +6,15 @@
 
 ---
 
+## 2026-12-23 · 0406 独立复位分支通过 CI #542，未上机
+
+`f0cabea` 在 ADSP 关闭、PAS ID 为 4 且请求复位时，通过原有工作线程独立记录
+ARM0406 和 RESET0406，不再依赖 GLINK。PAS 探针本身逐字节未变。
+36 组分支测试、8 组本地日志测试、CI、产物反汇编和静态核验通过。
+镜像 `marbletime=1798008600`，重复打包哈希一致。设备未再次启动，modem **5/500**。
+见 [构建记录](../../verify/sensor-modem-0406/build.md) 和
+[冻结判据](../../verify/sensor-modem-0406/criteria.md)。
+
 ## 2026-12-23 · 0405 实机通过 MPSS 认证，未触发自动复位
 
 CI #541 单次 RAM 启动，`marbletime=1797981600`。INIT、MEM_SETUP、AUTH 都返回零，
