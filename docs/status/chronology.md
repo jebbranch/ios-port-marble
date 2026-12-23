@@ -6,6 +6,13 @@
 
 ---
 
+## 2026-12-23 · 0405 实机通过 MPSS 认证，未触发自动复位
+
+CI #541 单次 RAM 启动，`marbletime=1797981600`。INIT、MEM_SETUP、AUTH 都返回零，
+30 段与 MDT 逐项一致。ADSP 关闭时没有进入 GLINK，日志没有 PSCI 复位记录，
+按冻结判据整轮失败。设备已回 Recovery，HFSX 后检通过。modem 累计 **5/500**。
+本轮未验证 MPSS ready 和入网。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
+
 ## 2026-12-23 · 旧镜像与缓存清理后，0405 候选和已验证基线完整
 
 本地工作区和数据盘两处项目目录合计减少约 12.57 GiB。保留了 `images/` 下四个启动镜像、

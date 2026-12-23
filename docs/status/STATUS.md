@@ -5,13 +5,15 @@
 
 ## 一句话
 
-> 更新：2026-12-22。逐轮记录见 [`chronology.md`](chronology.md) 顶部三段。
+> 更新至 2026-12-23。逐轮记录见 [`chronology.md`](chronology.md)。
 
 **现在能跑**：SpringBoard / 设置（CPU 软件渲染，黑色撕裂仍在）、触摸 + 按键、
 UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi 底层
 （扫描→WPA2→DHCP→ARP 全过）、**NativeMetal v2 ABI 上的 GPU 提交**。
 
-**本轮新拿到**（12-21 晚 → 12-22）：
+**近期进展**
+- 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
+  没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
   `MARBLE GPU LIVE1 calls=7011/7011 sub=1731/1731`（前提是 0396 集成内核）。
 - CI 线闭环：`#525` 因回归测试自身缺陷失败 → 修测试 `4878eb0` → `#526` 7m16s 全绿。
@@ -26,22 +28,18 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   证据：[`0404c result`](../../verify/sensor-modem-0404c/result.md)。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（0405 PAS4 MEM_SETUP → PT_LOAD/BSS → AUTH lifecycle 候选已完成 CI #541 和静态门，
-正等待这一步上机；低 PA ownership 仍未证明）、
+基带（已认证并释放 MPSS，尚未观测到 ready，未验证入网）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **4/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **5/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
-0405 已通过 CI #541、补丁重放、profile host gate、严格 lifecycle sanitizer host test，
-并生成静态通过的 Android boot-v4 镜像。判据预期 INIT/MEM_SETUP/30 个 load/AUTH 成功，
-MPSS 保持运行后自动复位。设备目前在 Recovery，HFSX 与 pre-ring 检查通过。
-下一步正是单次 RAM-only 0405 MPSS lifecycle diagnostic。`0xf5000000` ownership
-仍未证明，这个已知风险已在冻结判据中明确记录。构建哈希、CI identity、镜像静态门与
-实时设备前检见 [`0405 build`](../../verify/sensor-modem-0405/build.md)、
-[`0405 static preflight`](../../verify/sensor-modem-0405/static-preflight.json)、
-[`0405 device preflight`](../../verify/sensor-modem-0405/device-preflight.json)。
+0405 复位判据失败。ADSP 关闭后跳过 GLINK 复位路径，设备现已回 Recovery。
+下一步单独修复 PAS4 诊断的自动复位，保持 ADSP 关闭。低地址 `0xf5000000` 的归属
+仍未证明。后续要单独验证 SMP2P ready 和通信链路。
+见 [0405 判读](../../verify/sensor-modem-0405/ring-verdict.json) 和
+[设备后检](../../verify/sensor-modem-0405/device-after.json)。
 
 0403 已完成一个安全的 modem slice：纯 QMI/RMTFS codec 只处理 caller-owned
 file catalog/window，strict Clang、ASan/UBSan、clean replay 和 7 项 host gate
@@ -56,7 +54,7 @@ RMTFS ready、PAS ready 或 modem ready 证据。#528 暴露的 profile host stu
 [`0404 criteria`](../../verify/sensor-modem-0404/criteria.md) 和
 [`0404 static preflight`](../../verify/sensor-modem-0404/static-preflight.json)。
 候选使用 Android 实测的低 CMA 地址 `0xf5000000`，成功后立即 `PAS_SHUTDOWN`。
-静态门通过，但 `ownership_proven=false`，因此现在停在需要设备测试之前。
+静态门通过，但 `ownership_proven=false`，当时停在上机前，后续结果见 0404b 至 0405。
 
 `tools/ci_replay.sh` 也已修正：历史 `work/chain-tree` 若缺少迁移后的文件，或包含
 未落成编号补丁的直接编辑，不再被当成当前 patch series 的 byte-for-byte oracle。
@@ -505,7 +503,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | 🟠 TZ 不支持 PAS 4 | 0396 identity-matched ring 中 INFO 可用，PAS 4 返回 `x0=0,x1=0`；无固件 bring-up。低 PA ownership 和其他启动门仍未证，不尝试认证绕过 |
+| 基带 / modem | 🟡 MPSS 认证通过 | 0405 实测 PAS 4 AUTH 成功。未验证 ready、入网或信号。自动复位待修复，低 PA 归属未证。 |
 | 传感器 / SLPI | 🟡 协议层仅主机可用 | 已固定外部分支 commit 并原样导入 SSC/QMI codec；strict + ASan/UBSan 主机测试覆盖 framing、SUID、report/sample/proximity 与畸形边界。未接入内核、SLPI transport/firmware、IOHID 或 CoreMotion；运行态仍未开始 |
 
 0396 同轮查询 PAS 12 也返回 `x0=0,x1=0`；这只表示 TZ 报告该 PAS 不支持，

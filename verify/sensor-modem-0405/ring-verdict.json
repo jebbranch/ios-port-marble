@@ -1,0 +1,22 @@
+{
+  "passed": false,
+  "ring_passed": false,
+  "lifecycle_passed": true,
+  "errors": [
+    "expected one automatic PSCI reset at end of ring"
+  ],
+  "image_sha256": "55a86ee62c70aab1b6044758227a605015d8cbe738afc97538bb62085041707f",
+  "marbletime": "1797981600",
+  "identity_match": true,
+  "loaded_segments": 30,
+  "automatic_reset": false,
+  "return_state": "recovery",
+  "cleanup": "not-required",
+  "ownership_status": "unproven-known-risk",
+  "init": "MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0",
+  "mem_setup": "MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0",
+  "auth": "MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0",
+  "fail_shutdown": null,
+  "pas_id": 4,
+  "ring": "logs/ring-modem-pas-0405-ci541.txt"
+}
