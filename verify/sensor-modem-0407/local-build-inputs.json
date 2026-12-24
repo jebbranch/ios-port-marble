@@ -1,0 +1,20 @@
+{
+  "device_access": false,
+  "source_revision": "65be9da8b2b09d6e0ec6c539121823839dc58a46",
+  "source_baseline_revision": "629edf1c7586d3d3d59f4668c2ed245aabc89075",
+  "patch_sha256": "de0cf41890ed74f812489aa8c988cbc4714695576b7b756a1f2c8b71a55aa9a8",
+  "build_script_sha256": "39651572e2610c543c4d1d4690be03eae8cb2939724b2fa8c1445e6773ad9474",
+  "toolchain": "Apple clang version 15.0.0 (clang-1500.0.40.1)",
+  "sdk_version": "14.0",
+  "target": "DEVELOPMENT ARM64 MARBLE",
+  "ios_platform_macro": true,
+  "MARBLE_XNU_IOS_TARGET": 1,
+  "MARBLE_WIFI_EMBEDDED": false,
+  "BUILD_LTO": 0,
+  "BUILD_WERROR": 0,
+  "kernel_build_date": "Wed Dec 23 16:28:59 UTC 2026",
+  "source_files_match_author": true,
+  "ready_host_test_passed": true,
+  "ready_host_test_log_sha256": "bbc620de76201749af1695d5ce6ce623ab7a030f78efbccd7df9875fc2b0af1e",
+  "build_log": "/Volumes/\u6570\u636e\u76d8/marble-wifi-20261201.zooEQTtT/modem-0407-local/build.log"
+}

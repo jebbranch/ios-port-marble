@@ -59,6 +59,12 @@ def fw_entries(data):
 
 
 def verify(args):
+    if args.local_commit:
+        require(args.ci_run is None and args.ci_commit is None,
+                "local build identity cannot carry a CI identity")
+    else:
+        require(args.ci_run is not None and args.ci_commit,
+                "provide the CI identity or --local-commit")
     raw = args.raw_kernel.read_bytes()
     kernel = args.kernel.read_bytes()
     require(raw.count(CNTP) == 1, "raw kernel must have one CNTP_CTL instruction")
@@ -81,6 +87,14 @@ def verify(args):
         lifecycle_markers += (
             b"MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u",
             b"MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u",
+        )
+    if args.ready_observation:
+        require(args.worker_reset, "--ready-observation requires --worker-reset")
+        lifecycle_markers += (
+            b"MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u",
+            b"MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u",
+            b"MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x",
+            b"MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u",
         )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
@@ -124,6 +138,9 @@ def verify(args):
         stamps = [w.split("=", 1)[1] for w in cmdline.split() if w.startswith("marbletime=")]
         require(len(stamps) == 1 and stamps[0].isdigit() and 0 < int(stamps[0]) < 2**32,
                 "0406 needs a single nonzero 32-bit marbletime")
+    if args.ready_observation:
+        require([w for w in cmdline.split() if w.startswith("marblemodemready=")]
+                == ["marblemodemready=1"], "0407 requires one marblemodemready=1")
     # The frozen profile keeps its existing ADSP bring-up selector.  0404's
     # modem probe is gated by marblemodempas=<pas id>; 4 = MPSS, 99 = negative
     # control that TrustZone is expected to refuse.
@@ -249,6 +266,15 @@ def verify(args):
     }
     if args.worker_reset:
         report["modem_reset_path"] = "pas4-worker-0406"
+    if args.local_commit:
+        del report["ci_run"], report["ci_commit"]
+        report.update(build_source="local", source_commit=args.local_commit)
+    if args.ready_observation:
+        report["modem_ready_observation"] = {
+            "smem_pa": "0x80900000", "smem_bytes": 0x200000,
+            "pid": [0, 1], "inbound_item": 435,
+            "window_ms": 15000, "interval_ms": 100, "readonly": True,
+        }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -259,12 +285,15 @@ def main():
     for name in ("raw-kernel", "kernel", "payload", "fwblob", "shim", "image", "out"):
         ap.add_argument("--" + name, type=Path, required=True)
     ap.add_argument("--expected-cmdline", required=True)
-    ap.add_argument("--ci-run", type=int, required=True)
-    ap.add_argument("--ci-commit", required=True)
+    ap.add_argument("--ci-run", type=int)
+    ap.add_argument("--ci-commit")
+    ap.add_argument("--local-commit", help="source commit for a local full build")
     ap.add_argument("--lifecycle", action="store_true",
                     help="require 0405 MEM_SETUP and AUTH_AND_RESET markers")
     ap.add_argument("--worker-reset", action="store_true",
                     help="require both 0406 modem worker markers and compatible selectors")
+    ap.add_argument("--ready-observation", action="store_true",
+                    help="require the read-only 0407 markers and selector")
     verify(ap.parse_args())
 
 

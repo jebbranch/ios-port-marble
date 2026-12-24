@@ -51,6 +51,7 @@ static uint32_t scm_cmd[8];
 static uint32_t scm_arginfo[8];
 static uint64_t scm_arg0[8], scm_arg1[8], scm_arg2[8];
 static unsigned scm_calls;
+READY_HOOK_DECLARATIONS
 
 static void test_dsb(void) {}
 static int PE_parse_boot_argn(const char *name, void *out, unsigned size) {
@@ -122,6 +123,7 @@ static void build_fw(void) {
 static void reset(void) {
   fail_init=fail_memsetup=fail_auth=fail_load_copy=0; copy_calls=zero_calls=scm_calls=0;
   memset(copy_dst,0,sizeof(copy_dst)); memset(zero_dst,0,sizeof(zero_dst)); memset(scm_cmd,0,sizeof(scm_cmd));
+  READY_HOOK_RESET
 }
 int main(void) {
   build_fw();
@@ -133,24 +135,30 @@ int main(void) {
   assert(copy_calls==3 && copy_dst[2]==MODEM_LOAD_PA && copy_len[2]==4);
   assert(zero_calls==2 && zero_dst[0]==MODEM_LOAD_PA+4 && zero_len[0]==0xffc);
   assert(zero_dst[1]==0x9edff000ull && zero_len[1]==0x1000);
+  READY_SUCCESS_ASSERT
 
   reset(); selected_pas=99; marble_modem_pas_probe();
   assert(scm_calls==1 && scm_cmd[0]==1 && scm_arg0[0]==99);
   assert(copy_calls==2 && zero_calls==0);
+  READY_PAS99_ASSERT
 
   reset(); selected_pas=4; fail_init=1; marble_modem_pas_probe();
   assert(scm_calls==1 && scm_cmd[0]==1 && copy_calls==2 && zero_calls==0);
+  READY_EARLY_ASSERT
 
   reset(); fail_memsetup=1; marble_modem_pas_probe();
   assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==6);
   assert(copy_calls==2 && zero_calls==0);
+  READY_EARLY_ASSERT
 
   reset(); fail_load_copy=1; marble_modem_pas_probe();
   assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==6);
   assert(copy_calls==3 && zero_calls==0);
+  READY_EARLY_ASSERT
 
   reset(); fail_auth=1; marble_modem_pas_probe();
   assert(scm_calls==4 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==5 && scm_cmd[3]==6);
+  READY_AUTH_FAILURE_ASSERT
   puts("PASS: PAS4 INIT -> MEM_SETUP -> PT_LOAD/BSS -> AUTH, failure shutdown cleanup");
   return 0;
 }
@@ -237,6 +245,7 @@ static void sa_pas_psci_reset(void) {
 }
 static void sa_pas_query(int mode) { assert(mode == query); }
 static int sa_pas_should_reset(int reboot) { return reboot == 1; }
+READY_RESET_OBSERVER
 RESET_HELPERS
 static void worker(void) {
     int enabled = 0, pas_query = 0, reboot = 0;
@@ -267,6 +276,47 @@ int main(void) {
 '''
 
 
+READY_HOOK_DECLARATIONS = r'''
+static unsigned ready_prepare_calls, ready_capture_calls, ready_phases[3];
+static unsigned sa_modem_ready_auth;
+static void sa_modem_ready_capture(unsigned phase) {
+  assert(ready_capture_calls < 3);
+  if (phase == 0) assert(scm_calls == 0 && copy_calls == 2 && !zero_calls);
+  else if (phase == 1) assert(scm_calls == 2 && copy_calls == 3 && zero_calls == 2);
+  else if (phase == 2) assert(scm_calls == 3 && !fail_auth && sa_modem_ready_auth == 1);
+  else assert(0);
+  ready_phases[ready_capture_calls++] = phase;
+}
+static void sa_modem_ready_prepare(void) {
+  assert(selected_pas == 4 && scm_calls == 0 && copy_calls == 2);
+  ready_prepare_calls++;
+  sa_modem_ready_capture(0);
+}
+'''
+
+
+def lifecycle_harness(block):
+    """Mock new observation hooks while checking their PAS ordering."""
+    ready = "sa_modem_ready_prepare" in block
+    replacements = {
+        "0405_FUNCTION": block,
+        "READY_HOOK_DECLARATIONS": READY_HOOK_DECLARATIONS if ready else "",
+        "READY_HOOK_RESET": ("ready_prepare_calls = ready_capture_calls = sa_modem_ready_auth = 0; "
+                             "memset(ready_phases, 0xff, sizeof(ready_phases));") if ready else "",
+        "READY_SUCCESS_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 3 && "
+                                 "ready_phases[0] == 0 && ready_phases[1] == 1 && ready_phases[2] == 2);") if ready else "",
+        "READY_PAS99_ASSERT": "assert(!ready_prepare_calls && !ready_capture_calls);" if ready else "",
+        "READY_EARLY_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 1 && "
+                               "ready_phases[0] == 0 && !sa_modem_ready_auth);") if ready else "",
+        "READY_AUTH_FAILURE_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 2 && "
+                                      "ready_phases[1] == 1 && !sa_modem_ready_auth);") if ready else "",
+    }
+    result = HARNESS
+    for key, value in replacements.items():
+        result = result.replace(key, value)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -286,7 +336,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="marble-pas-lifecycle-") as tmp:
         source = Path(tmp) / "test.c"
         exe = Path(tmp) / "test"
-        source.write_text(HARNESS.replace("0405_FUNCTION", block))
+        source.write_text(lifecycle_harness(block))
         subprocess.run([
             "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
             "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
@@ -304,6 +354,12 @@ def main():
         ], check=True)
         subprocess.run([str(zero_exe)], check=True)
 
+        if "MARBLE MODEM ARM0406:" not in text:
+            if "MARBLE MODEM OBS0407:" in text:
+                raise SystemExit("0407 observation source lacks the reset worker")
+            print("PASS: legacy 0405 lifecycle source; no 0406 reset worker to exercise")
+            return
+
         # Exercise the actual early returns. A boot flag or marker alone
         # cannot prove that the reset function is reached with ADSP off.
         helpers = text[text.index("static void\nsa_pas_reset_after_query(void)"):
@@ -313,7 +369,10 @@ def main():
         reset_source = Path(tmp) / "test-reset.c"
         reset_exe = Path(tmp) / "test-reset"
         reset_source.write_text(RESET_HARNESS.replace("RESET_HELPERS", helpers)
-                                .replace("WORKER_DISPATCH", dispatch))
+                                .replace("WORKER_DISPATCH", dispatch)
+                                .replace("READY_RESET_OBSERVER", (
+                                    "static void sa_modem_ready_observe(unsigned ms) { sa_wait(ms); }"
+                                    if "sa_modem_ready_observe" in helpers else "")))
         subprocess.run([
             "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
             "-fsanitize=address,undefined", "-fno-sanitize-recover=all",

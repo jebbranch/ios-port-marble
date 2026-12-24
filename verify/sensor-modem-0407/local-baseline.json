@@ -1,0 +1,21 @@
+{
+  "device_access": false,
+  "dxb_revision": "663906528d1cd5ea8fde7de6f16de73db9511549",
+  "xnu_upstream_revision": "1b191cb58250d0705d8a51287127505aa4bc0789",
+  "source_root": "/Volumes/\u6570\u636e\u76d8/marble-wifi-20261201.zooEQTtT/modem-0407-local/dxb/xnu",
+  "kdk": "/Volumes/\u6570\u636e\u76d8/marble-wifi-20261201.zooEQTtT/kdk-13.5/KDK_13.5_22G74.kdk/KDK.pkg/Payload",
+  "ios_target": true,
+  "marble_adsp_matches_0406": true,
+  "repository_skips": [
+    "0172-marble-shm-plain-physical.patch",
+    "0361-marble-ioclass-fallback-scope.patch",
+    "0362-marble-accel-single-name.patch",
+    "0363-marble-accel-scalar-and-type.patch"
+  ],
+  "baseline_commit": "629edf1c7586d3d3d59f4668c2ed245aabc89075",
+  "repository_patch_count": 379,
+  "staging_script_count": 3,
+  "patch_manifest_sha256": "9f12057a7d766dd353bac7f3dafa9e67448aff13e24468c43100ab59ff797d00",
+  "preparation_log_sha256": "aaf9567f97c0d544f03c7a86d079cebdf55c8b58a958d8d1ab97f370ffb11236",
+  "preparation_recovery": "HTTPS staging timed out. An early collector omitted 0366b and the skip gate rejected the replay. The collector now includes lettered suffixes, and a fresh clone replay succeeded using SSH for GitHub. The failed tree and log remain local."
+}

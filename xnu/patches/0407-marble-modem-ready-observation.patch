@@ -1,0 +1,395 @@
+diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
+index 61f80d1..02c0762 100644
+--- a/bsd/conf/files.arm64
++++ b/bsd/conf/files.arm64
+@@ -28,6 +28,7 @@ bsd/dev/marble_prelink.c	standard
+ bsd/dev/marble_metal_install.c	standard
+ bsd/dev/marble_mdt.c	standard
+ bsd/dev/marble_qcom_ipc.c	standard
++bsd/dev/marble_modem_ready.c	standard
+ bsd/dev/QcomGlink.c	standard
+ bsd/dev/QcomQrtr.c	standard
+ bsd/dev/QcomRmtfs.c	standard
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index be66166..3293647 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -34,6 +34,7 @@
+ #include <arm/memory_types.h>
+ #include <vm/pmap.h>
+ #include <vm/vm_kern.h>
++#include "marble_modem_ready.h"
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
+@@ -42,6 +43,7 @@ extern kern_return_t thread_terminate(thread_t);
+ void marble_adsp_init(void);
+ void marble_glink_probe(void);
+ void marble_modem_pas_probe(void);
++static void sa_modem_ready_observe(unsigned);
+ extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
+ extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
+ extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
+@@ -380,7 +382,7 @@ sa_modem_reset_if_requested(int adsp)
+ 	if (n > 0 && n < (int)sizeof(line)) {
+ 		marble_log_append(line, n);
+ 	}
+-	sa_wait(wait_ms);
++	sa_modem_ready_observe(wait_ms);
+ 	n = snprintf(line, sizeof(line),
+ 	    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u\n", stamp);
+ 	if (n > 0 && n < (int)sizeof(line)) {
+@@ -573,9 +575,105 @@ sa_read_phys(void *dst, uint64_t pa, uint32_t want)
+ 	return 0;
+ }
+ 
+-/* PAS-only MPSS probe: initialize metadata, then shut down; never load, auth,
+- * reset, map SMEM or ring IPCC. The low address is the Android CMA candidate,
+- * outside XNU's high contiguous DRAM aperture. */
++/* Read-only MPSS SMP2P observation. The mapping is never used for stores. */
++static vm_offset_t sa_modem_smem_win;
++static marble_smem_t sa_modem_smem;
++static marble_modem_ready_track_t sa_modem_ready_track;
++static marble_modem_ready_snapshot_t sa_modem_ready_last;
++static unsigned sa_modem_ready_requested, sa_modem_ready_auth, sa_modem_ready_seq;
++
++static void
++sa_modem_ready_capture(unsigned phase)
++{
++	marble_modem_ready_snapshot_t snap;
++	char line[224];
++	int n;
++
++	if (!sa_modem_smem_win) return;
++	(void)marble_modem_ready_snapshot(&sa_modem_smem, &snap);
++	if (phase == 1) marble_modem_ready_track_init(&sa_modem_ready_track, &snap);
++	if (phase >= 2) marble_modem_ready_track_sample(&sa_modem_ready_track, &snap);
++	unsigned seq = sa_modem_ready_seq++;
++	/* Keep phase witnesses and transitions. The summary counts every poll. */
++	if (phase != 3 || memcmp(&snap, &sa_modem_ready_last, sizeof(snap)) != 0) {
++		n = snprintf(line, sizeof(line),
++		    "MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u\n",
++		    phase, seq, snap.rc, snap.part_offset, snap.part_size, snap.cacheline,
++		    snap.uncached_free, snap.cached_free, snap.item_offset, snap.item_size);
++		if (n > 0 && n < (int)sizeof(line)) marble_log_append(line, n);
++		n = snprintf(line, sizeof(line),
++		    "MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x\n",
++		    phase, seq, snap.header[0], snap.header[1], snap.header[2],
++		    snap.header[3], snap.header[4], snap.index, snap.value);
++		if (n > 0 && n < (int)sizeof(line)) marble_log_append(line, n);
++	}
++	sa_modem_ready_last = snap;
++}
++
++static void
++sa_modem_ready_prepare(void)
++{
++	int enabled = 0, adsp = 0, reboot = 0, n;
++	char line[192];
++	unsigned stamp = 0;
++	const uint64_t smem_pa = 0x80900000ull;
++	const vm_size_t smem_size = 0x200000;
++
++	(void)PE_parse_boot_argn("marblemodemready", &enabled, sizeof(enabled));
++	(void)PE_parse_boot_argn("marbleadsp", &adsp, sizeof(adsp));
++	(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
++	if (enabled != 1 || adsp != 0 || reboot != 1) return;
++	sa_modem_ready_requested = 1;
++	(void)PE_parse_boot_argn("marbletime", &stamp, sizeof(stamp));
++	sa_modem_smem_win = sa_win_alloc(smem_size);
++	if (sa_modem_smem_win) {
++		pmap_remove(kernel_pmap, sa_modem_smem_win, sa_modem_smem_win + smem_size);
++		pmap_map(sa_modem_smem_win, (vm_offset_t)smem_pa,
++		    (vm_offset_t)(smem_pa + smem_size), VM_PROT_READ, VM_WIMG_IO);
++		sa_modem_smem.base = (volatile uint8_t *)sa_modem_smem_win;
++		sa_modem_smem.size = (uint32_t)smem_size;
++	}
++	n = snprintf(line, sizeof(line),
++	    "MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u\n",
++	    (unsigned long long)smem_pa, (unsigned)smem_size,
++	    sa_modem_smem_win ? 0 : ENOMEM, stamp);
++	if (n > 0 && n < (int)sizeof(line)) marble_log_append(line, n);
++	sa_modem_ready_capture(0); /* inherited before INIT */
++}
++
++static void
++sa_modem_ready_observe(unsigned wait_ms)
++{
++	const unsigned interval_ms = 100;
++	char line[192];
++	int n;
++
++	if (!sa_modem_ready_requested) {
++		sa_wait(wait_ms);
++		return;
++	}
++	/* Run after the UFS log writer starts, inside the existing reset wait. */
++	for (unsigned elapsed = 0; elapsed < wait_ms; ) {
++		unsigned step = wait_ms - elapsed;
++		if (step > interval_ms) step = interval_ms;
++		sa_wait(step);
++		elapsed += step;
++		if (sa_modem_ready_auth) sa_modem_ready_capture(3);
++	}
++	n = snprintf(line, sizeof(line),
++	    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u\n",
++	    sa_modem_ready_track.samples, sa_modem_ready_track.valid_samples,
++	    sa_modem_ready_track.saw_clear, sa_modem_ready_track.fresh_ready,
++	    sa_modem_ready_track.fatal_seen, sa_modem_ready_auth, interval_ms, wait_ms);
++	if (n > 0 && n < (int)sizeof(line)) marble_log_append(line, n);
++	if (sa_modem_smem_win) {
++		sa_win_free(sa_modem_smem_win, 0x200000);
++		sa_modem_smem_win = 0;
++		sa_modem_smem.base = NULL;
++	}
++}
++
++/* MPSS PAS lifecycle. Optional 0407 observations only read SMEM. */
+ void
+ marble_modem_pas_probe(void)
+ {
+@@ -677,6 +775,7 @@ marble_modem_pas_probe(void)
+ 	printf("MARBLE MODEM PASQ0405: hash piece missing\n"); return;
+ 
+ metadata_ready:
++	if (pas == 4) sa_modem_ready_prepare();
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+ 	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
+ 	    MODEM_META_PA, 0, 0, &r1, &r2);
+@@ -727,12 +826,15 @@ metadata_ready:
+ 		    i, p->paddr, (unsigned long long)dst, p->filesz, p->memsz);
+ 	}
+ 
++	sa_modem_ready_capture(1); /* baseline immediately before AUTH */
+ 	ret = sa_scm_retry64(0x02, 0x05, 0x01, (uint64_t)(unsigned)pas,
+ 	    0, 0, 0, &r1, &r2);
+ 	printf("MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx\n",
+ 	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
+ 	if (ret != 0 || r1 != 0) goto fail_shutdown;
+ 	printf("MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running\n");
++	sa_modem_ready_auth = 1;
++	sa_modem_ready_capture(2);
+ 	return;
+ 
+ fail_shutdown:
+diff --git a/bsd/dev/marble_modem_ready.c b/bsd/dev/marble_modem_ready.c
+new file mode 100644
+index 0000000..eda137f
+--- /dev/null
++++ b/bsd/dev/marble_modem_ready.c
+@@ -0,0 +1,160 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "marble_modem_ready.h"
++
++#include <string.h>
++
++static void
++ready_read_barrier(void)
++{
++#if defined(__aarch64__) && defined(KERNEL)
++	__asm__ volatile("dmb oshld" ::: "memory");
++#else
++	__asm__ volatile("" ::: "memory");
++#endif
++}
++
++static int
++ready_locate(const marble_smem_t *smem, marble_modem_ready_snapshot_t *out)
++{
++	marble_smem_partition_t part;
++	int rc = marble_smem_partition(smem, 0, 1, &part);
++	if (rc) {
++		return rc;
++	}
++	out->part_offset = part.offset;
++	out->part_size = part.size;
++	out->cacheline = part.cacheline;
++	out->uncached_free = marble_smem_read32(smem, part.offset + 12);
++	out->cached_free = marble_smem_read32(smem, part.offset + 16);
++	rc = marble_smem_find(smem, &part, MARBLE_MODEM_READY_ITEM,
++	    &out->item_offset, &out->item_size);
++	if (rc) {
++		return rc;
++	}
++	/* The SMP2P codec operates on the full 16-entry object. Validate its
++	 * extent and alignment here before exposing a pointer to that codec. */
++	if ((out->item_offset & 3u) ||
++	    out->item_size < MARBLE_SMP2P_ITEM_BYTES ||
++	    out->item_offset > smem->size ||
++	    out->item_size > smem->size - out->item_offset ||
++	    out->item_offset < part.offset ||
++	    out->item_offset - part.offset > part.size ||
++	    out->item_size > part.size - (out->item_offset - part.offset)) {
++		return MARBLE_MODEM_READY_ITEM_RANGE;
++	}
++	return MARBLE_MODEM_READY_OK;
++}
++
++static int
++ready_same_location(const marble_modem_ready_snapshot_t *a,
++    const marble_modem_ready_snapshot_t *b)
++{
++	return a->part_offset == b->part_offset && a->part_size == b->part_size &&
++	       a->cacheline == b->cacheline &&
++	       a->uncached_free == b->uncached_free && a->cached_free == b->cached_free &&
++	       a->item_offset == b->item_offset && a->item_size == b->item_size;
++}
++
++static void
++ready_copy_words(const marble_smem_t *smem, uint32_t offset,
++    uint32_t words[MARBLE_SMP2P_ITEM_BYTES / sizeof(uint32_t)])
++{
++	for (uint32_t i = 0; i < MARBLE_SMP2P_ITEM_BYTES / sizeof(uint32_t); i++) {
++		words[i] = marble_smem_read32(smem, offset + i * sizeof(uint32_t));
++	}
++}
++
++int
++marble_modem_ready_snapshot(const marble_smem_t *smem,
++    marble_modem_ready_snapshot_t *out)
++{
++	uint32_t first[MARBLE_SMP2P_ITEM_BYTES / sizeof(uint32_t)];
++	uint32_t second[MARBLE_SMP2P_ITEM_BYTES / sizeof(uint32_t)];
++	marble_modem_ready_snapshot_t check;
++	marble_smp2p_t edge;
++	int rc;
++
++	if (!out) {
++		return MARBLE_MODEM_READY_ARGUMENT;
++	}
++	memset(out, 0, sizeof(*out));
++	out->index = -1;
++	out->rc = MARBLE_MODEM_READY_ARGUMENT;
++	if (!smem || !smem->base || ((uintptr_t)smem->base & 3u) ||
++	    smem->size < 0x2000 || (smem->size & 0xfffu)) {
++		return out->rc;
++	}
++	ready_read_barrier();
++	rc = ready_locate(smem, out);
++	if (rc) {
++		out->rc = rc;
++		return rc;
++	}
++	ready_copy_words(smem, out->item_offset, first);
++	memcpy(out->header, first, sizeof(out->header));
++	ready_read_barrier();
++	memset(&check, 0, sizeof(check));
++	rc = ready_locate(smem, &check);
++	if (rc || !ready_same_location(out, &check)) {
++		out->rc = MARBLE_MODEM_READY_UNSTABLE;
++		return out->rc;
++	}
++	ready_copy_words(smem, check.item_offset, second);
++	ready_read_barrier();
++	memset(&check, 0, sizeof(check));
++	rc = ready_locate(smem, &check);
++	if (rc || !ready_same_location(out, &check) ||
++	    memcmp(first, second, sizeof(first))) {
++		out->rc = MARBLE_MODEM_READY_UNSTABLE;
++		return out->rc;
++	}
++	if (marble_smp2p_check_in(first, 0, 1)) {
++		out->rc = MARBLE_MODEM_READY_HEADER;
++		return out->rc;
++	}
++	memset(&edge, 0, sizeof(edge));
++	edge.in = first;
++	edge.local_pid = 0;
++	edge.remote_pid = 1;
++	out->index = marble_smp2p_find_in(&edge, "slave-kernel");
++	if (out->index < 0) {
++		out->rc = MARBLE_MODEM_READY_NO_ENTRY;
++		return out->rc;
++	}
++	out->value = marble_smp2p_in_value(&edge, out->index);
++	out->rc = MARBLE_MODEM_READY_OK;
++	return out->rc;
++}
++
++void
++marble_modem_ready_track_init(marble_modem_ready_track_t *track,
++    const marble_modem_ready_snapshot_t *preauth)
++{
++	if (!track) {
++		return;
++	}
++	memset(track, 0, sizeof(*track));
++	if (preauth && preauth->rc == MARBLE_MODEM_READY_OK) {
++		track->saw_clear = !(preauth->value & MARBLE_MODEM_READY_BIT);
++	}
++}
++
++void
++marble_modem_ready_track_sample(marble_modem_ready_track_t *track,
++    const marble_modem_ready_snapshot_t *sample)
++{
++	if (!track || !sample) {
++		return;
++	}
++	track->samples++;
++	if (sample->rc != MARBLE_MODEM_READY_OK) {
++		return;
++	}
++	track->valid_samples++;
++	track->fatal_seen |= !!(sample->value & MARBLE_MODEM_FATAL_BIT);
++	if (!(sample->value & MARBLE_MODEM_READY_BIT)) {
++		track->saw_clear = 1;
++	} else if (track->saw_clear) {
++		track->fresh_ready = 1;
++	}
++}
+diff --git a/bsd/dev/marble_modem_ready.h b/bsd/dev/marble_modem_ready.h
+new file mode 100644
+index 0000000..3076751
+--- /dev/null
++++ b/bsd/dev/marble_modem_ready.h
+@@ -0,0 +1,49 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef _BSD_DEV_MARBLE_MODEM_READY_H_
++#define _BSD_DEV_MARBLE_MODEM_READY_H_
++
++#include "marble_qcom_ipc.h"
++
++#define MARBLE_MODEM_READY_ITEM 435u
++#define MARBLE_MODEM_READY_BIT (1u << 1)
++#define MARBLE_MODEM_FATAL_BIT (1u << 0)
++
++enum {
++	MARBLE_MODEM_READY_OK = 0,
++	MARBLE_MODEM_READY_ARGUMENT = -20,
++	MARBLE_MODEM_READY_ITEM_RANGE = -21,
++	MARBLE_MODEM_READY_UNSTABLE = -22,
++	MARBLE_MODEM_READY_HEADER = -23,
++	MARBLE_MODEM_READY_NO_ENTRY = -24,
++};
++
++typedef struct {
++	int rc;
++	uint32_t part_offset, part_size, cacheline;
++	uint32_t uncached_free, cached_free;
++	uint32_t item_offset, item_size;
++	uint32_t header[5];
++	int index;
++	uint32_t value;
++} marble_modem_ready_snapshot_t;
++
++typedef struct {
++	uint32_t samples, valid_samples;
++	uint32_t saw_clear, fresh_ready, fatal_seen;
++} marble_modem_ready_track_t;
++
++/* No allocations, writes to SMEM, physical mapping, IPCC or waits. A valid
++ * snapshot means two observations agreed, without a remote sequence lock.
++ * The caller owns the mapping and must bound this work in time. */
++int marble_modem_ready_snapshot(const marble_smem_t *,
++    marble_modem_ready_snapshot_t *);
++
++/* Only a valid pre-AUTH clear bit or a valid post-AUTH clear sample can
++ * establish the clear side of a subsequent ready edge. Missing/invalid
++ * baseline data never establishes freshness. */
++void marble_modem_ready_track_init(marble_modem_ready_track_t *,
++    const marble_modem_ready_snapshot_t *);
++void marble_modem_ready_track_sample(marble_modem_ready_track_t *,
++    const marble_modem_ready_snapshot_t *);
++
++#endif

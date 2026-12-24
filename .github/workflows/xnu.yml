@@ -36,6 +36,11 @@ on:
       - "tools/test_fixed_profile_patch_replay.py"
       - "tools/test_marble_profile.py"
       - "tools/test_marble_modem_lifecycle.py"
+      - "tools/test_marble_modem_ready.py"
+      - "tools/test_marble_modem_ready_glue.py"
+      - "tools/tests/marble_modem_ready_host.c"
+      - "tools/check_modem_ready_ring.py"
+      - "tools/test_modem_ready_ring.py"
       - "tools/check_modem_lifecycle_ring.py"
       - "tools/test_modem_lifecycle_ring.py"
       - "tools/test_pas_query_block.py"
@@ -239,6 +244,9 @@ jobs:
           python3 -I tools/test_marble_modem_lifecycle.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -B tools/test_modem_lifecycle_ring.py
+          python3 -I tools/test_marble_modem_ready.py --source dxb/xnu --ipc-source dxb/xnu
+          python3 -I tools/test_marble_modem_ready_glue.py --source dxb/xnu/bsd/dev/marble_adsp.c
+          python3 -B tools/test_modem_ready_ring.py
           python3 -I tools/test_pas_query_block.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -I tools/test_marble_mdt.py --source dxb/xnu
@@ -331,6 +339,10 @@ jobs:
                    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running" \
                    "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u" \
                    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u" \
+                   "MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u" \
+                   "MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u" \
+                   "MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x" \
+                   "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \
