@@ -2913,19 +2913,19 @@ void shim_main(uint64_t dtb)
 {
 	stage = "xnu";
 	con_image(splash_img, FB_W, FB_H);
-	con_str("SHIM", "marble XNU loader");
+	/* con_str("SHIM", "marble XNU loader"); */
 	if ((uint32_t)(pcm_img_end - pcm_img) != 0) {
 		fill_pcm_low();
-		con_hex2("PCM", "bytes=", (uint32_t)(pcm_img_end - pcm_img),
-		    " at=", (uint32_t)TONE_PA);
+		/* con_hex2("PCM", "bytes=", (uint32_t)(pcm_img_end - pcm_img),
+		    " at=", (uint32_t)TONE_PA); */
 	} else {
 		fill_tone_low();
-		con_str("TONE", "prefilled at 0xa2e00000");
+		/* con_str("TONE", "prefilled at 0xa2e00000"); */
 	}
 
 	uint64_t mmfr0 = rsr("id_aa64mmfr0_el1");
-	con_hex2("MMFR0", "lo=", (uint32_t)mmfr0, "tg16=", (mmfr0 >> 20) & 0xf);
-	con_hex2("MIDR", "el1=", (uint32_t)rsr("midr_el1"), "mpidr=", (uint32_t)rsr("mpidr_el1"));
+	/* con_hex2("MMFR0", "lo=", (uint32_t)mmfr0, "tg16=", (mmfr0 >> 20) & 0xf); */
+	/* con_hex2("MIDR", "el1=", (uint32_t)rsr("midr_el1"), "mpidr=", (uint32_t)rsr("mpidr_el1")); */
 	if (((mmfr0 >> 20) & 0xf) == 0) {
 		con_str("MMFR0", "NO 16K GRANULE ON BOOT CPU");
 		delay_ms(30000);
