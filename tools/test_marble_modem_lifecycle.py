@@ -311,6 +311,30 @@ def lifecycle_harness(block):
         "READY_AUTH_FAILURE_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 2 && "
                                       "ready_phases[1] == 1 && !sa_modem_ready_auth);") if ready else "",
     }
+    if "sa_modem_glink_prepare" in block:
+        replacements["READY_HOOK_DECLARATIONS"] += r"""
+static int sa_modem_active_requested = 1, sa_modem_glink_requested = 1;
+static int stage, refuse;
+static int sa_modem_active_prepare(void) {
+  assert(!stage && !scm_calls && ready_prepare_calls == 1);
+  stage = 1;
+  return refuse == 1;
+}
+static int sa_modem_glink_prepare(void) {
+  assert(stage == 1 && !scm_calls);
+  stage = 2;
+  return refuse == 2;
+}
+"""
+        replacements["READY_HOOK_RESET"] += " stage = 0;"
+        replacements["READY_SUCCESS_ASSERT"] += " assert(stage == 2);"
+        replacements["READY_PAS99_ASSERT"] += " assert(!stage);"
+        replacements["READY_AUTH_FAILURE_ASSERT"] += r"""
+  for (refuse = 1; refuse <= 2; ++refuse) {
+    reset(); marble_modem_pas_probe();
+    assert(stage == refuse && !scm_calls && ready_capture_calls == 1);
+  }
+"""
     result = HARNESS
     for key, value in replacements.items():
         result = result.replace(key, value)

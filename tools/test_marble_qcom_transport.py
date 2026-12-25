@@ -31,6 +31,8 @@ def main():
     args = ap.parse_args()
     build_and_run(args.source, "glink", root / "tools/tests/marble_glink_host.c")
     build_and_run(args.source, "qrtr", root / "tools/tests/marble_qrtr_host.c")
+    if (args.source / "bsd/dev/marble_modem_dms.h").exists():
+        build_and_run(args.source, "qrtr", root / "tools/tests/marble_modem_dms_host.c")
     print("PASS: strict GLINK/QRTR/QMI transport host tests (ASan/UBSan)")
 
 

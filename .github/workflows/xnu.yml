@@ -39,6 +39,8 @@ on:
       - "tools/test_marble_modem_ready.py"
       - "tools/test_marble_modem_active.py"
       - "tools/test_marble_modem_ready_glue.py"
+      - "tools/tests/marble_modem_glue_peer.h"
+      - "tools/tests/marble_modem_dms_host.c"
       - "tools/tests/marble_modem_ready_host.c"
       - "tools/check_modem_ready_ring.py"
       - "tools/test_modem_ready_ring.py"
@@ -341,13 +343,18 @@ jobs:
                    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running" \
                    "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u" \
                    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u" \
-                   "MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u" \
+                   "MARBLE MODEM OBS0408: smem=%#llx size=%#x pid=0/1 in=435 active=%d readonly=%d map_rc=%d marbletime=%u" \
+                   "MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x" \
                    "MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u" \
                    "MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x" \
                    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u" \
                    "MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d" \
                    "MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u" \
                    "MARBLE MODEM QRTR0411: started=%d services=%d glink-up=%d" \
+                   "MARBLE MODEM IPCC0414: send=%#x id=%#x kicks=%u data=%u drop=%u unknown=%u" \
+                   "MARBLE MODEM QRTR0414: hello=%u/%u node=%u rx=%u tx=%u bad=%u refused=%u full=%u dms=%u uim=%u nas=%u" \
+                   "MARBLE MODEM DMS0414: sent=%u match=%u ok=%u mode=%u err=%u txn=%u port=%u refused=%u bad=%u stale=%u timeout=%u" \
+                   "MARBLE MODEM GLINK0414: rx=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msg=%u/%u seen=%u/%u/%u/%u last=%u/%u/%#x ch=%u,%u,%u,%u,%u,%u broken=%u" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \

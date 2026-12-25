@@ -1,0 +1,566 @@
+diff --git a/bsd/dev/QcomGlink.c b/bsd/dev/QcomGlink.c
+index 2aebfaf..af1beac 100644
+--- a/bsd/dev/QcomGlink.c
++++ b/bsd/dev/QcomGlink.c
+@@ -316,14 +316,17 @@ static int receive_one(QcomGlink *g)
+     rx_peek(&g->rx, 0, m, 8);
+     const uint16_t cmd = (uint16_t)(m[0] | m[1] << 8), param1 = (uint16_t)(m[2] | m[3] << 8);
+     const uint32_t param2 = le32(m + 4);
++    g->last_rx_cmd = cmd; g->last_rx_param1 = param1; g->last_rx_param2 = param2;
+     QcomGlinkChannel *c;
+     switch (cmd) {
+     case QCOM_GLINK_VERSION:
++        g->rx_version++;
+         if (param1 == GLINK_VERSION_1) g->features &= param2;
+         if (param1 && command(g, QCOM_GLINK_VERSION_ACK, GLINK_VERSION_1, g->features)) return 0;
+         g->version_agreed = param1 != 0;
+         break;
+     case QCOM_GLINK_VERSION_ACK:
++        g->rx_version_ack++;
+         if (param1 == GLINK_VERSION_1 && param2 != g->features) {
+             g->features &= param2;
+             if (command(g, QCOM_GLINK_VERSION, GLINK_VERSION_1, g->features)) return 0;
+@@ -331,6 +334,7 @@ static int receive_one(QcomGlink *g)
+         g->version_agreed = param1 != 0;
+         break;
+     case QCOM_GLINK_OPEN: {
++        g->rx_open++;
+         const uint32_t n = param2 & 0xffff;
+         if (n > g->rx.length || n == 0) return QcomGlinkCorrupt;
+         if (avail < 8 + n) return 0;
+@@ -376,6 +380,7 @@ static int receive_one(QcomGlink *g)
+         return 1;
+     }
+     case QCOM_GLINK_OPEN_ACK:
++        g->rx_open_ack++;
+         if ((c = by_lcid(g, param1)) && c->open_sent == 1) c->open_acked = 1;
+         break;
+     case QCOM_GLINK_CLOSE:
+diff --git a/bsd/dev/QcomGlink.h b/bsd/dev/QcomGlink.h
+index aae007f..4b53a94 100644
+--- a/bsd/dev/QcomGlink.h
++++ b/bsd/dev/QcomGlink.h
+@@ -74,6 +74,9 @@ typedef struct {
+     QcomGlinkChannel channel[QCOM_GLINK_MAX_CHANNELS];
+     /* Counters for the log. */
+     uint32_t rx_messages, tx_messages, rx_data, unknown_opens, dropped;
++    uint16_t last_rx_cmd, last_rx_param1;
++    uint32_t last_rx_param2;
++    uint32_t rx_version, rx_version_ack, rx_open, rx_open_ack;
+     /* Remote OPEN may precede the local client's registration. */
+     struct {char name[QCOM_GLINK_NAME]; uint16_t rcid; uint8_t used;} pending_open[QCOM_GLINK_MAX_CHANNELS];
+     char last_unknown[QCOM_GLINK_NAME];
+diff --git a/bsd/dev/QcomQrtr.c b/bsd/dev/QcomQrtr.c
+index c0b204e..74aa838 100644
+--- a/bsd/dev/QcomQrtr.c
++++ b/bsd/dev/QcomQrtr.c
+@@ -88,7 +88,8 @@ static void remote_server(QcomQrtr *q, const uint8_t *w, int add)
+         q->remote[i] = q->remote[--q->remote_count];
+         return;
+     }
+-    if (!add || q->remote_count == QCOM_QRTR_MAX_REMOTE) return;
++    if (!add) return;
++    if (q->remote_count == QCOM_QRTR_MAX_REMOTE) {q->remote_overflow++; return;}
+     q->remote[q->remote_count].service = service; q->remote[q->remote_count].instance = instance;
+     q->remote[q->remote_count].node = node; q->remote[q->remote_count].port = port;
+     q->remote_count++;
+diff --git a/bsd/dev/QcomQrtr.h b/bsd/dev/QcomQrtr.h
+index b61e378..dd3f9d3 100644
+--- a/bsd/dev/QcomQrtr.h
++++ b/bsd/dev/QcomQrtr.h
+@@ -16,7 +16,7 @@ extern "C" {
+ #define QCOM_QRTR_PORT_CTRL 0xfffffffeu
+ #define QCOM_QRTR_NODE_BROADCAST 0xffffffffu
+ #define QCOM_QRTR_MAX_LOCAL 4u
+-#define QCOM_QRTR_MAX_REMOTE 32u
++#define QCOM_QRTR_MAX_REMOTE 256u
+ 
+ enum {
+     QCOM_QRTR_DATA = 1, QCOM_QRTR_HELLO = 2, QCOM_QRTR_BYE = 3, QCOM_QRTR_NEW_SERVER = 4, QCOM_QRTR_DEL_SERVER = 5,
+@@ -39,7 +39,7 @@ struct QcomQrtr {
+     struct {uint32_t service, instance, port; QcomQrtrReceive receive; void *context;} local[QCOM_QRTR_MAX_LOCAL];
+     uint32_t local_count;
+     struct {uint32_t service, instance, node, port;} remote[QCOM_QRTR_MAX_REMOTE];
+-    uint32_t remote_count;
++    uint32_t remote_count, remote_overflow;
+     /* counters for the log */
+     uint32_t rx_packets, rx_data, rx_bad, rx_unrouted, tx_packets, tx_refused, resumes_sent;
+ };
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index e227aff..9574b9f 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -37,7 +37,7 @@
+ #include "marble_modem_ready.h"
+ #include "marble_modem_active.h"
+ #include "marble_modem_glink.h"
+-#include "QcomQrtr.h"
++#include "marble_modem_dms.h"
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
+@@ -593,11 +593,12 @@ static volatile uint32_t *sa_modem_mutex, *sa_modem_ipcc;
+ static marble_modem_active_result_t sa_modem_active_result;
+ static QcomGlink sa_modem_glink;
+ static marble_modem_glink_result_t sa_modem_glink_result;
+-static int sa_modem_glink_requested, sa_modem_glink_prepared, sa_modem_glink_retried;
++static int sa_modem_glink_requested, sa_modem_glink_prepared;
+ static QcomQrtr sa_modem_qrtr;
+ static QcomGlinkChannel *sa_modem_ipcrtr;
+ static uint8_t sa_modem_ipcrtr_storage[4 * 4096];
+-static int sa_modem_qrtr_started, sa_modem_qrtr_services;
++static marble_modem_dms_t sa_modem_dms;
++#define SA_MODEM_IPCC_SEND_ID 0x0cu
+ 
+ 
+ static int
+@@ -629,7 +630,9 @@ sa_modem_active_ring(void *context, uint32_t id)
+ {
+ 	(void)context;
+ 	if (!sa_modem_ipcc) return -1;
+-	*sa_modem_ipcc = id;
++	/* Order the shared-memory writes before the MPSS notification. */
++	__asm__ volatile("dsb sy" ::: "memory");
++	sa_modem_ipcc[SA_MODEM_IPCC_SEND_ID / sizeof(*sa_modem_ipcc)] = id;
+ 	__asm__ volatile("dsb sy" ::: "memory");
+ 	return 0;
+ }
+@@ -688,25 +691,68 @@ sa_modem_active_release(void)
+ }
+ 
+ 
+-static int sa_modem_qrtr_send(void *context, const uint8_t *packet, uint32_t length) { (void)context; return sa_modem_ipcrtr ? qcom_glink_send(&sa_modem_glink, sa_modem_ipcrtr, packet, length) : -1; }
+-static void sa_modem_ipcrtr_state(void *context, QcomGlinkChannel *channel, int up) { (void)context; (void)channel; if (up && !sa_modem_qrtr_started) { qcom_qrtr_init(&sa_modem_qrtr, 1, sa_modem_qrtr_send, NULL); qcom_qrtr_start(&sa_modem_qrtr); sa_modem_qrtr_started=1; } }
+-static void sa_modem_ipcrtr_receive(void *context, QcomGlinkChannel *channel, const uint8_t *data, uint32_t length) { (void)context; (void)channel; if (sa_modem_qrtr_started) { (void)qcom_qrtr_receive(&sa_modem_qrtr,data,length); sa_modem_qrtr_services=(int)sa_modem_qrtr.remote_count; } }
++static int
++sa_modem_qrtr_send(void *context, const uint8_t *packet, uint32_t length)
++{
++	(void)context;
++	return qcom_glink_send(&sa_modem_glink, sa_modem_ipcrtr, packet, length);
++}
++
++static void
++sa_modem_ipcrtr_state(void *context, QcomGlinkChannel *channel, int up)
++{
++	(void)context;
++	(void)channel;
++	qcom_qrtr_init(&sa_modem_qrtr, 1, sa_modem_qrtr_send, NULL);
++	marble_modem_dms_reset(&sa_modem_dms);
++	if (up) qcom_qrtr_start(&sa_modem_qrtr);
++}
++
++static void
++sa_modem_ipcrtr_receive(void *context, QcomGlinkChannel *channel,
++    const uint8_t *data, uint32_t length)
++{
++	(void)context;
++	if (channel->up && !qcom_qrtr_receive(&sa_modem_qrtr, data, length))
++		marble_modem_dms_observe(&sa_modem_dms, &sa_modem_qrtr, data, length);
++}
+ 
+ static int
+ sa_modem_glink_prepare(void)
+ {
+-    marble_modem_active_io_t io = { sa_modem_active_lock, sa_modem_active_unlock, sa_modem_active_ring, NULL };
+-    if (!sa_modem_glink_requested || !sa_modem_smem_win) return 0;
+-    int rc = marble_modem_glink_prepare(&sa_modem_smem, &io, &sa_modem_glink, &sa_modem_glink_result);
+-    sa_modem_glink_prepared = (rc == 0);
+-    if (sa_modem_glink_prepared) { QcomGlinkClient c={sa_modem_ipcrtr_state,sa_modem_ipcrtr_receive}; sa_modem_ipcrtr=marble_modem_glink_open_ipcrtr(&sa_modem_glink,&c,NULL,sa_modem_ipcrtr_storage,4096,4); }
+-    printf("MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d\\n",
+-        rc, sa_modem_glink_result.desc_offset, sa_modem_glink_result.desc_size,
+-        sa_modem_glink_result.tx_offset, sa_modem_glink_result.tx_size,
+-        sa_modem_glink_result.rx_offset, sa_modem_glink_result.rx_size,
+-        sa_modem_glink_result.version_sent, sa_modem_glink_result.version_agreed,
+-        sa_modem_glink_result.poll_rc, sa_modem_glink_result.ring_rc);
+-    return rc;
++	marble_modem_active_io_t io = {
++		sa_modem_active_lock, sa_modem_active_unlock, sa_modem_active_ring, NULL
++	};
++	if (!sa_modem_glink_requested || !sa_modem_smem_win) return 0;
++	if (!sa_modem_active_prepared) return MARBLE_MODEM_ACTIVE_ARGUMENT;
++	int rc = marble_modem_glink_prepare(&sa_modem_smem, &io,
++	    &sa_modem_glink, &sa_modem_glink_result);
++	if (!rc) {
++		QcomGlinkClient client = { sa_modem_ipcrtr_state, sa_modem_ipcrtr_receive };
++		sa_modem_ipcrtr = marble_modem_glink_open_ipcrtr(&sa_modem_glink,
++		    &client, NULL, sa_modem_ipcrtr_storage, 4096, 4);
++		if (!sa_modem_ipcrtr) rc = QcomGlinkFull;
++	}
++	sa_modem_glink_prepared = (rc == 0);
++	printf("MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d\n",
++	    rc, sa_modem_glink_result.desc_offset, sa_modem_glink_result.desc_size,
++	    sa_modem_glink_result.tx_offset, sa_modem_glink_result.tx_size,
++	    sa_modem_glink_result.rx_offset, sa_modem_glink_result.rx_size,
++	    sa_modem_glink_result.version_sent, sa_modem_glink_result.version_agreed,
++	    sa_modem_glink_result.poll_rc, sa_modem_glink_result.ring_rc);
++	return rc;
++}
++
++static void
++sa_modem_service_link(void)
++{
++	if (!sa_modem_glink_prepared || sa_modem_ready_track.fatal_seen) return;
++	if (marble_modem_glink_poll(&sa_modem_smem, &sa_modem_glink,
++	    &sa_modem_glink_result) < 0 || !sa_modem_ipcrtr->up) return;
++	/* OPEN_ACK may precede the first usable remote intent. */
++	if (!sa_modem_qrtr.hello_sent) qcom_qrtr_start(&sa_modem_qrtr);
++	if (!sa_modem_ready_last.rc && (sa_modem_ready_last.value & 7u) == 6u)
++		marble_modem_dms_poll(&sa_modem_dms, &sa_modem_qrtr);
+ }
+ 
+ static void
+@@ -792,26 +838,54 @@ sa_modem_ready_observe(unsigned wait_ms)
+ 		if (step > interval_ms) step = interval_ms;
+ 		sa_wait(step);
+ 		elapsed += step;
+-		if (sa_modem_ready_auth) { sa_modem_ready_capture(3); if (sa_modem_glink_prepared) { (void)marble_modem_glink_poll(&sa_modem_smem, &sa_modem_glink, &sa_modem_glink_result); if (!sa_modem_glink_retried && sa_modem_glink.version_agreed) sa_modem_glink_retried = 1; } }
++		if (sa_modem_ready_auth) {
++			sa_modem_ready_capture(3);
++			sa_modem_service_link();
++		}
+ 	}
+ 	if (sa_modem_glink_prepared) {
++		QcomQrtr *q = &sa_modem_qrtr;
++		marble_modem_dms_t *dm = &sa_modem_dms;
++		marble_modem_dms_finish(dm);
+ 		printf("MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u\n",
+-		    sa_modem_glink_retried, sa_modem_glink.version_sent,
++		    sa_modem_glink_result.retried, sa_modem_glink.version_sent,
+ 		    sa_modem_glink.version_agreed, sa_modem_glink_result.poll_rc,
+ 		    sa_modem_glink_result.ring_rc, sa_modem_glink_result.rx_offset,
+ 		    sa_modem_glink_result.rx_size);
+-		printf("MARBLE MODEM QRTR0411: started=%d services=%d glink-up=%d\n", sa_modem_qrtr_started, sa_modem_qrtr_services, sa_modem_ipcrtr ? sa_modem_ipcrtr->up : 0);
+-		if (sa_modem_glink_prepared) {
++		printf("MARBLE MODEM QRTR0411: started=%d services=%d glink-up=%d\n",
++		    (int)q->hello_sent, (int)q->remote_count, (int)sa_modem_ipcrtr->up);
++		printf("MARBLE MODEM IPCC0414: send=%#x id=%#x kicks=%u data=%u drop=%u unknown=%u\n",
++		    0xed18000u + SA_MODEM_IPCC_SEND_ID, MARBLE_MODEM_GLINK_IPCC_ID,
++		    sa_modem_glink_result.kicks, sa_modem_glink.rx_data,
++		    sa_modem_glink.dropped, sa_modem_glink.unknown_opens);
++		printf("MARBLE MODEM QRTR0414: hello=%u/%u node=%u rx=%u tx=%u bad=%u refused=%u full=%u dms=%u uim=%u nas=%u\n",
++		    q->hello_sent, q->hello_received, q->remote_node, q->rx_packets,
++		    q->tx_packets, q->rx_bad, q->tx_refused, q->remote_overflow,
++		    marble_modem_service_port(q, 2), marble_modem_service_port(q, 11),
++		    marble_modem_service_port(q, 3));
++		printf("MARBLE MODEM DMS0414: sent=%u match=%u ok=%u mode=%u err=%u txn=%u port=%u refused=%u bad=%u stale=%u timeout=%u\n",
++		    dm->sent, dm->matched, dm->success, dm->sent ? dm->mode : 255u,
++		    dm->error, dm->txn, dm->port, dm->refused, dm->malformed, dm->stale, dm->timeout);
++		{
+ 			uint32_t txh=0, txt=0, rxh=0, rxt=0;
+ 			if (sa_modem_glink.tx.head) txh=*sa_modem_glink.tx.head;
+ 			if (sa_modem_glink.tx.tail) txt=*sa_modem_glink.tx.tail;
+ 			if (sa_modem_glink.rx.head) rxh=*sa_modem_glink.rx.head;
+ 			if (sa_modem_glink.rx.tail) rxt=*sa_modem_glink.rx.tail;
+-			printf("MARBLE MODEM GLINK0413: rx-data=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msgs=%u/%u chan=%d/%d\n",
++			printf("MARBLE MODEM GLINK0414: rx=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msg=%u/%u seen=%u/%u/%u/%u last=%u/%u/%#x ch=%u,%u,%u,%u,%u,%u broken=%u\n",
+ 			    sa_modem_glink.rx.data ? 1 : 0, txh, txt, rxh, rxt,
+ 			    sa_modem_glink.rx_messages, sa_modem_glink.tx_messages,
++			    sa_modem_glink.rx_version, sa_modem_glink.rx_version_ack,
++			    sa_modem_glink.rx_open, sa_modem_glink.rx_open_ack,
++			    sa_modem_glink.last_rx_cmd, sa_modem_glink.last_rx_param1,
++			    sa_modem_glink.last_rx_param2,
++			    sa_modem_ipcrtr ? sa_modem_ipcrtr->lcid : 0,
++			    sa_modem_ipcrtr ? sa_modem_ipcrtr->rcid : 0,
++			    sa_modem_ipcrtr ? sa_modem_ipcrtr->open_sent : 0,
+ 			    sa_modem_ipcrtr ? sa_modem_ipcrtr->open_acked : 0,
+-			    sa_modem_ipcrtr ? sa_modem_ipcrtr->remote_open : 0);
++			    sa_modem_ipcrtr ? sa_modem_ipcrtr->remote_open : 0,
++			    sa_modem_ipcrtr ? sa_modem_ipcrtr->up : 0,
++			    sa_modem_glink.broken);
+ 		}
+ 	}
+ 	n = snprintf(line, sizeof(line),
+diff --git a/bsd/dev/marble_modem_dms.h b/bsd/dev/marble_modem_dms.h
+new file mode 100644
+index 0000000..ec0366a
+--- /dev/null
++++ b/bsd/dev/marble_modem_dms.h
+@@ -0,0 +1,143 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef _BSD_DEV_MARBLE_MODEM_DMS_H_
++#define _BSD_DEV_MARBLE_MODEM_DMS_H_
++
++#include "QcomQrtr.h"
++
++/* One nonblocking, read-only DMS GET_OPERATING_MODE transaction per link.
++ * The owner serializes all calls and bounds the observation window. */
++#define MARBLE_DMS_PORT 0x4200u
++#define MARBLE_DMS_SERVICE 2u
++#define MARBLE_DMS_GET_MODE 0x002du
++
++typedef struct {
++    uint32_t sent, matched, success, mode, error, port, txn;
++    uint32_t refused, malformed, timeout, stale;
++} marble_modem_dms_t;
++
++static inline uint32_t
++marble_dms_le16(const uint8_t *p)
++{
++    return p[0] | ((uint32_t)p[1] << 8);
++}
++
++static inline uint32_t
++marble_dms_le32(const uint8_t *p)
++{
++    return marble_dms_le16(p) | (marble_dms_le16(p + 2) << 16);
++}
++
++/* Start with zero-initialized storage. Keep the last transaction across links. */
++static inline void
++marble_modem_dms_reset(marble_modem_dms_t *d)
++{
++    uint32_t txn = d->txn;
++    *d = (marble_modem_dms_t){ .mode = 255u, .txn = txn };
++}
++
++static inline uint32_t
++marble_modem_service_port(const QcomQrtr *q, uint32_t service)
++{
++    if (!q || !q->hello_sent || !q->hello_received || q->local_node != 1 ||
++        q->remote_node != 0 || q->remote_count > QCOM_QRTR_MAX_REMOTE) return 0;
++    for (uint32_t i = 0; i < q->remote_count; ++i) {
++        uint32_t port = q->remote[i].port;
++        if (q->remote[i].service == service && q->remote[i].node == 0 &&
++            q->remote[i].instance == 1 && port && port < QCOM_QRTR_PORT_CTRL)
++            return port;
++    }
++    return 0;
++}
++
++/* After GLINK poll. A refused send has queued nothing. Retry only those. */
++static inline void
++marble_modem_dms_poll(marble_modem_dms_t *d, QcomQrtr *q)
++{
++    if (d->sent || d->timeout || d->stale) return;
++    uint32_t port = marble_modem_service_port(q, MARBLE_DMS_SERVICE);
++    if (!port) return;
++    uint32_t txn = (d->txn % 65535u) + 1u;
++    const uint8_t req[QCOM_QMI_HEADER] = {
++        QCOM_QMI_REQUEST, (uint8_t)txn, (uint8_t)(txn >> 8),
++        MARBLE_DMS_GET_MODE, 0, 0, 0
++    };
++    if (qcom_qrtr_send_data(q, MARBLE_DMS_PORT, 0, port, req, sizeof(req))) {
++        ++d->refused;
++        return;
++    }
++    d->port = port;
++    d->txn = txn;
++    d->sent = 1;
++}
++
++/* Observe the original packet AFTER qcom_qrtr_receive. QRTR still owns
++ * confirm_rx flow control. The ephemeral client never advertises a service. */
++static inline void
++marble_modem_dms_observe(marble_modem_dms_t *d, const QcomQrtr *q,
++    const uint8_t *p, uint32_t n)
++{
++    if (!d->sent || d->matched || d->timeout || d->stale) return;
++    if (marble_modem_service_port(q, MARBLE_DMS_SERVICE) != d->port) {
++        d->stale = 1;
++        return;
++    }
++    if (!p || n < QCOM_QRTR_HEADER || marble_dms_le32(p) != 1 ||
++        marble_dms_le32(p + 4) != QCOM_QRTR_DATA ||
++        marble_dms_le32(p + 8) != 0 || marble_dms_le32(p + 12) != d->port ||
++        marble_dms_le32(p + 24) != 1 || marble_dms_le32(p + 28) != MARBLE_DMS_PORT)
++        return;
++    uint32_t len = marble_dms_le32(p + 20);
++    uint32_t avail = n - QCOM_QRTR_HEADER;
++    const uint8_t *body = p + QCOM_QRTR_HEADER;
++    if (len < QCOM_QMI_HEADER || len > avail ||
++        (len != avail && ((len + 3u) & ~3u) != avail)) {
++        ++d->malformed;
++        return;
++    }
++    if (body[0] != QCOM_QMI_RESPONSE || marble_dms_le16(body + 1) != d->txn ||
++        marble_dms_le16(body + 3) != MARBLE_DMS_GET_MODE) return;
++
++    QcomQmiMessage m;
++    uint32_t result = 0, error = 0, mode = 255u;
++    unsigned have_result = 0, have_mode = 0;
++    if (qcom_qmi_parse(body, len, &m) || m.length != len - QCOM_QMI_HEADER)
++        goto bad;
++    for (uint32_t off = 0; off < m.length;) {
++        if (m.length - off < 3) goto bad;
++        uint8_t type = m.tlvs[off];
++        uint32_t size = marble_dms_le16(m.tlvs + off + 1);
++        off += 3;
++        if (size > m.length - off) goto bad;
++        const uint8_t *v = m.tlvs + off;
++        if (type == 2) {
++            if (have_result || size != 4) goto bad;
++            have_result = 1;
++            result = marble_dms_le16(v);
++            error = marble_dms_le16(v + 2);
++        } else if (type == 1) {
++            if (have_mode || size != 1) goto bad;
++            have_mode = 1;
++            mode = v[0];
++        }
++        off += size;
++    }
++    if (!have_result || result > 1 || (result == 0 && (!have_mode || error)) ||
++        (result == 1 && !error)) goto bad;
++    d->matched = 1;
++    d->error = error;
++    if (!result) {
++        d->success = 1;
++        d->mode = mode;
++    }
++    return;
++bad:
++    ++d->malformed;
++}
++
++static inline void
++marble_modem_dms_finish(marble_modem_dms_t *d)
++{
++    if (d->sent && !d->matched && !d->stale) d->timeout = 1;
++}
++
++#endif
+diff --git a/bsd/dev/marble_modem_glink.c b/bsd/dev/marble_modem_glink.c
+index 29f88b9..3d91ba5 100644
+--- a/bsd/dev/marble_modem_glink.c
++++ b/bsd/dev/marble_modem_glink.c
+@@ -1,9 +1,99 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
+ #include "marble_modem_glink.h"
+ #include <string.h>
+-static int ring(void *ctx, uint32_t id) { marble_modem_active_io_t *io=ctx; return io->ring(io->context,id); }
+-static marble_modem_active_io_t glink_io;
+-static void kick(void *ctx) { (void)ring(ctx, (2u << 16)); }
+-int marble_modem_glink_prepare(const marble_smem_t *s,const marble_modem_active_io_t *io,QcomGlink *g,marble_modem_glink_result_t *r){ marble_smem_partition_t p; uint32_t d=0,ds=0,t=0,ts=0,x=0,xs=0; int rc; if(!r||!s||!io||!g){return -1;} memset(r,0,sizeof(*r)); rc=marble_smem_partition(s,0,1,&p); if(rc){r->rc=-31;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_DESC,&d,&ds); if(rc==MARBLE_SMEM_MISSING){if(io->lock(io->context)){r->rc=-32;return r->rc;} rc=marble_smem_alloc(s,&p,MARBLE_MODEM_GLINK_DESC,32); io->unlock(io->context); if(rc&&rc!=MARBLE_SMEM_EXISTS){r->rc=-33;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_DESC,&d,&ds);} if(rc){r->rc=-34;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_TX,&t,&ts); if(rc==MARBLE_SMEM_MISSING){if(io->lock(io->context)){r->rc=-32;return r->rc;} rc=marble_smem_alloc(s,&p,MARBLE_MODEM_GLINK_TX,MARBLE_MODEM_GLINK_TX_BYTES); io->unlock(io->context); if(rc&&rc!=MARBLE_SMEM_EXISTS){r->rc=-33;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_TX,&t,&ts);} if(rc){r->rc=-34;return r->rc;} (void)marble_smem_find(s,&p,MARBLE_MODEM_GLINK_RX,&x,&xs); r->desc_offset=d;r->desc_size=ds;r->tx_offset=t;r->tx_size=ts;r->rx_offset=x;r->rx_size=xs; if(ds<16||ts<0x1000){r->rc=-34;return r->rc;} volatile uint32_t *w=(volatile uint32_t *)(s->base+d); QcomGlinkFifo tx={&w[1],&w[0],s->base+t,ts}, rx={&w[3],&w[2],x?s->base+x:0,xs}; glink_io=*io; qcom_glink_init(g,tx,rx,kick,&glink_io); r->poll_rc=qcom_glink_poll(g); r->ring_rc=0; r->version_sent=g->version_sent; r->version_agreed=g->version_agreed; r->rc=0; return 0; }
+-int marble_modem_glink_poll(const marble_smem_t *s,QcomGlink *g,marble_modem_glink_result_t *r){ static int retried; if(!s||!g||!r)return -1; if(g->version_sent && !g->version_agreed && !retried){ g->version_sent=0; retried=1; } if(!g->rx.data){marble_smem_partition_t p;uint32_t x=0,xs=0;if(!marble_smem_partition(s,0,1,&p)&&!marble_smem_find(s,&p,MARBLE_MODEM_GLINK_RX,&x,&xs)&&xs)qcom_glink_set_rx(g,s->base+x,xs);} r->poll_rc=qcom_glink_poll(g); r->version_sent=g->version_sent;r->version_agreed=g->version_agreed;return r->poll_rc;}
+ 
+-QcomGlinkChannel *marble_modem_glink_open_ipcrtr(QcomGlink *g,const QcomGlinkClient *c,void *ctx,uint8_t *storage,uint32_t size,uint32_t count){ return qcom_glink_channel(g,"IPCRTR",size,count,storage,c,ctx,1); }
++static void
++kick(void *ctx)
++{
++	marble_modem_glink_result_t *r = ctx;
++	int rc = r->io.ring(r->io.context, MARBLE_MODEM_GLINK_IPCC_ID);
++	r->kicks++;
++	if (rc) r->ring_rc = rc;
++}
++
++static int
++local_item(const marble_smem_t *s, const marble_smem_partition_t *p,
++    const marble_modem_active_io_t *io, uint32_t id, uint32_t bytes,
++    uint32_t *offset, uint32_t *size)
++{
++	int rc = marble_smem_find(s, p, id, offset, size);
++	if (rc == MARBLE_SMEM_MISSING) {
++		if (io->lock(io->context)) return MARBLE_MODEM_ACTIVE_LOCK;
++		rc = marble_smem_alloc(s, p, id, bytes);
++		io->unlock(io->context);
++		if (rc && rc != MARBLE_SMEM_EXISTS) return MARBLE_MODEM_ACTIVE_ALLOC;
++		rc = marble_smem_find(s, p, id, offset, size);
++	}
++	return rc ? MARBLE_MODEM_ACTIVE_ITEM : 0;
++}
++
++/* Only MPSS may publish 480. Keep the measured binding for the end-of-window log. */
++static void
++bind_rx(const marble_smem_t *s, QcomGlink *g, marble_modem_glink_result_t *r)
++{
++	marble_smem_partition_t p;
++	uint32_t offset, size;
++	if (g->rx.data || marble_smem_partition(s, 0, 1, &p) ||
++	    marble_smem_find(s, &p, MARBLE_MODEM_GLINK_RX, &offset, &size) ||
++	    size < 32 || (size & 7u)) return;
++	qcom_glink_set_rx(g, s->base + offset, size);
++	r->rx_offset = offset;
++	r->rx_size = size;
++}
++
++static int
++poll_link(QcomGlink *g, marble_modem_glink_result_t *r)
++{
++	r->poll_rc = qcom_glink_poll(g);
++	r->version_sent = g->version_sent;
++	r->version_agreed = g->version_agreed;
++	return r->poll_rc;
++}
++
++int
++marble_modem_glink_prepare(const marble_smem_t *s, const marble_modem_active_io_t *io,
++    QcomGlink *g, marble_modem_glink_result_t *r)
++{
++	marble_smem_partition_t p;
++	if (!r || !s || !s->base || !io || !io->ring || !io->lock || !io->unlock || !g)
++		return MARBLE_MODEM_ACTIVE_ARGUMENT;
++	memset(r, 0, sizeof(*r));
++	r->io = *io;
++	if (marble_smem_partition(s, 0, 1, &p))
++		return r->rc = MARBLE_MODEM_ACTIVE_PARTITION;
++	r->rc = local_item(s, &p, io, MARBLE_MODEM_GLINK_DESC, 32,
++	    &r->desc_offset, &r->desc_size);
++	if (r->rc) return r->rc;
++	r->rc = local_item(s, &p, io, MARBLE_MODEM_GLINK_TX, MARBLE_MODEM_GLINK_TX_BYTES,
++	    &r->tx_offset, &r->tx_size);
++	if (r->rc) return r->rc;
++	if (r->desc_size < 16 || (r->desc_offset & 3u) || r->tx_size < 0x1000 || (r->tx_size & 7u))
++		return r->rc = MARBLE_MODEM_ACTIVE_ITEM;
++	volatile uint32_t *w = (volatile uint32_t *)(s->base + r->desc_offset);
++	QcomGlinkFifo tx = { &w[1], &w[0], s->base + r->tx_offset, r->tx_size };
++	QcomGlinkFifo rx = { &w[3], &w[2], NULL, 0 };
++	qcom_glink_init(g, tx, rx, kick, r);
++	bind_rx(s, g, r);
++	if (poll_link(g, r) < 0 || !r->version_sent || r->ring_rc)
++		r->rc = MARBLE_MODEM_ACTIVE_RING;
++	return r->rc;
++}
++
++int
++marble_modem_glink_poll(const marble_smem_t *s, QcomGlink *g, marble_modem_glink_result_t *r)
++{
++	if (!s || !g || !r) return MARBLE_MODEM_ACTIVE_ARGUMENT;
++	if (g->version_sent && !g->version_agreed && !r->retried) {
++		g->version_sent = 0;
++		r->retried = 1;
++	}
++	bind_rx(s, g, r);
++	return poll_link(g, r);
++}
++
++QcomGlinkChannel *
++marble_modem_glink_open_ipcrtr(QcomGlink *g, const QcomGlinkClient *client,
++    void *ctx, uint8_t *storage, uint32_t size, uint32_t count)
++{
++	return qcom_glink_channel(g, "IPCRTR", size, count, storage, client, ctx, 1);
++}
+diff --git a/bsd/dev/marble_modem_glink.h b/bsd/dev/marble_modem_glink.h
+index cccfbca..48c84cf 100644
+--- a/bsd/dev/marble_modem_glink.h
++++ b/bsd/dev/marble_modem_glink.h
+@@ -1,14 +1,26 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
+ #ifndef _BSD_DEV_MARBLE_MODEM_GLINK_H_
+ #define _BSD_DEV_MARBLE_MODEM_GLINK_H_
+-#include "marble_qcom_ipc.h"
+ #include "marble_modem_active.h"
+ #include "QcomGlink.h"
++
+ #define MARBLE_MODEM_GLINK_DESC 478u
+ #define MARBLE_MODEM_GLINK_TX 479u
+ #define MARBLE_MODEM_GLINK_RX 480u
+ #define MARBLE_MODEM_GLINK_TX_BYTES 0x8000u
+-typedef struct { int rc; uint32_t desc_offset, desc_size, tx_offset, tx_size, rx_offset, rx_size; int version_sent, version_agreed, poll_rc, ring_rc; } marble_modem_glink_result_t;
+-int marble_modem_glink_prepare(const marble_smem_t *, const marble_modem_active_io_t *, QcomGlink *, marble_modem_glink_result_t *);
++#define MARBLE_MODEM_GLINK_IPCC_ID (2u << 16)
++
++typedef struct {
++	int rc;
++	uint32_t desc_offset, desc_size, tx_offset, tx_size, rx_offset, rx_size;
++	int version_sent, version_agreed, poll_rc, ring_rc, retried;
++	uint32_t kicks;
++	marble_modem_active_io_t io;
++} marble_modem_glink_result_t;
++
++int marble_modem_glink_prepare(const marble_smem_t *, const marble_modem_active_io_t *,
++    QcomGlink *, marble_modem_glink_result_t *);
+ int marble_modem_glink_poll(const marble_smem_t *, QcomGlink *, marble_modem_glink_result_t *);
+-QcomGlinkChannel *marble_modem_glink_open_ipcrtr(QcomGlink *, const QcomGlinkClient *, void *, uint8_t *, uint32_t, uint32_t);
++QcomGlinkChannel *marble_modem_glink_open_ipcrtr(QcomGlink *, const QcomGlinkClient *,
++    void *, uint8_t *, uint32_t, uint32_t);
+ #endif

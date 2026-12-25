@@ -107,6 +107,8 @@ test_transport(void)
 	qcom_glink_set_rx(&a, fifo_b, FIFO_BYTES);
 	settle(&a, &b);
 	assert(a.version_agreed && b.version_agreed && ca->up && cb->up);
+	assert(a.rx_version && a.rx_version_ack && a.rx_open && a.rx_open_ack);
+	assert(b.rx_version && b.rx_version_ack && b.rx_open && b.rx_open_ack);
 	assert(seen_a.up == 1 && seen_b.up == 1);
 
 	uint8_t message[37];

@@ -107,6 +107,15 @@ def verify(args):
             b"MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d",
             b"MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u",
         )
+    if args.glink_trace:
+        require(args.glink, "--glink-trace requires --glink")
+        lifecycle_markers += (
+            b"MARBLE MODEM QRTR0411: started=%d services=%d glink-up=%d",
+            b"MARBLE MODEM IPCC0414: send=%#x id=%#x kicks=%u data=%u drop=%u unknown=%u",
+            b"MARBLE MODEM QRTR0414: hello=%u/%u node=%u rx=%u tx=%u bad=%u refused=%u full=%u dms=%u uim=%u nas=%u",
+            b"MARBLE MODEM DMS0414: sent=%u match=%u ok=%u mode=%u err=%u txn=%u port=%u refused=%u bad=%u stale=%u timeout=%u",
+            b"MARBLE MODEM GLINK0414: rx=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msg=%u/%u seen=%u/%u/%u/%u last=%u/%u/%#x ch=%u,%u,%u,%u,%u,%u broken=%u",
+        )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
     )
@@ -152,6 +161,10 @@ def verify(args):
     if args.ready_observation:
         require([w for w in cmdline.split() if w.startswith("marblemodemready=")]
                 == ["marblemodemready=1"], "0407 requires one marblemodemready=1")
+    for enabled, key in ((args.active_smp2p, "marblemodemactive"), (args.glink, "marblemodemglink")):
+        if enabled:
+            require([w for w in cmdline.split() if w.startswith(key + "=")] == [key + "=1"],
+                    f"expected exactly one {key}=1")
     # The frozen profile keeps its existing ADSP bring-up selector.  0404's
     # modem probe is gated by marblemodempas=<pas id>; 4 = MPSS, 99 = negative
     # control that TrustZone is expected to refuse.
@@ -295,6 +308,9 @@ def verify(args):
     if args.glink:
         report["modem_glink"] = {"desc_item": 478, "tx_item": 479, "rx_item": 480,
                                  "tx_bytes": 0x8000, "writes": True}
+    if args.glink_trace:
+        report["modem_glink"].update(send_pa="0xed1800c", signal="0x20000",
+                                     channel="IPCRTR", dms_query="GET_OPERATING_MODE")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -318,6 +334,8 @@ def main():
                     help="require the active 0408 outbound SMP2P handshake marker")
     ap.add_argument("--glink", action="store_true",
                     help="require the active 0409 GLINK item and version marker")
+    ap.add_argument("--glink-trace", action="store_true",
+                    help="require the 0414 GLINK control-state diagnostic marker")
     verify(ap.parse_args())
 
 
