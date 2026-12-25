@@ -27,6 +27,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   `master-kernel` 并发送 MPSS doorbell 成功。随后 item 435 从不存在变为合法
   header，出现 `slave-kernel` value `0x6`，ready 与 handover 位均在，fatal 位未置。
   评分器结果为 `active_smp2p_ready_observed`。见 [0408 结果](../../verify/sensor-modem-0408/result.md)。
+  下一步是沿同一整链路接入 GLINK version/channel handshake，再做 QRTR/QMI 服务发现。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
