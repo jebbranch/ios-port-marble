@@ -19,7 +19,10 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 - 0407 实机完成同一 PAS4 生命周期并自行回 Recovery，HFSX 与 raw/text ring 后检通过。
   只读 SMP2P 观测窗口完整运行 151 次，但 phase 0–2 尚无 item 435，phase 3 的
   item 435 只有空的 16-entry header，没有 `slave-kernel`，因此 `fresh_ready=false`
-  且结果为 `no_valid_smp2p_observation`。见 [0407 结果](../../verify/sensor-modem-0407/result.md)。
+  且结果为 `no_valid_smp2p_observation`。参考 `UniXNU-mh2lm` 的整链路实现后，
+  下一步改为在 PAS4 之前完成 item 428、master-kernel、doorbell 和 GLINK 准备，
+  再进入 AUTH/ready/QRTR/QMI。见 [0407 结果](../../verify/sensor-modem-0407/result.md)
+  和 [整链路参考核对](../../verify/sensor-modem-0407/integration-reference.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
