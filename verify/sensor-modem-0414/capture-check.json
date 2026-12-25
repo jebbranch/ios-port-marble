@@ -1,0 +1,18 @@
+{
+  "raw_region_bytes": 4198400,
+  "ring_total": 81115,
+  "ring_sequence": 16,
+  "raw_ring_sha256": "a10a37aa122038cf6b634505f40e84582e3437966797befe409094ec18e74504",
+  "decoded_log_bytes": 81115,
+  "decoded_log_sha256": "9da052eb2858667996bf157784aa386e5d120ce1f1da5a5b2e41efad803b6916",
+  "raw_decoded_bytes_match": true,
+  "pre_ring_total": 81235,
+  "pre_ring_sequence": 16,
+  "postcheck_header_match": true,
+  "hfsx_geometry_valid": true,
+  "automatic_return": true,
+  "observed_state": "device",
+  "boot_command_count": 1,
+  "postboot_reboot_commands": 0,
+  "return_seconds": 137.994
+}

@@ -1,0 +1,91 @@
+{
+  "ready_handover": true,
+  "ipc_tx_progress": true,
+  "glink_open": true,
+  "qrtr_hello": true,
+  "announced_services": 2,
+  "service_ports": {},
+  "dms_get_mode": false,
+  "ipcc": {
+    "send": 248610828,
+    "id": 131072,
+    "kicks": 4,
+    "data": 3,
+    "drop": 0,
+    "unknown": 1
+  },
+  "link": {
+    "retry": 1,
+    "version": [
+      1,
+      1
+    ],
+    "poll": 0,
+    "ring": 0,
+    "rx": [
+      930264,
+      16384
+    ]
+  },
+  "channel": {
+    "rx": 1,
+    "txh": 216,
+    "txt": 216,
+    "rxh": 792,
+    "rxt": 792,
+    "msg": [
+      41,
+      14
+    ],
+    "seen": [
+      1,
+      2,
+      2,
+      1
+    ],
+    "last": [
+      9,
+      1,
+      3
+    ],
+    "ch": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "broken": 0
+  },
+  "router": {
+    "hello": [
+      1,
+      1
+    ],
+    "node": 0,
+    "rx": 3,
+    "tx": 1,
+    "bad": 0,
+    "refused": 0,
+    "full": 0,
+    "dms": 0,
+    "uim": 0,
+    "nas": 0
+  },
+  "transaction": {
+    "sent": 0,
+    "match": 0,
+    "ok": 0,
+    "mode": 255,
+    "err": 0,
+    "txn": 0,
+    "port": 0,
+    "refused": 0,
+    "bad": 0,
+    "stale": 0,
+    "timeout": 0
+  },
+  "firmware_ready": true,
+  "all_passed": false
+}
