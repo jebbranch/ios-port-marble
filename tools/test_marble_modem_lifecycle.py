@@ -19,7 +19,16 @@ typedef void *DTEntry;
 #define PT_LOAD 1u
 #define MDT_TYPE_MASK 0x07000000u
 #define MDT_TYPE_HASH 0x02000000u
+#ifdef TEST_LOW
+#define MODEM_META_PA 0xa9000000ull
+static uint32_t low_arg = MODEM_META_PA;
+static uint64_t handoff[8] = {
+  0x31444e4843504d53ull, MODEM_META_PA, MODEM_META_PA + 0x290000,
+  0xa8000000, 0xb1100000, 0xa8fff000, 0xa9600000, 0x840400000ull
+};
+#else
 #define MODEM_META_PA 0xf5000000ull
+#endif
 #define MODEM_META_MAX 0x2000u
 #define MODEM_LOAD_PA 0x8bc00000ull
 #define MODEM_LOAD_SIZE 0x13200000ull
@@ -55,6 +64,12 @@ READY_HOOK_DECLARATIONS
 
 static void test_dsb(void) {}
 static int PE_parse_boot_argn(const char *name, void *out, unsigned size) {
+#ifdef TEST_LOW
+  if (!strcmp(name, "marblemodemlow") && size == 4) {
+    memcpy(out, &low_arg, 4);
+    return 1;
+  }
+#endif
   if (strcmp(name, "marblemodempas") || size != sizeof(int)) return 0;
   *(int *)out = selected_pas;
   return 1;
@@ -66,6 +81,12 @@ static int SecureDTGetProperty(DTEntry e, const char *name, const void **data, u
   (void)e; if (strcmp(name, "RAMDisk")) return -1; *data = blob_pair; *len = sizeof(blob_pair); return kSuccess;
 }
 static int sa_read_phys(void *out, uint64_t pa, uint32_t n) {
+#ifdef TEST_LOW
+  if (pa == MODEM_META_PA + MODEM_META_MAX && n == sizeof(handoff)) {
+    memcpy(out, handoff, n);
+    return 0;
+  }
+#endif
   if (pa < blob_pair[0] || pa - blob_pair[0] > sizeof(fw) || n > sizeof(fw) - (pa - blob_pair[0])) return -1;
   memcpy(out, fw + (size_t)(pa - blob_pair[0]), n); return 0;
 }
@@ -127,6 +148,19 @@ static void reset(void) {
 }
 int main(void) {
   build_fw();
+#ifdef TEST_LOW
+  for (unsigned i = 0; i < 8; ++i) {
+    uint64_t saved = handoff[i];
+    handoff[i] = 0;
+    reset(); marble_modem_pas_probe();
+    assert(!scm_calls && !copy_calls && !zero_calls);
+    handoff[i] = saved;
+  }
+  low_arg = 0xf5000000u;
+  reset(); marble_modem_pas_probe();
+  assert(!scm_calls && !copy_calls && !zero_calls);
+  low_arg = MODEM_META_PA;
+#endif
   selected_pas=4; reset(); marble_modem_pas_probe();
   assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==5);
   assert(scm_arginfo[0]==0x82 && scm_arg0[0]==4 && scm_arg1[0]==MODEM_META_PA);
@@ -335,7 +369,7 @@ static int sa_modem_glink_prepare(void) {
     assert(stage == refuse && !scm_calls && ready_capture_calls == 1);
   }
 """
-    result = HARNESS
+    result = ("#define TEST_LOW 1\n" if "marblemodemlow" in block else "") + HARNESS
     for key, value in replacements.items():
         result = result.replace(key, value)
     return result

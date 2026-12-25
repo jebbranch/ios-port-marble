@@ -116,6 +116,14 @@ def verify(args):
             b"MARBLE MODEM DMS0414: sent=%u match=%u ok=%u mode=%u err=%u txn=%u port=%u refused=%u bad=%u stale=%u timeout=%u",
             b"MARBLE MODEM GLINK0414: rx=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msg=%u/%u seen=%u/%u/%u/%u last=%u/%u/%#x ch=%u,%u,%u,%u,%u,%u broken=%u",
         )
+    if args.modem_low:
+        require(args.glink_trace, "--modem-low requires --glink-trace")
+        lifecycle_markers += (
+            b"MARBLE MODEM PD0415: announced=%u req=%u reply=%u bad=%u sent=%u pending=%u full=%u resume=%u",
+            b"MARBLE MODEM SVC0415: slot=%u service=%#x instance=%#x node=%u port=%u",
+            b"MARBLE MODEM LOW0415: refused low=%#x",
+            b"MARBLE MODEM LOW0415: low=%#x end=%#llx image=%#llx/%#llx seg=%#llx/%#llx high=%#llx",
+        )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
     )
@@ -311,6 +319,20 @@ def verify(args):
     if args.glink_trace:
         report["modem_glink"].update(send_pa="0xed1800c", signal="0x20000",
                                      channel="IPCRTR", dms_query="GET_OPERATING_MODE")
+    if args.modem_low:
+        require([v for v in cmdline.split() if v.startswith("marblemodemlow=")] ==
+                ["marblemodemlow=0x00000000"], "missing loader handoff placeholder")
+        prefix = bytearray(shim[:-len(payload)])
+        prefix[16:24] = bytes(8)
+        require(sha(prefix) == "16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6"
+                and struct.unpack_from("<Q", shim, 16)[0] == len(shim), "low handoff loader differs")
+        candidates = []
+        for va, vs, off, fs in segments:
+            if fs >= 0x290000:
+                candidates.append([len(prefix) + off, fs, phys_base + va - virt])
+        require(candidates, "no source segment fits the handoff")
+        report["modem_low"] = dict(image_bytes=len(shim), segments=candidates, prefix_sha256=sha(prefix))
+        report["ownership_blocker"] = "runtime shim handoff required before PAS metadata use"
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -336,6 +358,7 @@ def main():
                     help="require the active 0409 GLINK item and version marker")
     ap.add_argument("--glink-trace", action="store_true",
                     help="require the 0414 GLINK control-state diagnostic marker")
+    ap.add_argument("--modem-low", action="store_true", help="require a 0415 runtime low-memory handoff")
     verify(ap.parse_args())
 
 

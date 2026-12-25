@@ -1,0 +1,228 @@
+diff --git a/bsd/dev/QcomQrtr.c b/bsd/dev/QcomQrtr.c
+index 74aa838..4fb75d1 100644
+--- a/bsd/dev/QcomQrtr.c
++++ b/bsd/dev/QcomQrtr.c
+@@ -113,8 +113,13 @@ int qcom_qrtr_receive(QcomQrtr *q, const uint8_t *packet, uint32_t length)
+         if (i < q->local_count) q->local[i].receive(q->local[i].context, q, dst_port, src_node, src_port, data, size);
+         else q->rx_unrouted++;
+         if (confirm) {  /* the sender waits for this before it sends more to the port */
+-            const uint32_t words[4] = {src_node, src_port, 0, 0};
+-            if (!control(q, QCOM_QRTR_RESUME_TX, words)) q->resumes_sent++;
++            /* Credits are keyed by the receiving endpoint. Reverse the data route. */
++            uint8_t resume[CTRL_BYTES] = {0};
++            put32(resume, QCOM_QRTR_RESUME_TX);
++            put32(resume + 4, le32(packet + 24));
++            put32(resume + 8, dst_port);
++            if (!emit(q, QCOM_QRTR_RESUME_TX, dst_port, src_node, src_port, resume, sizeof resume))
++                q->resumes_sent++;
+         }
+         return 0;
+     }
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index 9574b9f..14422ed 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -60,7 +60,6 @@ extern void marble_log_append(const char *, int);
+ #define ADSP_REGION_SZ  0x03100000u     /* 49 MiB */
+ #define ADSP_NOC_PA     0x03c40000u     /* LPASS AG NoC: aborts unless marblenoc=1 */
+ #define LPASS_RX_PA     0x03200000u     /* RX macro: first block Linux touches */
+-#define MODEM_META_PA   0xf5000000ull  /* Android CMA candidate, outside XNU high DRAM */
+ #define MODEM_META_MAX  0x2000u
+ #define MODEM_LOAD_PA   0x8bc00000ull  /* DT mpss_region@8bc00000 */
+ #define MODEM_LOAD_SIZE 0x13200000ull  /* DT MPSS carveout, 306 MiB */
+@@ -691,11 +690,81 @@ sa_modem_active_release(void)
+ }
+ 
+ 
++/* Local device modemr.jsn. No ADSP domains while marbleadsp=0. */
++#define MARBLE_MODEM_LOCATOR_PORT 1u
++#define SA_MODEM_QDEPTH 8u
++static struct {
++	struct { uint32_t len; uint8_t data[512]; } pending[SA_MODEM_QDEPTH];
++	uint32_t head, count, refused, sent, announcements, queries, replies, bad;
++} sa_modem_host;
++
++static void
++sa_modem_flush_tx(void)
++{
++	while (sa_modem_host.count) {
++		unsigned i = sa_modem_host.head;
++		uint8_t *packet = sa_modem_host.pending[i].data;
++		if (qcom_glink_send(&sa_modem_glink, sa_modem_ipcrtr, packet,
++		    sa_modem_host.pending[i].len)) break;
++		if (marble_dms_le32(packet + 4) == QCOM_QRTR_NEW_SERVER)
++			sa_modem_host.announcements++;
++		if (marble_dms_le32(packet + 4) == QCOM_QRTR_DATA &&
++		    marble_dms_le32(packet + 12) == MARBLE_MODEM_LOCATOR_PORT)
++			sa_modem_host.replies++;
++		sa_modem_host.head = (i + 1) % SA_MODEM_QDEPTH;
++		sa_modem_host.count--;
++		sa_modem_host.sent++;
++	}
++}
++
+ static int
+ sa_modem_qrtr_send(void *context, const uint8_t *packet, uint32_t length)
+ {
+ 	(void)context;
+-	return qcom_glink_send(&sa_modem_glink, sa_modem_ipcrtr, packet, length);
++	if (!packet || length < QCOM_QRTR_HEADER ||
++	    length > sizeof(sa_modem_host.pending[0].data) ||
++	    sa_modem_host.count >= SA_MODEM_QDEPTH) {
++		sa_modem_host.refused++;
++		return -1;
++	}
++	unsigned i = (sa_modem_host.head + sa_modem_host.count) % SA_MODEM_QDEPTH;
++	memcpy(sa_modem_host.pending[i].data, packet, length);
++	sa_modem_host.pending[i].len = length;
++	sa_modem_host.count++;
++	sa_modem_flush_tx();
++	return 0;
++}
++
++static void
++sa_modem_locator(void *ctx, QcomQrtr *q, uint32_t port, uint32_t node,
++    uint32_t from, const uint8_t *request, uint32_t length)
++{
++	static const char *const gps[] = { "gps/gps_service", NULL };
++	static const QcomPdDomain domains[] = { { "msm/modem/root_pd", 180, gps } };
++	QcomQmiMessage m;
++	uint8_t answer[480];
++	unsigned names = 0, offsets = 0;
++	(void)ctx;
++	sa_modem_host.queries++;
++	if (!q->hello_received || q->remote_node != 0 || node || !from ||
++	    from >= QCOM_QRTR_PORT_CTRL || port != MARBLE_MODEM_LOCATOR_PORT ||
++	    qcom_qmi_parse(request, length, &m) || m.length != length - QCOM_QMI_HEADER ||
++	    m.type != QCOM_QMI_REQUEST || m.message != QCOM_SERVLOC_GET_DOMAIN_LIST)
++		goto invalid;
++	for (uint32_t at = 0; at < m.length;) {
++		if (m.length - at < 3) goto invalid;
++		uint32_t n = marble_dms_le16(m.tlvs + at + 1);
++		if (n > m.length - at - 3) goto invalid;
++		if (m.tlvs[at] == 1 && (++names > 1 || !n || n > 64)) goto invalid;
++		if (m.tlvs[at] == 0x10 && (++offsets > 1 || n != 4)) goto invalid;
++		at += n + 3;
++	}
++	if (names != 1) goto invalid;
++	uint32_t bytes = qcom_servloc_answer(domains, 1, request, length, answer, sizeof(answer));
++	if (!bytes || qcom_qrtr_send_data(q, port, node, from, answer, bytes)) goto invalid;
++	return;
++invalid:
++	sa_modem_host.bad++;
+ }
+ 
+ static void
+@@ -705,7 +774,13 @@ sa_modem_ipcrtr_state(void *context, QcomGlinkChannel *channel, int up)
+ 	(void)channel;
+ 	qcom_qrtr_init(&sa_modem_qrtr, 1, sa_modem_qrtr_send, NULL);
+ 	marble_modem_dms_reset(&sa_modem_dms);
+-	if (up) qcom_qrtr_start(&sa_modem_qrtr);
++	memset(&sa_modem_host, 0, sizeof(sa_modem_host));
++	if (up) {
++		if (qcom_qrtr_add_service(&sa_modem_qrtr, QCOM_SERVLOC_SERVICE,
++		    QCOM_SERVLOC_INSTANCE, MARBLE_MODEM_LOCATOR_PORT, sa_modem_locator, NULL))
++			sa_modem_host.bad++;
++		qcom_qrtr_start(&sa_modem_qrtr);
++	}
+ }
+ 
+ static void
+@@ -713,6 +788,11 @@ sa_modem_ipcrtr_receive(void *context, QcomGlinkChannel *channel,
+     const uint8_t *data, uint32_t length)
+ {
+ 	(void)context;
++	if (length < QCOM_QRTR_HEADER || marble_dms_le32(data + 8) != 0 ||
++	    (marble_dms_le32(data + 4) == QCOM_QRTR_DATA && marble_dms_le32(data + 24) != 1)) {
++		sa_modem_host.bad++;
++		return;
++	}
+ 	if (channel->up && !qcom_qrtr_receive(&sa_modem_qrtr, data, length))
+ 		marble_modem_dms_observe(&sa_modem_dms, &sa_modem_qrtr, data, length);
+ }
+@@ -749,6 +829,7 @@ sa_modem_service_link(void)
+ 	if (!sa_modem_glink_prepared || sa_modem_ready_track.fatal_seen) return;
+ 	if (marble_modem_glink_poll(&sa_modem_smem, &sa_modem_glink,
+ 	    &sa_modem_glink_result) < 0 || !sa_modem_ipcrtr->up) return;
++	sa_modem_flush_tx();
+ 	/* OPEN_ACK may precede the first usable remote intent. */
+ 	if (!sa_modem_qrtr.hello_sent) qcom_qrtr_start(&sa_modem_qrtr);
+ 	if (!sa_modem_ready_last.rc && (sa_modem_ready_last.value & 7u) == 6u)
+@@ -847,6 +928,14 @@ sa_modem_ready_observe(unsigned wait_ms)
+ 		QcomQrtr *q = &sa_modem_qrtr;
+ 		marble_modem_dms_t *dm = &sa_modem_dms;
+ 		marble_modem_dms_finish(dm);
++		printf("MARBLE MODEM PD0415: announced=%u req=%u reply=%u bad=%u sent=%u pending=%u full=%u resume=%u\n",
++		    sa_modem_host.announcements, sa_modem_host.queries, sa_modem_host.replies,
++		    sa_modem_host.bad, sa_modem_host.sent, sa_modem_host.count,
++		    sa_modem_host.refused, q->resumes_sent);
++		for (uint32_t i = 0; i < q->remote_count && i < 12; i++) {
++			printf("MARBLE MODEM SVC0415: slot=%u service=%#x instance=%#x node=%u port=%u\n",
++			    i, q->remote[i].service, q->remote[i].instance, q->remote[i].node, q->remote[i].port);
++		}
+ 		printf("MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u\n",
+ 		    sa_modem_glink_result.retried, sa_modem_glink.version_sent,
+ 		    sa_modem_glink.version_agreed, sa_modem_glink_result.poll_rc,
+@@ -922,8 +1011,28 @@ marble_modem_pas_probe(void)
+ 
+ 	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
+ 	if (pas <= 0) return;
++	/* The loader compares the relocated source to its high copy before
++	 * releasing it. Fail closed on legacy shims or an invalid record. */
++	uint32_t low = 0;
++	uint64_t h[8] = { 0 };
++	(void)PE_parse_boot_argn("marblemodemlow", &low, sizeof(low));
++	const uint64_t meta_pa = low;
++	if (low < 0xa8000000u || low > 0xb6000000u - 0x290000u || (low & 0xffffu) ||
++	    sa_read_phys(h, meta_pa + MODEM_META_MAX, sizeof(h)) ||
++	    h[0] != 0x31444e4843504d53ull || h[1] != meta_pa || h[2] != meta_pa + 0x290000u ||
++	    h[3] < 0xa8000000u || (h[3] & 0xfffu) || h[4] > 0xb6000000u ||
++	    h[3] >= h[5] || h[5] > h[1] || h[1] - h[5] >= 0x10000u ||
++	    h[2] > h[6] || h[6] > h[4] || h[7] < 0x840000000ull ||
++	    h[7] > 0x940000000ull - (h[6] - h[5])) {
++		printf("MARBLE MODEM LOW0415: refused low=%#x\n", low);
++		return;
++	}
++	printf("MARBLE MODEM LOW0415: low=%#x end=%#llx image=%#llx/%#llx seg=%#llx/%#llx high=%#llx\n",
++	    low, (unsigned long long)h[2], (unsigned long long)h[3],
++	    (unsigned long long)h[4], (unsigned long long)h[5],
++	    (unsigned long long)h[6], (unsigned long long)h[7]);
+ 	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx load=%#llx+%#llx\n",
+-	    (unsigned)pas, (unsigned long long)MODEM_META_PA,
++	    (unsigned)pas, (unsigned long long)meta_pa,
+ 	    (unsigned long long)MODEM_LOAD_PA, (unsigned long long)MODEM_LOAD_SIZE);
+ 	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &mmap_entry) != kSuccess ||
+ 	    SecureDTGetProperty(mmap_entry, "RAMDisk", &prop, &prop_len) != kSuccess ||
+@@ -994,8 +1103,8 @@ marble_modem_pas_probe(void)
+ 		if (!strncmp(entries[i].name, name, sizeof(entries[i].name))) {
+ 			if ((uint64_t)entries[i].off > blob_size || hash_size > entries[i].size ||
+ 			    hash_size > blob_size - (uint64_t)entries[i].off ||
+-			    sa_copy_phys(MODEM_META_PA, blob_pa + entries[md_off].off, ehdr_size) ||
+-			    sa_copy_phys(MODEM_META_PA + ehdr_size, blob_pa + entries[i].off, hash_size)) {
++			    sa_copy_phys(meta_pa, blob_pa + entries[md_off].off, ehdr_size) ||
++			    sa_copy_phys(meta_pa + ehdr_size, blob_pa + entries[i].off, hash_size)) {
+ 				printf("MARBLE MODEM PASQ0405: metadata copy failed\n"); return;
+ 			}
+ 			goto metadata_ready;
+@@ -1017,7 +1126,7 @@ metadata_ready:
+ 	}
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+ 	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
+-	    MODEM_META_PA, 0, 0, &r1, &r2);
++	    meta_pa, 0, 0, &r1, &r2);
+ 	printf("MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx\n",
+ 	    (unsigned long long)ret, (unsigned long long)r1, (unsigned long long)r2);
+ 	if (ret != 0 || r1 != 0) return;
+diff --git a/bsd/dev/marble_modem_glink.c b/bsd/dev/marble_modem_glink.c
+index 3d91ba5..b3bb9ca 100644
+--- a/bsd/dev/marble_modem_glink.c
++++ b/bsd/dev/marble_modem_glink.c
+@@ -13,7 +13,7 @@ kick(void *ctx)
+ 
+ static int
+ local_item(const marble_smem_t *s, const marble_smem_partition_t *p,
+-    const marble_modem_active_io_t *io, uint32_t id, uint32_t bytes,
++    const marble_modem_active_io_t *io, uint16_t id, uint32_t bytes,
+     uint32_t *offset, uint32_t *size)
+ {
+ 	int rc = marble_smem_find(s, p, id, offset, size);

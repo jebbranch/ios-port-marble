@@ -28,6 +28,8 @@ struct payload {
 	struct payload_seg segs[];
 };
 
+#include "modem_low.h"
+
 /* pexpert/pexpert/arm64/boot.h, Revision/Version 2 */
 struct boot_video {
 	uint64_t v_baseAddr, v_display, v_rowBytes, v_width, v_height, v_depth;
@@ -80,6 +82,7 @@ typedef void (*xnu_entry_t)(uint64_t boot_args_pa);
  * _end is a PC-relative symbol: with the shim loaded at 0xA8000000, this is
  * 0xA8025000.  Do NOT add a runtime base on top (that double-counts it). */
 extern char _end[];
+extern const uint64_t _head[];
 
 const char *loader_boot(uintptr_t dtb)
 {
@@ -190,6 +193,19 @@ const char *loader_boot(uintptr_t dtb)
 	con_hex2("BOOTARG", "pa=", ba_pa, "top=", top);
 
 	uintptr_t entry_pa = p->entry_va + pa_of_va_base;
+	/* Only the embedded-image path can attest to the old source. At this
+	 * point every segment and the ADT are resident in high RAM. */
+	int slot = ml_slot(ba->CommandLine);
+	if (slot >= 0 && embedded && rd_start == emb &&
+	    _head[1] == 0 && _head[3] == 0xa && (uint32_t)_head[7] == 0x644d5241u) {
+		struct ml_handoff handoff;
+		if (ml_select((uintptr_t)_head, emb, _head[2], p, &handoff) &&
+		    ml_dt_ok((const volatile uint8_t *)dtb, dtb, handoff.low)) {
+			uint64_t high = handoff.high_segment + (handoff.low - handoff.segment);
+			if (!(high & 7)) (void)ml_publish(ba->CommandLine, slot, &handoff,
+			    (volatile uint64_t *)handoff.low, (const volatile uint64_t *)high);
+		}
+	}
 	con_hex("JUMP", entry_pa);
 	con_str("XNU", "jumping (fbcon clears screen)");
 

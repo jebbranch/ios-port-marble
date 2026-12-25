@@ -52,6 +52,21 @@ def capture(lines, state="recovery"):
 
 
 class RingTest(unittest.TestCase):
+    def test_relocated_metadata_matches_original_image(self):
+        report = dict(REPORT, modem_low=dict(image_bytes=0x9000000,
+                                              segments=[[0xfff000, 0x600000, 0x840400000]]))
+        record = ("MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 "
+                  "image=0xa8000000/0xb1000000 seg=0xa8fff000/0xa95ff000 high=0x840400000")
+        log = [line.replace("0xf5000000", "0xa9000000") for line in GOOD]
+        result = check([record] + log, report=report)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["modem_low"]["metadata"], "0xa9000000")
+        for bad in (log, [record] + GOOD, [record, record] + log, log + [record],
+                    [record.replace("a9290000", "a92a0000")] + log,
+                    [record.replace("840400000", "840500000")] + log,
+                    [record.replace("a8fff000", "a8ffe000")] + log):
+            self.assertFalse(check(bad, report=report)["passed"])
+
     def test_ordered_success(self):
         result = check(GOOD)
         self.assertTrue(result["passed"], result["errors"])

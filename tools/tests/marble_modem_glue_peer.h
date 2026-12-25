@@ -36,11 +36,62 @@ static int peer_send(void *ctx, const uint8_t *packet, uint32_t length) {
   return qcom_glink_send(&peer, peer_channel, packet, length);
 }
 
+#ifdef MARBLE_MODEM_LOCATOR_PORT
+enum { PEER_LOCATOR_CLIENT = 0x4701 };
+static unsigned locator_requests, locator_replies;
+
+/* The MPSS client has a private source port, never a NEW_SERVER of its own.
+ * Check the wire bytes independently of the locator's encoder. */
+static void peer_observe_locator(const uint8_t *data, uint32_t length) {
+  assert(length >= QCOM_QRTR_HEADER);
+  const uint32_t type = marble_dms_le32(data + 4);
+  const uint8_t *body = data + QCOM_QRTR_HEADER;
+  if (type == QCOM_QRTR_NEW_SERVER && length >= QCOM_QRTR_HEADER + 20 &&
+      marble_dms_le32(body + 4) == 0x40) {
+    const int index = qcom_qrtr_find_remote(&peer_router, 0x40);
+    assert(peer_router.hello_received && index >= 0);
+    assert(peer_router.remote[index].instance == 0x101);
+    assert(peer_router.remote[index].node == 1 && peer_router.remote[index].port == 1);
+    assert(MARBLE_MODEM_LOCATOR_PORT == 1 && !locator_requests);
+    assert(marble_dms_le32(data + 8) == 1 && marble_dms_le32(data + 24) == 0);
+    assert(marble_dms_le32(data + 12) == QCOM_QRTR_PORT_CTRL);
+    assert(marble_dms_le32(data + 28) == QCOM_QRTR_PORT_CTRL);
+    assert(marble_dms_le32(data + 20) == 20 && marble_dms_le32(body) == type);
+    const uint8_t request[] = {
+      0, 0x34, 0x12, 0x21, 0, 21, 0,
+      1, 11, 0, 't','m','s','/','s','e','r','v','r','e','g',
+      0x10, 4, 0, 0, 0, 0, 0, /* domain offset 0 */
+    };
+    assert(qcom_qrtr_send_data(&peer_router, PEER_LOCATOR_CLIENT, 1, 1,
+                               request, sizeof(request)) == 0);
+    ++locator_requests;
+  } else if (type == QCOM_QRTR_DATA && marble_dms_le32(data + 28) == PEER_LOCATOR_CLIENT) {
+    const uint8_t expected[] = {
+      2, 0x34, 0x12, 0x21, 0, 48, 0,
+      2, 4, 0, 0, 0, 0, 0, /* success */
+      0x10, 2, 0, 1, 0, 0x11, 2, 0, 1, 0, /* one domain, revision 1 */
+      0x12, 28, 0, 1, 17, 'm','s','m','/','m','o','d','e','m','/','r','o','o','t','_','p','d',
+      180, 0, 0, 0, 0, 0, 0, 0, 0, /* instance, data-valid, data */
+    };
+    _Static_assert(sizeof(expected) == 55, "MPSS domain response size");
+    assert(locator_requests == 1 && !locator_replies && waits < 150);
+    assert(marble_dms_le32(data + 8) == 1 && marble_dms_le32(data + 12) == 1);
+    assert(marble_dms_le32(data + 24) == 0 && marble_dms_le32(data + 20) == sizeof(expected));
+    assert(length == QCOM_QRTR_HEADER + 56 && body[55] == 0);
+    assert(!memcmp(body, expected, sizeof(expected)));
+    ++locator_replies;
+  }
+}
+#endif
+
 static void peer_receive(void *ctx, QcomGlinkChannel *channel,
     const uint8_t *data, uint32_t length) {
   (void)ctx;
   assert(channel == peer_channel);
   assert(qcom_qrtr_receive(&peer_router, data, length) == 0);
+#ifdef MARBLE_MODEM_LOCATOR_PORT
+  peer_observe_locator(data, length);
+#endif
 }
 
 static void peer_nas(void *ctx, QcomQrtr *q, uint32_t port, uint32_t node,
@@ -127,5 +178,12 @@ static void test_active_glue(void) {
   assert(sa_modem_glink_result.rx_offset != 0 && sa_modem_glink_result.rx_size == 16384);
   assert(dms_requests == 1 && sa_modem_dms.sent && sa_modem_dms.matched);
   assert(sa_modem_dms.success && sa_modem_dms.mode == 1 && !sa_modem_dms.timeout);
+#ifdef MARBLE_MODEM_LOCATOR_PORT
+  assert(locator_requests == 1 && locator_replies == 1);
+  assert(sa_modem_host.announcements == 1 && sa_modem_host.queries == 1 && sa_modem_host.replies == 1);
+  assert(!sa_modem_host.count && !sa_modem_host.refused && !sa_modem_host.bad);
+  assert(waits == 151 && wait_total == 15100 && !peer_router.tx_refused);
+  puts("PASS: QRTR SERVREG_LOC 0x40:0x101, tms/servreg, MPSS root_pd 180, 55-byte reply within reset window");
+#endif
   puts("PASS: gated IPCC SEND +0x0c, delayed item 480, IPCRTR, QRTR HELLO, NAS discovery, DMS GET_MODE and release");
 }

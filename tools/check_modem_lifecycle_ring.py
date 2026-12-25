@@ -83,7 +83,32 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
 
     markers = list(re.finditer(r"MARBLE MODEM ((?:PASQ0404|\w+0405):[^\r\n]*)", text))
     events = [m.group(1) for m in markers]
-    expected = [BEGIN, INIT, MEM]
+    begin = BEGIN
+    handoff = None
+    if "modem_low" in report:
+        config = report["modem_low"]
+        records = list(re.finditer(
+            r"MARBLE MODEM LOW0415: low=(0x[0-9a-f]+) end=(0x[0-9a-f]+) "
+            r"image=(0x[0-9a-f]+)/(0x[0-9a-f]+) seg=(0x[0-9a-f]+)/(0x[0-9a-f]+) "
+            r"high=(0x[0-9a-f]+)(?=[\r\n]|$)", text))
+        if (len(records) == 1 and text.count("MARBLE MODEM LOW0415:") == 1
+                and markers and records[0].end() < markers[0].start()):
+            low, end, image, image_end, start, stop, high = map(lambda x: int(x, 16), records[0].groups())
+            candidates = [(image + off, image + off + size, dest)
+                          for off, size, dest in config["segments"]
+                          if ((image + off + 65535) & ~65535) + 0x290000 <= image + off + size]
+            if (0xa8000000 <= image < start <= low < end <= stop <= image_end <= 0xb6000000
+                    and not (image & 4095) and not (low & 65535) and low - start < 65536
+                    and image_end - image == config["image_bytes"] and end - low == 0x290000
+                    and candidates and candidates[0] == (start, stop, high)
+                    and 0x840000000 <= high <= 0x940000000 - (stop - start)
+                    and all(v == hex(low) for v in args_for(text, "marblemodemlow"))):
+                handoff = dict(metadata=hex(low), image=hex(image), end=hex(end),
+                               shared_memory_assigned=False)
+                begin = BEGIN.replace("0xf5000000", hex(low))
+        if handoff is None:
+            errors.append("missing or invalid relocated Image handoff before PAS")
+    expected = [begin, INIT, MEM]
     for seg in segments:
         expected.append("LOAD0405: seg={index} paddr={paddr} dst={destination} "
                         "filesz={filesz} memsz={memsz}".format(**seg))
@@ -171,7 +196,9 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
         result.update(reset_requested=reset, return_mode=return_mode, postcheck_passed=issue is None)
     for field, label in (("init", INIT), ("mem_setup", MEM), ("auth", AUTH), ("fail_shutdown", SHUT)):
         result[field] = next(("MARBLE MODEM " + e for e in events if e.startswith(label)), None)
-    if BEGIN in events:
+    if handoff is not None:
+        result.update(ownership_status="relocated-source-handoff", modem_low=handoff)
+    if begin in events:
         result["pas_id"] = 4
     return result
 

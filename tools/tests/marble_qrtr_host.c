@@ -88,7 +88,8 @@ static void router(void)
     CHECK(qcom_qrtr_receive(&q, p, n) == 0 && got.calls == 1 && got.port == 1 && got.node == 5 && got.from == 77 && got.length == 5);
     CHECK(!memcmp(got.data, msg, 5) && w.count == 4 && q.resumes_sent == 1);
     const uint8_t *r = w.packet[3];
-    CHECK(rd32(r + 4) == QCOM_QRTR_RESUME_TX && rd32(r + 32) == QCOM_QRTR_RESUME_TX && rd32(r + 36) == 5 && rd32(r + 40) == 77);
+    CHECK(rd32(r + 4) == QCOM_QRTR_RESUME_TX && rd32(r + 32) == QCOM_QRTR_RESUME_TX && rd32(r + 36) == 1 && rd32(r + 40) == 1);
+    CHECK(rd32(r + 8) == 1 && rd32(r + 12) == 1 && rd32(r + 24) == 5 && rd32(r + 28) == 77);
     /* without confirm_rx no answer; data to a port nobody has is counted */
     n = make(p, QCOM_QRTR_DATA, 5, 77, 0, 1, 2, msg, 3);
     CHECK(qcom_qrtr_receive(&q, p, n) == 0 && got.calls == 2 && got.length == 3 && w.count == 4);
