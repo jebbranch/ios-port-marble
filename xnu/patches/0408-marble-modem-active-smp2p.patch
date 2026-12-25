@@ -19,7 +19,7 @@ index 3293647..0dbe246 100644
  #include <vm/vm_kern.h>
  #include "marble_modem_ready.h"
 +#include "marble_modem_active.h"
- 
+
  extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
  extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
 @@ -44,6 +45,8 @@ void marble_adsp_init(void);
@@ -127,7 +127,7 @@ index 3293647..0dbe246 100644
 +		sa_modem_ipcc = NULL;
 +	}
 +}
- 
+
  static void
  sa_modem_ready_capture(unsigned phase)
 @@ -613,7 +708,7 @@ sa_modem_ready_capture(unsigned phase)
@@ -173,11 +173,11 @@ index 3293647..0dbe246 100644
  	}
 +	sa_modem_active_release();
  }
- 
+
  /* MPSS PAS lifecycle. Optional 0407 observations only read SMEM. */
 @@ -775,7 +876,13 @@ marble_modem_pas_probe(void)
  	printf("MARBLE MODEM PASQ0405: hash piece missing\n"); return;
- 
+
  metadata_ready:
 -	if (pas == 4) sa_modem_ready_prepare();
 +	if (pas == 4) {
@@ -190,3 +190,163 @@ index 3293647..0dbe246 100644
  	__asm__ volatile ("dsb sy" ::: "memory");
  	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
  	    MODEM_META_PA, 0, 0, &r1, &r2);
+diff --git a/bsd/dev/marble_modem_active.c b/bsd/dev/marble_modem_active.c
+new file mode 100644
+index 0000000..6ab5a84
+--- /dev/null
++++ b/bsd/dev/marble_modem_active.c
+@@ -0,0 +1,98 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "marble_modem_active.h"
++
++#include <string.h>
++
++static int
++active_publish_out(volatile uint8_t *base, uint32_t offset, uint32_t size,
++    uint32_t remote_pid)
++{
++    marble_smp2p_t out;
++    if (!base || size < MARBLE_MODEM_ACTIVE_ITEM_BYTES) {
++        return MARBLE_MODEM_ACTIVE_ITEM;
++    }
++    memset((void *)&out, 0, sizeof(out));
++    marble_smp2p_init_out(&out, (volatile uint32_t *)(base + offset),
++        MARBLE_SMEM_HOST_APPS, (uint16_t)remote_pid);
++    if (marble_smp2p_add_entry(&out, "master-kernel") != 0) {
++        return MARBLE_MODEM_ACTIVE_ITEM;
++    }
++    return MARBLE_MODEM_ACTIVE_OK;
++}
++
++int
++marble_modem_active_prepare(const marble_smem_t *smem,
++    const marble_modem_active_io_t *io, marble_modem_active_result_t *result)
++{
++    marble_smem_partition_t part;
++    uint32_t out_offset = 0, out_size = 0;
++    uint32_t in_offset = 0, in_size = 0;
++    int rc, existed = 0, ring_rc = 0;
++
++    if (!result) return MARBLE_MODEM_ACTIVE_ARGUMENT;
++    memset(result, 0, sizeof(*result));
++    result->rc = MARBLE_MODEM_ACTIVE_ARGUMENT;
++    result->entry_index = -1;
++    result->ring_rc = MARBLE_MODEM_ACTIVE_ARGUMENT;
++    if (!smem || !io || !io->lock || !io->unlock || !io->ring ||
++        !smem->base || smem->size < 0x2000) {
++        return result->rc;
++    }
++    rc = marble_smem_partition(smem, MARBLE_SMEM_HOST_APPS,
++        MARBLE_MODEM_ACTIVE_REMOTE_PID, &part);
++    if (rc) {
++        result->rc = MARBLE_MODEM_ACTIVE_PARTITION;
++        return result->rc;
++    }
++    result->part_offset = part.offset;
++    result->part_size = part.size;
++
++    rc = marble_smem_find(smem, &part, MARBLE_MODEM_ACTIVE_OUT_ITEM,
++        &out_offset, &out_size);
++    if (!rc) {
++        existed = 1;
++    } else if (rc == MARBLE_SMEM_MISSING) {
++        if (io->lock(io->context) != 0) {
++            result->rc = MARBLE_MODEM_ACTIVE_LOCK;
++            return result->rc;
++        }
++        rc = marble_smem_alloc(smem, &part, MARBLE_MODEM_ACTIVE_OUT_ITEM,
++            MARBLE_MODEM_ACTIVE_ITEM_BYTES);
++        io->unlock(io->context);
++        if (rc && rc != MARBLE_SMEM_EXISTS) {
++            result->rc = MARBLE_MODEM_ACTIVE_ALLOC;
++            return result->rc;
++        }
++        rc = marble_smem_find(smem, &part, MARBLE_MODEM_ACTIVE_OUT_ITEM,
++            &out_offset, &out_size);
++        if (rc) {
++            result->rc = MARBLE_MODEM_ACTIVE_ITEM;
++            return result->rc;
++        }
++    } else {
++        result->rc = MARBLE_MODEM_ACTIVE_ITEM;
++        return result->rc;
++    }
++    result->out_existed = existed;
++    result->out_offset = out_offset;
++    result->out_size = out_size;
++    rc = active_publish_out(smem->base, out_offset, out_size,
++        MARBLE_MODEM_ACTIVE_REMOTE_PID);
++    if (rc) {
++        result->rc = rc;
++        return rc;
++    }
++    marble_smem_find(smem, &part, MARBLE_MODEM_ACTIVE_IN_ITEM,
++        &in_offset, &in_size);
++    result->in_offset = in_offset;
++    result->in_size = in_size;
++    ring_rc = io->ring(io->context, MARBLE_MODEM_ACTIVE_IPCC_ID);
++    result->ring_rc = ring_rc;
++    if (ring_rc) {
++        result->rc = MARBLE_MODEM_ACTIVE_RING;
++        return result->rc;
++    }
++    result->entry_index = 0;
++    result->rc = MARBLE_MODEM_ACTIVE_OK;
++    return result->rc;
++}
+diff --git a/bsd/dev/marble_modem_active.h b/bsd/dev/marble_modem_active.h
+new file mode 100644
+index 0000000..1e6980a
+--- /dev/null
++++ b/bsd/dev/marble_modem_active.h
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef _BSD_DEV_MARBLE_MODEM_ACTIVE_H_
++#define _BSD_DEV_MARBLE_MODEM_ACTIVE_H_
++
++#include "marble_qcom_ipc.h"
++
++#define MARBLE_MODEM_ACTIVE_OUT_ITEM 428u
++#define MARBLE_MODEM_ACTIVE_IN_ITEM 435u
++#define MARBLE_MODEM_ACTIVE_REMOTE_PID 1u
++#define MARBLE_MODEM_ACTIVE_IPCC_ID ((2u << 16) | 2u)
++#define MARBLE_MODEM_ACTIVE_ITEM_BYTES MARBLE_SMP2P_ITEM_BYTES
++
++enum {
++    MARBLE_MODEM_ACTIVE_OK = 0,
++    MARBLE_MODEM_ACTIVE_ARGUMENT = -30,
++    MARBLE_MODEM_ACTIVE_PARTITION = -31,
++    MARBLE_MODEM_ACTIVE_LOCK = -32,
++    MARBLE_MODEM_ACTIVE_ALLOC = -33,
++    MARBLE_MODEM_ACTIVE_ITEM = -34,
++    MARBLE_MODEM_ACTIVE_RING = -35,
++};
++
++typedef int (*marble_modem_active_lock_fn)(void *);
++typedef void (*marble_modem_active_unlock_fn)(void *);
++typedef int (*marble_modem_active_ring_fn)(void *, uint32_t);
++
++typedef struct {
++    marble_modem_active_lock_fn lock;
++    marble_modem_active_unlock_fn unlock;
++    marble_modem_active_ring_fn ring;
++    void *context;
++} marble_modem_active_io_t;
++
++typedef struct {
++    int rc;
++    int out_existed;
++    int entry_index;
++    int ring_rc;
++    uint32_t part_offset, part_size;
++    uint32_t out_offset, out_size;
++    uint32_t in_offset, in_size;
++} marble_modem_active_result_t;
++
++/* Create or reuse the AP outbound SMP2P item, publish master-kernel, then
++ * ring the MPSS SMP2P doorbell. The caller owns the SMEM mapping and supplies
++ * the TCSR mutex and IPCC operations. */
++int marble_modem_active_prepare(const marble_smem_t *,
++    const marble_modem_active_io_t *, marble_modem_active_result_t *);
++
++#endif

@@ -1,188 +1,21 @@
 diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
-index 3293647..a7b888c 100644
+index e376f2a..a7b888c 100644
 --- a/bsd/dev/marble_adsp.c
 +++ b/bsd/dev/marble_adsp.c
-@@ -35,6 +35,8 @@
- #include <vm/pmap.h>
- #include <vm/vm_kern.h>
- #include "marble_modem_ready.h"
-+#include "marble_modem_active.h"
-+#include "marble_modem_glink.h"
-
- extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
- extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
-@@ -44,6 +46,9 @@ void marble_adsp_init(void);
- void marble_glink_probe(void);
- void marble_modem_pas_probe(void);
- static void sa_modem_ready_observe(unsigned);
-+static int sa_modem_active_prepare(void);
-+static void sa_modem_active_release(void);
-+static int sa_modem_glink_prepare(void);
- extern void marble_i2c_probe_amps(void);  /* bsd/dev/marble_i2c.c */
- extern void marble_audio_bringup(void);  /* iokit/Kernel/arm/MarbleAudio */
- extern void marble_log_sync(void);       /* bsd/dev/marble_ufs.c */
-@@ -581,6 +586,117 @@ static marble_smem_t sa_modem_smem;
- static marble_modem_ready_track_t sa_modem_ready_track;
- static marble_modem_ready_snapshot_t sa_modem_ready_last;
- static unsigned sa_modem_ready_requested, sa_modem_ready_auth, sa_modem_ready_seq;
-+static int sa_modem_active_requested, sa_modem_active_prepared;
-+static vm_offset_t sa_modem_mutex_win, sa_modem_ipcc_win;
-+static volatile uint32_t *sa_modem_mutex, *sa_modem_ipcc;
-+static marble_modem_active_result_t sa_modem_active_result;
-+static QcomGlink sa_modem_glink;
-+static marble_modem_glink_result_t sa_modem_glink_result;
+@@ -592,7 +592,7 @@ static volatile uint32_t *sa_modem_mutex, *sa_modem_ipcc;
+ static marble_modem_active_result_t sa_modem_active_result;
+ static QcomGlink sa_modem_glink;
+ static marble_modem_glink_result_t sa_modem_glink_result;
+-static int sa_modem_glink_requested, sa_modem_glink_prepared;
 +static int sa_modem_glink_requested, sa_modem_glink_prepared, sa_modem_glink_retried;
-+
-+
-+static int
-+sa_modem_active_lock(void *context)
-+{
-+	(void)context;
-+	if (!sa_modem_mutex) return -1;
-+	for (unsigned i = 0; i < 1000; i++) {
-+		*sa_modem_mutex = 1;
-+		__asm__ volatile("dsb sy" ::: "memory");
-+		if (*sa_modem_mutex == 1) return 0;
-+		sa_wait(1);
-+	}
-+	return -1;
-+}
-+
-+static void
-+sa_modem_active_unlock(void *context)
-+{
-+	(void)context;
-+	if (sa_modem_mutex) {
-+		*sa_modem_mutex = 0;
-+		__asm__ volatile("dsb sy" ::: "memory");
-+	}
-+}
-+
-+static int
-+sa_modem_active_ring(void *context, uint32_t id)
-+{
-+	(void)context;
-+	if (!sa_modem_ipcc) return -1;
-+	*sa_modem_ipcc = id;
-+	__asm__ volatile("dsb sy" ::: "memory");
-+	return 0;
-+}
-+
-+static int
-+sa_modem_active_prepare(void)
-+{
-+	marble_modem_active_io_t io = {
-+		.lock = sa_modem_active_lock,
-+		.unlock = sa_modem_active_unlock,
-+		.ring = sa_modem_active_ring,
-+		.context = NULL,
-+	};
-+	int rc;
-+	if (!sa_modem_active_requested || !sa_modem_smem_win) return 0;
-+	if (!sa_modem_mutex_win) sa_modem_mutex_win = sa_win_alloc(PAGE_SIZE);
-+	if (!sa_modem_ipcc_win) sa_modem_ipcc_win = sa_win_alloc(PAGE_SIZE);
-+	if (sa_modem_mutex_win && !sa_modem_mutex)
-+		sa_modem_mutex = (volatile uint32_t *)sa_win_map(sa_modem_mutex_win,
-+		    0x1f43000u, 0x1000);
-+	if (sa_modem_ipcc_win && !sa_modem_ipcc)
-+		sa_modem_ipcc = (volatile uint32_t *)sa_win_map(sa_modem_ipcc_win,
-+		    0xed18000u, 0x1000);
-+	if (!sa_modem_mutex || !sa_modem_ipcc) {
-+		rc = MARBLE_MODEM_ACTIVE_ARGUMENT;
-+		memset(&sa_modem_active_result, 0, sizeof(sa_modem_active_result));
-+		sa_modem_active_result.rc = rc;
-+		printf("MARBLE MODEM ACTIVE0408: rc=%d out=0/0 in=0/0 existed=0 entry=-1 ring=-1 mutex=%d ipcc=%d\n",
-+		    rc, sa_modem_mutex ? 0 : ENOMEM, sa_modem_ipcc ? 0 : ENOMEM);
-+		return rc;
-+	}
-+	rc = marble_modem_active_prepare(&sa_modem_smem, &io,
-+	    &sa_modem_active_result);
-+	sa_modem_active_prepared = (rc == MARBLE_MODEM_ACTIVE_OK);
-+	printf("MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x\n",
-+	    rc, sa_modem_active_result.out_offset, sa_modem_active_result.out_size,
-+	    sa_modem_active_result.in_offset, sa_modem_active_result.in_size,
-+	    sa_modem_active_result.out_existed, sa_modem_active_result.entry_index,
-+	    sa_modem_active_result.ring_rc, 0x1f43000u, 0xed18000u);
-+	return rc;
-+}
-+
-+static void
-+sa_modem_active_release(void)
-+{
-+	if (sa_modem_mutex_win) {
-+		sa_win_free(sa_modem_mutex_win, PAGE_SIZE);
-+		sa_modem_mutex_win = 0;
-+		sa_modem_mutex = NULL;
-+	}
-+	if (sa_modem_ipcc_win) {
-+		sa_win_free(sa_modem_ipcc_win, PAGE_SIZE);
-+		sa_modem_ipcc_win = 0;
-+		sa_modem_ipcc = NULL;
-+	}
-+}
-+
-+static int
-+sa_modem_glink_prepare(void)
-+{
-+    marble_modem_active_io_t io = { sa_modem_active_lock, sa_modem_active_unlock, sa_modem_active_ring, NULL };
-+    if (!sa_modem_glink_requested || !sa_modem_smem_win) return 0;
-+    int rc = marble_modem_glink_prepare(&sa_modem_smem, &io, &sa_modem_glink, &sa_modem_glink_result);
-+    sa_modem_glink_prepared = (rc == 0);
-+    printf("MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d\\n",
-+        rc, sa_modem_glink_result.desc_offset, sa_modem_glink_result.desc_size,
-+        sa_modem_glink_result.tx_offset, sa_modem_glink_result.tx_size,
-+        sa_modem_glink_result.rx_offset, sa_modem_glink_result.rx_size,
-+        sa_modem_glink_result.version_sent, sa_modem_glink_result.version_agreed,
-+        sa_modem_glink_result.poll_rc, sa_modem_glink_result.ring_rc);
-+    return rc;
-+}
 
- static void
- sa_modem_ready_capture(unsigned phase)
-@@ -613,7 +729,7 @@ sa_modem_ready_capture(unsigned phase)
- static void
- sa_modem_ready_prepare(void)
- {
--	int enabled = 0, adsp = 0, reboot = 0, n;
-+	int enabled = 0, adsp = 0, reboot = 0, active = 0, glink = 0, n;
- 	char line[192];
- 	unsigned stamp = 0;
- 	const uint64_t smem_pa = 0x80900000ull;
-@@ -622,20 +738,27 @@ sa_modem_ready_prepare(void)
- 	(void)PE_parse_boot_argn("marblemodemready", &enabled, sizeof(enabled));
- 	(void)PE_parse_boot_argn("marbleadsp", &adsp, sizeof(adsp));
- 	(void)PE_parse_boot_argn("marblereboot", &reboot, sizeof(reboot));
-+	(void)PE_parse_boot_argn("marblemodemactive", &active, sizeof(active));
-+	(void)PE_parse_boot_argn("marblemodemglink", &glink, sizeof(glink));
- 	if (enabled != 1 || adsp != 0 || reboot != 1) return;
- 	sa_modem_ready_requested = 1;
-+	sa_modem_active_requested = (active == 1);
-+	sa_modem_glink_requested = (glink == 1);
- 	(void)PE_parse_boot_argn("marbletime", &stamp, sizeof(stamp));
- 	sa_modem_smem_win = sa_win_alloc(smem_size);
- 	if (sa_modem_smem_win) {
- 		pmap_remove(kernel_pmap, sa_modem_smem_win, sa_modem_smem_win + smem_size);
- 		pmap_map(sa_modem_smem_win, (vm_offset_t)smem_pa,
--		    (vm_offset_t)(smem_pa + smem_size), VM_PROT_READ, VM_WIMG_IO);
-+		    (vm_offset_t)(smem_pa + smem_size),
-+		    sa_modem_active_requested ? (VM_PROT_READ | VM_PROT_WRITE) : VM_PROT_READ,
-+		    VM_WIMG_IO);
- 		sa_modem_smem.base = (volatile uint8_t *)sa_modem_smem_win;
- 		sa_modem_smem.size = (uint32_t)smem_size;
- 	}
- 	n = snprintf(line, sizeof(line),
--	    "MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u\n",
-+	    "MARBLE MODEM OBS0408: smem=%#llx size=%#x pid=0/1 in=435 active=%d readonly=%d map_rc=%d marbletime=%u\n",
- 	    (unsigned long long)smem_pa, (unsigned)smem_size,
-+	    sa_modem_active_requested, sa_modem_active_requested ? 0 : 1,
- 	    sa_modem_smem_win ? 0 : ENOMEM, stamp);
- 	if (n > 0 && n < (int)sizeof(line)) marble_log_append(line, n);
- 	sa_modem_ready_capture(0); /* inherited before INIT */
-@@ -658,7 +781,14 @@ sa_modem_ready_observe(unsigned wait_ms)
+
+ static int
+@@ -781,7 +781,14 @@ sa_modem_ready_observe(unsigned wait_ms)
  		if (step > interval_ms) step = interval_ms;
  		sa_wait(step);
  		elapsed += step;
--		if (sa_modem_ready_auth) sa_modem_ready_capture(3);
+-		if (sa_modem_ready_auth) { sa_modem_ready_capture(3); if (sa_modem_glink_prepared) (void)marble_modem_glink_poll(&sa_modem_smem, &sa_modem_glink, &sa_modem_glink_result); }
 +		if (sa_modem_ready_auth) { sa_modem_ready_capture(3); if (sa_modem_glink_prepared) { (void)marble_modem_glink_poll(&sa_modem_smem, &sa_modem_glink, &sa_modem_glink_result); if (!sa_modem_glink_retried && sa_modem_glink.version_agreed) sa_modem_glink_retried = 1; } }
 +	}
 +	if (sa_modem_glink_prepared) {
@@ -194,30 +27,13 @@ index 3293647..a7b888c 100644
  	}
  	n = snprintf(line, sizeof(line),
  	    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u\n",
-@@ -671,6 +801,7 @@ sa_modem_ready_observe(unsigned wait_ms)
- 		sa_modem_smem_win = 0;
- 		sa_modem_smem.base = NULL;
- 	}
-+	sa_modem_active_release();
- }
-
- /* MPSS PAS lifecycle. Optional 0407 observations only read SMEM. */
-@@ -775,7 +906,17 @@ marble_modem_pas_probe(void)
- 	printf("MARBLE MODEM PASQ0405: hash piece missing\n"); return;
-
- metadata_ready:
--	if (pas == 4) sa_modem_ready_prepare();
-+	if (pas == 4) {
-+		sa_modem_ready_prepare();
-+		if (sa_modem_active_requested && sa_modem_active_prepare() != 0) {
-+			printf("MARBLE MODEM ACTIVE0408: handshake refused PAS start\n");
-+			return;
-+		}
-+		if (sa_modem_glink_requested && sa_modem_glink_prepare() != 0) {
-+			printf("MARBLE MODEM GLINK0409: handshake refused PAS start\n");
-+			return;
-+		}
-+	}
- 	__asm__ volatile ("dsb sy" ::: "memory");
- 	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
- 	    MODEM_META_PA, 0, 0, &r1, &r2);
+diff --git a/bsd/dev/marble_modem_glink.c b/bsd/dev/marble_modem_glink.c
+index fceb825..72d2649 100644
+--- a/bsd/dev/marble_modem_glink.c
++++ b/bsd/dev/marble_modem_glink.c
+@@ -4,4 +4,4 @@ static int ring(void *ctx, uint32_t id) { marble_modem_active_io_t *io=ctx; retu
+ static marble_modem_active_io_t glink_io;
+ static void kick(void *ctx) { (void)ring(ctx, (2u << 16)); }
+ int marble_modem_glink_prepare(const marble_smem_t *s,const marble_modem_active_io_t *io,QcomGlink *g,marble_modem_glink_result_t *r){ marble_smem_partition_t p; uint32_t d=0,ds=0,t=0,ts=0,x=0,xs=0; int rc; if(!r||!s||!io||!g){return -1;} memset(r,0,sizeof(*r)); rc=marble_smem_partition(s,0,1,&p); if(rc){r->rc=-31;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_DESC,&d,&ds); if(rc==MARBLE_SMEM_MISSING){if(io->lock(io->context)){r->rc=-32;return r->rc;} rc=marble_smem_alloc(s,&p,MARBLE_MODEM_GLINK_DESC,32); io->unlock(io->context); if(rc&&rc!=MARBLE_SMEM_EXISTS){r->rc=-33;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_DESC,&d,&ds);} if(rc){r->rc=-34;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_TX,&t,&ts); if(rc==MARBLE_SMEM_MISSING){if(io->lock(io->context)){r->rc=-32;return r->rc;} rc=marble_smem_alloc(s,&p,MARBLE_MODEM_GLINK_TX,MARBLE_MODEM_GLINK_TX_BYTES); io->unlock(io->context); if(rc&&rc!=MARBLE_SMEM_EXISTS){r->rc=-33;return r->rc;} rc=marble_smem_find(s,&p,MARBLE_MODEM_GLINK_TX,&t,&ts);} if(rc){r->rc=-34;return r->rc;} (void)marble_smem_find(s,&p,MARBLE_MODEM_GLINK_RX,&x,&xs); r->desc_offset=d;r->desc_size=ds;r->tx_offset=t;r->tx_size=ts;r->rx_offset=x;r->rx_size=xs; if(ds<16||ts<0x1000){r->rc=-34;return r->rc;} volatile uint32_t *w=(volatile uint32_t *)(s->base+d); QcomGlinkFifo tx={&w[1],&w[0],s->base+t,ts}, rx={&w[3],&w[2],x?s->base+x:0,xs}; glink_io=*io; qcom_glink_init(g,tx,rx,kick,&glink_io); r->poll_rc=qcom_glink_poll(g); r->ring_rc=0; r->version_sent=g->version_sent; r->version_agreed=g->version_agreed; r->rc=0; return 0; }
+-int marble_modem_glink_poll(const marble_smem_t *s,QcomGlink *g,marble_modem_glink_result_t *r){ if(!s||!g||!r)return -1; if(!g->rx.data){marble_smem_partition_t p;uint32_t x=0,xs=0;if(!marble_smem_partition(s,0,1,&p)&&!marble_smem_find(s,&p,MARBLE_MODEM_GLINK_RX,&x,&xs)&&xs)qcom_glink_set_rx(g,s->base+x,xs);} r->poll_rc=qcom_glink_poll(g); r->version_sent=g->version_sent;r->version_agreed=g->version_agreed;return r->poll_rc;}
++int marble_modem_glink_poll(const marble_smem_t *s,QcomGlink *g,marble_modem_glink_result_t *r){ static int retried; if(!s||!g||!r)return -1; if(g->version_sent && !g->version_agreed && !retried){ g->version_sent=0; retried=1; } if(!g->rx.data){marble_smem_partition_t p;uint32_t x=0,xs=0;if(!marble_smem_partition(s,0,1,&p)&&!marble_smem_find(s,&p,MARBLE_MODEM_GLINK_RX,&x,&xs)&&xs)qcom_glink_set_rx(g,s->base+x,xs);} r->poll_rc=qcom_glink_poll(g); r->version_sent=g->version_sent;r->version_agreed=g->version_agreed;return r->poll_rc;}
