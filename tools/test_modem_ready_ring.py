@@ -60,6 +60,25 @@ def check(lines, state="device", mode="unaided", report=REPORT):
 
 
 class ReadyRingTest(unittest.TestCase):
+    def test_active_smp2p_ready_after_outbound_creation(self):
+        report = copy.deepcopy(REPORT)
+        report["boot_line"] += " marblemodemactive=1"
+        report["modem_ready_observation"]["readonly"] = False
+        lines = fixture(pre_rc=-7, post_rc=-7,
+                        transitions=(snapshot(3, 3, value=0, rc=-24)
+                                     + snapshot(3, 4, value=6)),
+                        end=summary(valid=149, clear=0, fresh=0))
+        active_obs = f"MARBLE MODEM OBS0408: smem=0x80900000 size=0x200000 pid=0/1 in=435 active=1 readonly=0 map_rc=0 marbletime={STAMP}"
+        lines[lines.index(OBS)] = active_obs
+        lines.insert(next(i for i, line in enumerate(lines)
+                          if "MARBLE MODEM PASQ0404: init ret=" in line),
+                     "MARBLE MODEM ACTIVE0408: rc=0 out=0xe3070/340 in=0/0 existed=0 entry=0 ring=0 mutex=0x1f43000 ipcc=0xed18000")
+        result = score("\r\n".join(lines), report, STAMP, "device",
+                       return_mode="unaided", **capture(lines))
+        self.assertTrue(result["passed"], result)
+        self.assertTrue(result["fresh_ready"] and result["active_ready"])
+        self.assertEqual(result["outcome"], "active_smp2p_ready_observed")
+
     def test_fresh_ready_both_return_targets(self):
         for state in ("device", "recovery"):
             result = check(fixture(), state)
