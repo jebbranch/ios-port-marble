@@ -24,9 +24,13 @@
 ## 下一轮候选应满足的条件
 
 - 使用新的 boot flag 和新的 `marbletime`，避免把 0407 ring 当作本轮结果。
-- 在 PAS4 AUTH 后先记录分区状态，再在有界 mutex 循环内创建或复用 item 428。
+- 在 PAS4 INIT 之前完成 SMP2P 准备。参考实现先映射 SMEM、TCSR mutex 和
+  IPCC/APCS，完成 RMTFS/host-service 准备，注册 MPSS doorbell，再在有界
+  mutex 循环内创建或复用 item 428。
 - 以 SMP2P codec 初始化 item 428，写入 `master-kernel`，确认 readback 后向
   `IPCC_SEND` (`0x0c`) 写入 `2<<16 | 2`，然后只轮询 item 435。
+- 之后才进入 rail vote、PAS INIT、MEM_SETUP、30 段加载、GLINK prepare、AUTH
+  和 ready wait。AUTH 之后的轮询是握手的观察阶段，不是握手的初始化阶段。
 - 记录 outbound item offset/size、header readback、IPCC send result、inbound
   header/counts、`slave-kernel` index/value 和最终 summary。
 - 失败时保留自动复位路径。不能把 item allocation 失败、IPCC MMIO 失败、
