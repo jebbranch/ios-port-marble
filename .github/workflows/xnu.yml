@@ -37,6 +37,7 @@ on:
       - "tools/test_marble_profile.py"
       - "tools/test_marble_modem_lifecycle.py"
       - "tools/test_marble_modem_ready.py"
+      - "tools/test_marble_modem_active.py"
       - "tools/test_marble_modem_ready_glue.py"
       - "tools/tests/marble_modem_ready_host.c"
       - "tools/check_modem_ready_ring.py"
@@ -245,6 +246,7 @@ jobs:
             --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -B tools/test_modem_lifecycle_ring.py
           python3 -I tools/test_marble_modem_ready.py --source dxb/xnu --ipc-source dxb/xnu
+          python3 -I tools/test_marble_modem_active.py --source dxb/xnu
           python3 -I tools/test_marble_modem_ready_glue.py --source dxb/xnu/bsd/dev/marble_adsp.c
           python3 -B tools/test_modem_ready_ring.py
           python3 -I tools/test_pas_query_block.py \
