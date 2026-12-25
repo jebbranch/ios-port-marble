@@ -19,7 +19,7 @@ index be66166..3293647 100644
  #include <vm/pmap.h>
  #include <vm/vm_kern.h>
 +#include "marble_modem_ready.h"
- 
+
  extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
  extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
 @@ -42,6 +43,7 @@ extern kern_return_t thread_terminate(thread_t);
@@ -42,7 +42,7 @@ index be66166..3293647 100644
 @@ -573,9 +575,105 @@ sa_read_phys(void *dst, uint64_t pa, uint32_t want)
  	return 0;
  }
- 
+
 -/* PAS-only MPSS probe: initialize metadata, then shut down; never load, auth,
 - * reset, map SMEM or ring IPCC. The low address is the Android CMA candidate,
 - * outside XNU's high contiguous DRAM aperture. */
@@ -150,7 +150,7 @@ index be66166..3293647 100644
  {
 @@ -677,6 +775,7 @@ marble_modem_pas_probe(void)
  	printf("MARBLE MODEM PASQ0405: hash piece missing\n"); return;
- 
+
  metadata_ready:
 +	if (pas == 4) sa_modem_ready_prepare();
  	__asm__ volatile ("dsb sy" ::: "memory");
@@ -159,7 +159,7 @@ index be66166..3293647 100644
 @@ -727,12 +826,15 @@ metadata_ready:
  		    i, p->paddr, (unsigned long long)dst, p->filesz, p->memsz);
  	}
- 
+
 +	sa_modem_ready_capture(1); /* baseline immediately before AUTH */
  	ret = sa_scm_retry64(0x02, 0x05, 0x01, (uint64_t)(unsigned)pas,
  	    0, 0, 0, &r1, &r2);
@@ -170,7 +170,7 @@ index be66166..3293647 100644
 +	sa_modem_ready_auth = 1;
 +	sa_modem_ready_capture(2);
  	return;
- 
+
  fail_shutdown:
 diff --git a/bsd/dev/marble_modem_ready.c b/bsd/dev/marble_modem_ready.c
 new file mode 100644
