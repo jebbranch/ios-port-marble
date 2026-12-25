@@ -26,8 +26,8 @@ Metal v2 payload 下，`native Metal initialization result=0`，
 补丁 `0402`（未推）；CI 内核仍是旧 stub，需要先复验。周期性 SMMU context fault 仍在。
 
 蓝牙未做。
-预算分三个独立计数：Wi-Fi **96/120**、GPU **254/300**、modem **0/500**；
-12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入。本页最后更新 2026-12-22。
+预算分三个独立计数：Wi-Fi **96/120**、GPU **254/300**、modem **15/500**；
+12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入。本页最后更新 2026-12-25。
 按时间的记录看 [`docs/status/chronology.md`](docs/status/chronology.md)，当前状态看
 [`docs/status/STATUS.md`](docs/status/STATUS.md)，可复现配方看 [`docs/handoff/START-HERE.md`](docs/handoff/START-HERE.md)。
 
@@ -48,7 +48,7 @@ Metal v2 payload 下，`native Metal initialization result=0`，
 | Wi-Fi | 🟡 底层通：扫描 → WPA2 四次握手 → DHCP → ARP 全过（`10.212.125.48` / `192.168.179.48`）。**UI 契约未补**：`en0 caps=0`、`IO80211Interface uc type 0 refused`，状态栏图标仍是空心 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
 | GPU（Adreno 725 / gen7 GMU） | ✅ **NativeMetal v2 ABI 真机跑通（2026-12-21）**，`LIVE1 calls=7011/7011`；前提是 0396 集成内核，CI 内核当日仍是旧 stub（`calls=0/0`）。该 ABI 已固化为补丁 `0402`（未推、未跑 CI）。周期性 SMMU context fault 未修 |
-| 基带 / modem | ⬜ 未开实验。0399/0400/0401 已落地纯 codec（`hardware=0` 证人）；PAS 4/12 被 TZ 判 unsupported；modem-enabled 镜像尚未生成；500 次 RAM-only 授权 **0/500** |
+| 基带 / modem | 🟡 0415 已完成 PAS4 30 段加载、AUTH、MPSS ready/handover、GLINK/QRTR HELLO 和两次 SERVREG 应答；尚未验证 RMTFS、DMS/UIM/NAS、SIM、射频、注册与数据面；预算 **15/500** |
 
 Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/handoff/wifi-station-handoff.md`](docs/handoff/wifi-station-handoff.md)。
 
@@ -86,7 +86,7 @@ root 镜像写在 userdata 尾部，但 **f2fs 没有被缩小，GPT 也没有�
 
 ```text
 .github/workflows/xnu.yml  GitHub Actions：构建 XNU、marker 门、发布 kernel-latest
-xnu/patches/               XNU 的全部移植补丁（当前到 0303）
+xnu/patches/               XNU 的全部移植补丁（当前到 0415）
 shim/                      RAM-only 引导 shim（AArch64 裸机 + boot.img v4 打包）
 scripts/                   取内核 / 打包 / 启动 / 拉日志 / Wi-Fi 构建
 docs/README.md             文档分类说明（先看这个）

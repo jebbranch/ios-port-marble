@@ -6,6 +6,46 @@
 
 ---
 
+## 2026-12-25 · 0415 PAS4、SMP2P、GLINK、QRTR 与 SERVREG 实机通过
+
+0415 只执行一次临时 RAM 启动。镜像 SHA-256
+`16a1e52c189e5fcf67a0c55bffd16a9bf45a737ba05032c00d960d6ab27a0c4b`，
+`marbletime=1798191082`。设备约 142 秒后无人为重启返回 Android；HFSX 后检和
+81,610 字节 ring 的 raw/text 比对通过，modem 预算 **15/500**。
+
+重编译后的 shim 验证当前 embedded Image、FDT、载荷和高低拷贝，再发布低地址
+交接记录。0415 记录 PAS metadata `0xa8e10000`，动态范围
+`0xa8e10000..0xa90a0000`。XNU 验证交接成功，随后 PAS4 INIT、MEM_SETUP、30 个
+MDT segment 和 AUTH_AND_RESET 全部成功。item 435 的 `slave-kernel` value `0x6`
+同时带 ready/handover，没有 fatal。0404–0415 过程中使用过的静态地址 `0xf5000000`
+不再用于这条候选路径。
+
+沿用 0414 修正后的 IPCC SEND_ID `0xed1800c`，GLINK OPEN_ACK 与 IPCRTR up 成功，
+QRTR 节点 0 双向 HELLO 完成。AP 公告 SERVREG_LOC `0x40:0x101`，收到两条服务目录
+请求并各回复一次。MPSS 公布 `0x42:0xb401`、node 0、port 2（SERVREG_NOTIF）以及
+`0x2b:0x1202`、node 0、port 1（SSCTL/SYSMON）。本轮没有 DMS `2`、UIM `11` 或
+NAS `3` 公告，因此没有发 DMS QMI 请求。未做 RMTFS secure-memory assignment，也未
+测试 SIM、射频、数据注册或 `CommCenter`。
+
+逐项证据见 [0415 result](../../verify/sensor-modem-0415/result.md)、冻结判据、
+静态前检、设备前后检、ring verdict、raw/text capture 校验和 transport summary。
+
+## 2026-12-25 · 0414 修正 IPCC doorbell 并建立 GLINK 与 QRTR 链路
+
+0414 ring 确认旧 IPCC 回调将发送写到了 `0xed18000` 基址，导致 MPSS 只消费了首条
+8 字节 VERSION。0414 改为 `IPCC_SEND_ID=0x0c` 后，MPSS 进入完整 TX，回了
+OPEN_ACK，建立 `IPCRTR`。节点 0 的 QRTR HELLO 双向成功。本轮只记录两个远端
+服务，未发现 DMS/UIM/NAS，因而未发 DMS 查询。PAS4、30 段加载、AUTH、ready/handover、
+自动复位、HFSX 和原始 ring 全部通过。详见 [0414 result](../../verify/sensor-modem-0414/result.md)。
+
+## 2026-12-25 · 0413 GLINK FIFO 状态证据重审
+
+0413 旧 `GLINK0410 rx=0/0` 是 item 480 晚创建前的 prepare-time 快照。0413 实际
+最终日志显示接收数据区存在，RX head/tail `0x40/0x40`，消息计数是 RX/TX `4/5`；
+TX head/tail `0x30/0x8` 证明 MPSS 消费了首条 8 字节 VERSION，余下 40 字节没有推进。
+同一 ring 仍有 MPSS ready/handover 与 PAS4 生命周期成功。逐项校正见
+[0413 result](../../verify/sensor-modem-0413/result.md)。
+
 ## 2026-12-25 · 0408 主动 SMP2P 握手实机通过，MPSS ready/handover 出现
 
 0408 本地完整构建镜像只执行一次 `fastboot boot`。新 ring 身份

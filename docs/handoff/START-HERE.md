@@ -62,6 +62,27 @@ bash scripts/mkimage.sh <args...>
 SERIAL=2aa26095 bash scripts/boot_one.sh images/<img> <label>
 ```
 
+### MPSS 基带专用路径
+
+MPSS 不走这里的通用 `scripts/mkimage.sh` / `boot_one.sh` 流程。0415 有独立、固定
+的 firmware blob、0405 ADT、MPSS-specific cmdline、CNTP patch 和 shim low-PA handoff。
+通用镜像脚本默认装 ADSP，`boot_one.sh` 的判读偏向音频；二者都没有 modem ring 身份、
+HFSX、raw/text 一致性和 PAS/GLINK/QRTR 判决链。
+
+- 已提交的重放补丁：`xnu/patches/0408` 至 `0415`，0413–0415 的逐轮增量回放在
+  `verify/sensor-modem-0415/replay.txt`。
+- 本地 XNU build tree 在 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/modem-0407-local`，
+  由 `verify/sensor-modem-0407/build_local.sh` 生成内核，0415 `rebuild.sh` 复用它。
+- 逐轮镜像由 `verify/sensor-modem-0415/rebuild.sh` 打包。它调用
+  `tools/build_modem_low_shim.sh`，不复用旧 0405 shim 前缀。
+- 前置测试见 `verify/sensor-modem-0415/host-tests.txt`；冻结判据和结果在
+  `verify/sensor-modem-0415/{criteria.md,result.md}`。
+- 设备前后检查使用 `tools/audio_hang_preflight.py` 的只读模式，日志用
+  `scripts/pull_logs.sh` 抽取；之后还必须比对唯一 `marbletime`、raw ring 和解码文本，
+  运行 `tools/check_modem_ready_ring.py` 和 protocol summary。pull 脚本自身不验证这些条件。
+- 0415 已实测 MPSS 两条服务分别是 `0x42:0xb401` 和 `0x2b:0x1202`。仍未出现
+  DMS/UIM/NAS；未完成 RMTFS、SIM、射频、注册、数据面或 `CommCenter`。
+
 ## 4. 当前验证过的能力
 
 | 能力 | 状态 | 说明 |

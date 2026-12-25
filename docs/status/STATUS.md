@@ -43,6 +43,9 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   `QRTR0411 started=0 services=0 glink-up=0`。前 7 个基础阶段已经闭环到
   GLINK version ACK、MPSS ready/handover 和自动复位，QRTR/QMI/CommCenter 留作下一阶段。
   见 [0412 结果](../../verify/sensor-modem-0412/result.md)。
+- 0413 证据重审纠正了 RX 结论。item 480 实际已创建；旧日志保留的是初始化时 `rx=0/0`。0413 的 TX head/tail 是 `0x30/0x8`，MPSS 只消费首条 VERSION，IPCC 发送却写到了寄存器页基址。见 [0413 结果](../../verify/sensor-modem-0413/result.md)。
+- 0414 将 MPSS 通知改到 `IPCC_SEND +0x0c`。实机收到 OPEN_ACK，`IPCRTR` 打开，节点 0 双向 HELLO 成功；发现两项远端服务，但没有 DMS/UIM/NAS。原始环形日志、HFSX 与 PAS4 检查通过。见 [0414 结果](../../verify/sensor-modem-0414/result.md)。
+- 0415 的新 shim 在设备当次启动中发布了动态低地址交接。XNU 验证交接后，PAS4 INIT、MEM_SETUP、30 段加载和 AUTH 全部通过。MPSS ready/handover 为 `slave-kernel=0x6`。AP 的 SERVREG_LOC 收到并回复两次查询，MPSS 公布 SERVREG_NOTIF `0x42:0xb401` 和 SSCTL/SYSMON `0x2b:0x1202`。没有 DMS/UIM/NAS，且没有执行 RMTFS 共享或 QMI 服务读数。见 [0415 结果](../../verify/sensor-modem-0415/result.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
@@ -59,11 +62,11 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   证据：[`0404c result`](../../verify/sensor-modem-0404c/result.md)。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（已认证并释放 MPSS，尚未观测到 ready，未验证入网）、
+基带（MPSS 已完成认证、ready/handover 和 QRTR 服务目录；DMS/UIM/NAS、SIM、射频和入网未验证）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **8/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **15/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 0405 的 ADSP 关闭后跳过 GLINK 复位路径，最后确认设备已回 Recovery。
@@ -540,7 +543,7 @@ IOKit `_RESERVED*` vtable 占位槽 **455 → 0**，与 Apple 原版 iOS 内核�
 | Wi-Fi | ✅ 功能可用（手动 DNS） | **boot111：手动给 CMCC-EDU 加两个 IPv4 DNS 后 Safari 打开百度并显示“百度一下，你就知道”，HTTPS/SSL 通过**；说明扫描/关联/WPA2/DHCP/IPv4 路由/ARP 都正常，缺的只是 DNS 下发。设置页 IPv4/网关仍空，是 SystemConfiguration service state 的显示问题；`com.apple.wifi.manager` 在 configd 用户域仍查不到。手动 DNS 未写入 `preferences.plist`（`DNS: {}`），下次开机大概率要重填。keychain 仍空，密码保存挂起。探针跑在 system bootstrap/network namespace（setuid 也不切换），不能代表用户域。下一步收尾：自动/持久化 DNS、设置页显示；主线转 GPU。 |
 | 蓝牙 | ⬜ 未开始 | 与 Wi-Fi 共用 QCA6490，固件与传输层未碰 |
 | GPU | 🚧 M0/M1 到手，卡在 Metal 对象图与 Vulkan 驱动 | `MTLCreateSystemDefaultDevice` 返回 `Marble Adreno 725`（boot235），`newCommandQueue` 返回队列（boot236），`acceleratorPort=0xa07`。插件契约四条全部验证：`_MTLDevice` 子类 + `MTLDevice` + 私有 `MTLDeviceSPI` + `initWithAcceleratorPort:` 非 nil。队列之后崩进 `Metal.framework` 内部且不随接口移动（对象图，不是缺方法）。metal2vulkan 后端已在 CI 编出（231 个 `nmb_*`，13.5 MB 链进插件）并在真机加载执行（`0x4d000041`），失败标记 `Vul` = 缺 Vulkan 驱动。下一道门：Turnip + AdrenoPM4。 |
-| 基带 / modem | 🟡 MPSS 认证及自动复位通过 | 0406 完成 PAS 4 AUTH 并自行回到 Android，HFSX/ring 后检通过。下一步观测 SMP2P ready，入网或信号尚未验证。低 PA 归属未证。 |
+| 基带 / modem | 🟡 MPSS 固件加载、ready 和 QRTR 服务目录通过 | 0415 用 shim 动态交接低内存，PAS4 30 段和 AUTH 成功，`slave-kernel=0x6`，IPCRTR/QRTR HELLO 与两次 SERVREG 查询有应答。未验证 RMTFS、DMS/UIM/NAS、SIM、射频、注册或数据面。 |
 | 传感器 / SLPI | 🟡 协议层仅主机可用 | 已固定外部分支 commit 并原样导入 SSC/QMI codec；strict + ASan/UBSan 主机测试覆盖 framing、SUID、report/sample/proximity 与畸形边界。未接入内核、SLPI transport/firmware、IOHID 或 CoreMotion；运行态仍未开始 |
 
 0396 同轮查询 PAS 12 也返回 `x0=0,x1=0`；这只表示 TZ 报告该 PAS 不支持，

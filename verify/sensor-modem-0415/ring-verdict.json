@@ -1,0 +1,55 @@
+{
+  "passed": true,
+  "diagnostic_complete": true,
+  "fresh_ready": true,
+  "outcome": "active_smp2p_ready_observed",
+  "observation_errors": [],
+  "summary": {
+    "samples": 151,
+    "valid": 149,
+    "clear": 0,
+    "fresh": 0,
+    "fatal": 0,
+    "auth": 1,
+    "interval_ms": 100,
+    "window_ms": 15000
+  },
+  "calculated": {
+    "samples": 151,
+    "valid": 149,
+    "clear": 0,
+    "fresh": 0,
+    "fatal": 0
+  },
+  "active_ready": true,
+  "logged_snapshots": 5,
+  "lifecycle": {
+    "passed": true,
+    "ring_passed": true,
+    "lifecycle_passed": true,
+    "errors": [],
+    "image_sha256": "16a1e52c189e5fcf67a0c55bffd16a9bf45a737ba05032c00d960d6ab27a0c4b",
+    "marbletime": "1798191082",
+    "identity_match": true,
+    "loaded_segments": 30,
+    "automatic_reset": true,
+    "return_state": "device",
+    "cleanup": "not-required",
+    "ownership_status": "relocated-source-handoff",
+    "reset_requested": true,
+    "return_mode": "unaided",
+    "postcheck_passed": true,
+    "init": "MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0",
+    "mem_setup": "MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0",
+    "auth": "MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0",
+    "fail_shutdown": null,
+    "modem_low": {
+      "metadata": "0xa8e10000",
+      "image": "0xa8000000",
+      "end": "0xa90a0000",
+      "shared_memory_assigned": false
+    },
+    "pas_id": 4
+  },
+  "ring": "logs/ring-modem-low-pd-0415-local-1798191082.txt"
+}

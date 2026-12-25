@@ -1,0 +1,58 @@
+{
+  "hello": {
+    "ap_sent": true,
+    "ap_received": true,
+    "remote_node": 0
+  },
+  "service_discovery": {
+    "ap_pd_service": "0x40:0x101",
+    "ap_port": 1,
+    "announcements_sent": 1,
+    "requests": 2,
+    "replies": 2,
+    "invalid": 0,
+    "tx_pending": 0,
+    "tx_full": 0,
+    "remote": [
+      {
+        "slot": 0,
+        "service": "0x42",
+        "instance": "0xb401",
+        "node": 0,
+        "port": 2
+      },
+      {
+        "slot": 1,
+        "service": "0x2b",
+        "instance": "0x1202",
+        "node": 0,
+        "port": 1
+      }
+    ]
+  },
+  "remote_baseband_services": {
+    "DMS_service_2": null,
+    "UIM_service_11": null,
+    "NAS_service_3": null
+  },
+  "pas": {
+    "init": true,
+    "mem_setup": true,
+    "mdt_segments_loaded": 30,
+    "auth_and_reset": true
+  },
+  "mpss_ready": {
+    "item": 435,
+    "entry": "slave-kernel",
+    "value": "0x6",
+    "ready": true,
+    "handover": true,
+    "fatal": false
+  },
+  "low_pa": {
+    "metadata": "0xa8e10000",
+    "range": "0xa8e10000..0xa90a0000",
+    "handoff_record_verified": true,
+    "assigned_to_mpss": false
+  }
+}
