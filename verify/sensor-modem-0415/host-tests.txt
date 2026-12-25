@@ -1,0 +1,36 @@
+PASS: PAS4 INIT -> MEM_SETUP -> PT_LOAD/BSS -> AUTH, failure shutdown cleanup
+PASS: exact sa_zero_phys helper supports unaligned MDT BSS start/end
+PASS: 36 worker dispatch cases, modem timing, query isolation and reset order
+Ran 14 tests in 0.165s
+OK
+PASS: complete read-only MPSS snapshot and reversed partition hosts
+PASS: invalid, missing, short, unaligned and malformed SMEM/SMP2P inputs
+PASS: remote value, allocator, item-size and lookup changes rejected
+PASS: fresh ready requires a valid clear-to-set observation, fatal retained separately
+PASS: strict ASan/UBSan MPSS read-only snapshot and freshness tests
+PASS: active SMP2P allocation, master-kernel publish, ring and failure paths
+PASS: active SMP2P host harness
+PASS: 0407 gates, read-only mapping, phases, 150 polls, summary/unmap/reset order and allocation failure
+PASS: QRTR SERVREG_LOC 0x40:0x101, tms/servreg, MPSS root_pd 180, 55-byte reply within reset window
+PASS: gated IPCC SEND +0x0c, delayed item 480, IPCRTR, QRTR HELLO, NAS discovery, DMS GET_MODE and release
+Ran 12 tests in 0.155s
+OK
+PASS: bounded PAS query transport, results, unknowns, continuation, and opt-in
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: strict MDT host tests (ELF32/64, independent pieces, negatives, 17538 truncations/mutations)
+PASS: SMEM TOC/partition, uncached allocation, alignment, overflow and corruption
+PASS: SMP2P names, counts, bit updates, feature/SSR ack, malformed headers and indices
+PASS: strict SMEM/SMP2P codec host tests (bounds, corruption, SSR ack)
+PASS: GLINK version/open/intents/data, wrap-safe bounds and argument checks
+PASS: strict GLINK host tests kicks=5/4
+PASS qrtr and service locator: 50 checks
+PASS DMS read-only QRTR discovery, request, matching, TLVs, reset and timeout
+PASS: strict GLINK/QRTR/QMI transport host tests (ASan/UBSan)
+PASS 56 synthetic handoff checks
+PASS strict RMTFS codec: 7 checks
+PASS: strict RMTFS host tests (ASan/UBSan)

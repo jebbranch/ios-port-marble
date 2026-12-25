@@ -1,0 +1,20 @@
+{
+  "passed": true,
+  "ownership_proven": false,
+  "runtime_handoff_required": true,
+  "prefix_bytes": 11636736,
+  "prefix_normalized_sha256": "16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6",
+  "image_bytes": 160527984,
+  "image_sha256": "7b714a5b49bb809bfe57410febcdc30c3112cc5dc32dcb1343a92db86caa2aee",
+  "eligible_segments": [
+    2,
+    9,
+    10
+  ],
+  "record_offset": "0x2000",
+  "low_window": [
+    "0xa8000000",
+    "0xb6000000"
+  ],
+  "low_bytes": 2686976
+}
