@@ -1,0 +1,317 @@
+{
+  "passed": true,
+  "device_access": false,
+  "device_booted": false,
+  "device_writes": false,
+  "ownership_proven": false,
+  "ownership_blocker": "0xf5000000 came from a live Android CMA observation and has no ABL/shim handoff proof",
+  "image": "out/pas-0410-glink-retry-1798174511/shim-build/shim-xnu.img",
+  "image_bytes": 160538624,
+  "image_sha256": "471b56b522afe57f66e9deeec04dfbc8190edb76daad6473cd4ef5a246c7043c",
+  "raw_kernel_bytes": 17715688,
+  "raw_kernel_sha256": "36220641959d168ae1a8f266eb6ca43a37d29b1a2c2345c8d1234bc67c543f8b",
+  "patched_kernel_sha256": "1b3004950d8a2c5a7638388fca371b2d589755993e0a26e7736ffe723a1a7f13",
+  "cntp_offset": "0x494388",
+  "payload_bytes": 148890688,
+  "payload_sha256": "bb0690412e55cc3fb80e320ed6e4804f62049f795bceb4c09900544da9420c79",
+  "payload_segment_count": 11,
+  "kernel_segment_count": 10,
+  "phys_base": "0x840000000",
+  "mem_size": "0x100000000",
+  "ramdisk_bytes": 131802376,
+  "ramdisk_sha256": "3e6e75be4713b44933180072e7595a04abaccf18e457b8c3d31fa3dca503c329",
+  "ramdisk_entries": 57,
+  "modem_mdt_bytes": 6364,
+  "modem_mdt_sha256": "627526bde1dd043a67d4d2ab1c5e63d8b9981f73bb2327210f73730e5127ede9",
+  "modem_hash_piece": "modem.b31",
+  "modem_load_segment_count": 30,
+  "modem_load_min": "0x8bc00000",
+  "modem_load_max": "0x9ee00000",
+  "modem_load_span": "0x13200000",
+  "candidate_mode": "pas-lifecycle",
+  "modem_pt_loads": [
+    {
+      "index": 1,
+      "paddr": "0x8bc00000",
+      "filesz": 7204,
+      "memsz": 8192,
+      "destination": "0x8bc00000"
+    },
+    {
+      "index": 2,
+      "paddr": "0x8bc02000",
+      "filesz": 805556,
+      "memsz": 806912,
+      "destination": "0x8bc02000"
+    },
+    {
+      "index": 3,
+      "paddr": "0x8bcc7000",
+      "filesz": 14756,
+      "memsz": 16384,
+      "destination": "0x8bcc7000"
+    },
+    {
+      "index": 4,
+      "paddr": "0x8bccb000",
+      "filesz": 15588,
+      "memsz": 16384,
+      "destination": "0x8bccb000"
+    },
+    {
+      "index": 5,
+      "paddr": "0x8bccf000",
+      "filesz": 13112,
+      "memsz": 16384,
+      "destination": "0x8bccf000"
+    },
+    {
+      "index": 6,
+      "paddr": "0x8bcd3000",
+      "filesz": 34880,
+      "memsz": 36864,
+      "destination": "0x8bcd3000"
+    },
+    {
+      "index": 7,
+      "paddr": "0x8bd00000",
+      "filesz": 114688,
+      "memsz": 114688,
+      "destination": "0x8bd00000"
+    },
+    {
+      "index": 8,
+      "paddr": "0x8bd20000",
+      "filesz": 2743284,
+      "memsz": 2744320,
+      "destination": "0x8bd20000"
+    },
+    {
+      "index": 9,
+      "paddr": "0x8bfc0000",
+      "filesz": 37184,
+      "memsz": 40960,
+      "destination": "0x8bfc0000"
+    },
+    {
+      "index": 10,
+      "paddr": "0x8bfd0000",
+      "filesz": 49152,
+      "memsz": 49152,
+      "destination": "0x8bfd0000"
+    },
+    {
+      "index": 11,
+      "paddr": "0x8bfdc000",
+      "filesz": 4139024,
+      "memsz": 4141056,
+      "destination": "0x8bfdc000"
+    },
+    {
+      "index": 12,
+      "paddr": "0x8c400000",
+      "filesz": 262144,
+      "memsz": 262144,
+      "destination": "0x8c400000"
+    },
+    {
+      "index": 13,
+      "paddr": "0x8c440000",
+      "filesz": 4784128,
+      "memsz": 4784128,
+      "destination": "0x8c440000"
+    },
+    {
+      "index": 14,
+      "paddr": "0x8c8d0000",
+      "filesz": 0,
+      "memsz": 4096,
+      "destination": "0x8c8d0000"
+    },
+    {
+      "index": 15,
+      "paddr": "0x8c8d1000",
+      "filesz": 3518216,
+      "memsz": 3518464,
+      "destination": "0x8c8d1000"
+    },
+    {
+      "index": 16,
+      "paddr": "0x8cc40000",
+      "filesz": 473648,
+      "memsz": 475136,
+      "destination": "0x8cc40000"
+    },
+    {
+      "index": 17,
+      "paddr": "0x8ccc0000",
+      "filesz": 3690496,
+      "memsz": 3690496,
+      "destination": "0x8ccc0000"
+    },
+    {
+      "index": 18,
+      "paddr": "0x8d045000",
+      "filesz": 14095752,
+      "memsz": 45514752,
+      "destination": "0x8d045000"
+    },
+    {
+      "index": 19,
+      "paddr": "0x8fbad000",
+      "filesz": 16584703,
+      "memsz": 16584704,
+      "destination": "0x8fbad000"
+    },
+    {
+      "index": 20,
+      "paddr": "0x90b7e000",
+      "filesz": 6569992,
+      "memsz": 6574080,
+      "destination": "0x90b7e000"
+    },
+    {
+      "index": 21,
+      "paddr": "0x911c8000",
+      "filesz": 0,
+      "memsz": 163696640,
+      "destination": "0x911c8000"
+    },
+    {
+      "index": 22,
+      "paddr": "0x9ade5000",
+      "filesz": 120256,
+      "memsz": 122880,
+      "destination": "0x9ade5000"
+    },
+    {
+      "index": 23,
+      "paddr": "0x9ae10000",
+      "filesz": 40935488,
+      "memsz": 40939520,
+      "destination": "0x9ae10000"
+    },
+    {
+      "index": 24,
+      "paddr": "0x9d520000",
+      "filesz": 8377984,
+      "memsz": 8380416,
+      "destination": "0x9d520000"
+    },
+    {
+      "index": 25,
+      "paddr": "0x9dd40000",
+      "filesz": 1290903,
+      "memsz": 1294336,
+      "destination": "0x9dd40000"
+    },
+    {
+      "index": 26,
+      "paddr": "0x9de7c000",
+      "filesz": 8960,
+      "memsz": 12288,
+      "destination": "0x9de7c000"
+    },
+    {
+      "index": 27,
+      "paddr": "0x9de7f000",
+      "filesz": 290304,
+      "memsz": 290816,
+      "destination": "0x9de7f000"
+    },
+    {
+      "index": 28,
+      "paddr": "0x9dec6000",
+      "filesz": 102208,
+      "memsz": 102400,
+      "destination": "0x9dec6000"
+    },
+    {
+      "index": 29,
+      "paddr": "0x9dedf000",
+      "filesz": 10760,
+      "memsz": 12288,
+      "destination": "0x9dedf000"
+    },
+    {
+      "index": 30,
+      "paddr": "0x9dee2000",
+      "filesz": 0,
+      "memsz": 15851520,
+      "destination": "0x9dee2000"
+    }
+  ],
+  "boot_line": "debug=0xc keepsyms=1 -noprogress marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=0 marblebatt=1 marbleglink=1 marblereboot=1 marblemodempas=4 marblemodemready=1 marblemodemactive=1 marblemodemglink=1 marbletime=1798174511",
+  "boot_line_bytes": 341,
+  "markers_kernel": {
+    "MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx": 1,
+    "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM LOAD0405: seg=%u paddr=%#x dst=%#llx filesz=%u memsz=%u": 1,
+    "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running": 1,
+    "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u": 1,
+    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u": 1,
+    "MARBLE MODEM OBS0408: smem=%#llx size=%#x pid=0/1 in=435 active=%d readonly=%d map_rc=%d marbletime=%u": 1,
+    "MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u": 1,
+    "MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x": 1,
+    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u": 1,
+    "MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x": 1,
+    "MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d": 1,
+    "MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u": 1,
+    "MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx": 0,
+    "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n": 1
+  },
+  "markers_image": {
+    "MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx": 1,
+    "MARBLE MODEM PASQ0404: init ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM MEMSETUP0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM LOAD0405: seg=%u paddr=%#x dst=%#llx filesz=%u memsz=%u": 1,
+    "MARBLE MODEM AUTH0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM FAILSHUT0405: ret=%#llx r1=%#llx r2=%#llx": 1,
+    "MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running": 1,
+    "MARBLE MODEM ARM0406: pas=%d adsp=%d reboot=%d marbletime=%u wait_ms=%u": 1,
+    "MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=%u": 1,
+    "MARBLE MODEM OBS0408: smem=%#llx size=%#x pid=0/1 in=435 active=%d readonly=%d map_rc=%d marbletime=%u": 1,
+    "MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u": 1,
+    "MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x": 1,
+    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u": 1,
+    "MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x": 1,
+    "MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d": 1,
+    "MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u": 1,
+    "MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx": 0,
+    "MARBLE FIXED1: profile=m1-fixed cpus=8 serial=3 gicrstride=0x40000 wdt=-1 rd=ufsroot0 ufsroot=userdata lba=0x3603600 blocks=5243387 ufsrw=1 rootrw=1 audioinstall=1 wififw=3 wifimhi=30 wifidrv=4\n": 1
+  },
+  "modem_reset_path": "pas4-worker-0406",
+  "build_source": "local",
+  "source_commit": "36220641959d168ae1a8f266eb6ca43a37d29b1a2c2345c8d1234bc67c543f8b",
+  "modem_ready_observation": {
+    "smem_pa": "0x80900000",
+    "smem_bytes": 2097152,
+    "pid": [
+      0,
+      1
+    ],
+    "inbound_item": 435,
+    "window_ms": 15000,
+    "interval_ms": 100,
+    "readonly": false
+  },
+  "modem_active_smp2p": {
+    "out_item": 428,
+    "in_item": 435,
+    "remote_pid": 1,
+    "ipcc_id": "0x20002",
+    "mutex_pa": "0x1f43000",
+    "ipcc_pa": "0xed18000",
+    "writes": true
+  },
+  "modem_glink": {
+    "desc_item": 478,
+    "tx_item": 479,
+    "rx_item": 480,
+    "tx_bytes": 32768,
+    "writes": true
+  }
+}

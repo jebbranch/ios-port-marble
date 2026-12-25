@@ -105,6 +105,7 @@ def verify(args):
         require(args.active_smp2p, "--glink requires --active-smp2p")
         lifecycle_markers += (
             b"MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d",
+            b"MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u",
         )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
