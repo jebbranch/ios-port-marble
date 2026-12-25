@@ -1,0 +1,8 @@
+162: PAS4 begin
+166: ACTIVE0408 rc=0 out=0xe3070/340 entry=0 ring=0
+167: GLINK0409 rc=0 desc=0xdf030/32 tx=0xdf060/16384 rx=0/0 version=1/0
+201: AUTH0405 ret=0
+358: slave-kernel index=1 value=0x6
+1018: GLINK0410 retry=1 version=1/1 poll=0 ring=0 rx=0/0
+1019: READY0407 samples=151 valid=149 clear=0 fresh=0 fatal=0 auth=1 interval_ms=100 window_ms=15000
+1020: RESET0406 PSCI SYSTEM_RESET marbletime=1798174511

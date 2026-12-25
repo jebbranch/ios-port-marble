@@ -31,6 +31,10 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 - 0409 在同一条链上准备 GLINK item 478/479，发送 version 1，PAS4 和 SMP2P
   ready/handover 仍通过。当前 `version=1/0`，MPSS 尚未回 GLINK version ACK，
   item 480 也尚未出现。QRTR/QMI 仍未声明 ready。见 [0409 结果](../../verify/sensor-modem-0409/result.md)。
+- 0410 在 AUTH 后对未确认的 GLINK version 做了一次有界重发，ring 得到
+  `GLINK0410 retry=1 version=1/1`。MPSS 已确认 GLINK version 1，PAS4、SMP2P
+  ready/handover 和自动复位仍通过。item 480、channel open、QRTR/QMI 尚未完成。
+  见 [0410 结果](../../verify/sensor-modem-0410/result.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
