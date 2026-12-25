@@ -101,6 +101,11 @@ def verify(args):
         lifecycle_markers += (
             b"MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x",
         )
+    if args.glink:
+        require(args.active_smp2p, "--glink requires --active-smp2p")
+        lifecycle_markers += (
+            b"MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d",
+        )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
     )
@@ -286,6 +291,9 @@ def verify(args):
             "ipcc_id": hex((2 << 16) | 2), "mutex_pa": "0x1f43000",
             "ipcc_pa": "0xed18000", "writes": True,
         }
+    if args.glink:
+        report["modem_glink"] = {"desc_item": 478, "tx_item": 479, "rx_item": 480,
+                                 "tx_bytes": 0x8000, "writes": True}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -307,6 +315,8 @@ def main():
                     help="require the read-only 0407 markers and selector")
     ap.add_argument("--active-smp2p", action="store_true",
                     help="require the active 0408 outbound SMP2P handshake marker")
+    ap.add_argument("--glink", action="store_true",
+                    help="require the active 0409 GLINK item and version marker")
     verify(ap.parse_args())
 
 
