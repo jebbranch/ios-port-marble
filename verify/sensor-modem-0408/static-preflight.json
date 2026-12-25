@@ -292,7 +292,7 @@
     "inbound_item": 435,
     "window_ms": 15000,
     "interval_ms": 100,
-    "readonly": true
+    "readonly": false
   },
   "modem_active_smp2p": {
     "out_item": 428,
