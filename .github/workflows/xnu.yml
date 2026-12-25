@@ -347,6 +347,7 @@ jobs:
                    "MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u" \
                    "MARBLE MODEM GLINK0409: rc=%d desc=%#x/%u tx=%#x/%u rx=%#x/%u version=%d/%d poll=%d ring=%d" \
                    "MARBLE MODEM GLINK0410: retry=%d version=%d/%d poll=%d ring=%d rx=%#x/%u" \
+                   "MARBLE MODEM QRTR0411: started=%d services=%d glink-up=%d" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \
                    "MARBLE MARBLE TOUCH: IRQ route=%u gic=level tlmm=falling status=%d readback=%#x" \
