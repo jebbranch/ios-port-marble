@@ -91,10 +91,15 @@ def verify(args):
     if args.ready_observation:
         require(args.worker_reset, "--ready-observation requires --worker-reset")
         lifecycle_markers += (
-            b"MARBLE MODEM OBS0407: smem=%#llx size=%#x pid=0/1 in=435 readonly=1 map_rc=%d marbletime=%u",
+            b"MARBLE MODEM OBS0408: smem=%#llx size=%#x pid=0/1 in=435 active=%d readonly=%d map_rc=%d marbletime=%u",
             b"MARBLE MODEM LOC0407: phase=%u seq=%u rc=%d part=%#x/%#x cl=%u free=%#x/%#x item=%#x/%u",
             b"MARBLE MODEM SMP2P0407: phase=%u seq=%u hdr=%#x/%#x/%#x/%#x/%#x index=%d value=%#x",
             b"MARBLE MODEM READY0407: samples=%u valid=%u clear=%u fresh=%u fatal=%u auth=%u interval_ms=%u window_ms=%u",
+        )
+    if args.active_smp2p:
+        require(args.ready_observation, "--active-smp2p requires --ready-observation")
+        lifecycle_markers += (
+            b"MARBLE MODEM ACTIVE0408: rc=%d out=%#x/%u in=%#x/%u existed=%d entry=%d ring=%d mutex=%#x ipcc=%#x",
         )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
@@ -275,6 +280,12 @@ def verify(args):
             "pid": [0, 1], "inbound_item": 435,
             "window_ms": 15000, "interval_ms": 100, "readonly": True,
         }
+    if args.active_smp2p:
+        report["modem_active_smp2p"] = {
+            "out_item": 428, "in_item": 435, "remote_pid": 1,
+            "ipcc_id": hex((2 << 16) | 2), "mutex_pa": "0x1f43000",
+            "ipcc_pa": "0xed18000", "writes": True,
+        }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -294,6 +305,8 @@ def main():
                     help="require both 0406 modem worker markers and compatible selectors")
     ap.add_argument("--ready-observation", action="store_true",
                     help="require the read-only 0407 markers and selector")
+    ap.add_argument("--active-smp2p", action="store_true",
+                    help="require the active 0408 outbound SMP2P handshake marker")
     verify(ap.parse_args())
 
 

@@ -1,0 +1,7 @@
+{
+  "marbletime": 1798172738,
+  "boot_line": "debug=0xc keepsyms=1 -noprogress marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=0 marblebatt=1 marbleglink=1 marblereboot=1 marblemodempas=4 marblemodemready=1 marblemodemactive=1 marbletime=1798172738",
+  "boot_line_bytes": 322,
+  "expected_budget_after_boot": "8/500",
+  "label": "modem-active-0408-local-1798172738"
+}
