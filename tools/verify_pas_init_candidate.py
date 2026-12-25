@@ -278,7 +278,7 @@ def verify(args):
         report["modem_ready_observation"] = {
             "smem_pa": "0x80900000", "smem_bytes": 0x200000,
             "pid": [0, 1], "inbound_item": 435,
-            "window_ms": 15000, "interval_ms": 100, "readonly": True,
+            "window_ms": 15000, "interval_ms": 100, "readonly": not args.active_smp2p,
         }
     if args.active_smp2p:
         report["modem_active_smp2p"] = {

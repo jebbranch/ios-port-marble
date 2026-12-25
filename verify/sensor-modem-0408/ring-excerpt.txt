@@ -1,0 +1,12 @@
+162: MARBLE MODEM PASQ0404: begin pas=4 meta=0xf5000000 load=0x8bc00000+0x13200000
+163: MARBLE MODEM OBS0408: smem=0x80900000 size=0x200000 pid=0/1 in=435 active=1 readonly=0 map_rc=0 marbletime=1798172738
+164-165: phase=0 baseline, no existing item 435
+166: MARBLE MODEM ACTIVE0408: rc=0 out=0xe3070/340 in=0/0 existed=0 entry=0 ring=0 mutex=0x1f43000 ipcc=0xed18000
+167: MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+168-198: MARBLE MODEM LOAD0405: seg=1..30, all MDT PT_LOAD records matched the static candidate
+201: MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0
+202: MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running
+235-236: phase=3 initial inbound item, rc=-24, valid SMP2P header with zero populated entries
+352-353: phase=3 transition, rc=0, valid count=2, slave-kernel index=1, value=0x6
+1019: MARBLE MODEM READY0407: samples=151 valid=149 clear=0 fresh=0 fatal=0 auth=1 interval_ms=100 window_ms=15000
+1020: MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=1798172738

@@ -6,6 +6,21 @@
 
 ---
 
+## 2026-12-25 · 0408 主动 SMP2P 握手实机通过，MPSS ready/handover 出现
+
+0408 本地完整构建镜像只执行一次 `fastboot boot`。新 ring 身份
+`marbletime=1798172738`，启动前 ring `80716/16`，本轮 raw ring `80610/16`。
+设备约 156 秒后无人干预回到 Android，HFSX 后检和 raw/text ring 字节核对通过，
+modem **8/500**。
+
+本轮在 PAS4 INIT 前主动创建 item 428，写入 `master-kernel`，并向 IPCC
+`0xed18000` 发送 `0x20002`。`ACTIVE0408 rc=0`、`entry=0`、`ring=0`。
+随后 item 435 从缺失变为合法 SMP2P header，populated count 变为 2，
+`slave-kernel` index 1 value `0x6`，ready 与 handover 均出现且没有 fatal。
+PAS4 INIT、MEM_SETUP、30 段加载和 AUTH 全部成功，评分器结果为
+`active_smp2p_ready_observed`。GLINK、QRTR、QMI 和 CommCenter 尚未在本轮声明 ready。
+见 [0408 结果](../../verify/sensor-modem-0408/result.md)。
+
 ## 2026-12-25 · 0407 PAS4 自动复位通过，未观察到 fresh SMP2P ready
 
 0407 本地完整构建镜像只执行一次 `fastboot boot`。新 ring 身份

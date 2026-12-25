@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "diagnostic_complete": true,
+  "fresh_ready": true,
+  "outcome": "active_smp2p_ready_observed",
+  "observation_errors": [],
+  "summary": {
+    "samples": 151,
+    "valid": 149,
+    "clear": 0,
+    "fresh": 0,
+    "fatal": 0,
+    "auth": 1,
+    "interval_ms": 100,
+    "window_ms": 15000
+  },
+  "calculated": {
+    "samples": 151,
+    "valid": 149,
+    "clear": 0,
+    "fresh": 0,
+    "fatal": 0
+  },
+  "active_ready": true,
+  "logged_snapshots": 5,
+  "lifecycle": {
+    "passed": true,
+    "ring_passed": true,
+    "lifecycle_passed": true,
+    "errors": [],
+    "image_sha256": "0d9e2265d770ce9eb546534a4fc4413355174c3f61635a777e87a84935c5b920",
+    "marbletime": "1798172738",
+    "identity_match": true,
+    "loaded_segments": 30,
+    "automatic_reset": true,
+    "return_state": "device",
+    "cleanup": "not-required",
+    "ownership_status": "unproven-known-risk",
+    "reset_requested": true,
+    "return_mode": "unaided",
+    "postcheck_passed": true,
+    "init": "MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0",
+    "mem_setup": "MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0",
+    "auth": "MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0",
+    "fail_shutdown": null,
+    "pas_id": 4
+  },
+  "ring": "logs/ring-modem-active-0408-local-1798172738.txt"
+}

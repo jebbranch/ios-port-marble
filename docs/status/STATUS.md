@@ -23,6 +23,10 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   下一步改为在 PAS4 之前完成 item 428、master-kernel、doorbell 和 GLINK 准备，
   再进入 AUTH/ready/QRTR/QMI。见 [0407 结果](../../verify/sensor-modem-0407/result.md)
   和 [整链路参考核对](../../verify/sensor-modem-0407/integration-reference.md)。
+- 0408 首次执行主动 SMP2P 握手。PAS4 INIT 之前创建 item 428、写入
+  `master-kernel` 并发送 MPSS doorbell 成功。随后 item 435 从不存在变为合法
+  header，出现 `slave-kernel` value `0x6`，ready 与 handover 位均在，fatal 位未置。
+  评分器结果为 `active_smp2p_ready_observed`。见 [0408 结果](../../verify/sensor-modem-0408/result.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
@@ -43,7 +47,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **7/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **8/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 0405 的 ADSP 关闭后跳过 GLINK 复位路径，最后确认设备已回 Recovery。

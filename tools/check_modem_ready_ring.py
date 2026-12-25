@@ -12,11 +12,15 @@ from check_modem_lifecycle_ring import args_for, score as score_lifecycle
 
 NUMBER = r"(?:0x[0-9a-fA-F]+|[0-9]+)"
 PREFIX = "MARBLE MODEM "
+MARBLE_MODEM_READY_BIT = 1 << 1
+MARBLE_MODEM_FATAL_BIT = 1 << 0
 FORMATS = {
     "OBS0407": rf"smem=({NUMBER}) size=({NUMBER}) pid=0/1 in=435 readonly=1 map_rc=(-?[0-9]+) marbletime=([0-9]+)",
+    "OBS0408": rf"smem=({NUMBER}) size=({NUMBER}) pid=0/1 in=435 active=([0-9]+) readonly=([0-9]+) map_rc=(-?[0-9]+) marbletime=([0-9]+)",
     "LOC0407": rf"phase=([0-9]+) seq=([0-9]+) rc=(-?[0-9]+) part=({NUMBER})/({NUMBER}) cl=([0-9]+) free=({NUMBER})/({NUMBER}) item=({NUMBER})/([0-9]+)",
     "SMP2P0407": rf"phase=([0-9]+) seq=([0-9]+) hdr=({NUMBER})/({NUMBER})/({NUMBER})/({NUMBER})/({NUMBER}) index=(-?[0-9]+) value=({NUMBER})",
     "READY0407": r"samples=([0-9]+) valid=([0-9]+) clear=([0-9]+) fresh=([0-9]+) fatal=([0-9]+) auth=([0-9]+) interval_ms=([0-9]+) window_ms=([0-9]+)",
+    "ACTIVE0408": rf"rc=(-?[0-9]+) out=({NUMBER})/([0-9]+) in=({NUMBER})/([0-9]+) existed=([0-9]+) entry=(-?[0-9]+) ring=(-?[0-9]+) mutex=({NUMBER}) ipcc=({NUMBER})",
 }
 
 
@@ -47,6 +51,7 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
                                 return_mode=return_mode, postcheck=postcheck, raw=raw)
     decoded = text.decode(errors="replace") if isinstance(text, bytes) else text
     errors = []
+    active_mode = "marblemodemactive=1" in report.get("boot_line", "").split()
     if any(v != "1" for v in args_for(decoded, "marblemodemready")):
         errors.append("ring contradicts marblemodemready=1")
     config = args_for(report["boot_line"], "marblemodemready")
@@ -55,12 +60,15 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
     expected_config = dict(smem_pa="0x80900000", smem_bytes=0x200000, pid=[0, 1],
                            inbound_item=435, window_ms=15000, interval_ms=100, readonly=True)
     if "modem_ready_observation" in report:
+        expected_config = dict(expected_config)
+        if active_mode:
+            expected_config["readonly"] = False
         if report["modem_ready_observation"] != expected_config or config != ["1"]:
             errors.append("preflight observation configuration differs")
 
     events = []
     by_kind = {kind: [] for kind in FORMATS}
-    for match in re.finditer(r"MARBLE MODEM (OBS0407|LOC0407|SMP2P0407|READY0407):([^\r\n]*)", decoded):
+    for match in re.finditer(r"MARBLE MODEM (OBS0407|OBS0408|LOC0407|SMP2P0407|READY0407|ACTIVE0408):([^\r\n]*)", decoded):
         kind = match.group(1)
         parsed = re.fullmatch(FORMATS[kind], match.group(2).strip())
         if parsed is None:
@@ -71,12 +79,19 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
         by_kind[kind].append(event)
         events.append(event)
 
-    obs = by_kind["OBS0407"]
+    obs = by_kind["OBS0408"] if active_mode else by_kind["OBS0407"]
     summaries = by_kind["READY0407"]
+    active = by_kind["ACTIVE0408"]
     if len(obs) != 1:
-        errors.append("expected one OBS0407 record")
+        errors.append("expected one active observation record" if active_mode else "expected one OBS0407 record")
+    elif active_mode:
+        if obs[0]["values"] != (0x80900000, 0x200000, 1, 0, 0, int(marbletime)):
+            errors.append("OBS0408 mapping, identity or fixed configuration differs")
     elif obs[0]["values"] != (0x80900000, 0x200000, 0, int(marbletime)):
         errors.append("OBS0407 mapping, identity or fixed configuration differs")
+    if active_mode:
+        if len(active) != 1 or active[0]["values"][:3] != (0, 0xe3070, 340) or active[0]["values"][5:8] != (0, 0, 0) or active[0]["values"][8] != 0x1f43000 or active[0]["values"][9] != 0xed18000:
+            errors.append("ACTIVE0408 did not prove item 428, master-kernel or MPSS doorbell")
     if len(summaries) != 1:
         errors.append("expected one READY0407 summary")
 
@@ -141,6 +156,16 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
                     calculated["fresh"] |= calculated["clear"]
                 else:
                     calculated["clear"] = 1
+    active_ready = False
+    if active_mode and len(pairs) >= 5:
+        first_active = pairs[3][1]["values"][-1]
+        later_active = pairs[4][1]["values"][-1]
+        active_ready = (pairs[3][0]["values"][2] == -24
+                        and pairs[4][0]["values"][2] == 0
+                        and (later_active & MARBLE_MODEM_READY_BIT)
+                        and (later_active & (1 << 2))
+                        and not (later_active & MARBLE_MODEM_FATAL_BIT)
+                        and first_active == 0)
     if len(summaries) == 1:
         values = summaries[0]["values"]
         names = ("samples", "valid", "clear", "fresh", "fatal", "auth", "interval_ms", "window_ms")
@@ -154,12 +179,14 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
             errors.append("READY0407 summary does not match the logged observation sequence")
 
     complete = not errors
-    fresh_ready = (lifecycle["passed"] and complete and bool(calculated["fresh"])
+    fresh_ready = (lifecycle["passed"] and complete and (bool(calculated["fresh"]) or active_ready)
                    and not calculated["fatal"])
     if not complete:
         outcome = "incomplete_observation"
     elif calculated["fatal"]:
         outcome = "fatal_observed"
+    elif active_ready:
+        outcome = "active_smp2p_ready_observed"
     elif fresh_ready:
         outcome = "fresh_ready_observed"
     elif not calculated["valid"]:
@@ -170,7 +197,8 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
         outcome = "ready_not_observed"
     return dict(passed=lifecycle["passed"] and complete, diagnostic_complete=complete,
                 fresh_ready=fresh_ready, outcome=outcome, observation_errors=errors,
-                summary=summary, calculated=calculated, logged_snapshots=len(pairs),
+                summary=summary, calculated=calculated, active_ready=active_ready,
+                logged_snapshots=len(pairs),
                 lifecycle=lifecycle)
 
 
