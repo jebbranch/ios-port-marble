@@ -1,0 +1,10 @@
+158-159: existing codec witnesses for GLINK and QRTR
+162: MARBLE MODEM PASQ0404: begin pas=4 meta=0xf5000000 load=0x8bc00000+0x13200000
+163: MARBLE MODEM OBS0408: ... active=1 readonly=0 map_rc=0 marbletime=1798173743
+166: MARBLE MODEM ACTIVE0408: rc=0 out=0xe3070/340 ... entry=0 ring=0
+167: MARBLE MODEM GLINK0409: rc=0 desc=0xdf030/32 tx=0xdf060/16384 rx=0/0 version=1/0 poll=0 ring=0
+168-198: PAS4 MEM_SETUP and 30 MDT load records
+201-202: AUTH and lifecycle acceptance
+358: slave-kernel index=1 value=0x6
+1020: MARBLE MODEM READY0407: samples=151 valid=149 clear=0 fresh=0 fatal=0 auth=1 interval_ms=100 window_ms=15000
+1021: MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime=1798173743
