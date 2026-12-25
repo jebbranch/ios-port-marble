@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-25 · 0407 PAS4 自动复位通过，未观察到 fresh SMP2P ready
+
+0407 本地完整构建镜像只执行一次 `fastboot boot`。新 ring 身份
+`marbletime=1798110222`，计数从 `79267/15` 前进到 `80716/16`。PAS4 INIT、
+MEM_SETUP、30 段加载和 AUTH 全部返回零，ARM0406 和 RESET0406 各一次，设备
+约 83 秒后无人干预回到 Recovery。HFSX 后检和 raw/text ring 字节核对通过，
+modem **7/500**。
+
+0407 的只读观测映射 `0x80900000 + 2 MiB`，配置行通过。phase 0–2 的 item 435
+缺失，phase 3 出现 340 字节 SMP2P item，但 header 的 populated count 为 0，
+没有 `slave-kernel` entry。15 秒窗口完整采样 151 次，评分器结果为
+`diagnostic_complete=true`、`fresh_ready=false`、`no_valid_smp2p_observation`。
+这轮没有执行 outbound item 428 分配或 IPCC ring，不能据此判定 MPSS 拒绝 ready。
+下一步是离线核对并设计最小的主动 SMP2P 握手候选。见
+[0407 结果](../../verify/sensor-modem-0407/result.md)。
+
 ## 2026-12-23 · 0406 单次启动完成独立复位，自行回 Android
 
 CI #542 候选仅执行一次 `fastboot boot`，Sending/Booting 均 `OKAY`。

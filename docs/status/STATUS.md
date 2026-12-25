@@ -5,7 +5,7 @@
 
 ## 一句话
 
-> 更新至 2026-12-23。逐轮记录见 [`chronology.md`](chronology.md)。
+> 更新至 2026-12-25。逐轮记录见 [`chronology.md`](chronology.md)。
 
 **现在能跑**：SpringBoard / 设置（CPU 软件渲染，黑色撕裂仍在）、触摸 + 按键、
 UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi 底层
@@ -16,6 +16,10 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   ARM/RESET 各出现一次，设备自行回到 Android，操作者确认全程未操作。
   HFSX 和原始 ring 后检通过。自动返回 Android 或 Recovery 都满足判据。
   见 [0406 结果](../../verify/sensor-modem-0406/result.md)。
+- 0407 实机完成同一 PAS4 生命周期并自行回 Recovery，HFSX 与 raw/text ring 后检通过。
+  只读 SMP2P 观测窗口完整运行 151 次，但 phase 0–2 尚无 item 435，phase 3 的
+  item 435 只有空的 16-entry header，没有 `slave-kernel`，因此 `fresh_ready=false`
+  且结果为 `no_valid_smp2p_observation`。见 [0407 结果](../../verify/sensor-modem-0407/result.md)。
 - 0405 实机完成 MPSS INIT、MEM_SETUP、30 段加载及 AUTH，三次调用均返回零。
   没有自动复位记录，整轮未通过。见 [0405 结果](../../verify/sensor-modem-0405/result.md)。
 - GPU 在真机上跑通：`native Metal initialization result=0`、
@@ -36,7 +40,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **6/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **7/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 0405 的 ADSP 关闭后跳过 GLINK 复位路径，最后确认设备已回 Recovery。
@@ -44,7 +48,9 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 记录身份并发起复位。本轮新身份 `marbletime=1798008600`，ring `79267/15`，
 设备在启动命令后约 138 秒自行回到 Android，复位路径已实机验证。
 卡在 PAS 内部时该分支仍无法执行。0406 无需重跑，下一步单独验证 SMP2P ready
-和通信链路。低地址 `0xf5000000` 的归属仍未证明。
+和通信链路。0407 已证明只读映射能看到 AP↔MPSS 分区，但没有主动创建
+outbound SMP2P item 428 或 ring IPCC，因此还不能区分 MPSS 未发布 entry 和
+未完成 AP 侧握手。低地址 `0xf5000000` 的归属仍未证明。
 见 [0405 判读](../../verify/sensor-modem-0405/ring-verdict.json)、
 [0406 设备后检](../../verify/sensor-modem-0406/device-after.json) 和
 [0406 静态检查](../../verify/sensor-modem-0406/static-preflight.json)。
