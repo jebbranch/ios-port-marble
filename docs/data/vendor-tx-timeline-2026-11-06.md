@@ -4,7 +4,7 @@
 > 11-05 的双向抓包已修正其中若干解释：`gpr_tx` 行用的是 **t-fields**，
 > `GRAPH_OPEN` 是**三次带外调用**，18 KB 不是墙，「缺 DEC/CNV」与
 > 「DONE = 消费完成」也都被后续证据推翻。当前结论看
-> [`../audio-closeout.md`](../audio-closeout.md) 与
+> [`../archive/audio/audio-closeout.md`](../archive/audio/audio-closeout.md) 与
 > [`vendor-accepted-setcfg-2026-11-05.md`](vendor-accepted-setcfg-2026-11-05.md)。
 
 

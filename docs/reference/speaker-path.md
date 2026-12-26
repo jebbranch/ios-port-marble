@@ -11,7 +11,7 @@
 > 的 0x34/0x35、TDM tert rx/tx、`tert_tdm_pinctrl`）。但页中说"绕不开 DSP 读主存"的
 > **框架已经作废**：数据面 2026-11-02 就通了（120 帧全部推完 + 121 个 DONE），
 > 现在的卡点是"全绿但不出声"，且功放读回那一侧已收窄到 **bit-bang 相位之后失去地址性 = 仪器问题**
-> （见 `unixnu-sheng-audio-2026-11-07.md` 与 `audio-closeout.md`）。
+> （见 `docs/archive/audio/unixnu-sheng-audio-2026-11-07.md` 与 `docs/archive/audio/audio-closeout.md`）。
 > 当前状态一律看 [`STATUS.md`](STATUS.md)。
 
 `refs/marble/marble-fdt.dtb` 解析结果，全部是 `status = "ok"` 的节点：

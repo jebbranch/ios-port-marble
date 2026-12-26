@@ -6,7 +6,7 @@
 > - SHM 映射的高 32 位是 **stream index**，不是地址高字；
 > - token 必须全 32 位匹配，不能简化成 `token == slot`；
 > - 18 KB `SET_CFG` 不是数据面主因。
-> 当前判决见 [`audio-closeout.md`](audio-closeout.md)，双向抓包见
+> 当前（历史）判决见 [`audio-closeout.md`](../archive/audio/audio-closeout.md)，双向抓包见
 > [`data/vendor-accepted-setcfg-2026-11-05.md`](data/vendor-accepted-setcfg-2026-11-05.md)。
 
 
@@ -77,7 +77,7 @@ w9  = round_up(16 + data_len, 8)
 ⇒ 同一形状也能装进 `dst=1` 的批量包里由 APM 转发（UI 抓包 `size=64` 那条的正文首字是模块 iid
    `0x40ca`），所以"直接发"与"经 APM 发"两种路由都合法。
 ⇒ 完整的"厂商配过哪些模块 × 哪些 param × 原字节"表在
-   [audio-closeout.md](audio-closeout.md) §3（2026-11-02 晚 2）。
+   [audio-closeout.md](../archive/audio/audio-closeout.md) §3（2026-11-02 晚 2）。
 
 ### DATA_BUFFER_V2（`0x0400100a`，68 字节）
 
@@ -99,7 +99,7 @@ w9 = 0x480         长度
 
 ⇒ 恒等式（两份都成立）：**`token == 槽号`，`偏移 == 槽号 × size`，`msw = 0`，一整个 handle 管到底**。
 ⇒ 我们用的 1152/2 槽那一档**就是厂商 UI 场景那一档的逐字复制**，
-所以"缓冲区几何"不是可变量（详见 `audio-closeout.md` §2，2026-11-02 晚 2）。
+所以"缓冲区几何"不是可变量（详见 `docs/archive/audio/audio-closeout.md` §2，2026-11-02 晚 2）。
 
 ## 一个 handle 装下所有东西
 
@@ -119,7 +119,7 @@ w9 = 0x480         长度
 ## 相关文档
 
 - 图拓扑（模块 / 端口 / 连接）见 [vendor-graph.md](vendor-graph.md)
-- 当前进度与卡点见 [audio-closeout.md](audio-closeout.md)
+- 当前进度与卡点见 [audio-closeout.md](../archive/audio/audio-closeout.md)
 
 ## 厂商 APM opcode 全清单（2026-11-02 两份抓包合并统计，第一次做）
 

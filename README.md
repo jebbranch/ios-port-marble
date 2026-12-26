@@ -8,10 +8,10 @@
 > 研究项目，仅供学习与实验。不分发 Apple 固件/用户态镜像；
 > 不要把这套东西当作日常可用的手机系统。
 
-**音频当前不是可用状态。** 2026-12-09 曾有过出声记录（AudioReach 板级层移植 + 两颗
-AW88263 + `/dev/marble-speaker`），此后未再复现。当前判决见
-[`audio-closeout`](docs/status/audio/audio-closeout.md)：三轮有效听测均无声，
-`EOS_RENDERED` 从未到达，音频线在 73/120 处暂停。
+**音频已出声（2026-12-09 起）：** 参考实现整体移植（AudioReach 板级层 + 两颗 AW88263 +
+`/dev/marble-speaker`）在 boot345–357 打通；当前待办是**双扬声器分别处理**（听筒与扬声器
+分开）。旧 HAL / IOAudio2 线的「暂停 73/120、无声」判决已归档到
+[`docs/archive/audio/`](docs/archive/audio/audio-closeout.md)。
 
 **Wi-Fi 已打通（2026-12-05，第 106 次开机）：开放网络与 WPA2-PSK 都能连上真实热点，拿到 DHCP 地址并挂到 `en0`。**
 
@@ -26,8 +26,8 @@ Metal v2 payload 下，`native Metal initialization result=0`，
 补丁 `0402`（未推）；CI 内核仍是旧 stub，需要先复验。周期性 SMMU context fault 仍在。
 
 蓝牙未做。
-预算分三个独立计数：Wi-Fi **96/120**、GPU **254/300**、modem **15/500**；
-12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入。本页最后更新 2026-12-25。
+预算分三个独立计数：Wi-Fi **96/120**、GPU **254/300**、modem **16/500**；
+12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入。本页最后更新 2026-12-26。
 按时间的记录看 [`docs/status/chronology.md`](docs/status/chronology.md)，当前状态看
 [`docs/status/STATUS.md`](docs/status/STATUS.md)，可复现配方看 [`docs/handoff/START-HERE.md`](docs/handoff/START-HERE.md)。
 
@@ -44,13 +44,13 @@ Metal v2 payload 下，`native Metal initialization result=0`，
 | 关机 | ✅ userland 关机会真正断电 |
 | USB（枚举 / 部分传输） | 🟡 |
 | ADSP（PAS + GLINK + AudioReach APM） | ✅ GLINK 通、图可 open/prepare/start、TDM 参数全 status 0 |
-| 音频（HAL / TDM / 功放） | ⏸ **暂停**（73/120）。判决见 [`audio-closeout`](docs/status/audio/audio-closeout.md)：三轮有效听测无声、`EOS_RENDERED` 从未到达。12-21 的 0396 轮仍停在 `MarbleAudio: DMA prepare failed stage 0`，因为 `marble-audio=1` 要保住 Wi-Fi 的 CB74/slot 6 SMMU 路由；HAL 台阶段成功（`bytes=87408/937`） |
+| 音频（HAL / TDM / 功放） | ✅ 已出声（参考 MarbleAudio 栈）。当前待办：双扬声器分别处理（听筒/扬声器分开）；旧 HAL / IOAudio2 判决已归档 [`docs/archive/audio/`](docs/archive/audio/audio-closeout.md) |
 | Wi-Fi | 🟡 底层通：扫描 → WPA2 四次握手 → DHCP → ARP 全过（`10.212.125.48` / `192.168.179.48`）。**UI 契约未补**：`en0 caps=0`、`IO80211Interface uc type 0 refused`，状态栏图标仍是空心 |
 | 蓝牙 | ⬜ 未开始（与 Wi-Fi 共用 QCA6490，固件/传输层未碰） |
 | GPU（Adreno 725 / gen7 GMU） | ✅ **NativeMetal v2 ABI 真机跑通（2026-12-21）**，`LIVE1 calls=7011/7011`；前提是 0396 集成内核，CI 内核当日仍是旧 stub（`calls=0/0`）。该 ABI 已固化为补丁 `0402`（未推、未跑 CI）。周期性 SMMU context fault 未修 |
-| 基带 / modem | 🟡 0415 已完成 PAS4 30 段加载、AUTH、MPSS ready/handover、GLINK/QRTR HELLO 和两次 SERVREG 应答；尚未验证 RMTFS、DMS/UIM/NAS、SIM、射频、注册与数据面；预算 **15/500** |
+| 基带 / modem | 🟡 0416 已通过 MP_ASSIGN（动态 `0xa8e20000 + 0x280000` 授权 HLOS 3 + MSS_MSA 15 RW）、PAS4 30 段加载、AUTH、MPSS ready/handover、GLINK/QRTR HELLO 与两次 SERVREG 应答；RMTFS/QMI、DMS/UIM/NAS、SIM、射频、注册与数据面未开始；预算 **16/500**（见 [`STATUS.md`](docs/status/STATUS.md)） |
 
-Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见 [`docs/handoff/wifi-station-handoff.md`](docs/handoff/wifi-station-handoff.md)。
+Wi-Fi 这条路的关键结论（换三次开机才拿到，写在这里省下一次）：iOS 16 的 `launchd` **不读** `/System/Library/LaunchDaemons`，任务表来自签名缓存；替换 `/usr/libexec/launchd_cache_loader` 会被**按签名身份**校验（用 `-i com.apple.launchd_cache_loader` 重签才过）；boot task 里**不能先 fork**，否则 loader 拿不到 launchd 端口（`abort: launchd port not valid`），要用 `posix_spawn`。细节见历史交接 [`docs/archive/wifi-station-handoff.md`](docs/archive/wifi-station-handoff.md)。
 
 ## 安全规则（请先读）
 
@@ -86,14 +86,14 @@ root 镜像写在 userdata 尾部，但 **f2fs 没有被缩小，GPT 也没有�
 
 ```text
 .github/workflows/xnu.yml  GitHub Actions：构建 XNU、marker 门、发布 kernel-latest
-xnu/patches/               XNU 的全部移植补丁（当前到 0415）
+xnu/patches/               XNU 的全部移植补丁（当前到 0416）
 shim/                      RAM-only 引导 shim（AArch64 裸机 + boot.img v4 打包）
 scripts/                   取内核 / 打包 / 启动 / 拉日志 / Wi-Fi 构建
 docs/README.md             文档分类说明（先看这个）
 docs/handoff/              交接与可复现配方
 docs/questions/            待决问题、外部讨论、互相冲突的要求
-docs/status/               现状、编年史、音频/GPU/Metal 过程记录
-docs/status/BUILD-TREES.md 两条编译线（dev / release）的布局与配方
+docs/status/               当前状态（STATUS.md）与唯一编年史（chronology.md）
+docs/archive/              已归档的历史判决、过程记录与旧交接（含 BUILD-TREES）
 docs/reference/            触感 ABI、厂商报文、资产与日志机制
 docs/traces/               厂商 kprobe / GPR 抓包原始数据
 ```
@@ -163,17 +163,18 @@ SERIAL=2aa26095 ./scripts/pull_logs.sh run1
 
 | 文档 | 用途 |
 |---|---|
-| [`docs/status/chronology.md`](docs/status/chronology.md) | 唯一编年史：从 10-21 那句「不可能」到 12-08 |
-| [`docs/status/STATUS.md`](docs/status/STATUS.md) | 当前状态、预算、下一道门 |
-| [`docs/status/metal/metal-m0-2026-12-08.md`](docs/status/metal/metal-m0-2026-12-08.md) | Metal 插件契约、那堵墙、后端接入与标记对照 |
+| [`docs/status/chronology.md`](docs/status/chronology.md) | 唯一编年史：从 10-21 那句「不可能」到 0416（2026-12-26） |
+| [`docs/status/STATUS.md`](docs/status/STATUS.md) | 当前状态、预算、下一道门（先看这个） |
+| [`docs/archive/README.md`](docs/archive/README.md) | 已归档的历史判决与过程文档索引 |
+| [`docs/archive/metal/metal-m0-2026-12-08.md`](docs/archive/metal/metal-m0-2026-12-08.md) | 历史：Metal 插件契约、那堵墙、后端接入与标记对照 |
 | [`docs/reference/metal-bridge-ci.md`](docs/reference/metal-bridge-ci.md) | metal2vulkan 后端的 CI 构建（revisions / 日志 / 产物） |
 | [`docs/handoff/START-HERE.md`](docs/handoff/START-HERE.md) | 当前验证过的构建与启动配方 |
-| [`docs/status/audio/audio-closeout.md`](docs/status/audio/audio-closeout.md) | 音频当前判决与证据索引 |
-| [`docs/status/audio/audio-hal-listen.md`](docs/status/audio/audio-hal-listen.md) | 0293→0298 / R1 的合并记录 |
-| [`docs/handoff/wifi-foxlinne-port.md`](docs/handoff/wifi-foxlinne-port.md) | 当前 Wi-Fi 移植 |
-| [`docs/status/gpu/gpu-status.md`](docs/status/gpu/gpu-status.md) | GPU 当前判决与原始日志索引 |
+| [`docs/archive/audio/audio-closeout.md`](docs/archive/audio/audio-closeout.md) | 历史：旧音频线（HAL/AudioReach，暂停 73/120）判决与证据索引 |
+| [`docs/archive/audio/audio-hal-listen.md`](docs/archive/audio/audio-hal-listen.md) | 历史：0293→0298 / R1 的合并记录 |
+| [`docs/archive/wifi-foxlinne-port.md`](docs/archive/wifi-foxlinne-port.md) | 历史：Wi-Fi 第一阶段移植 |
+| [`docs/archive/gpu/gpu-status.md`](docs/archive/gpu/gpu-status.md) | 历史：GPU GMU/m2v 时代判决与日志索引 |
 | [`docs/reference/haptics-abi-2026-10-30.md`](docs/reference/haptics-abi-2026-10-30.md) | 触感 ABI 与当前 gate |
-| [`docs/status/audio/smmu-dead-ends.md`](docs/status/audio/smmu-dead-ends.md) | 已证伪的 SMMU 路线 |
+| [`docs/archive/audio/smmu-dead-ends.md`](docs/archive/audio/smmu-dead-ends.md) | 历史：已证伪的 SMMU 路线 |
 | [`docs/reference/required-assets.md`](docs/reference/required-assets.md) | 自备文件与许可 |
 
 ## 参与项目

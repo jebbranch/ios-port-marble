@@ -119,13 +119,13 @@ bash scripts/boot_one.sh images/<img> <label>
 ## 5. 已验证事实 / 不要重走
 
 > 逐轮设备情况、证据链与预算只在 [`docs/status/chronology.md`](docs/status/chronology.md) 维护，本文件只留操作结论和不能再踩的约束。
-> 专项索引：音频 [`docs/status/audio/audio-closeout.md`](docs/status/audio/audio-closeout.md)；GPU [`docs/status/gpu/gpu-status.md`](docs/status/gpu/gpu-status.md)；Metal [`docs/status/metal/`](docs/status/metal/)；Wi-Fi [`docs/handoff/wifi-foxlinne-port.md`](docs/handoff/wifi-foxlinne-port.md)。
+> 专项索引：[`docs/archive/README.md`](docs/archive/README.md)（已归档的历史判决/过程文档）；当前状态 [`docs/status/STATUS.md`](docs/status/STATUS.md)；唯一编年史 [`docs/status/chronology.md`](docs/status/chronology.md)。
 
-- **音频**：不要用 `DATA_BUFFER`/DONE 当渲染探针（DONE 只证明缓冲归还）；最终以 `EOS_RENDERED` 为准。PRM 失配的旧结论与 0298 修复已记入编年史。
+- **音频**：参考 MarbleAudio 栈已出声（boot345–357，见编年史 12-09 晚）；不得乱调增益，扬声器与听筒必须各自 topology/profile/安全门。当前待办：双扬声器分别处理。旧 HAL/IOAudio2 的 `DATA_BUFFER`/`EOS_RENDERED`/SMMU 判决已归档（`docs/archive/audio/`），不要再当现行探针。
 - **触感**：输出侧与按键/开机震动已解决；UIKit / CoreHaptics 仍被 `backboardd` 的用户态 gate 拦下。不得用坐标 / selector / 内核定时器模拟脉冲。
-- **GPU / Metal**：旧 XNU 8796 GPU 线仍冻结（不碰 `kgsl-smmu` 的 CB 页）；不整仓覆盖 FoXLinne；不要再给 Metal 队列加空壳方法，要补对象图。M0 结论/预算见 [`docs/status/metal/metal-m0-2026-12-08.md`](docs/status/metal/metal-m0-2026-12-08.md)。
-- **Wi-Fi**：没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不照抄参考机 bank/slot；MMIO 回读成功不等于可以放开 DMA。
-- **基带**：尚未开实验；先决门是 306 MB `mpss_region`。
+- **GPU / Metal**：NativeMetal v2 ABI 已真机跑通（12-21）并固化为补丁 `0402`（未推、未跑 CI）；周期性 SMMU context fault 未修。旧 XNU 8796 GPU 线仍冻结（不碰 `kgsl-smmu` 的 CB 页）；不整仓覆盖 FoXLinne；旧 M0/M1 结论/预算见归档 `docs/archive/metal/metal-m0-2026-12-08.md`。
+- **Wi-Fi**：底层 0389 已通（扫描→WPA2→DHCP→ARP）；UI 契约未补（`en0 caps=0`、type-0 selector 未实现），见 `docs/handoff/wifi-ui-contract-0389.md`。没有端点 marker 不进 DMA；没有 owner 授权不放 BME；不照抄参考机 bank/slot；MMIO 回读成功不等于可以放开 DMA。
+- **基带**：0415–0416 已实测 PAS4 30 段加载/AUTH、SMP2P phase 3 `slave-kernel=0x6`、GLINK/QRTR HELLO、两条 SERVREG 目录应答，以及 0416 `MP_ASSIGN`（动态 `0xa8e20000 + 0x280000` 授权 HLOS 3 + MSS_MSA 15 RW，`x0=x1=x2=0`，预算 16/500）。RMTFS/QMI、DMS/UIM/NAS、SIM、射频、注册与数据面未开始；GLINK 曾见 1 个未知 OPEN（名未打印）。`0xf5000000` 仅是旧轮静态地址，现行走动态低地址 handoff。
 - **存储**：root 镜像在 userdata 尾部；`f2fs` 没有缩小，GPT 没有改。研究机日常仍开 Android，写满会覆盖尾部 root；开机前重读 HFS+ 卷头签名与 free 块数，被覆盖就重新分块写尾部。
 
 ## 6. 环境与工具
@@ -173,12 +173,9 @@ scripts/                        取内核 / 打包 / 启动 / 拉日志 / Wi-Fi 
 docs/status/chronology.md              唯一编年史
 docs/status/STATUS.md                  当前状态
 docs/handoff/START-HERE.md              当前验证过的配方
-docs/status/audio/audio-closeout.md          音频当前判决 + 证据索引
-docs/status/audio/audio-hal-listen.md        0293→0298 / R1 合并记录
-docs/status/gpu/gpu-status.md              GPU 当前判决 + 原始日志索引
-docs/handoff/wifi-foxlinne-port.md      当前 Wi-Fi 移植
+docs/archive/README.md                  已归档历史文档索引（旧音频/GPU/Wi-Fi/状态快照）
+docs/handoff/wifi-ui-contract-0389.md   Wi-Fi UI 契约当前交接
 docs/reference/haptics-abi-2026-10-30.md  触感 ABI 与当前 gate
-docs/status/audio/smmu-dead-ends.md          已证伪的 SMMU 路线
 docs/reference/required-assets.md        自备文件与许可
 docs/traces/                    原始抓包与解析方法
 work/chain-tree/                常驻重建树
