@@ -36,6 +36,7 @@ on:
       - "tools/test_fixed_profile_patch_replay.py"
       - "tools/test_marble_profile.py"
       - "tools/test_marble_modem_lifecycle.py"
+      - "tools/build_modem_low_shim.sh"
       - "tools/test_marble_modem_mp_assign.py"
       - "tools/test_marble_modem_mp_assign_glue.py"
       - "tools/tests/marble_modem_mp_assign_host.c"

@@ -61,10 +61,15 @@ for i in range(count):
 require(cursor == adt and eligible, 'no whole copied segment has enough room')
 prefix = bytearray(image[:off])
 prefix[16:24] = bytes(8)
-require(sha256(prefix).hexdigest() == '16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6',
-        'review rebuilt shim prefix before release')
+allowed_prefixes = {
+    '16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6',
+    # 0416 uses the committed startup-banner suppression change (840c3b4).
+    'b11b622825629f4ee67520011f3e67027bd4b654a23add40672f840dc145cef9',
+}
+prefix_sha = sha256(prefix).hexdigest()
+require(prefix_sha in allowed_prefixes, 'review rebuilt shim prefix before release')
 report = dict(passed=True, ownership_proven=False, runtime_handoff_required=True,
-              prefix_bytes=off, prefix_normalized_sha256=sha256(prefix).hexdigest(),
+              prefix_bytes=off, prefix_normalized_sha256=prefix_sha,
               image_bytes=len(image), image_sha256=sha256(image).hexdigest(),
               eligible_segments=eligible, record_offset='0x2000',
               low_window=['0xa8000000', '0xb6000000'], low_bytes=0x290000)
