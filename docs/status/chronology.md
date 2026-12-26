@@ -757,7 +757,7 @@ and the Android boot-v4 wrapper. Of the 39 MARBLEFW entries, only
 `prelink.rel` differs from 0388.
 
 The one-shot image was
-[`shim-xnu.img`](../../out/wifi-ui-0385-20261220/shim-xnu.img),
+[`shim-xnu.img`](../../verify/wifi-ui-0385-20261220/result.md),
 122,896,384 bytes, SHA-256
 `66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`,
 `marbletime=1797698666`. The image was launched once from Recovery on serial
@@ -1128,8 +1128,8 @@ GPU/Metal 关闭且 GPU 计数为零时，USB 仍有 5 个本地连接、`tosvc=
   （目前只准 CB74），被占用则停止，不扫描陌生 bank。固件传输的完成记录与配置读回
   分开。提交 `f38b80a` 收录源码；0303d 对象早于最后的 SMMU 固定位读回修正，
   尚无完整内核、镜像或设备操作，仍 74/120。详见
-  [Wi-Fi 移植记录](wifi-foxlinne-port.md) 与
-  [构建与交接](wifi-ci-handoff.md)。
+  [Wi-Fi 移植记录](../handoff/wifi-foxlinne-port.md) 与
+  [构建与交接](../handoff/wifi-ci-handoff.md)。
 
 ## 20. 当前仍未解决的（2026-11-28）
 
@@ -1153,7 +1153,7 @@ GPU/Metal 关闭且 GPU 计数为零时，USB 仍有 5 个本地连接、`tosvc=
   不是启动镜像）。
 - 本轮只收尾源码、构建入口和文档：没有完整链接、没有设备操作；
   仍 74/120，第 75 次未用。
-  细节见 [Wi-Fi 构建与交接](wifi-ci-handoff.md)。
+  细节见 [Wi-Fi 构建与交接](../handoff/wifi-ci-handoff.md)。
 
 ## 22. 2026-12-01 · Wi-Fi 完整 XNU 内核本地链接完成
 
