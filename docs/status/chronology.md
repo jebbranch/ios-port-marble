@@ -757,7 +757,7 @@ and the Android boot-v4 wrapper. Of the 39 MARBLEFW entries, only
 `prelink.rel` differs from 0388.
 
 The one-shot image was
-[`shim-xnu.img`](../../verify/wifi-ui-0385-20261220/result.md),
+[`0385 result`](../../verify/wifi-ui-0385-20261220/result.md),
 122,896,384 bytes, SHA-256
 `66a1c5afd124bd2db73c47292f581c1fad85f1f9df39869d07ee57a348e8b81c`,
 `marbletime=1797698666`. The image was launched once from Recovery on serial
