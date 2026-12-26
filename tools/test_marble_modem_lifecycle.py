@@ -13,9 +13,11 @@ HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "marble_modem_mp_assign.h"
 
 typedef void *DTEntry;
 #define kSuccess 1
+#define EIO 5
 #define PT_LOAD 1u
 #define MDT_TYPE_MASK 0x07000000u
 #define MDT_TYPE_HASH 0x02000000u
@@ -60,6 +62,9 @@ static uint32_t scm_cmd[8];
 static uint32_t scm_arginfo[8];
 static uint64_t scm_arg0[8], scm_arg1[8], scm_arg2[8];
 static unsigned scm_calls;
+static int assign_selected, assign_result;
+static unsigned assign_calls;
+static uint32_t assign_low;
 READY_HOOK_DECLARATIONS
 
 static void test_dsb(void) {}
@@ -70,6 +75,10 @@ static int PE_parse_boot_argn(const char *name, void *out, unsigned size) {
     return 1;
   }
 #endif
+  if (!strcmp(name, "marblemodemassign") && size == sizeof(int)) {
+    memcpy(out, &assign_selected, size);
+    return 1;
+  }
   if (strcmp(name, "marblemodempas") || size != sizeof(int)) return 0;
   *(int *)out = selected_pas;
   return 1;
@@ -100,6 +109,13 @@ static int sa_zero_phys(uint64_t dst, uint32_t n) {
   unsigned ix = zero_calls++;
   if (ix < 8) { zero_dst[ix] = dst; zero_len[ix] = n; }
   return 0;
+}
+static int sa_modem_assign_shared(uint32_t low) {
+  assert(stage == 2);
+  assign_calls++;
+  assign_low = low;
+  stage = 3;
+  return assign_result;
 }
 static uint64_t sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
     uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
@@ -143,6 +159,7 @@ static void build_fw(void) {
 
 static void reset(void) {
   fail_init=fail_memsetup=fail_auth=fail_load_copy=0; copy_calls=zero_calls=scm_calls=0;
+  assign_selected=assign_result=0; assign_calls=0; assign_low=0;
   memset(copy_dst,0,sizeof(copy_dst)); memset(zero_dst,0,sizeof(zero_dst)); memset(scm_cmd,0,sizeof(scm_cmd));
   READY_HOOK_RESET
 }
@@ -170,6 +187,28 @@ int main(void) {
   assert(zero_calls==2 && zero_dst[0]==MODEM_LOAD_PA+4 && zero_len[0]==0xffc);
   assert(zero_dst[1]==0x9edff000ull && zero_len[1]==0x1000);
   READY_SUCCESS_ASSERT
+
+#ifdef TEST_LOW
+  reset(); assign_selected=1; marble_modem_pas_probe();
+  assert(assign_calls==1 && assign_low==MODEM_META_PA && stage==3);
+  assert(scm_calls==3 && scm_cmd[0]==1 && scm_cmd[1]==2 && scm_cmd[2]==5);
+  READY_ASSIGN_SUCCESS_ASSERT
+
+  reset(); assign_selected=1; assign_result=EIO; marble_modem_pas_probe();
+  assert(assign_calls==1 && assign_low==MODEM_META_PA && stage==3);
+  assert(scm_calls==0 && copy_calls==2 && zero_calls==0);
+  READY_EARLY_ASSERT
+
+  reset(); assign_selected=2; marble_modem_pas_probe();
+  assert(!assign_calls && !scm_calls && !copy_calls && !zero_calls);
+  reset(); assign_selected=1; selected_pas=99; marble_modem_pas_probe();
+  assert(!assign_calls && !scm_calls && !copy_calls && !zero_calls);
+  selected_pas=4; assign_selected=0;
+  reset(); assign_selected=1; sa_modem_active_requested=0; sa_modem_glink_requested=0;
+  marble_modem_pas_probe();
+  assert(!assign_calls && !scm_calls && stage==0);
+  sa_modem_active_requested=sa_modem_glink_requested=1;
+#endif
 
   reset(); selected_pas=99; marble_modem_pas_probe();
   assert(scm_calls==1 && scm_cmd[0]==1 && scm_arg0[0]==99);
@@ -339,6 +378,8 @@ def lifecycle_harness(block):
                              "memset(ready_phases, 0xff, sizeof(ready_phases));") if ready else "",
         "READY_SUCCESS_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 3 && "
                                  "ready_phases[0] == 0 && ready_phases[1] == 1 && ready_phases[2] == 2);") if ready else "",
+        "READY_ASSIGN_SUCCESS_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 3 && "
+                                        "ready_phases[0] == 0 && ready_phases[1] == 1 && ready_phases[2] == 2);") if ready else "",
         "READY_PAS99_ASSERT": "assert(!ready_prepare_calls && !ready_capture_calls);" if ready else "",
         "READY_EARLY_ASSERT": ("assert(ready_prepare_calls == 1 && ready_capture_calls == 1 && "
                                "ready_phases[0] == 0 && !sa_modem_ready_auth);") if ready else "",
@@ -348,19 +389,22 @@ def lifecycle_harness(block):
     if "sa_modem_glink_prepare" in block:
         replacements["READY_HOOK_DECLARATIONS"] += r"""
 static int sa_modem_active_requested = 1, sa_modem_glink_requested = 1;
+static int sa_modem_active_prepared, sa_modem_glink_prepared;
 static int stage, refuse;
 static int sa_modem_active_prepare(void) {
   assert(!stage && !scm_calls && ready_prepare_calls == 1);
   stage = 1;
+  if (!refuse) sa_modem_active_prepared = 1;
   return refuse == 1;
 }
 static int sa_modem_glink_prepare(void) {
   assert(stage == 1 && !scm_calls);
   stage = 2;
+  if (!refuse) sa_modem_glink_prepared = 1;
   return refuse == 2;
 }
 """
-        replacements["READY_HOOK_RESET"] += " stage = 0;"
+        replacements["READY_HOOK_RESET"] += " stage = 0; sa_modem_active_prepared = 0; sa_modem_glink_prepared = 0;"
         replacements["READY_SUCCESS_ASSERT"] += " assert(stage == 2);"
         replacements["READY_PAS99_ASSERT"] += " assert(!stage);"
         replacements["READY_AUTH_FAILURE_ASSERT"] += r"""
@@ -398,6 +442,7 @@ def main():
         subprocess.run([
             "clang", "-std=c11", "-Wall", "-Wextra", "-Wformat=2", "-Werror",
             "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+            "-I", str(args.source.parent),
             str(source), "-o", str(exe),
         ], check=True)
         subprocess.run([str(exe)], check=True)

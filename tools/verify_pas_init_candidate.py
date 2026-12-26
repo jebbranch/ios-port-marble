@@ -124,6 +124,17 @@ def verify(args):
             b"MARBLE MODEM LOW0415: refused low=%#x",
             b"MARBLE MODEM LOW0415: low=%#x end=%#llx image=%#llx/%#llx seg=%#llx/%#llx high=%#llx",
         )
+    if args.mp_assign:
+        require(args.modem_low, "--mp-assign requires --modem-low")
+        lifecycle_markers += (
+            b"MARBLE MODEM MPASSIGN0416: prepared low=%#x args=%#llx map=%#llx src=%#llx dst=%#llx ext=%#llx bytes=%#x/%#x",
+            b"MARBLE MODEM MPASSIGN0416: ret=%#llx r1=%#llx r2=%#llx resumed=%u busy=%u assigned=%u",
+            b"MARBLE MODEM MPASSIGN0416: refused parameter readback low=%#x",
+            b"MARBLE MODEM MPASSIGN0416: refused selector=%d",
+            b"MARBLE MODEM MPASSIGN0416: refused PAS=%u",
+            b"MARBLE MODEM MPASSIGN0416: refused without active SMP2P and GLINK",
+            b"MARBLE MODEM MPASSIGN0416: PAS start refused after assignment failure",
+        )
     init_shutdown_marker = (
         b"MARBLE MODEM PASQ0404: shutdown ret=%#llx r1=%#llx r2=%#llx"
     )
@@ -157,6 +168,12 @@ def verify(args):
         require(pas_id == "4", "0405 lifecycle candidate must target MPSS PAS 4")
         require("marbleadsp=0" in cmdline.split(),
                 "0405 lifecycle candidate must keep ADSP firmware bring-up disabled")
+    assign_arg = [w for w in cmdline.split() if w.startswith("marblemodemassign=")]
+    if args.mp_assign:
+        require(assign_arg == ["marblemodemassign=1"],
+                "MP_ASSIGN preflight requires one explicit assignment gate")
+    else:
+        require(not assign_arg, "assignment selector requires --mp-assign validation")
     if args.worker_reset:
         for key, value in (("marbleadsp", "0"), ("marblereboot", "1"), ("ufslogsecs", "1")):
             require([w for w in cmdline.split() if w.startswith(key + "=")] == [key + "=" + value],
@@ -324,15 +341,32 @@ def verify(args):
                 ["marblemodemlow=0x00000000"], "missing loader handoff placeholder")
         prefix = bytearray(shim[:-len(payload)])
         prefix[16:24] = bytes(8)
-        require(sha(prefix) == "16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6"
-                and struct.unpack_from("<Q", shim, 16)[0] == len(shim), "low handoff loader differs")
+        allowed_prefixes = {
+            "16e518fe40d5a4524d07f5f32881d6dec55038b4d11cf5fe8abab149e90d5dd6",
+            # 0416 includes commit 840c3b4 startup-banner suppression.
+            "b11b622825629f4ee67520011f3e67027bd4b654a23add40672f840dc145cef9",
+        }
+        require(sha(prefix) in allowed_prefixes and
+                struct.unpack_from("<Q", shim, 16)[0] == len(shim),
+                "low handoff loader differs from an audited prefix")
         candidates = []
         for va, vs, off, fs in segments:
             if fs >= 0x290000:
                 candidates.append([len(prefix) + off, fs, phys_base + va - virt])
         require(candidates, "no source segment fits the handoff")
         report["modem_low"] = dict(image_bytes=len(shim), segments=candidates, prefix_sha256=sha(prefix))
-        report["ownership_blocker"] = "runtime shim handoff required before PAS metadata use"
+        report["ownership_blocker"] = (
+            "MP_ASSIGN result, parameter-buffer visibility and QTEE bridge requirements "
+            "remain unverified until one device boot"
+            if args.mp_assign else
+            "runtime shim handoff required before PAS metadata use"
+        )
+        if args.mp_assign:
+            report["mp_assign"] = dict(fnid="0x42000c16", arginfo="0x1117",
+                source_vmid=3, destinations=[3, 15], permission="RW",
+                region_offset="0x10000", region_bytes="0x280000",
+                params_offset="0x4000", params_bytes="0x100",
+                hardware_result="not-tested")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -359,6 +393,7 @@ def main():
     ap.add_argument("--glink-trace", action="store_true",
                     help="require the 0414 GLINK control-state diagnostic marker")
     ap.add_argument("--modem-low", action="store_true", help="require a 0415 runtime low-memory handoff")
+    ap.add_argument("--mp-assign", action="store_true", help="require the 0416 MP_ASSIGN ABI and boot gate")
     verify(ap.parse_args())
 
 

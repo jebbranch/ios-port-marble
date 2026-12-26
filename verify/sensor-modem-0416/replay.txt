@@ -1,0 +1,23 @@
+PASS xnu/patches/0408-marble-modem-active-smp2p.patch
+PASS xnu/patches/0409-marble-modem-glink-handshake.patch
+PASS xnu/patches/0410-marble-modem-glink-retry.patch
+PASS xnu/patches/0411-marble-modem-qrtr-ipcrtr.patch
+PASS xnu/patches/0412-marble-modem-ipcrtr-active-open.patch
+PASS xnu/patches/0413-marble-modem-glink-state-diagnostic.patch
+PASS xnu/patches/0414-marble-modem-glink-control-trace.patch
+PASS xnu/patches/0415-marble-modem-loader-handoff-pd.patch
+PASS xnu/patches/0416-marble-modem-mp-assign.patch
+018b4cf801a7fe503b93c4d0e4360ee019608b96 bsd/conf/files.arm64
+af1beac2a0279acba8f0d180958bfeec7c262071 bsd/dev/QcomGlink.c
+4b53a94f3cfbfb35de60d3a15025c3831b3aa524 bsd/dev/QcomGlink.h
+4fb75d16b8d2ce9e227a50b6461f69739e6b0689 bsd/dev/QcomQrtr.c
+dd3f9d3c4d3fe6bcaa1a2538e6ae794a35758d27 bsd/dev/QcomQrtr.h
+191089cc8822d0c7df7477901d0ae1635be77000 bsd/dev/marble_adsp.c
+6ab5a84102b764059533fb68b897e59898d8ab0b bsd/dev/marble_modem_active.c
+1e6980a3680c0e3d048b42c0b98da487d7ea4b3a bsd/dev/marble_modem_active.h
+ec0366a913ba935a84bb323bbe9227b5628868a4 bsd/dev/marble_modem_dms.h
+b3bb9ca21701dedacfb4ba2d46a08cb0c4adbda0 bsd/dev/marble_modem_glink.c
+48c84cf225166164d37be04da5a0989313e2d0ea bsd/dev/marble_modem_glink.h
+b43aaf7ebd0b77f7cbe4df0891a546b87715c07b bsd/dev/marble_modem_mp_assign.c
+717834a224f8ce91fa254f01ff4a47de4eb910d4 bsd/dev/marble_modem_mp_assign.h
+PASS clean 0408–0416 series replay

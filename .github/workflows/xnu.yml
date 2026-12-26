@@ -36,6 +36,9 @@ on:
       - "tools/test_fixed_profile_patch_replay.py"
       - "tools/test_marble_profile.py"
       - "tools/test_marble_modem_lifecycle.py"
+      - "tools/test_marble_modem_mp_assign.py"
+      - "tools/test_marble_modem_mp_assign_glue.py"
+      - "tools/tests/marble_modem_mp_assign_host.c"
       - "tools/test_marble_modem_ready.py"
       - "tools/test_marble_modem_active.py"
       - "tools/test_marble_modem_ready_glue.py"
@@ -250,6 +253,8 @@ jobs:
           python3 -I tools/test_marble_profile.py --source dxb/xnu
           python3 -I tools/test_marble_modem_lifecycle.py \
             --source dxb/xnu/bsd/dev/marble_adsp.c
+          python3 -I tools/test_marble_modem_mp_assign.py --source dxb/xnu
+          python3 -I tools/test_marble_modem_mp_assign_glue.py --source dxb/xnu/bsd/dev
           bash tools/test_modem_low.sh
           python3 -B tools/test_modem_lifecycle_ring.py
           python3 -I tools/test_marble_modem_ready.py --source dxb/xnu --ipc-source dxb/xnu
@@ -363,6 +368,13 @@ jobs:
                    "MARBLE MODEM SVC0415: slot=%u service=%#x instance=%#x node=%u port=%u" \
                    "MARBLE MODEM LOW0415: refused low=%#x" \
                    "MARBLE MODEM LOW0415: low=%#x end=%#llx image=%#llx/%#llx seg=%#llx/%#llx high=%#llx" \
+                   "MARBLE MODEM MPASSIGN0416: prepared low=%#x args=%#llx map=%#llx src=%#llx dst=%#llx ext=%#llx bytes=%#x/%#x" \
+                   "MARBLE MODEM MPASSIGN0416: ret=%#llx r1=%#llx r2=%#llx resumed=%u busy=%u assigned=%u" \
+                   "MARBLE MODEM MPASSIGN0416: refused parameter readback low=%#x" \
+                   "MARBLE MODEM MPASSIGN0416: refused selector=%d" \
+                   "MARBLE MODEM MPASSIGN0416: refused PAS=%u" \
+                   "MARBLE MODEM MPASSIGN0416: refused without active SMP2P and GLINK" \
+                   "MARBLE MODEM MPASSIGN0416: PAS start refused after assignment failure" \
                    "MARBLE MODEM GLINK0414: rx=%d txh=%#x txt=%#x rxh=%#x rxt=%#x msg=%u/%u seen=%u/%u/%u/%u last=%u/%u/%#x ch=%u,%u,%u,%u,%u,%u broken=%u" \
                    "MARBLE HID FIT: normalized panel=%ux%u logical=%dx%d" \
                    "MARBLE MARBLE TOUCH: wifi rpmh settled=%d waited=%ums" \

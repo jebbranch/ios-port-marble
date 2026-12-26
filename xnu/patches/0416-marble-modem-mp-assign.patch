@@ -1,0 +1,443 @@
+diff --git a/bsd/conf/files.arm64 b/bsd/conf/files.arm64
+index 540bfeb..018b4cf 100644
+--- a/bsd/conf/files.arm64
++++ b/bsd/conf/files.arm64
+@@ -31,6 +31,7 @@ bsd/dev/marble_qcom_ipc.c	standard
+ bsd/dev/marble_modem_ready.c	standard
+ bsd/dev/marble_modem_active.c	standard
+ bsd/dev/marble_modem_glink.c	standard
++bsd/dev/marble_modem_mp_assign.c	standard
+ bsd/dev/QcomGlink.c	standard
+ bsd/dev/QcomQrtr.c	standard
+ bsd/dev/QcomRmtfs.c	standard
+diff --git a/bsd/dev/marble_adsp.c b/bsd/dev/marble_adsp.c
+index 14422ed..191089c 100644
+--- a/bsd/dev/marble_adsp.c
++++ b/bsd/dev/marble_adsp.c
+@@ -38,6 +38,7 @@
+ #include "marble_modem_active.h"
+ #include "marble_modem_glink.h"
+ #include "marble_modem_dms.h"
++#include "marble_modem_mp_assign.h"
+ 
+ extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
+ extern vm_map_address_t pmap_map(vm_map_address_t virt, vm_offset_t start,
+@@ -212,31 +213,46 @@ sa_scm_retry(uint32_t svc, uint32_t cmd, uint32_t arginfo,
+  * function ID includes the SIP owner field.  Keep the legacy ADSP SMC32
+  * helper above unchanged. */
+ static uint64_t
+-sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
++sa_scm_retry64_fnid(uint64_t fnid, uint32_t arginfo,
+     uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
+-    uint64_t *r1, uint64_t *r2)
++    uint64_t *r1, uint64_t *r2, unsigned *resume_count,
++    unsigned *busy_count)
+ {
+-	uint64_t fnid = 0x42020000ull | ((uint64_t)(svc & 0xff) << 8) |
+-	    (cmd & 0xff);
+ 	uint64_t a6 = 0, ret;
+-	unsigned tries = 0;
++	unsigned resumes = 0, busy = 0;
+ 	for (;;) {
+ 		ret = sa_scm_do(fnid, arginfo, a0, a1, a2, a3, &a6, r1, r2);
+ 		if (ret == QCOM_SCM_INTERRUPTED) {
+ 			fnid = 1;
+-			if (++tries >= 4000) break;
++			if (++resumes + busy >= 4000) break;
+ 			continue;
+ 		}
+ 		if (ret == QCOM_SCM_V2_EBUSY) {
+-			if (++tries >= 4000) break;
++			if (++busy + resumes >= 4000) break;
++			/* A busy retry restarts the original SMC with a fresh A6,
++			 * matching Qualcomm's arm_smccc quirk wrapper. */
++			a6 = 0;
+ 			sa_wait(5);
+ 			continue;
+ 		}
+ 		break;
+ 	}
++	if (resume_count != NULL) *resume_count = resumes;
++	if (busy_count != NULL) *busy_count = busy;
+ 	return ret;
+ }
+ 
++static uint64_t
++sa_scm_retry64(uint32_t svc, uint32_t cmd, uint32_t arginfo,
++	uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
++	uint64_t *r1, uint64_t *r2)
++{
++	uint64_t fnid = 0x42020000ull | ((uint64_t)(svc & 0xff) << 8) |
++	    (cmd & 0xff);
++	return sa_scm_retry64_fnid(fnid, arginfo, a0, a1, a2, a3,
++	    r1, r2, NULL, NULL);
++}
++
+ static void
+ sa_scm_print(const char *name, uint64_t ret, uint64_t r1, uint64_t r2)
+ {
+@@ -580,6 +596,93 @@ sa_read_phys(void *dst, uint64_t pa, uint32_t want)
+ 	return 0;
+ }
+ 
++/* Write a caller-owned kernel buffer into a bounded physical RAM range.
++ * Device mappings avoid relying on the cacheability of the source alias. */
++static int
++sa_write_phys(uint64_t pa, const void *src, uint32_t length)
++{
++	vm_size_t window_size = 0x8000;
++	vm_offset_t window;
++	const uint8_t *source = src;
++
++	if (src == NULL || length == 0)
++		return EINVAL;
++	window = sa_win_alloc(window_size);
++	if (window == 0)
++		return EIO;
++	for (uint32_t done = 0; done < length; ) {
++		uint32_t n;
++		vm_offset_t destination;
++		volatile uint8_t *bytes;
++
++		n = length - done;
++		if (n > 0x4000)
++			n = 0x4000;
++		destination = sa_win_map(window, pa + done, n);
++		bytes = (volatile uint8_t *)destination;
++		for (uint32_t i = 0; i < n; i++)
++			bytes[i] = source[done + i];
++		done += n;
++	}
++	sa_win_free(window, window_size);
++	__asm__ volatile("dsb sy" ::: "memory");
++	return 0;
++}
++
++static int
++sa_modem_assign_call_equal(const marble_mp_assign_call_t *a,
++	const marble_mp_assign_call_t *b)
++{
++	return a->fnid == b->fnid && a->arginfo == b->arginfo &&
++	    a->x2 == b->x2 && a->x3 == b->x3 && a->x4 == b->x4 &&
++	    a->x5 == b->x5 && a->shared_pa == b->shared_pa &&
++	    a->shared_bytes == b->shared_bytes && a->args_pa == b->args_pa &&
++	    a->source_bytes == b->source_bytes &&
++	    a->destination_bytes == b->destination_bytes;
++}
++
++/* Give AP+MSS_MSA read/write access only to the handoff's reserved RMTFS
++ * candidate. After the secure call starts, never touch that range again in
++ * this kernel session, even when TrustZone reports failure. */
++static int
++sa_modem_assign_shared(uint32_t low_pa)
++{
++	uint8_t args[MARBLE_MP_ASSIGN_ARGS_BYTES];
++	uint8_t readback[MARBLE_MP_ASSIGN_ARGS_BYTES];
++	marble_mp_assign_call_t call, verified;
++	uint64_t r1 = 0, r2 = 0;
++	uint64_t ret;
++	unsigned resumes = 0, busy = 0;
++	int rc;
++
++	rc = marble_mp_assign_build(args, sizeof(args), low_pa, &call);
++	if (rc != MARBLE_MP_ASSIGN_OK)
++		return rc;
++	if (sa_write_phys(call.args_pa, args, sizeof(args)) != 0 ||
++	    sa_read_phys(readback, call.args_pa, sizeof(readback)) != 0 ||
++	    marble_mp_assign_validate(readback, sizeof(readback), low_pa,
++	    &verified) != MARBLE_MP_ASSIGN_OK ||
++	    !sa_modem_assign_call_equal(&call, &verified)) {
++		printf("MARBLE MODEM MPASSIGN0416: refused parameter readback low=%#x\n",
++		    low_pa);
++		return EIO;
++	}
++	printf("MARBLE MODEM MPASSIGN0416: prepared low=%#x args=%#llx map=%#llx src=%#llx dst=%#llx ext=%#llx bytes=%#x/%#x\n",
++	    low_pa, (unsigned long long)call.args_pa,
++	    (unsigned long long)call.x2, (unsigned long long)call.x4,
++	    (unsigned long long)(call.args_pa + MARBLE_MP_ASSIGN_DEST_OFFSET),
++	    (unsigned long long)call.x5, MARBLE_MP_ASSIGN_SHARED_BYTES,
++	    MARBLE_MP_ASSIGN_ARGS_BYTES);
++	ret = sa_scm_retry64_fnid(call.fnid, call.arginfo,
++	    call.x2, call.x3, call.x4, call.x5, &r1, &r2, &resumes, &busy);
++	printf("MARBLE MODEM MPASSIGN0416: ret=%#llx r1=%#llx r2=%#llx resumed=%u busy=%u assigned=%u\n",
++	    (unsigned long long)ret, (unsigned long long)r1,
++	    (unsigned long long)r2, resumes, busy, ret == 0 && r1 == 0);
++	if (ret != 0 || r1 != 0)
++		return EIO;
++	return 0;
++}
++
+ /* Read-only MPSS SMP2P observation. The mapping is never used for stores. */
+ static vm_offset_t sa_modem_smem_win;
+ static marble_smem_t sa_modem_smem;
+@@ -995,9 +1098,12 @@ sa_modem_ready_observe(unsigned wait_ms)
+ void
+ marble_modem_pas_probe(void)
+ {
+-	int pas = 0, md_off = -1, hash_off = -1;
++	int pas = 0, assign = 0, md_off = -1, hash_off = -1;
+ 	uint64_t blob_pa = 0, blob_size = 0, r1 = 0, r2 = 0;
+ 	uint64_t min_addr = UINT64_MAX, max_addr = 0;
++	uint64_t meta_pa = 0;
++	uint64_t handoff[8] = { 0 };
++	uint32_t low = 0;
+ 	DTEntry mmap_entry;
+ 	const void *prop = NULL;
+ 	unsigned int prop_len = 0;
+@@ -1011,26 +1117,33 @@ marble_modem_pas_probe(void)
+ 
+ 	(void)PE_parse_boot_argn("marblemodempas", &pas, sizeof(pas));
+ 	if (pas <= 0) return;
++	(void)PE_parse_boot_argn("marblemodemassign", &assign, sizeof(assign));
++	if (assign != 0 && assign != 1) {
++		printf("MARBLE MODEM MPASSIGN0416: refused selector=%d\n", assign);
++		return;
++	}
++	if (assign == 1 && pas != 4) {
++		printf("MARBLE MODEM MPASSIGN0416: refused PAS=%u\n", (unsigned)pas);
++		return;
++	}
+ 	/* The loader compares the relocated source to its high copy before
+ 	 * releasing it. Fail closed on legacy shims or an invalid record. */
+-	uint32_t low = 0;
+-	uint64_t h[8] = { 0 };
+ 	(void)PE_parse_boot_argn("marblemodemlow", &low, sizeof(low));
+-	const uint64_t meta_pa = low;
++	meta_pa = low;
+ 	if (low < 0xa8000000u || low > 0xb6000000u - 0x290000u || (low & 0xffffu) ||
+-	    sa_read_phys(h, meta_pa + MODEM_META_MAX, sizeof(h)) ||
+-	    h[0] != 0x31444e4843504d53ull || h[1] != meta_pa || h[2] != meta_pa + 0x290000u ||
+-	    h[3] < 0xa8000000u || (h[3] & 0xfffu) || h[4] > 0xb6000000u ||
+-	    h[3] >= h[5] || h[5] > h[1] || h[1] - h[5] >= 0x10000u ||
+-	    h[2] > h[6] || h[6] > h[4] || h[7] < 0x840000000ull ||
+-	    h[7] > 0x940000000ull - (h[6] - h[5])) {
++	    sa_read_phys(handoff, meta_pa + MODEM_META_MAX, sizeof(handoff)) ||
++	    handoff[0] != 0x31444e4843504d53ull || handoff[1] != meta_pa || handoff[2] != meta_pa + 0x290000u ||
++	    handoff[3] < 0xa8000000u || (handoff[3] & 0xfffu) || handoff[4] > 0xb6000000u ||
++	    handoff[3] >= handoff[5] || handoff[5] > handoff[1] || handoff[1] - handoff[5] >= 0x10000u ||
++	    handoff[2] > handoff[6] || handoff[6] > handoff[4] || handoff[7] < 0x840000000ull ||
++	    handoff[7] > 0x940000000ull - (handoff[6] - handoff[5])) {
+ 		printf("MARBLE MODEM LOW0415: refused low=%#x\n", low);
+ 		return;
+ 	}
+ 	printf("MARBLE MODEM LOW0415: low=%#x end=%#llx image=%#llx/%#llx seg=%#llx/%#llx high=%#llx\n",
+-	    low, (unsigned long long)h[2], (unsigned long long)h[3],
+-	    (unsigned long long)h[4], (unsigned long long)h[5],
+-	    (unsigned long long)h[6], (unsigned long long)h[7]);
++	    low, (unsigned long long)handoff[2], (unsigned long long)handoff[3],
++	    (unsigned long long)handoff[4], (unsigned long long)handoff[5],
++	    (unsigned long long)handoff[6], (unsigned long long)handoff[7]);
+ 	printf("MARBLE MODEM PASQ0404: begin pas=%u meta=%#llx load=%#llx+%#llx\n",
+ 	    (unsigned)pas, (unsigned long long)meta_pa,
+ 	    (unsigned long long)MODEM_LOAD_PA, (unsigned long long)MODEM_LOAD_SIZE);
+@@ -1123,6 +1236,16 @@ metadata_ready:
+ 			printf("MARBLE MODEM GLINK0409: handshake refused PAS start\n");
+ 			return;
+ 		}
++		if (assign == 1 && (!sa_modem_active_requested ||
++		    !sa_modem_glink_requested || !sa_modem_active_prepared ||
++		    !sa_modem_glink_prepared)) {
++			printf("MARBLE MODEM MPASSIGN0416: refused without active SMP2P and GLINK\n");
++			return;
++		}
++		if (assign == 1 && sa_modem_assign_shared(low) != 0) {
++			printf("MARBLE MODEM MPASSIGN0416: PAS start refused after assignment failure\n");
++			return;
++		}
+ 	}
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+ 	ret = sa_scm_retry64(0x02, 0x01, 0x82, (uint64_t)(unsigned)pas,
+diff --git a/bsd/dev/marble_modem_mp_assign.c b/bsd/dev/marble_modem_mp_assign.c
+new file mode 100644
+index 0000000..b43aaf7
+--- /dev/null
++++ b/bsd/dev/marble_modem_mp_assign.c
+@@ -0,0 +1,134 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#include "marble_modem_mp_assign.h"
++
++#include <string.h>
++
++#define MARBLE_MP_ASSIGN_SOURCE_BYTES 4u
++#define MARBLE_MP_ASSIGN_DESTINATIONS 2u
++#define MARBLE_MP_ASSIGN_DEST_ENTRY_BYTES 24u
++#define MARBLE_MP_ASSIGN_EXT_WORDS 7u
++
++static void
++put32(uint8_t *p, uint32_t v)
++{
++	p[0] = (uint8_t)v;
++	p[1] = (uint8_t)(v >> 8);
++	p[2] = (uint8_t)(v >> 16);
++	p[3] = (uint8_t)(v >> 24);
++}
++
++static void
++put64(uint8_t *p, uint64_t v)
++{
++	put32(p, (uint32_t)v);
++	put32(p + 4, (uint32_t)(v >> 32));
++}
++
++static int
++valid_low(uint64_t low)
++{
++	return low >= 0xa8000000ull &&
++	    low <= 0xb6000000ull - 0x290000ull && !(low & 0xffffull);
++}
++
++static int
++ranges_overlap(const void *left, size_t left_size,
++	const void *right, size_t right_size)
++{
++	uintptr_t l = (uintptr_t)left;
++	uintptr_t r = (uintptr_t)right;
++	if (left_size > UINTPTR_MAX - l || right_size > UINTPTR_MAX - r)
++		return 1;
++	return l < r + right_size && r < l + left_size;
++}
++
++static void
++build_bytes(uint8_t *buffer, uint64_t low)
++{
++	const uint64_t args = low + MARBLE_MP_ASSIGN_ARGS_OFFSET;
++	const uint64_t shared = low + MARBLE_MP_ASSIGN_SHARED_OFFSET;
++	uint8_t *map = buffer + MARBLE_MP_ASSIGN_MAP_OFFSET;
++	uint8_t *source = buffer + MARBLE_MP_ASSIGN_SOURCE_OFFSET;
++	uint8_t *dest = buffer + MARBLE_MP_ASSIGN_DEST_OFFSET;
++	uint8_t *ext = buffer + MARBLE_MP_ASSIGN_EXT_OFFSET;
++
++	memset(buffer, 0, MARBLE_MP_ASSIGN_ARGS_BYTES);
++	/* struct qcom_scm_mem_map_info */
++	put64(map, shared);
++	put64(map + 8, MARBLE_MP_ASSIGN_SHARED_BYTES);
++	/* One source VMID, currently owned by HLOS. */
++	put32(source, MARBLE_MP_ASSIGN_SRC_VMID);
++	/* struct qcom_scm_current_perm_info[2], 24 bytes per entry. */
++	put32(dest, MARBLE_MP_ASSIGN_SRC_VMID);
++	put32(dest + 4, MARBLE_MP_ASSIGN_RW);
++	put32(dest + MARBLE_MP_ASSIGN_DEST_ENTRY_BYTES,
++	    MARBLE_MP_ASSIGN_MSS_MSA_VMID);
++	put32(dest + MARBLE_MP_ASSIGN_DEST_ENTRY_BYTES + 4,
++	    MARBLE_MP_ASSIGN_RW);
++	/* SMC register arguments 3..9 are passed through a 7-word LE64 block. */
++	put64(ext, MARBLE_MP_ASSIGN_SOURCE_BYTES);
++	put64(ext + 8, args + MARBLE_MP_ASSIGN_DEST_OFFSET);
++	put64(ext + 16, MARBLE_MP_ASSIGN_DESTINATIONS *
++	    MARBLE_MP_ASSIGN_DEST_ENTRY_BYTES);
++	put64(ext + 24, 0);
++}
++
++static void
++fill_call(uint64_t low, marble_mp_assign_call_t *call)
++{
++	const uint64_t args = low + MARBLE_MP_ASSIGN_ARGS_OFFSET;
++	(void)memset(call, 0, sizeof(*call));
++	call->fnid = MARBLE_MP_ASSIGN_FNID;
++	call->arginfo = MARBLE_MP_ASSIGN_ARGINFO;
++	call->x2 = args + MARBLE_MP_ASSIGN_MAP_OFFSET;
++	call->x3 = 16;
++	call->x4 = args + MARBLE_MP_ASSIGN_SOURCE_OFFSET;
++	call->x5 = args + MARBLE_MP_ASSIGN_EXT_OFFSET;
++	call->shared_pa = low + MARBLE_MP_ASSIGN_SHARED_OFFSET;
++	call->shared_bytes = MARBLE_MP_ASSIGN_SHARED_BYTES;
++	call->args_pa = args;
++	call->source_bytes = MARBLE_MP_ASSIGN_SOURCE_BYTES;
++	call->destination_bytes = MARBLE_MP_ASSIGN_DESTINATIONS *
++	    MARBLE_MP_ASSIGN_DEST_ENTRY_BYTES;
++}
++
++int
++marble_mp_assign_build(uint8_t *buffer, size_t capacity, uint64_t low_pa,
++	marble_mp_assign_call_t *call)
++{
++	uint8_t expected[MARBLE_MP_ASSIGN_ARGS_BYTES];
++	marble_mp_assign_call_t result;
++
++	if (!buffer || !call || capacity < MARBLE_MP_ASSIGN_ARGS_BYTES ||
++	    ranges_overlap(buffer, MARBLE_MP_ASSIGN_ARGS_BYTES,
++	    call, sizeof(*call)))
++		return MARBLE_MP_ASSIGN_ARGUMENT;
++	if (!valid_low(low_pa))
++		return MARBLE_MP_ASSIGN_RANGE;
++	build_bytes(expected, low_pa);
++	fill_call(low_pa, &result);
++	memcpy(buffer, expected, sizeof(expected));
++	*call = result;
++	return MARBLE_MP_ASSIGN_OK;
++}
++
++int
++marble_mp_assign_validate(const uint8_t *buffer, size_t length, uint64_t low_pa,
++	marble_mp_assign_call_t *call)
++{
++	uint8_t expected[MARBLE_MP_ASSIGN_ARGS_BYTES];
++	marble_mp_assign_call_t result;
++
++	if (!buffer || !call || length < MARBLE_MP_ASSIGN_ARGS_BYTES ||
++	    ranges_overlap(buffer, MARBLE_MP_ASSIGN_ARGS_BYTES,
++	    call, sizeof(*call)))
++		return MARBLE_MP_ASSIGN_ARGUMENT;
++	if (!valid_low(low_pa))
++		return MARBLE_MP_ASSIGN_RANGE;
++	build_bytes(expected, low_pa);
++	if (memcmp(buffer, expected, sizeof(expected)) != 0)
++		return MARBLE_MP_ASSIGN_FORMAT;
++	fill_call(low_pa, &result);
++	*call = result;
++	return MARBLE_MP_ASSIGN_OK;
++}
+diff --git a/bsd/dev/marble_modem_mp_assign.h b/bsd/dev/marble_modem_mp_assign.h
+new file mode 100644
+index 0000000..717834a
+--- /dev/null
++++ b/bsd/dev/marble_modem_mp_assign.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: BSD-2-Clause-Patent */
++#ifndef _BSD_DEV_MARBLE_MODEM_MP_ASSIGN_H_
++#define _BSD_DEV_MARBLE_MODEM_MP_ASSIGN_H_
++
++#include <stddef.h>
++#include <stdint.h>
++
++/* Qualcomm SMC64 MP_ASSIGN, matching qcom_scm_assign_mem(). */
++#define MARBLE_MP_ASSIGN_FNID 0x42000c16ull
++#define MARBLE_MP_ASSIGN_ARGINFO 0x1117u
++#define MARBLE_MP_ASSIGN_SRC_VMID 3u
++#define MARBLE_MP_ASSIGN_MSS_MSA_VMID 15u
++#define MARBLE_MP_ASSIGN_RW 6u
++
++/* qcom_scm_assign_mem() gives each independently referenced object a
++ * 64-byte-aligned block. Keep that ABI layout in the low handoff arena. */
++#define MARBLE_MP_ASSIGN_ARGS_OFFSET 0x4000u
++#define MARBLE_MP_ASSIGN_SOURCE_OFFSET 0x000u
++#define MARBLE_MP_ASSIGN_MAP_OFFSET 0x040u
++#define MARBLE_MP_ASSIGN_DEST_OFFSET 0x080u
++#define MARBLE_MP_ASSIGN_EXT_OFFSET 0x0c0u
++#define MARBLE_MP_ASSIGN_ARGS_BYTES 0x100u
++#define MARBLE_MP_ASSIGN_SHARED_OFFSET 0x10000u
++#define MARBLE_MP_ASSIGN_SHARED_BYTES 0x280000u
++
++enum {
++	MARBLE_MP_ASSIGN_OK = 0,
++	MARBLE_MP_ASSIGN_ARGUMENT = -1,
++	MARBLE_MP_ASSIGN_RANGE = -2,
++	MARBLE_MP_ASSIGN_FORMAT = -3,
++};
++
++typedef struct {
++	uint64_t fnid;
++	uint32_t arginfo;
++	uint64_t x2, x3, x4, x5;
++	uint64_t shared_pa, shared_bytes, args_pa;
++	uint32_t source_bytes, destination_bytes;
++} marble_mp_assign_call_t;
++
++/* Build and validate the exact little-endian SMC argument arena.
++ * These functions do not allocate memory, perform MMIO, or issue an SMC. */
++int marble_mp_assign_build(uint8_t *buffer, size_t capacity, uint64_t low_pa,
++	    marble_mp_assign_call_t *call);
++int marble_mp_assign_validate(const uint8_t *buffer, size_t length,
++	    uint64_t low_pa, marble_mp_assign_call_t *call);
++
++#endif
