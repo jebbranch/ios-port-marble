@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "decoded_matches_raw_ring": true,
+  "magic": "SWEETLOG",
+  "version": 1,
+  "ring_bytes": 4194304,
+  "total": 81702,
+  "sequence": 16,
+  "raw_bytes": 4198400,
+  "decoded_bytes": 81702,
+  "raw_sha256": "328ce15ecbc899bb510c6377e14c246eb99abe3cbd590db3f2da57d197c5c409",
+  "decoded_sha256": "a1600565305dcfe4032296ea597328fb00f30a64fe98d152ef4777f3e825760d",
+  "preflight_hfs_match": true
+}

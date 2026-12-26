@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "ring_passed": true,
+  "lifecycle_passed": true,
+  "errors": [],
+  "image_sha256": "49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63",
+  "marbletime": "1798250394",
+  "identity_match": true,
+  "loaded_segments": 30,
+  "automatic_reset": true,
+  "return_state": "recovery",
+  "cleanup": "not-required",
+  "ownership_status": "relocated-source-handoff-mp-assigned",
+  "reset_requested": true,
+  "return_mode": "unaided",
+  "postcheck_passed": true,
+  "init": "MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0",
+  "mem_setup": "MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0",
+  "auth": "MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0",
+  "fail_shutdown": null,
+  "modem_low": {
+    "metadata": "0xa8e10000",
+    "image": "0xa8000000",
+    "end": "0xa90a0000",
+    "shared_memory_assigned": true
+  },
+  "mp_assign": {
+    "fnid": "0x42000c16",
+    "arginfo": "0x1117",
+    "low_pa": "0xa8e10000",
+    "args_pa": "0xa8e14000",
+    "shared_pa": "0xa8e20000",
+    "shared_bytes": "0x280000",
+    "ret": 0,
+    "r1": 0,
+    "r2": 0,
+    "resumed": 0,
+    "busy_retries": 0,
+    "assigned": true
+  },
+  "pas_id": 4,
+  "ring": "logs/ring-modem-mp-assign-0416-1798250394.txt"
+}

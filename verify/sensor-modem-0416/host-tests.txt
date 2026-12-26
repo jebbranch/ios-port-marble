@@ -1,4 +1,4 @@
-0416 implementation host tests 2026-12-26T01:54:36Z
+0416 post-boot host scoring tests 2026-12-26T03:09:39Z
 MARBLE MODEM LOW0415: refused low=0xa9000000
 MARBLE MODEM LOW0415: refused low=0xa9000000
 MARBLE MODEM LOW0415: refused low=0xa9000000
@@ -74,9 +74,9 @@ MARBLE ADSP: disabled (marbleadsp=1)
 MARBLE ADSP: disabled (marbleadsp=1)
 MARBLE ADSP: disabled (marbleadsp=1)
 PASS: 36 worker dispatch cases, modem timing, query isolation and reset order
-..............
+...............
 ----------------------------------------------------------------------
-Ran 14 tests in 0.074s
+Ran 15 tests in 0.084s
 
 OK
 PASS: complete read-only MPSS snapshot and reversed partition hosts
@@ -103,7 +103,7 @@ PASS: QRTR SERVREG_LOC 0x40:0x101, tms/servreg, MPSS root_pd 180, 55-byte reply 
 PASS: gated IPCC SEND +0x0c, delayed item 480, IPCRTR, QRTR HELLO, NAS discovery, DMS GET_MODE and release
 ............
 ----------------------------------------------------------------------
-Ran 12 tests in 0.079s
+Ran 12 tests in 0.087s
 
 OK
 PASS: bounded PAS query transport, results, unknowns, continuation, and opt-in
@@ -137,4 +137,146 @@ MARBLE MODEM MPASSIGN0416: ret=0 r1=0x1 r2=0 resumed=0 busy=0 assigned=0
 MARBLE MODEM MPASSIGN0416: refused parameter readback low=0xa8e10000
 MARBLE MODEM MPASSIGN0416: refused parameter readback low=0xa8e10000
 PASS: MP_ASSIGN physical argument readback, x2-x5 ABI, A6 resume, EBUSY and fail-closed behavior
-PASS: complete 0416 host suite
+PASS: 0416 post-boot host suite
+
+
+0416 post-boot scorer regression run 2026-12-26T03:16:39Z
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xa9000000
+MARBLE MODEM LOW0415: refused low=0xf5000000
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOAD0405: seg=1 paddr=0x8bc00000 dst=0x8bc00000 filesz=4 memsz=4096
+MARBLE MODEM LOAD0405: seg=2 paddr=0x9edff000 dst=0x9edff000 filesz=0 memsz=4096
+MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0
+MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOAD0405: seg=1 paddr=0x8bc00000 dst=0x8bc00000 filesz=4 memsz=4096
+MARBLE MODEM LOAD0405: seg=2 paddr=0x9edff000 dst=0x9edff000 filesz=0 memsz=4096
+MARBLE MODEM AUTH0405: ret=0 r1=0 r2=0
+MARBLE MODEM LIFECYCLE0405: auth accepted, MPSS remains running
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM MPASSIGN0416: PAS start refused after assignment failure
+MARBLE MODEM MPASSIGN0416: refused selector=2
+MARBLE MODEM MPASSIGN0416: refused PAS=99
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM MPASSIGN0416: refused without active SMP2P and GLINK
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=99 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0xffffffffffffffe5 r1=0 r2=0
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0xffffffffffffffe5 r1=0 r2=0
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM MEMSETUP0405: ret=0xfffffffffffffff4 r1=0 r2=0
+MARBLE MODEM FAILSHUT0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0
+MARBLE MODEM FAILSHUT0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM PASQ0404: init ret=0 r1=0 r2=0
+MARBLE MODEM MEMSETUP0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOAD0405: seg=1 paddr=0x8bc00000 dst=0x8bc00000 filesz=4 memsz=4096
+MARBLE MODEM LOAD0405: seg=2 paddr=0x9edff000 dst=0x9edff000 filesz=0 memsz=4096
+MARBLE MODEM AUTH0405: ret=0xfffffffffffffff3 r1=0 r2=0
+MARBLE MODEM FAILSHUT0405: ret=0 r1=0 r2=0
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM ACTIVE0408: handshake refused PAS start
+MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 image=0xa8000000/0xb1100000 seg=0xa8fff000/0xa9600000 high=0x840400000
+MARBLE MODEM PASQ0404: begin pas=4 meta=0xa9000000 load=0x8bc00000+0x13200000
+MARBLE MODEM GLINK0409: handshake refused PAS start
+PASS: PAS4 INIT -> MEM_SETUP -> PT_LOAD/BSS -> AUTH, failure shutdown cleanup
+PASS: exact sa_zero_phys helper supports unaligned MDT BSS start/end
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+MARBLE ADSP: disabled (marbleadsp=1)
+PASS: 36 worker dispatch cases, modem timing, query isolation and reset order
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.214s
+
+OK
+PASS: complete read-only MPSS snapshot and reversed partition hosts
+PASS: invalid, missing, short, unaligned and malformed SMEM/SMP2P inputs
+PASS: remote value, allocator, item-size and lookup changes rejected
+PASS: fresh ready requires a valid clear-to-set observation, fatal retained separately
+PASS: strict ASan/UBSan MPSS read-only snapshot and freshness tests
+first rc=0
+PASS: active SMP2P allocation, master-kernel publish, ring and failure paths
+PASS: active SMP2P host harness
+PASS: 0407 gates, read-only mapping, phases, 150 polls, summary/unmap/reset order and allocation failure
+MARBLE MODEM ACTIVE0408: rc=0 out=0xdf030/340 in=0/0 existed=0 entry=0 ring=0 mutex=0x1f43000 ipcc=0xed18000
+MARBLE MODEM GLINK0409: rc=0 desc=0xdf198/32 tx=0xdf1c8/32768 rx=0/0 version=1/0 poll=0 ring=0
+MARBLE MODEM PD0415: announced=1 req=1 reply=1 bad=0 sent=4 pending=0 full=0 resume=0
+MARBLE MODEM SVC0415: slot=0 service=0x3 instance=0x1 node=0 port=37
+MARBLE MODEM SVC0415: slot=1 service=0x2 instance=0x1 node=0 port=42
+MARBLE MODEM GLINK0410: retry=1 version=1/1 poll=0 ring=0 rx=0xe71d8/16384
+MARBLE MODEM QRTR0411: started=1 services=2 glink-up=1
+MARBLE MODEM IPCC0414: send=0xed1800c id=0x20000 kicks=9 data=5 drop=0 unknown=0
+MARBLE MODEM QRTR0414: hello=1/1 node=0 rx=5 tx=4 bad=0 refused=0 full=0 dms=42 uim=0 nas=37
+MARBLE MODEM DMS0414: sent=1 match=1 ok=1 mode=1 err=0 txn=1 port=42 refused=0 bad=0 stale=0 timeout=0
+MARBLE MODEM GLINK0414: rx=1 txh=0x1c8 txt=0x1c8 rxh=0x200 rxt=0x200 msg=18/18 seen=1/2/1/1 last=14/1/0x1 ch=1,1,1,1,1,1 broken=0
+PASS: QRTR SERVREG_LOC 0x40:0x101, tms/servreg, MPSS root_pd 180, 55-byte reply within reset window
+PASS: gated IPCC SEND +0x0c, delayed item 480, IPCRTR, QRTR HELLO, NAS discovery, DMS GET_MODE and release
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.094s
+
+OK
+PASS: bounded PAS query transport, results, unknowns, continuation, and opt-in
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: full joined bytes, per-piece callback, zero gaps, packed metadata and placement
+PASS: malformed/null/hash/count/overlap/overflow descriptors fail closed
+PASS: all 577 truncation lengths and 8192 deterministic header mutations under sanitizers
+PASS: strict MDT host tests (ELF32/64, independent pieces, negatives, 17538 truncations/mutations)
+PASS: SMEM TOC/partition, uncached allocation, alignment, overflow and corruption
+PASS: SMP2P names, counts, bit updates, feature/SSR ack, malformed headers and indices
+PASS: strict SMEM/SMP2P codec host tests (bounds, corruption, SSR ack)
+PASS: GLINK version/open/intents/data, wrap-safe bounds and argument checks
+PASS: strict GLINK host tests kicks=5/4
+PASS qrtr and service locator: 50 checks
+PASS DMS read-only QRTR discovery, request, matching, TLVs, reset and timeout
+PASS: strict GLINK/QRTR/QMI transport host tests (ASan/UBSan)
+PASS: MP_ASSIGN ABI blocks, bounds, output preservation and all-byte mutation rejection (731 checks)
+PASS: strict MP_ASSIGN host test (ASan/UBSan)
+MARBLE MODEM MPASSIGN0416: prepared low=0xa8e10000 args=0xa8e14000 map=0xa8e14040 src=0xa8e14000 dst=0xa8e14080 ext=0xa8e140c0 bytes=0x280000/0x100
+MARBLE MODEM MPASSIGN0416: ret=0 r1=0 r2=0 resumed=0 busy=0 assigned=1
+MARBLE MODEM MPASSIGN0416: prepared low=0xa8e10000 args=0xa8e14000 map=0xa8e14040 src=0xa8e14000 dst=0xa8e14080 ext=0xa8e140c0 bytes=0x280000/0x100
+MARBLE MODEM MPASSIGN0416: ret=0 r1=0 r2=0 resumed=1 busy=0 assigned=1
+MARBLE MODEM MPASSIGN0416: prepared low=0xa8e10000 args=0xa8e14000 map=0xa8e14040 src=0xa8e14000 dst=0xa8e14080 ext=0xa8e140c0 bytes=0x280000/0x100
+MARBLE MODEM MPASSIGN0416: ret=0 r1=0 r2=0 resumed=0 busy=1 assigned=1
+MARBLE MODEM MPASSIGN0416: prepared low=0xa8e10000 args=0xa8e14000 map=0xa8e14040 src=0xa8e14000 dst=0xa8e14080 ext=0xa8e140c0 bytes=0x280000/0x100
+MARBLE MODEM MPASSIGN0416: ret=0xfffffffffffffff3 r1=0 r2=0 resumed=0 busy=0 assigned=0
+MARBLE MODEM MPASSIGN0416: prepared low=0xa8e10000 args=0xa8e14000 map=0xa8e14040 src=0xa8e14000 dst=0xa8e14080 ext=0xa8e140c0 bytes=0x280000/0x100
+MARBLE MODEM MPASSIGN0416: ret=0 r1=0x1 r2=0 resumed=0 busy=0 assigned=0
+MARBLE MODEM MPASSIGN0416: refused parameter readback low=0xa8e10000
+MARBLE MODEM MPASSIGN0416: refused parameter readback low=0xa8e10000
+PASS: MP_ASSIGN physical argument readback, x2-x5 ABI, A6 resume, EBUSY and fail-closed behavior
+PASS: post-boot complete 0416 host suite

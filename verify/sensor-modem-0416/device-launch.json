@@ -1,0 +1,22 @@
+{
+  "candidate_marbletime": 1798250394,
+  "image_sha256": "49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63",
+  "budget_before": "15/500",
+  "budget_after": "16/500",
+  "attempts": 1,
+  "entry_transport": "adb reboot bootloader before launch, then fastboot getvar product and unlocked read-only",
+  "fastboot_boot": {
+    "image": "out/pas-0416-mp-assign-1798250394/shim-build/shim-xnu.img",
+    "product": "marble",
+    "unlocked": true,
+    "sending": "OKAY",
+    "booting": "OKAY",
+    "total_seconds": 3.853
+  },
+  "return_state": "recovery",
+  "psci_reset_marker": true,
+  "post_launch_host_restart_command": false,
+  "post_launch_device_commands": "adb state/property polls only, read-only HFSX/ring preflight and read-only ring pull",
+  "manual_intervention_record": "No host-issued restart after fastboot boot. Physical button activity was not instrumented.",
+  "wrapper_note": "zsh rejected the shell variable name status after fastboot had returned; fastboot output showed Sending OKAY and Booting OKAY. No retry was issued."
+}

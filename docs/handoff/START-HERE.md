@@ -9,7 +9,8 @@
 把 Redmi Note 12 Turbo（marble / SM7475）跑到 iOS 16.7.16 用户态。
 启动方式只有一种：**shim + `fastboot boot`，纯 RAM 运行**。
 
-- 不刷 boot、不写 userdata、不改 GPT；
+- 不刷 boot、不改 GPT、不执行 bootloader 分区写操作。XNU 启动后会在 userdata 尾部
+  读写已挂载的 HFSX root/ring，f2fs 与尾部 root 的重叠风险见当前状态页；
 - 不主动 collapse GPU；
 - 一次开机一个会话；
 - 每次开机前完成本地验证，判据表先写死再开机。
@@ -43,7 +44,7 @@ SERIAL=2aa26095 ./scripts/extract_adsp_fw.sh
 # 3. 生成 RAM-only 启动镜像
 D22AP_ADT=$D22AP_ADT ADSP_FW_DIR=$ADSP_FW_DIR ./scripts/mkimage.sh
 
-# 4. 启动（不写任何分区）
+# 4. RAM-only 装载镜像；内核运行会写 userdata 尾部 HFSX root/ring
 SERIAL=2aa26095 ./scripts/boot_ram.sh images/shim-iosroot-adsp.img
 
 # 5. 取回本轮 ring 日志
@@ -74,20 +75,20 @@ HFSX、raw/text 一致性和 PAS/GLINK/QRTR 判决链。
   `verify/sensor-modem-0416/replay.txt`。
 - 本地 XNU build tree 在 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/modem-0407-local`，
   由 `verify/sensor-modem-0407/build_local.sh` 生成内核，0415 和 0416 的 `rebuild.sh` 复用它。
-- 逐轮镜像由各自轮次目录的 `rebuild.sh` 打包。0415 仍是最后一次通过的实机候选，
-  它调用 `tools/build_modem_low_shim.sh` 并验证动态 low-PA handoff。
+- 逐轮镜像由各自轮次目录的 `rebuild.sh` 打包。0416 是最近一次实机候选并通过了
+  MP_ASSIGN。`tools/build_modem_low_shim.sh` 校验动态 low-PA handoff。
 - 0415 前置测试、判据和结果在 `verify/sensor-modem-0415/`。0416 的 host suite、ABI、
   build、replay、静态前检和冻结判据在 `verify/sensor-modem-0416/`。
-- 0416 目前只是离线 MP_ASSIGN 候选，尚无设备访问。启动预算仍是 15/500，预期单次
-  RAM-only 启动后为 16/500。它需要用户确认后才能上机，不能据静态通过宣称
-  TrustZone 已接受共享内存授权。
+- 0416 已实际通过 MP_ASSIGN `0x42000c16`、PAS4 30 段与 AUTH，设备返回 Recovery，
+  启动预算为 16/500。新一轮仍须完整本地门和用户确认。详情见 `verify/sensor-modem-0416/result.md`。
 - 设备前后检查使用 `tools/audio_hang_preflight.py` 的只读模式，日志用
   `scripts/pull_logs.sh` 抽取；之后还必须比对唯一 `marbletime`、raw ring 和解码文本，
   运行 `tools/check_modem_ready_ring.py` 和 protocol summary。pull 脚本自身不验证这些条件。
 - 0415 已实测 MPSS 两条服务分别是 `0x42:0xb401` 和 `0x2b:0x1202`。仍未出现
   DMS/UIM/NAS；未完成 RMTFS、SIM、射频、注册、数据面或 `CommCenter`。
-- 0416 只请求给 HLOS 与 MSS_MSA 共享动态 `0x280000` 区域，尚未接通 RMTFS 或
-  QMI ALLOC_BUFF，也不触碰 NV/modemst/persist/fsg 分区。
+- 0416 已成功给 HLOS 与 MSS_MSA 共享动态 `0x280000` 区域。未知 GLINK OPEN 的 channel
+  名称尚未记录；下一步先做有界诊断和 RMTFS ALLOC_BUFF fail-closed 主机验证。尚未接通
+  RMTFS 服务或 QMI 数据，也未触碰 NV/modemst/persist/fsg 分区。
 
 ## 4. 当前验证过的能力
 
@@ -95,7 +96,7 @@ HFSX、raw/text 一致性和 PAS/GLINK/QRTR 判决链。
 |---|---|---|
 | 启动到 SpringBoard / 设置 | ✅ | CPU 软件渲染，无 GPU 驱动 |
 | 触摸 / 按键 | ✅ | Goodix GT9916R over SPI；多指与负载体验仍有限制 |
-| UFS / HFS+ root | ✅ | root 在 userdata 尾部；f2fs 重叠风险见 ``docs/status/STATUS.md` 的「已知风险」小节` |
+| UFS / HFS+ root | ✅ | root 在 userdata 尾部；f2fs 重叠风险见 [`STATUS.md`](../status/STATUS.md) 的「已知风险」小节 |
 | 8 核 SMP | ✅ | `gicrstride=0x40000`；发热偏大 |
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |

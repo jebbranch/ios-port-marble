@@ -1,0 +1,13 @@
+enter_bootloader 2026-12-26T02:46:45Z
+fastboot product/unlocked prelaunch
+product: marble
+Finished. Total time: 0.003s
+unlocked: yes
+Finished. Total time: 0.005s
+fastboot boot begin 2026-12-26T02:47:49Z sha256=49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63
+Sending 'boot.img' (156780 KB)                     OKAY [  3.658s]
+Booting                                            OKAY [  0.106s]
+Finished. Total time: 3.853s
+fastboot boot returned: Sending OKAY [3.658s]; Booting OKAY [0.106s]; Finished total 3.853s.
+host wrapper capture then raised zsh `status` read-only variable while recording PIPESTATUS.
+The boot command already completed. No retry was issued.

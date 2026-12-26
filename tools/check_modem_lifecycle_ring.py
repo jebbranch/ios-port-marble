@@ -108,6 +108,54 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
                 begin = BEGIN.replace("0xf5000000", hex(low))
         if handoff is None:
             errors.append("missing or invalid relocated Image handoff before PAS")
+    mp_assign = None
+    if "mp_assign" in report:
+        config = report["mp_assign"]
+        assign_args = args_for(text, "marblemodemassign")
+        prepared = list(re.finditer(
+            r"MARBLE MODEM MPASSIGN0416: prepared low=(0x[0-9a-f]+) "
+            r"args=(0x[0-9a-f]+) map=(0x[0-9a-f]+) src=(0x[0-9a-f]+) "
+            r"dst=(0x[0-9a-f]+) ext=(0x[0-9a-f]+) bytes=(0x[0-9a-f]+)/"
+            r"(0x[0-9a-f]+)(?=[\r\n]|$)", text))
+        results = list(re.finditer(
+            r"MARBLE MODEM MPASSIGN0416: ret=(0x[0-9a-f]+|0) "
+            r"r1=(0x[0-9a-f]+|0) r2=(0x[0-9a-f]+|0) resumed=(\d+) "
+            r"busy=(\d+) assigned=(\d+)(?=[\r\n]|$)", text))
+        refusals = re.findall(r"MARBLE MODEM MPASSIGN0416: (?:refused|PAS start refused)[^\r\n]*", text)
+        try:
+            low = int(handoff["metadata"], 16) if handoff is not None else -1
+            params = int(config["params_offset"], 0)
+            shared = int(config["region_offset"], 0)
+            values = [int(x, 16) for x in prepared[0].groups()] if len(prepared) == 1 else []
+            expected = [low, low + params, low + params + 0x40, low + params,
+                        low + params + 0x80, low + params + 0xc0,
+                        int(config["region_bytes"], 0), int(config["params_bytes"], 0)]
+            active_pos = text.find("MARBLE MODEM ACTIVE0408: rc=0")
+            glink_pos = text.find("MARBLE MODEM GLINK0409: rc=0")
+            init_pos = next((m.start() for m in markers if m.group(1).startswith(INIT)), -1)
+            if (assign_args != ["1"] or handoff is None or len(prepared) != 1 or
+                    len(results) != 1 or values != expected or refusals or
+                    active_pos < 0 or glink_pos <= active_pos or
+                    prepared[0].start() <= glink_pos or
+                    results[0].start() <= prepared[0].start() or
+                    init_pos <= results[0].end() or
+                    tuple(int(x, 16) for x in results[0].groups()[:3]) != (0, 0, 0) or
+                    results[0].group(6) != "1"):
+                errors.append("MP_ASSIGN log, gate, address layout, ordering or success result is invalid")
+            else:
+                handoff["shared_memory_assigned"] = True
+                mp_assign = {
+                    "fnid": config["fnid"], "arginfo": config["arginfo"],
+                    "low_pa": hex(low), "args_pa": hex(low + params),
+                    "shared_pa": hex(low + shared),
+                    "shared_bytes": config["region_bytes"],
+                    "ret": 0, "r1": 0, "r2": 0,
+                    "resumed": int(results[0].group(4)),
+                    "busy_retries": int(results[0].group(5)),
+                    "assigned": True,
+                }
+        except (ValueError, KeyError, IndexError, TypeError):
+            errors.append("MP_ASSIGN static config or runtime marker could not be decoded")
     expected = [begin, INIT, MEM]
     for seg in segments:
         expected.append("LOAD0405: seg={index} paddr={paddr} dst={destination} "
@@ -197,7 +245,11 @@ def score(text, report, marbletime, return_state, *, return_mode="unknown", post
     for field, label in (("init", INIT), ("mem_setup", MEM), ("auth", AUTH), ("fail_shutdown", SHUT)):
         result[field] = next(("MARBLE MODEM " + e for e in events if e.startswith(label)), None)
     if handoff is not None:
-        result.update(ownership_status="relocated-source-handoff", modem_low=handoff)
+        result.update(ownership_status=("relocated-source-handoff-mp-assigned"
+                                        if mp_assign is not None else "relocated-source-handoff"),
+                      modem_low=handoff)
+    if mp_assign is not None:
+        result["mp_assign"] = mp_assign
     if begin in events:
         result["pas_id"] = 4
     return result

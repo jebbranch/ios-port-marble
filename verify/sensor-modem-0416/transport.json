@@ -1,0 +1,127 @@
+{
+  "marbletime": 1798250394,
+  "serial": "<your-device>",
+  "glink": {
+    "version_ack": true,
+    "ipcrtr_open_ack": true,
+    "control_seen": "1/2/2/1",
+    "tx_head": "0x1e0",
+    "tx_tail": "0x1e0",
+    "rx_head": "0x3c8",
+    "rx_tail": "0x3c8",
+    "unknown_open_count": 1,
+    "dropped_open_count": 0,
+    "last_unknown_channel_name": "not present in this ring marker"
+  },
+  "qrtr": {
+    "hello": "1/1",
+    "mpss_node": 0,
+    "bad": 0,
+    "refused": 0,
+    "full": 0,
+    "dms_announcements": 0,
+    "uim_announcements": 0,
+    "nas_announcements": 0
+  },
+  "servreg_loc": {
+    "announcements": 1,
+    "requests": 2,
+    "replies": 2,
+    "bad": 0,
+    "tx_sent": 4,
+    "pending": 0,
+    "refused": 0,
+    "domains": [
+      {
+        "service": "0x42",
+        "instance": "0xb401",
+        "node": 0,
+        "port": 2
+      },
+      {
+        "service": "0x2b",
+        "instance": "0x1202",
+        "node": 0,
+        "port": 1
+      }
+    ],
+    "ap_service": "0x40:0x101",
+    "ap_port": 1
+  },
+  "dms": {
+    "sent": 0,
+    "matched": 0,
+    "success": 0,
+    "reason": "no DMS service announcement"
+  },
+  "smp2p": {
+    "phase3_header_valid": true,
+    "populated_count": 1,
+    "entry": "slave-kernel",
+    "value": "0x6",
+    "ready_bit": true,
+    "handover_bit": true,
+    "fatal_bit": false,
+    "clear_baseline_observed": false,
+    "fresh_edge_observed": false
+  },
+  "pas4": {
+    "init": "success",
+    "mem_setup": "success",
+    "segments_loaded": 30,
+    "auth_and_reset": "success"
+  },
+  "mp_assign": {
+    "fnid": "0x42000c16",
+    "arginfo": "0x1117",
+    "ret": "0",
+    "r1": "0",
+    "r2": "0",
+    "source_vmid": 3,
+    "destination_vmids": [
+      3,
+      15
+    ],
+    "permission": "RW",
+    "region_pa": "0xa8e20000",
+    "region_bytes": "0x280000",
+    "resumes": 0,
+    "busy_retries": 0
+  },
+  "return": {
+    "state": "recovery",
+    "kernel_psci_marker": true,
+    "host_reset_after_fastboot": false,
+    "physical_button_intervention": "not instrumented"
+  },
+  "hfsx": {
+    "signature": "HX",
+    "block_size": 4096,
+    "total_blocks": 4194304,
+    "free_blocks_before": 403935,
+    "free_blocks_after": 403583
+  },
+  "ring": {
+    "raw_bytes": 4198400,
+    "decoded_bytes": 81702,
+    "total": 81702,
+    "sequence": 16,
+    "raw_sha256": "328ce15ecbc899bb510c6377e14c246eb99abe3cbd590db3f2da57d197c5c409",
+    "decoded_sha256": "a1600565305dcfe4032296ea597328fb00f30a64fe98d152ef4777f3e825760d",
+    "decoded_matches_raw": true
+  },
+  "budget": {
+    "before": "15/500",
+    "after": "16/500"
+  },
+  "ready_score": {
+    "samples": 151,
+    "valid": 150,
+    "clear": 0,
+    "fresh": 0,
+    "fatal": 0,
+    "diagnostic_complete": true,
+    "outcome": "stale_or_no_edge",
+    "direct_phase3_slave_kernel": "0x6"
+  }
+}

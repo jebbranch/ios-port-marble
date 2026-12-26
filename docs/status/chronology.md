@@ -6,22 +6,40 @@
 
 ---
 
-## 2026-12-26 · 0416 MP_ASSIGN 离线候选完成，等待一次设备授权验证
+## 2026-12-26 · 0416 MP_ASSIGN 实机通过，RMTFS/QMI 尚未开始
 
-0416 基于 0415 动态低地址交接，为 `low+0x10000 / 0x280000` RMTFS 候选区构造
-标准 MP_ASSIGN `FNID=0x42000c16`、`ARGINFO=0x1117`。参数块在 `low+0x4000`，按厂商
-QCOM SMC 代码将 source list、map descriptor、destination entries 和 extended args
-分别放在 64-byte 对齐块。指定 HLOS VMID 3 为 source，并保留 HLOS 3 / MSS_MSA 15
-RW owners。SMC 前写入、回读并逐字节校验参数。SMC 已开始之后无论返回如何，均不再
-访问共享候选区；所有失败路径都拒绝 PAS INIT。
+0416 冻结候选 `marbletime=1798250394`，镜像 SHA-256
+`49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63`。设备只执行一次
+RAM-only `fastboot boot`，Sending/Booting 均 OKAY。无 flash、erase、format、set_active、
+oem 等 bootloader 分区操作。启动中的 XNU 按预期更新 userdata 尾部 HFSX/ring。
+fastboot 后主机没有再发重启命令。
 
-0416 host suite、严格 Clang、ASan/UBSan 和全量本地 XNU build 通过。0408–0416 从
-`65be9da` 顺序应用后与 prepared source tree 比较一致。静态 preflight 通过，候选
-`marbletime=1798250394`、image SHA-256
-`49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63`。本轮没有设备访问、
-没有 `fastboot boot`，modem budget 仍 **15/500**。TZ 是否接受低区和扩展参数、是否
-需要额外 QTEE bridge 授权、真实 x0/x1 返回值仍未验证。通过共享授权也不等于
-RMTFS/QMI、NV、SIM、射频或入网可用。结果和下一轮冻结条件见
+shim 动态低地址交接为 `0xa8e10000`，0416 在 `0xa8e14000` 写入并逐字节读回 MP_ASSIGN
+参数，调用 `FNID=0x42000c16 / ARGINFO=0x1117`，将 `0xa8e20000 + 0x280000` 从 source
+HLOS VMID 3 授权给 HLOS 3 与 MSS_MSA 15 RW。TZ 返回 `x0=0/x1=0/x2=0`，没有 busy
+或 A6 continuation。随后 PAS4 INIT、MEM_SETUP、30 个 MDT segment、AUTH_AND_RESET
+全部成功。这次设备证据确认了 MP_ASSIGN 成功，但不代表 RMTFS 数据服务已接通。
+
+MPSS phase 3 的 item 435 header 有一个 populated `slave-kernel` entry，value `0x6`，
+ready 与 handover 位均为 1，fatal 为 0。ready scorer 完整记录 151 samples、150 valid、
+无 fatal，但未看到 clear-to-set baseline，`fresh_ready=false`。因此保留「观察到
+`slave-kernel=0x6`」这一事实，不将它扩写成 fresh edge 判据已通过。
+
+GLINK VERSION_ACK、IPCRTR OPEN_ACK、FIFO drain 与 QRTR HELLO 通过。AP SERVREG_LOC
+两条查询各回复一次，MPSS 目录仍只有 `0x42:0xb401` (node 0 / port 2) 与
+`0x2b:0x1202` (node 0 / port 1)。没有 DMS/UIM/NAS，也未发 DMS 查询。GLINK 汇总里有
+1 个 unknown OPEN、0 个 dropped；本轮 marker 没打印其 channel 名称，不能假定它是
+RMTFS。下一步先离线加入有界 channel-name 见证并核对 RMTFS/QMI codec 的未初始化
+ALLOC_BUFF fail-closed 行为，再决定新一轮。
+
+PSCI SYSTEM_RESET 见证出现在 ring 中，设备实际回到 Recovery。HFSX pre/post 均为
+`HX` / 4096-byte blocks / 4,194,304 total blocks；free blocks `403935 → 403583`。
+raw ring 4,198,400 bytes 与 decoded 81,702 bytes 完全匹配，身份及 ring header
+`total=81702 / seq=16` 一致。无 host reset 命令；物理按键事件没有被本机单独仪器化。
+唯一的工具问题是 fastboot 返回 OKAY 后，zsh 外层记录变量 `status` 时报只读变量错，
+没有因此重试或执行第二次 boot。预算从 **15/500** 更新到 **16/500**。
+
+完整结果、ring scores、capture、pre/post check 与 transport 记录见
 [0416 result](../../verify/sensor-modem-0416/result.md)。
 
 ## 2026-12-25 · 0415 PAS4、SMP2P、GLINK、QRTR 与 SERVREG 实机通过

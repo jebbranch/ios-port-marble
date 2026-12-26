@@ -3,6 +3,7 @@
 
 import json
 from pathlib import Path
+import re
 import struct
 import unittest
 
@@ -37,6 +38,29 @@ ARM = f"MARBLE MODEM ARM0406: pas=4 adsp=0 reboot=1 marbletime={WORKER_STAMP} wa
 RESET = f"MARBLE MODEM RESET0406: PSCI SYSTEM_RESET marbletime={WORKER_STAMP}"
 WORKER_GOOD = START + LOADS + [AUTH, ACCEPT, ARM, "other log", RESET, "another log"]
 
+ASSIGN_REPORT = json.loads(
+    (ROOT / "verify/sensor-modem-0416/static-preflight.json").read_text())
+ASSIGN_STAMP = "1798250394"
+ASSIGN_LOW = 0xa9000000
+ASSIGN_HANDOFF = (
+    "MARBLE MODEM LOW0415: low=0xa9000000 end=0xa9290000 "
+    "image=0xa8000000/0xad000000 seg=0xa8fff000/0xa960f000 high=0x840400000")
+ASSIGN_PREPARED = (
+    "MARBLE MODEM MPASSIGN0416: prepared low=0xa9000000 args=0xa9004000 "
+    "map=0xa9004040 src=0xa9004000 dst=0xa9004080 ext=0xa90040c0 "
+    "bytes=0x280000/0x100")
+ASSIGN_RESULT = (
+    "MARBLE MODEM MPASSIGN0416: ret=0 r1=0 r2=0 resumed=0 busy=0 assigned=1")
+
+
+def assign_report():
+    report = dict(ASSIGN_REPORT)
+    report["boot_line"] = re.sub(r"marblemodemlow=[^ ]+", "marblemodemlow=0xa9000000",
+                                 report["boot_line"])
+    report["modem_low"] = dict(image_bytes=0x5000000,
+        segments=[[0xfff000, 0x610000, 0x840400000]])
+    return report
+
 
 def check(lines, state="recovery", report=REPORT, **kwargs):
     stamp = WORKER_STAMP if report is WORKER else STAMP
@@ -66,6 +90,38 @@ class RingTest(unittest.TestCase):
                     [record.replace("840400000", "840500000")] + log,
                     [record.replace("a8fff000", "a8ffe000")] + log):
             self.assertFalse(check(bad, report=report)["passed"])
+
+    def test_mp_assign_success_is_ordered_and_bound_to_handoff(self):
+        report = assign_report()
+        boot_args = "boot-args = " + report["boot_line"]
+        base = [line.replace("0xf5000000", "0xa9000000").replace(WORKER_STAMP, ASSIGN_STAMP)
+                for line in WORKER_GOOD]
+        init_index = next(i for i, line in enumerate(base)
+                          if line.startswith("MARBLE MODEM PASQ0404: init"))
+        base[init_index:init_index] = [
+            "MARBLE MODEM ACTIVE0408: rc=0 out=0xdf030/340 in=0/0 existed=0 entry=0 ring=0",
+            "MARBLE MODEM GLINK0409: rc=0 desc=0xdf198/32 tx=0xdf1c8/16384 rx=0/0 version=1/0 poll=0 ring=0",
+            ASSIGN_PREPARED,
+            ASSIGN_RESULT,
+        ]
+        lines = [boot_args, ASSIGN_HANDOFF] + base
+        result = score("\r\n".join(lines), report, ASSIGN_STAMP, "recovery",
+                       return_mode="unaided", **capture(lines))
+        self.assertTrue(result["passed"], result)
+        self.assertTrue(result["modem_low"]["shared_memory_assigned"])
+        self.assertTrue(result["mp_assign"]["assigned"])
+        self.assertEqual(result["mp_assign"]["shared_pa"], "0xa9010000")
+        self.assertEqual(result["mp_assign"]["shared_bytes"], "0x280000")
+
+        for bad in (ASSIGN_PREPARED.replace("map=0xa9004040", "map=0xa9000000"),
+                    ASSIGN_RESULT.replace("assigned=1", "assigned=0"),
+                    ASSIGN_RESULT.replace("ret=0", "ret=0xfffffff3"),
+                    ASSIGN_PREPARED + "\r\n" + ASSIGN_PREPARED):
+            altered = [line.replace(ASSIGN_PREPARED, bad) for line in lines]
+            failed = score("\r\n".join(altered), report, ASSIGN_STAMP, "recovery",
+                           return_mode="unaided", **capture(altered))
+            self.assertFalse(failed["passed"], failed)
+            self.assertFalse(failed.get("modem_low", {}).get("shared_memory_assigned", False))
 
     def test_ordered_success(self):
         result = check(GOOD)

@@ -1,0 +1,5 @@
+2026-12-26T02:49:02Z adb_state=none fastboot=none
+2026-12-26T02:49:07Z adb_state=none fastboot=none
+2026-12-26T02:49:12Z adb_state=none fastboot=none
+2026-12-26T02:49:17Z state=recovery
+ready_code=2

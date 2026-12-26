@@ -12,7 +12,7 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
 （扫描→WPA2→DHCP→ARP 全过）、**NativeMetal v2 ABI 上的 GPU 提交**。
 
 **近期进展**
-- 0416 离线 MP_ASSIGN 候选已完成，`13820c8` 编码 `0x42000c16 / 0x1117` 并将目标内存设为动态 handoff `low+0x10000 / 0x280000`，source HLOS 3、destinations HLOS 3 与 MSS_MSA 15 均 RW。严格 host tests、ASan/UBSan、完整本机 `DEVELOPMENT ARM64 MARBLE` 构建、0408–0416 纯净补丁回放和静态打包门通过。尚无任何 0416 设备访问。候选需要一次 RAM-only 启动来确认 TZ 是否接受共享授权和参数区可见性，上机前需与用户确认。它不证明 RMTFS/QMI 或蜂窝功能可用。见 [0416 result](../../verify/sensor-modem-0416/result.md) 和 [0416 criteria](../../verify/sensor-modem-0416/criteria.md)。
+- 0416 MP_ASSIGN 单次 RAM boot 通过。HLOS 3 → HLOS 3 + MSS_MSA 15 的 RW 授权成功，`0xa8e20000 + 0x280000` 返回 `x0=0/x1=0`；随后 PAS4 30 段与 AUTH 成功，SMP2P phase3 的 `slave-kernel=0x6`、GLINK/QRTR HELLO 和两次 SERVREG_LOC 回复均有 ring 见证。设备返回 Recovery，HFSX 与 raw/text ring 检查通过，预算更新为 **16/500**。ready scorer 没有 clear-to-set fresh edge，GLINK 汇总有一个未分类 unknown OPEN。DMS/UIM/NAS、RMTFS/QMI、SIM、RF 和入网仍未完成。下一步先离线记录 unknown channel 名并修 RMTFS 未初始化 ALLOC_BUFF gate。见 [0416 result](../../verify/sensor-modem-0416/result.md)。
 - 0406 独立复位实机通过。单次 RAM 启动完成 PAS4、30 段加载和 AUTH，
   ARM/RESET 各出现一次，设备自行回到 Android，操作者确认全程未操作。
   HFSX 和原始 ring 后检通过。自动返回 Android 或 Recovery 都满足判据。
@@ -63,11 +63,11 @@ UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi �
   证据：[`0404c result`](../../verify/sensor-modem-0404c/result.md)。
 
 **还卡着**：音频（`DMA prepare failed stage 0`，与 Wi-Fi 的 CB74/slot 6 二选一）、
-基带（MPSS 已完成认证、ready/handover 和 QRTR 服务目录；DMS/UIM/NAS、SIM、射频和入网未验证）、
+基带（MPSS 已完成认证、MP_ASSIGN、SMP2P/GLINK/QRTR 和 SERVREG；DMS/UIM/NAS、RMTFS/QMI、SIM、射频和入网未验证）、
 黑色撕裂（0394 视觉判据失败）、Wi-Fi 状态图标（`en0 caps=0`、
 `IO80211Interface uc type 0 refused`）。
 
-预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **15/500**。
+预算（三个独立计数）：Wi-Fi **96/120**、GPU **254/300**、modem **16/500**。
 12-21 晚三次 GPU play boot 由用户当场宣布豁免，不计入任何计数。
 
 0405 的 ADSP 关闭后跳过 GLINK 复位路径，最后确认设备已回 Recovery。
