@@ -6,6 +6,24 @@
 
 ---
 
+## 2026-12-26 · 0416 MP_ASSIGN 离线候选完成，等待一次设备授权验证
+
+0416 基于 0415 动态低地址交接，为 `low+0x10000 / 0x280000` RMTFS 候选区构造
+标准 MP_ASSIGN `FNID=0x42000c16`、`ARGINFO=0x1117`。参数块在 `low+0x4000`，按厂商
+QCOM SMC 代码将 source list、map descriptor、destination entries 和 extended args
+分别放在 64-byte 对齐块。指定 HLOS VMID 3 为 source，并保留 HLOS 3 / MSS_MSA 15
+RW owners。SMC 前写入、回读并逐字节校验参数。SMC 已开始之后无论返回如何，均不再
+访问共享候选区；所有失败路径都拒绝 PAS INIT。
+
+0416 host suite、严格 Clang、ASan/UBSan 和全量本地 XNU build 通过。0408–0416 从
+`65be9da` 顺序应用后与 prepared source tree 比较一致。静态 preflight 通过，候选
+`marbletime=1798250394`、image SHA-256
+`49c717c00c5110faa88316231f0fe052bb817671dc11536e28d3adadbbffcc63`。本轮没有设备访问、
+没有 `fastboot boot`，modem budget 仍 **15/500**。TZ 是否接受低区和扩展参数、是否
+需要额外 QTEE bridge 授权、真实 x0/x1 返回值仍未验证。通过共享授权也不等于
+RMTFS/QMI、NV、SIM、射频或入网可用。结果和下一轮冻结条件见
+[0416 result](../../verify/sensor-modem-0416/result.md)。
+
 ## 2026-12-25 · 0415 PAS4、SMP2P、GLINK、QRTR 与 SERVREG 实机通过
 
 0415 只执行一次临时 RAM 启动。镜像 SHA-256

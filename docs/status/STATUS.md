@@ -5,13 +5,14 @@
 
 ## 一句话
 
-> 更新至 2026-12-25。逐轮记录见 [`chronology.md`](chronology.md)。
+> 更新至 2026-12-26。逐轮记录见 [`chronology.md`](chronology.md)。
 
 **现在能跑**：SpringBoard / 设置（CPU 软件渲染，黑色撕裂仍在）、触摸 + 按键、
 UFS + HFS+ 读写 root、8 核 SMP、电池、关机、ADSP 控制面、Wi-Fi 底层
 （扫描→WPA2→DHCP→ARP 全过）、**NativeMetal v2 ABI 上的 GPU 提交**。
 
 **近期进展**
+- 0416 离线 MP_ASSIGN 候选已完成，`13820c8` 编码 `0x42000c16 / 0x1117` 并将目标内存设为动态 handoff `low+0x10000 / 0x280000`，source HLOS 3、destinations HLOS 3 与 MSS_MSA 15 均 RW。严格 host tests、ASan/UBSan、完整本机 `DEVELOPMENT ARM64 MARBLE` 构建、0408–0416 纯净补丁回放和静态打包门通过。尚无任何 0416 设备访问。候选需要一次 RAM-only 启动来确认 TZ 是否接受共享授权和参数区可见性，上机前需与用户确认。它不证明 RMTFS/QMI 或蜂窝功能可用。见 [0416 result](../../verify/sensor-modem-0416/result.md) 和 [0416 criteria](../../verify/sensor-modem-0416/criteria.md)。
 - 0406 独立复位实机通过。单次 RAM 启动完成 PAS4、30 段加载和 AUTH，
   ARM/RESET 各出现一次，设备自行回到 Android，操作者确认全程未操作。
   HFSX 和原始 ring 后检通过。自动返回 Android 或 Recovery 都满足判据。

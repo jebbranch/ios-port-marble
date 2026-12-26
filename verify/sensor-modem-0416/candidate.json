@@ -1,0 +1,13 @@
+{
+  "marbletime": 1798250394,
+  "boot_line": "debug=0xc keepsyms=1 -noprogress marbleusb=2 ufslogsecs=1 marblesample=- cs_enforcement_disable=1 unentitled_ios_sim_launch=1 marbletouch=0 marble_touch=1 marblefb_noconsole=1 marbleiolog=- marbleadsp=0 marblebatt=1 marbleglink=1 marblereboot=1 marblemodempas=4 marblemodemready=1 marblemodemactive=1 marblemodemglink=1 marblemodemassign=1 marblemodemlow=0x00000000 marbletime=1798250394",
+  "boot_line_bytes": 387,
+  "label": "modem-mp-assign-0416-1798250394",
+  "source_commit": "13820c899c6d02f77b440a80a0c9f682e8f04930",
+  "base_xnu_revision": "65be9da",
+  "shim_commit": "840c3b469aa33fc1c9d9eb72e3d6903307c30ec0",
+  "packaging_commit": "5d0b853f7a965aefd2ff878aa765a10c3cc5384f",
+  "budget_before_boot": "15/500",
+  "expected_budget_after_boot": "16/500",
+  "device_boots_attempted": 0
+}

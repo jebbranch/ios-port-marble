@@ -1,7 +1,7 @@
 # 从这里开始（marble / Redmi Note 12 Turbo，XNU 8796 + iOS 16）
 
-> 当前状态看 [`STATUS.md`](STATUS.md)，编年史看 [`chronology.md`](chronology.md)，
-> 操作守则看仓库根 [`AGENTS.md`](../AGENTS.md)。
+> 当前状态看 [`STATUS.md`](../status/STATUS.md)，编年史看 [`chronology.md`](../status/chronology.md)，
+> 操作守则看仓库根 [`AGENTS.md`](../../AGENTS.md)。
 > 本文件只保留**当前验证过**的构建、启动与验证配方；旧实验参数不在这里复述。
 
 ## 1. 目标与边界
@@ -25,7 +25,7 @@
 - Apple 的 D22AP 设备树：`research/ipsw-x/d22ap.adt`，或设置 `D22AP_ADT`；
 - 手机 root，用于抽取 ADSP 固件；
 - 已写入 userdata 尾部的 HFS+ iOS 用户态镜像；
-- 自备文件的来源与许可见 [`required-assets.md`](required-assets.md)。
+- 自备文件的来源与许可见 [`required-assets.md`](../reference/required-assets.md)。
 
 ## 3. 构建与启动
 
@@ -69,19 +69,25 @@ MPSS 不走这里的通用 `scripts/mkimage.sh` / `boot_one.sh` 流程。0415 �
 通用镜像脚本默认装 ADSP，`boot_one.sh` 的判读偏向音频；二者都没有 modem ring 身份、
 HFSX、raw/text 一致性和 PAS/GLINK/QRTR 判决链。
 
-- 已提交的重放补丁：`xnu/patches/0408` 至 `0415`，0413–0415 的逐轮增量回放在
-  `verify/sensor-modem-0415/replay.txt`。
+- 已提交的重放补丁：`xnu/patches/0408` 至 `0416`；0413–0415 的逐轮增量回放在
+  `verify/sensor-modem-0415/replay.txt`，完整 0408–0416 回放在
+  `verify/sensor-modem-0416/replay.txt`。
 - 本地 XNU build tree 在 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/modem-0407-local`，
-  由 `verify/sensor-modem-0407/build_local.sh` 生成内核，0415 `rebuild.sh` 复用它。
-- 逐轮镜像由 `verify/sensor-modem-0415/rebuild.sh` 打包。它调用
-  `tools/build_modem_low_shim.sh`，不复用旧 0405 shim 前缀。
-- 前置测试见 `verify/sensor-modem-0415/host-tests.txt`；冻结判据和结果在
-  `verify/sensor-modem-0415/{criteria.md,result.md}`。
+  由 `verify/sensor-modem-0407/build_local.sh` 生成内核，0415 和 0416 的 `rebuild.sh` 复用它。
+- 逐轮镜像由各自轮次目录的 `rebuild.sh` 打包。0415 仍是最后一次通过的实机候选，
+  它调用 `tools/build_modem_low_shim.sh` 并验证动态 low-PA handoff。
+- 0415 前置测试、判据和结果在 `verify/sensor-modem-0415/`。0416 的 host suite、ABI、
+  build、replay、静态前检和冻结判据在 `verify/sensor-modem-0416/`。
+- 0416 目前只是离线 MP_ASSIGN 候选，尚无设备访问。启动预算仍是 15/500，预期单次
+  RAM-only 启动后为 16/500。它需要用户确认后才能上机，不能据静态通过宣称
+  TrustZone 已接受共享内存授权。
 - 设备前后检查使用 `tools/audio_hang_preflight.py` 的只读模式，日志用
   `scripts/pull_logs.sh` 抽取；之后还必须比对唯一 `marbletime`、raw ring 和解码文本，
   运行 `tools/check_modem_ready_ring.py` 和 protocol summary。pull 脚本自身不验证这些条件。
 - 0415 已实测 MPSS 两条服务分别是 `0x42:0xb401` 和 `0x2b:0x1202`。仍未出现
   DMS/UIM/NAS；未完成 RMTFS、SIM、射频、注册、数据面或 `CommCenter`。
+- 0416 只请求给 HLOS 与 MSS_MSA 共享动态 `0x280000` 区域，尚未接通 RMTFS 或
+  QMI ALLOC_BUFF，也不触碰 NV/modemst/persist/fsg 分区。
 
 ## 4. 当前验证过的能力
 
@@ -89,7 +95,7 @@ HFSX、raw/text 一致性和 PAS/GLINK/QRTR 判决链。
 |---|---|---|
 | 启动到 SpringBoard / 设置 | ✅ | CPU 软件渲染，无 GPU 驱动 |
 | 触摸 / 按键 | ✅ | Goodix GT9916R over SPI；多指与负载体验仍有限制 |
-| UFS / HFS+ root | ✅ | root 在 userdata 尾部；f2fs 重叠风险见 `docs/08-dual-boot-plan.md` |
+| UFS / HFS+ root | ✅ | root 在 userdata 尾部；f2fs 重叠风险见 ``docs/status/STATUS.md` 的「已知风险」小节` |
 | 8 核 SMP | ✅ | `gicrstride=0x40000`；发热偏大 |
 | 电池 | ✅ | 本机电流为负 = 充电、为正 = 放电 |
 | 关机 | ✅ | userland 关机会真正断电 |
@@ -163,7 +169,7 @@ boot77 判据已冻结在 `verify/wifi-msi-boot77-plan/criteria.md`；随后完�
 设备已回 recovery，新 ring 身份匹配、total=106288、seq=52；launchd 和 SpringBoard/backboardd 已运行，
 但 Wi-Fi 仍以 `errno=45 milestone=5` 退出，无 `msi-cap` 或 SMMU/DMA witness。原始 BAR `0x60400004`
 与冻结字面值不同，掩码地址匹配；本轮按原判据记失败。预算 **77/120**；不复用该候选或自动重试。
-完整判决见 [`boot77 result`](../verify/wifi-msi-boot77-plan/result.md)。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
+完整判决见 [`boot77 result`](../../verify/wifi-msi-boot77-plan/result.md)。公共 CI 只出普通内核。带固件的构建、产物定义与分发边界见
 [`wifi-ci-handoff.md`](wifi-ci-handoff.md)，移植与诊断判据见
 [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md)。
 `kernel.wifi` 是原始 Mach-O。先对其副本做 CNTP 补丁，再显式以 `KERNEL` 指向该
@@ -177,8 +183,8 @@ boot77 后的新本地诊断候选已完成完整链接与封装：
 `/Volumes/数据盘/marble-wifi-20261201.zooEQTtT/wifi-caps-boot78-candidate-20261202/wifi-0303-msi-boot78.img`，
 SHA-256 `79517abdd6e99804e8f411a6f30ffa2c087dea7fae508b0357f7d3ae8211ddad`，`marbletime=1796204471`。
 它仅增加 capability 拒绝日志，不放宽 64-bit/MSI、SMMU/DMA 门；尚未启动，预算仍 **77/120**。
-构建复现与验证见 [`local result`](../verify/wifi-caps-local-20261202/result.md)，下一轮见
-[`boot78 criteria`](../verify/wifi-caps-boot78-plan/criteria.md)，须新一轮前置核验与明确启动授权。
+构建复现与验证见 [`local result`](../../verify/wifi-caps-local-20261202/result.md)，下一轮见
+[`boot78 criteria`](../../verify/wifi-caps-boot78-plan/criteria.md)，须新一轮前置核验与明确启动授权。
 
 ## 7. 开机前验证
 
@@ -202,14 +208,14 @@ grep -m1 -o "marbletime=[0-9]*" logs/ring-<label>.txt
 
 | 文档 | 用途 |
 |---|---|
-| [`STATUS.md`](STATUS.md) | 当前状态、预算、下一道门 |
-| [`chronology.md`](chronology.md) | 唯一编年史 |
-| [`audio-closeout.md`](audio-closeout.md) | 音频当前判决与证据索引 |
-| [`audio-hal-listen.md`](audio-hal-listen.md) | 0293→0298 / R1 合并记录 |
-| [`audio-hal-bridge.md`](audio-hal-bridge.md) | iOS 音频架构与 ABI |
+| [`STATUS.md`](../status/STATUS.md) | 当前状态、预算、下一道门 |
+| [`chronology.md`](../status/chronology.md) | 唯一编年史 |
+| [`audio-closeout.md`](../status/audio/audio-closeout.md) | 音频当前判决与证据索引 |
+| [`audio-hal-listen.md`](../status/audio/audio-hal-listen.md) | 0293→0298 / R1 合并记录 |
+| [`audio-hal-bridge.md`](../status/audio/audio-hal-bridge.md) | iOS 音频架构与 ABI |
 | [`wifi-foxlinne-port.md`](wifi-foxlinne-port.md) | 当前 Wi-Fi 移植 |
-| [`gpu-status.md`](gpu-status.md) | GPU 当前判决 |
-| [`haptics-abi-2026-10-30.md`](haptics-abi-2026-10-30.md) | 触感 ABI 与 gate |
-| [`smmu-dead-ends.md`](smmu-dead-ends.md) | 已证伪的 SMMU 路线 |
-| [`marblelog.md`](marblelog.md) | ring 日志布局与提取 |
-| [`required-assets.md`](required-assets.md) | 自备文件与许可 |
+| [`gpu-status.md`](../status/gpu/gpu-status.md) | GPU 当前判决 |
+| [`haptics-abi-2026-10-30.md`](../reference/haptics-abi-2026-10-30.md) | 触感 ABI 与 gate |
+| [`smmu-dead-ends.md`](../status/audio/smmu-dead-ends.md) | 已证伪的 SMMU 路线 |
+| [`marblelog.md`](../reference/marblelog.md) | ring 日志布局与提取 |
+| [`required-assets.md`](../reference/required-assets.md) | 自备文件与许可 |

@@ -13,7 +13,7 @@ was copied to the prepared build directory. The source tree was based on
 `65be9da` plus the numbered 0408–0416 modem patch series. No CI run or device
 access was involved.
 
-- Raw kernel size: `17,700,072` bytes
+- Raw kernel size: `17,700,040` bytes
 - SHA-256: `c69080c98a905f7bc412edbca3147596305b1d64402c60581f891cc95eafdfa9`
 - The XNU build uses `BUILD_WERROR=0` per the existing local build recipe.
   Compiler emitted warnings in the integrated modem/ADSP sources. The new
